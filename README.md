@@ -41,4 +41,10 @@ The initial hardware diagnostic confirmed the NPU PCI device, loaded amdxdna mod
 
 P0 — NPU feasibility is in progress. The repository is being established around reproducible diagnostics, documented hardware/runtime compatibility, and a minimal NPU inference proof. No system-level driver, firmware, kernel, bootloader, or desktop changes are authorized by this project stage.
 
-See docs/ROADMAP.md, docs/ARCHITECTURE.md, and docs/NPU-RESEARCH.md.
+Active engineering work is on the [development branch](https://github.com/manivelx/zero/tree/development).
+
+- [Architecture](https://github.com/manivelx/zero/blob/development/docs/ARCHITECTURE.md)
+- [NPU research ledger](https://github.com/manivelx/zero/blob/development/docs/NPU-RESEARCH.md)
+- [P0 acceptance test plan](https://github.com/manivelx/zero/blob/development/docs/P0-TEST-PLAN.md)
+- [Roadmap](https://github.com/manivelx/zero/blob/development/docs/ROADMAP.md)
+- [Confirmed product decisions](https://github.com/manivelx/zero/blob/development/docs/USER-DECISIONS.md)
