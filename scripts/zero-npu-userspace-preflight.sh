@@ -3,7 +3,6 @@
 # Read-only: does not install packages, clone sources, alter limits, or touch drivers.
 set -Eeuo pipefail
 
-EXPECTED_DEVICE="1022:1502"
 SYSFS="/sys/bus/pci/devices/0000:14:00.1"
 DOWNLOADS="${HOME}/Downloads"
 
@@ -72,7 +71,7 @@ done
 
 section "BUILD DEPENDENCY PACKAGE SNAPSHOT"
 if have pacman; then
-  for p in base-devel cmake ninja gcc clang boost boost-libs protobuf abseil-cpp \
+  for p in cmake ninja gcc clang boost boost-libs protobuf abseil-cpp \
            libdrm libelf libidn11 rapidjson pybind11 jq git-lfs zstd; do
     if pacman -Q "$p" >/dev/null 2>&1; then
       pacman -Q "$p"
