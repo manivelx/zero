@@ -97,3 +97,42 @@ Candidate: a compact audio command classifier using deterministic log-Mel featur
 - IREE/MLIR-AIE comparison: https://github.com/Jonas-Augustinus-Linus/ryzen-npu-linux/blob/main/docs/MLIR-AIE.md
 - Linux v6.18 amdxdna source: https://github.com/torvalds/linux/tree/v6.18/drivers/accel/amdxdna
 - CachyOS XRT plugin package: https://packages.cachyos.org/package/extra/x86_64/xrt-plugin-amdxdna
+
+## Host-specific follow-up: userspace-only runtime candidate (2026-11-30)
+
+The user supplied a second diagnostic confirming:
+- `/sys/bus/pci/devices/0000:14:00.1/fw_version` = `1.5.2.380`.
+- `vbnv` = `RyzenAI-npu1`.
+- Kernel config has `CONFIG_FW_LOADER_COMPRESS=y` and `CONFIG_FW_LOADER_COMPRESS_ZSTD=y`; the compressed firmware symlinks are not evidence of a missing firmware blob.
+- `amdxdna` initialized without an AMD XDNA firmware error in the supplied boot log.
+- The NPU exposes an accelerator sysfs node.
+- User memlock soft limit is 8192 KB.
+- Repository packages currently offer XRT 2.25.0 and XDNA plugin 2.21.75; neither is installed. There are no cached XRT packages.
+
+### Updated runtime path
+
+Do not install the repository package pair as-is. Do not use the standard AMD Arch plugin PKGBUILD/install hook: the current upstream install hook invokes DKMS, unloads the in-tree `amdxdna` module, reloads it, and configures udev.
+
+A safer first candidate is the **matching XRT 2.21.75 + amd/xdna-driver 2.21.75 source family**, built without a kernel module:
+- XRT's 2.21.75 release notes state that the source archive was assembled from XRT tag 2.21.75 and xdna-driver tag 2.21.75.
+- AMD `build/build.sh` documents `-nokmod`; the option sets `SKIP_KMOD`, avoids kernel-module build, and skips the build script's firmware synchronization path.
+- Build the XRT NPU-only userspace and the XDNA SHIM into a user-owned isolated prefix under `~/Downloads/zero-npu-lab`. Do not install into `/opt`, use sudo, or extract archives at filesystem root.
+- This is only a compatibility experiment. It is not yet known whether XRT/SHIM 2.21.75 can execute against this exact 6.18.65 in-tree driver and firmware 1.5.2.380.
+
+A community CachyOS build guide demonstrates the `-nokmod` approach on a different XDNA2 machine; use it only as a packaging/build reference. A separate XDNA1 project reports a working XRT 2.21.75 stack with the in-tree driver, but its kernel and firmware versions differ from this host. These are supporting examples, not validation of this host.
+
+### Safe lab preparation
+
+Added:
+- `scripts/zero-npu-userspace-preflight.sh`: read-only report of build prerequisites, NPU identity, XRT state, free space, and limits.
+- `docs/NPU-USERSPACE-LAB.md`: pinned source-build plan, isolation rules, forbidden actions, and stop conditions.
+
+### Sources for this follow-up
+
+- AMD driver build script and `-nokmod`: https://github.com/amd/xdna-driver/blob/main/build/build.sh
+- AMD driver README and package behavior: https://github.com/amd/xdna-driver
+- AMD XDNA plugin install hook (DKMS/module reload): https://github.com/amd/xdna-driver/blob/main/build/arch/xrt-plugin-amdxdna.install
+- XRT 2.21.75 release provenance: https://github.com/Xilinx/XRT/releases/tag/2.21.75
+- MLIR-AIE non-Ubuntu / in-tree-driver build notes: https://github.com/Xilinx/mlir-aie/blob/main/docs/buildHostLinNonUbuntu.md
+- XDNA1 example using XRT 2.21.75: https://github.com/drakosha/whisper-xdna
+- CachyOS userspace-only build reference (XDNA2): https://github.com/craigchandler/ryzen-ai-arch
