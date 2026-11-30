@@ -17,4 +17,6 @@ jobs:
       - name: Test fail-closed NPU policy
         run: cargo test --workspace
       - name: Check diagnostic shell syntax
-        run: bash -n scripts/zero-npu-diagnose.sh
+        run: |
+          bash -n scripts/zero-npu-diagnose.sh
+          bash -n scripts/zero-npu-userspace-preflight.sh
