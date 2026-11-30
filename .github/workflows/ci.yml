@@ -1,0 +1,20 @@
+name: ZERO CI
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test fail-closed NPU policy
+        run: cargo test --workspace
+      - name: Check diagnostic shell syntax
+        run: bash -n scripts/zero-npu-diagnose.sh
