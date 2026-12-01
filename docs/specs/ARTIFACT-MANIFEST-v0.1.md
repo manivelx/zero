@@ -187,7 +187,7 @@ Runtime metadata MUST declare runtime contract version, expected amdxdna ABI fin
 
 The 6.18.66 kernel-source review identifies 32 KiB device-BO alignment and a KMQ ERT submission path with context syncobj timeline completion. These are backend constraints to encode only after the ZERO runtime contract is checked against the exact UAPI.
 
-Public AMD NPU documentation describes a 64 MiB host-resident instruction buffer mapped into ERT. This is a reference observation and MUST be revalidated against the exact target driver/runtime before becoming a fixed manifest requirement.
+Public AMD NPU documentation describes a 64 MB host-resident instruction buffer mapped into ERT. This is a reference observation and MUST be revalidated against the exact target driver/runtime before becoming a fixed manifest requirement.
 
 The manifest MUST NOT encode runtime file descriptors, mmap addresses, BO/syncobj handles, process IDs or host virtual addresses.
 
