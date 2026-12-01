@@ -34,7 +34,7 @@ The next Rust-native execution candidate is direct `amdxdna` ioctl submission (L
 
 ### Compiler and artifact pipeline
 
-ZERO-authored model descriptions, artifact manifests and integration tooling are Rust. Python-based IRON design scripts and Python inference runtimes are excluded. A proposed native compiler toolchain must be audited end-to-end for Python runtime execution and non-Rust source introduced by ZERO. Third-party compiler binaries are version-pinned and licence-audited.
+ZERO-authored model descriptions, artifact manifests, AIE emission and compiler tooling are Rust. Python-based IRON design scripts, C++-implemented Peano/aiecc binaries and Python/C++ inference runtimes are not approved in the production path. A Rust-only compiler route is a hard prerequisite; if none is available, compiler integration remains blocked rather than relaxing the language policy.
 
 ### Voice Engine
 
@@ -50,10 +50,10 @@ Current host-runtime research direction: direct Rust `amdxdna` ioctl submission,
 
 Compiler path: Rust-authored AIE representation/emission and a Rust-only compiler/toolchain. Python-based IRON and C++-implemented Peano/aiecc binaries are not approved under the current policy. Compiler integration remains blocked until a compliant route is proven.
 
-- XRT/XDNA SHIM: host runtime, device buffers and command submission.
-- MLIR-AIE/Peano: possible compiler components; exact versions and Python-free invocation must be established.
-- amdxdna: Linux kernel driver.
-- NPU1/Phoenix: expected device family for PCI ID 1022:1502; runtime discovery must verify actual target/geometry.
+- `amdxdna`: existing Linux kernel driver and UAPI; ZERO's Rust ioctl backend is an unproven candidate.
+- XRT/XDNA SHIM: C++-implemented reference only; not an approved production dependency.
+- MLIR-AIE/Peano: research references only; C++/Python compiler binaries are not approved under the current policy.
+- NPU1/Phoenix: expected device family for PCI ID 1022:1502; runtime metadata must verify actual target/geometry.
 
 Open-XDNA and other third-party implementations are references, not code to copy blindly. Review licences and host-side operations before adopting any component.
 
@@ -93,8 +93,8 @@ Logs record intent IDs, model/runtime versions, timings, action outcomes and err
 ## Open questions deliberately deferred
 
 - Whether a Rust implementation of the exact kernel 6.18.65 ioctl flow can execute an MLIR_AIE overlay on Phoenix; a third-party direct implementation reports a hang on a different kernel ABI.
-- Exact userspace XRT/XDNA plugin compatibility with kernel 6.18.65 and firmware 1.5.2.380.
-- A Python-free, Rust-authored model compiler/emitter workflow.
+- Direct Rust ioctl execution on the verified CachyOS 6.18.65 NPU1 KMQ path.
+- A fully Rust-only AIE model compiler/emitter and artifact format.
 - Exact supported precision and operator set for the chosen NPU1 classifier.
 - Whether the complete confidence/rejection/argmax composition can be fused into one or two NPU submissions.
 - Final audio frame/window sizes, command vocabulary and model architecture after measured experiments.
