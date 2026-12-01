@@ -33,7 +33,7 @@ No NPU proof means no voice-model release.
 - Separate Rust NPU worker over versioned Unix-domain IPC.
 - Typed intent, event and skill contracts.
 - Artifact/device validation and fail-closed inference policy.
-- No Python runtime or worker; no ZERO-authored C/C++.
+- No C++ or Python source, compiler/runtime dependency or worker in ZERO's production chain.
 
 ## P3 — Skills
 
