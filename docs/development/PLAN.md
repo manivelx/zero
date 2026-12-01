@@ -16,10 +16,10 @@ The plan prioritizes proof over feature count. ZERO must not claim NPU support, 
 
 1. All ZERO-authored production code is Rust: core, NPU worker, runtime bindings, IPC, audio pipeline, model/artifact loader, skills, adapters, tools and tests that ship with the product.
 2. No ZERO-authored C, C++, or Python source. No Python worker, Python inference process, Python model server, or Python runtime dependency in the production application.
-3. The preferred host integration is Rust calling the XRT C API directly through Rust FFI. This is the L0 path described in the 2026-12-01 Rust-only review.
+3. L0 (Rust FFI to XRT's C API) has now been source-audited. It exposes device, buffer, PL-kernel and legacy AIE-graph functions, but no matching C entry points for the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` overlay flow. Do not implement L0 as the executor for the current MLIR_AIE artifact format. See `docs/research/RUST-XRT-C-API-FEASIBILITY.md`.
 4. XRT itself is a third-party AMD runtime and may have a C++ implementation internally. ZERO will consume only its C ABI; it will not author or build a C++ bridge. This is a narrow third-party dependency boundary, not permission to add C++ source to ZERO.
 5. A third-party C++ shim (L1) is not an automatic fallback. Do not add it without a separate explicit owner decision.
-6. If XRT's C API is insufficient, investigate a direct Rust `amdxdna` ioctl backend (L2). If that path is not currently viable on Phoenix, stop at the evidence gate and continue Rust-native research; do not silently switch to a C++ shim.
+6. The next Rust-native execution candidate is a direct `amdxdna` ioctl backend (L2), researched against the exact running kernel UAPI. A third-party RLX direct implementation reports a Phoenix completion hang and uses a newer kernel ABI; treat that as a high-risk signal, not proof about this host. If L2 is not viable, stop and report the blocker; do not silently switch to a C++ shim.
 7. No Python-based IRON design workflow. Any compiler/build chain proposed for ZERO must be audited for Python execution. Prefer Rust-emitted AIE-MLIR and native compiler binaries only if the complete toolchain can run without a Python runtime. If that cannot be demonstrated, record the blocker and research a compliant path.
 8. Third-party compiler/runtime binaries are dependencies, not ZERO-authored source. Pin exact versions, hashes, licences and provenance. Do not vendor incompatible or copyleft code without a licence review.
 
@@ -103,23 +103,23 @@ Acceptance gate:
 
 ### Phase 1 — Rust-to-XRT C API feasibility (paper/source PoC-0)
 
-**Goal:** determine whether Rust can drive the required Phoenix XRT flow without a C++ shim.
+**Goal:** determine whether the XRT C API can drive ZERO's intended MLIR_AIE overlay flow without a C++ shim. The first source audit found a C-API gap for the modern `register_xclbin + hw_context + kernel` path; this phase remains open for provenance, symbol and compiler-chain closure.
 
 Work:
 - Inspect the exact XRT 2.21.75 headers and source, not only moving `master`.
 - Inspect `xrt_device.h`, `xrt_bo.h`, `xrt_xclbin.h`, `xrt_kernel.h`, exported symbols and link requirements.
 - Inspect the exact AMD XDNA plugin/SHIM source paired with the pinned XRT release.
-- Determine whether the C API can create the required NPU hardware context, load the xclbin/instruction data, allocate/map/sync BOs, submit, wait and retrieve status on the XDNA shim.
+- Compare the legacy C API with the exact modern overlay path (`register_xclbin`, `hw_context`, `kernel`, BOs and `run`). Do not treat the separate C AIE-graph API as proof that MLIR_AIE ELF-kernel overlays are supported.
 - Inspect the exact `amdxdna` UAPI shipped with the running kernel 6.18.65.
-- Inspect RLX source only as a reference; verify its shim and host-side operations rather than adopting it blindly.
+- Inspect RLX source only as a reference; its C++ shim uses `register_xclbin + hw_context + kernel`, and its direct Phoenix ioctl path is reported parked. Do not adopt its C++ code or copy its newer kernel ABI.
 - Audit the proposed compiler chain for any Python interpreter or ZERO-authored non-Rust code.
 - Produce a written C-API sufficiency report with source paths, symbols, unresolved questions and a go/no-go decision.
 
 Acceptance gate:
-- Every required runtime operation maps to a documented/exported C API call, or a precise gap is identified.
-- No C++ shim is needed for the selected L0 path.
-- The compiler path has a documented Python-free route, or compiler integration is explicitly blocked pending research.
-- No hardware changes are made.
+- A source-backed decision is recorded for the current MLIR_AIE overlay format. The current result is **L0 no-go for that executor** because the required modern context/kernel calls have no matching C API entry points in the inspected headers.
+- The legacy C graph API is not substituted without its own artifact-flow proof.
+- The exact XRT submodule provenance, exported-symbol check and Python-free compiler route are either verified or recorded as open blockers.
+- No C++ shim is introduced and no hardware changes are made.
 
 ### Phase 2 — Safe userspace runtime compatibility (PoC-1 preparation)
 
@@ -145,7 +145,7 @@ Acceptance gate:
 **Goal:** execute one minimal deterministic command on the actual NPU from a Rust program.
 
 Work:
-- Implement the smallest Rust-only FFI layer required by the proven XRT C API.
+- Implement the smallest Rust-only transport layer required by the backend that passes the source and ABI gates (currently direct `amdxdna` ioctl research).
 - Keep raw FFI and unsafe code isolated; expose safe Rust `Result`-based APIs.
 - Compile/use a minimal passthrough or buffer kernel artifact from an audited, Python-free toolchain.
 - Open device, load artifact, allocate/map/sync buffers, dispatch, wait, validate completion and read back a small known result.
@@ -153,7 +153,7 @@ Work:
 - Capture kernel logs and runtime dispatch evidence.
 
 Acceptance gate:
-- A Rust executable submits work through the XRT C API and obtains the correct deterministic output from the user's XDNA1 NPU.
+- A Rust executable submits work through the explicitly selected Rust-native backend and obtains the correct deterministic output from the user's XDNA1 NPU.
 - No C++ shim or Python process is involved.
 - No unexplained driver errors, device hangs or host modifications.
 - If C API fails, document the exact gap and move to Phase 4 research; do not add a C++ bridge automatically.
@@ -163,8 +163,10 @@ Acceptance gate:
 **Goal:** preserve a genuinely Rust-native alternative if XRT's C API is insufficient.
 
 Work:
-- Read the exact 6.18.65 `amdxdna` UAPI and kernel implementation.
-- Identify context, BO, sync and command submission structures and required sequencing.
+- Read the exact 6.18.65 `amdxdna` UAPI and kernel implementation; do not copy RLX's kernel 7.0 structures blindly.
+- Identify context, BO, sync and command submission structures, their exact semantics and required sequencing.
+- Compare the 6.18.65 ABI against AMD XDNA SHIM 2.21.75 and the RLX direct backend; document every field/enum/ioctl mismatch.
+- Treat the reported Phoenix direct-command hang as a high-risk third-party result to explain, not as a reproduced ZERO result.
 - Compare the UAPI with XRT's observed ioctl sequence from a successful run, if available.
 - Build a read-only Rust device-info probe first.
 - Attempt direct command submission only in an isolated test after the ABI and buffer lifetimes are understood.
@@ -351,8 +353,8 @@ At the beginning of every ZERO work session:
 - Existing research and test docs record the Ryzen 7 8700F XDNA1 target and userspace-only investigation path.
 - Host evidence previously recorded: PCI ID `1022:1502`, BDF `0000:14:00.1`, `RyzenAI-npu1`, firmware `1.5.2.380`, kernel `6.18.65-1-cachyos-lts`, in-tree `amdxdna`, `/dev/accel/accel0`.
 - No actual NPU inference has been demonstrated.
-- The Rust-to-XRT C API path is a hypothesis until PoC-0/PoC-1.
-- Direct ioctl Phoenix support is unproven/third-party-reported as parked.
+- XRT C API source audit: no-go for the current MLIR_AIE overlay executor; see `docs/research/RUST-XRT-C-API-FEASIBILITY.md`.
+- Direct ioctl Phoenix support remains unproven; RLX reports a command-completion hang using a kernel 7.0 ABI, while ZERO targets kernel 6.18.65.
 - No production Python/C++ bridge is approved.
 - Current CI state and latest branch head must be checked at the start of the next implementation session.
 
