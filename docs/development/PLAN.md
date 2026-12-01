@@ -167,6 +167,7 @@ Acceptance gate:
 
 Work:
 - Define a versioned model manifest: device generation, shapes, layout, precision, operators, thresholds, feature-config hash, compiler/runtime versions and artifact hashes.
+- Keep the model manifest distinct from the workload-package manifest. The package contract is specified in `docs/specs/ARTIFACT-MANIFEST-v0.1.md`; it binds tile ELF, overlay, ctrlcode/TXN, PDI/package, runtime ABI, tensor ABI and provenance. The document is a draft contract, not an implemented parser or validated binary format.
 - Implement Rust-side artifact validation and deterministic packaging.
 - Define the exact Rust-owned representation for AIE partition/PDI data, instruction streams, BO layouts and ERT command packets.
 - Treat the compiled workload as separate products: Phoenix XDNA array overlay (stream-switch configuration plus compute-tile ELF) and ERT `ctrlcode` (a sequence of `XAie_TxnOpcode` operations); include a versioned runtime manifest and package contract.
@@ -177,6 +178,7 @@ Work:
 - Keep training/data preparation offline and outside the production runtime; no C++ or Python tool/runtime is permitted in the ZERO pipeline.
 
 Acceptance gate:
+- The v0.1 workload-package manifest contract is versioned and reviewed; parser/schema validation and all binary format encoders remain separate incomplete tasks.
 - A clean build can reproduce or verify a minimal NPU artifact and its manifest.
 - The validated artifact set includes tile ELF, overlay/configuration, ctrlcode/TXN and the runtime manifest/package contract; ELF alone is insufficient.
 - The complete compiler/emitter path is Rust-only and introduces no C++/Python dependency.
