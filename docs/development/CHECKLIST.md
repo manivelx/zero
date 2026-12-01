@@ -18,14 +18,14 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Area | Status | Evidence / note |
 |---|---|---|
 | Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Local Rust formatting, workspace tests (8/8), Clippy and Rust-only policy checks passed on 2026-12-01; NPU inference remains unproven |
-| Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.65-1-cachyos-lts and in-tree amdxdna |
+| Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
 | Direct Rust ioctl | ACTIVE RESEARCH — STRUCTURALLY PLAUSIBLE, NOT HARDWARE-PROVEN | Pinned v6.18.65 handler review maps heap/mmap, DEV BO, context/CU config, ERT_START_NPU, argument BOs and syncobj timeline; local installed package confirmation remains; no command ioctl issued |
 | NPU passthrough | NOT STARTED | No hardware command proof |
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
 | NPU metadata probe | HARDWARE QUERY PASSED | Local Rust probe identified `0000:14:00.1` / `1022:1502` / `amdxdna`; one AIE metadata GET_INFO succeeded and returned 5×6, AIE 1.1; no BO/HWCTX/EXEC_CMD |
-| Rust-only compiler/toolchain | BLOCKED | No fully Rust-only AIE emitter/compiler path demonstrated; Python-free C++ binaries are not approved |
+| Rust-only compiler/toolchain | BLOCKED | No fully Rust-only AIE emitter/compiler path demonstrated; workload manifest contract v0.1 is specified but no parser/compiler/artifact is implemented |
 | Complete NPU classifier | NOT STARTED | No end-to-end model proof; NPU argmax/rejection unproven |
 | ZERO voice pipeline | NOT STARTED | No production audio-to-intent path |
 | Skills / release | NOT STARTED | No v1 release acceptance |
@@ -98,7 +98,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P4.6 Add deterministic artifact packaging and reproducibility tests.
 - [ ] P4.7 Reject artifacts for the wrong NPU generation, precision, shape or feature configuration.
 - [x] P4.8 **ARTIFACT CONTRACT RESEARCHED 2026-12-01:** AMD Linux NPU documentation establishes two outputs: XDNA array overlay (stream-switch config + compute-tile ELF) and ERT ctrlcode (`XAie_TxnOpcode` sequence). Phoenix topology reconciled as 5 columns × 4 compute rows + 1 memory row + 1 shim row. See `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`.
-- [ ] P4.9 Specify a versioned ZERO artifact manifest covering target identity, tile/partition allocation, per-tile ELF, overlay/configuration, ctrlcode/TXN, instruction-buffer requirements and runtime argument ABI.
+- [ ] P4.9 [x] Specify the versioned ZERO workload-package manifest contract covering target identity, tile/partition allocation, per-tile ELF, overlay/configuration, ctrlcode/TXN, PDI/package, runtime ABI, tensor ABI, classification placement, integrity and provenance. **SPECIFIED 2026-12-01:** `docs/specs/ARTIFACT-MANIFEST-v0.1.md`; draft contract only, not parser or hardware validation.
 - [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures.
 - [ ] P4.11 Implement offline Rust ELF32 parser/writer and structural validation before any device interaction.
 - [ ] P4.12 Implement offline Rust overlay/ctrlcode artifact parsing and validation; do not emit unverified hardware artifacts.
@@ -230,6 +230,7 @@ Append entries; do not replace earlier evidence.
 | 2026-12-01 | Local ZERO verification | User ran fmt, locked workspace tests, Clippy, Rust-only policy script, and sysfs-only probe on CachyOS | PASS | local checkout; HEAD to confirm | 8 tests passed; fmt passed after `cargo fmt --all`; Clippy and policy passed; probe identified `0000:14:00.1`, `1022:1502`, `amdxdna` |
 | 2026-12-01 | P0-B / P3.5 metadata hardware query | User ran `cargo run -p zero-npu-probe -- --allow-transient-npu-resume` after explicit approval | PASS — metadata query only | local checkout; HEAD to confirm | One GET_INFO AIE metadata query returned 5 columns × 6 rows, 504-byte column size, AIE 1.1; core/memory/shim metadata recorded; no BO/HWCTX/EXEC_CMD; no inference |
 
+| 2026-12-01 | Phase 4 workload manifest contract | Added `docs/specs/ARTIFACT-MANIFEST-v0.1.md` covering Phoenix target identity, separate tile ELF/overlay/ctrlcode/PDI products, runtime and tensor ABI, NPU-side final classification, integrity, provenance and unresolved fields | SPECIFIED — NOT IMPLEMENTED | `bca7962b39ec3f91e2d61671f8d694ff97235560` | Draft contract only; no parser, compiler output, hardware artifact or command submission |
 | 2026-12-01 | Phase 3 pinned kernel-handler review | Fetched and inspected exact `gregkh/linux@v6.18.65` UAPI, context, GEM, AIE2 context/message, ERT and NPU1 descriptor sources; inspected AMD XDNA SHIM `2.21.75` host path; report: `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md` | CONDITIONAL GO FOR RESEARCH; HARDWARE SUBMISSION BLOCKED | pending documentation commit | Heap/mmap ordering, 32 KiB BO alignment, PDI BO type, CU config, ERT_START_NPU, 4095 arg limit, syncobj timeline and SHIM ABI mismatch documented; no BO/HWCTX/CU/EXEC_CMD issued |
 
 ## Blockers and decisions
@@ -237,7 +238,7 @@ Append entries; do not replace earlier evidence.
 | ID | Status | Blocker / decision | Next action |
 |---|---|---|---|
 | B-001 | CLOSED FOR CURRENT ARTIFACT | XRT C API has no matching C entry points for the current `register_xclbin + hw_context + kernel(MLIR_AIE)` flow; XRT's C++ runtime is not approved | L0 is not a production option under current policy; XRT remains source reference only |
-| B-002 | HIGH — RESEARCHED, UNRESOLVED | No complete strict-Rust Phoenix AIE2 artifact compiler identified. Candidate assessment: `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`. RLX's Rust MLIR emitter still requires C++ aiecc/Peano; xdna-emu is an emulator with C++ FFI build dependency; hipfire's raw ISA emitter is AIE2P-only | Design a narrow ZERO-owned Phoenix artifact pipeline; begin with offline ELF/CDO/TXN/PDI format and AIE2 instruction-encoding feasibility |
+| B-002 | HIGH — RESEARCHED, UNRESOLVED | No complete strict-Rust Phoenix AIE2 artifact compiler identified. Candidate assessment: `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`. RLX's Rust MLIR emitter still requires C++ aiecc/Peano; xdna-emu is an emulator with C++ FFI build dependency; hipfire's raw ISA emitter is AIE2P-only | Work from the v0.1 manifest contract; identify authoritative ELF/CDO/TXN/PDI formats and golden fixtures, then begin offline Rust ELF32 parsing and AIE2 instruction-encoding feasibility |
 | B-003 | RESOLVED FOR CURRENT HOST | User confirmed running/installed 6.18.66-1-cachyos-lts, module vermagic matches, and all eight relevant CachyOS cachyos-6.18.66-1 source files match upstream v6.18.66 blob SHAs | Revalidate when the host kernel package changes |
 | B-004 | OPEN | Full NPU-resident confidence/rejection/argmax composition is unproven | Complete Phase 5 operator proofs |
 | B-005 | HIGH RISK | RLX direct Rust ioctl path reports Phoenix commands accepted but never completed; its ABI is based on kernel 7.0, unlike ZERO's 6.18.66 | Keep as a risk signal only; do not port its newer ABI or attempt command submission before the artifact gate and separate approval |
@@ -256,7 +257,7 @@ Append entries; do not replace earlier evidence.
 - **CI:** workflow definition includes policy guard, fmt, tests, Clippy and shell syntax; actual GitHub Actions execution remains unverified
 - **Local checks:** 8/8 Rust tests, Clippy with warnings denied, Rust-only policy script, shell syntax, formatting and diff checks passed on 2026-12-01
 - **Hardware evidence:** one explicitly approved metadata-only GET_INFO query returned 5×6 AIE metadata, AIE 1.1; no BO/HWCTX/CU/EXEC_CMD or inference
-- **Next exact action:** begin offline Rust-only binary-format research and AIE2 instruction-encoding feasibility for Phoenix NPU1. Do not add a C++/Python compiler dependency, create a BO/context or submit a command.
+- **Next exact action:** identify authoritative, license-safe Phoenix AIE2 ELF/CDO/TXN/PDI format references and independent golden fixtures, then start the offline Rust ELF32 parser. Manifest v0.1 is specified but not implemented. Do not add a C++/Python compiler dependency, create a BO/context or submit a command.
 
 ## Session handoff template
 
