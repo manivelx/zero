@@ -17,7 +17,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 
 | Area | Status | Evidence / note |
 |---|---|---|
-| Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Earlier local checks passed (8/8); GitHub Actions run #127 on parser commit `58a8088` passed formatting, workspace tests (13/13), Clippy, Rust-only policy and shell syntax; NPU inference remains unproven |
+| Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Earlier user-local checks passed (8/8); GitHub Actions run #133 on parser/inspector commit `b0ca121` and run #134 on documentation HEAD `453a146` passed formatting, workspace tests (13/13), Clippy, Rust-only policy and shell syntax; NPU inference remains unproven |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
@@ -33,7 +33,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 ## Phase 0 — Governance, baseline and repository audit
 
 - [x] P0.1 Record current branch, HEAD SHA, working-tree state and repository remote. **PASS 2026-12-01:** user verified local branch `development`, clean working tree, and matching local/remote HEAD `c77f90fa25e7b7b9bf15170fc4533453de6d4534`; remote `https://github.com/manivelx/zero`.
-- [ ] P0.2 Inspect all current CI workflows and latest runs; record actual result and run URL/SHA. **PARTIAL:** `.github/workflows/ci.yml` now runs the Rust-only policy guard, `cargo fmt`, workspace tests, Clippy and shell syntax checks. No status contexts or workflow runs were returned for the latest push; execution remains unverified.
+- [x] P0.2 Inspect CI workflow and latest runs. **PASS 2026-12-01:** run [#133](https://github.com/manivelx/zero/actions/runs/46694554457) on code commit `b0ca121` and run [#134](https://github.com/manivelx/zero/actions/runs/46694725533) on docs commit `453a146` both passed policy, formatting, tests, Clippy and shell syntax.
 - [x] P0.3 Run `cargo test --workspace --locked` locally. **PASS 2026-12-01:** 8 unit tests passed, 0 failed; doc tests 0.
 - [ ] P0.4 Audit all tracked source files for C, C++, Python, generated bindings and shell-out build steps. **PARTIAL:** reviewed workspace manifest, both Rust crate manifests/sources, CI workflow, README, policy guard and diagnostic scripts; full tracked-tree inventory remains.
 - [ ] P0.5 Audit Cargo dependencies, build scripts, native link dependencies, licences and transitive runtime requirements. **PARTIAL:** workspace and both crate manifests inspected; `Cargo.lock` contains only the two ZERO workspace crates and no external packages; full dependency graph/system-library audit remains.
@@ -42,9 +42,9 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [x] P0.8 Record the updated investigation order: XRT C API is no-go for the current MLIR_AIE overlay executor and its C++ runtime is not approved; direct Rust ioctl source audit is next; no C++/Python dependencies or shim.
 - [x] P0.9 Static source review of `zero-npu-diagnose.sh` and `zero-npu-userspace-preflight.sh` found no system writes; both are diagnostic-only. No script was executed in this session.
 - [x] P0.10 Change `zero-npu-contract` inference output from arbitrary `Vec<u8>` to typed `ClassId`, so logits/confidence cannot be returned to the CPU through the contract. **Verified 2026-12-01:** workspace tests passed, including contract tests.
-- [x] P0.11 Add `scripts/check-rust-only-policy.sh`, a no-external-dependency `Cargo.lock`, and CI gates for forbidden source/dependencies, Rust formatting, locked workspace tests, Clippy and shell syntax. The script passed synthetic positive/negative tests; GitHub Actions run #127 passed the complete configured workflow.
+- [x] P0.11 Add `scripts/check-rust-only-policy.sh`, a no-external-dependency `Cargo.lock`, and CI gates for forbidden source/dependencies, Rust formatting, locked workspace tests, Clippy and shell syntax. The script passed synthetic positive/negative tests; GitHub Actions runs #133 and #134 passed the complete configured workflow.
 
-**Phase 0 gate:** PARTIAL. GitHub Actions run #127 passes all configured CI steps; branch/working-tree confirmation, full tracked-source inventory and full dependency audit remain open.
+**Phase 0 gate:** PARTIAL. GitHub Actions runs #133 and #134 pass all configured CI steps; branch/working-tree confirmation, full tracked-source inventory and full dependency audit remain open.
 
 ## Phase 1 — Rust-to-XRT C API feasibility (PoC-0)
 
@@ -254,16 +254,16 @@ Append entries; do not replace earlier evidence.
 ## Current handoff — 2026-12-01
 
 - **Branch:** development
-- **Last user-confirmed local checkout:** `5ed4e4d7d008663e53465860232151ac31a461ff` (user pulled at 2026-12-01 16:29 UTC); subsequent research/parser commits require another pull
-- **Latest code commit verified by CI:** `b0ca12157d8d4f2f767d9701372b72c5600aed4b`; contains the Rust ELF parser and offline inspection example. Later documentation commits record the inspected fixture and must also be pulled
+- **Last user-confirmed local checkout:** `5ed4e4d7d008663e53465860232151ac31a461ff` (user pulled at 2026-12-01 16:29 UTC); all subsequent research, parser and documentation commits require another pull
+- **Latest remote commit verified by CI before this handoff:** `453a14641c1859b4880ce7eeae1c7e2c2211d1f0`; includes the Phoenix fixture inspection record and the parser/inspector code. Pull latest `development` before local work
 - **Kernel:** running and installed 6.18.66-1-cachyos-lts; module vermagic matches; XDNA driver bound to 0000:14:00.1
 - **Source:** CachyOS cachyos-6.18.66-1 tag exactly matches upstream v6.18.66 for all eight audited UAPI/driver files
 - **Kernel delta:** amdxdna_gem.c mmap/HMM lifecycle and aie2_ctx.c scheduler-pool implementation changed; ioctl UAPI, context submit path, AIE2 message/PDI path, ERT definitions, NPU1 descriptor and PCI driver are byte-identical
 - **Compiler research:** no complete strict-Rust Phoenix AIE2 compiler identified; RLX, xdna-emu and hipfire candidates fail policy or target requirements in different ways. Binary-format follow-up: `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md`; no CDO/PDI emitter or firmware-validated ctrlcode
-- **CI:** workflow definition includes policy guard, fmt, tests, Clippy and shell syntax; actual GitHub Actions execution remains unverified
-- **Local checks:** 8/8 Rust tests, Clippy with warnings denied, Rust-only policy script, shell syntax, formatting and diff checks passed on 2026-12-01
+- **CI:** GitHub Actions run [#134](https://github.com/manivelx/zero/actions/runs/46694725533) passed on commit `453a146`; all configured steps green
+- **Earlier user-local checks:** 8/8 original Rust tests, Clippy with warnings denied, Rust-only policy script, shell syntax and formatting passed. New parser/inspector verification is from CI only; user-local run remains pending
 - **Hardware evidence:** one explicitly approved metadata-only GET_INFO query returned 5×6 AIE metadata, AIE 1.1; no BO/HWCTX/CU/EXEC_CMD or inference
-- **Next exact action:** pull latest `development`, run fmt/tests/Clippy/policy checks for `zero-aie-elf`, then obtain and independently hash the pinned Phoenix ELF fixture. The ELF reader is a prototype; writer, CDO/PDI parser and firmware-compatible ctrlcode remain blocked. Do not add a C++/Python compiler dependency, create a BO/context or submit a command.
+- **Next exact action:** pull latest `development`; download the pinned Phoenix ELF fixture into `~/Downloads/zero-npu-lab/`, record `sha256sum`, then run `cargo run -p zero-aie-elf --example inspect -- <fixture-path>` and compare the Rust parser output with the recorded header. The ELF reader is a structural prototype; writer, CDO/PDI parser and firmware-compatible ctrlcode remain blocked. Do not add a C++/Python compiler dependency, create a BO/context or submit a command.
 
 ## Session handoff template
 
