@@ -8,9 +8,10 @@ The detailed source of truth for execution order and task state is:
 ## P0 — Rust/XDNA feasibility and proof
 
 - Rust-only production implementation; Rust NPU worker.
-- XRT C API source audit: no-go for the current MLIR_AIE overlay executor; no C++ shim.
-- Exact 6.18.65 `amdxdna` UAPI/kernel implementation audit for direct Rust ioctl execution.
-- Isolated XRT userspace comparison only if separately justified; preserve the in-tree driver.
+- XRT C API source audit: no-go for the current MLIR_AIE overlay executor; XRT's C++ runtime is not approved for production.
+- Exact CachyOS `amdxdna` UAPI/kernel implementation audit for direct Rust ioctl execution.
+- Rust-only AIE model emitter/compiler research; no Python IRON or C++-implemented Peano/aiecc dependency.
+- Preserve the in-tree driver and firmware.
 - Rust-native passthrough command on the physical NPU using a backend that passes the source/ABI gates.
 - NPU neural operator and complete classifier proof.
 - Final confidence, rejection, argmax and class selection on NPU.
@@ -61,5 +62,5 @@ No NPU proof means no voice-model release.
 - No NPU proof means no voice-model release.
 - No CPU/GPU inference fallback is allowed.
 - Final confidence/rejection/argmax/class selection must execute on NPU.
-- No Python worker/runtime or ZERO-authored C/C++ source.
+- No C++ or Python source/runtime/compiler dependency in ZERO's production chain.
 - No kernel, firmware, bootloader, GRUB, SDDM or desktop changes without separate explicit approval.
