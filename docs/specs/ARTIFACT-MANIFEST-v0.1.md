@@ -161,9 +161,9 @@ The v0.1 compiler inventory SHOULD record CDO init, CDO ELF, CDO enable, partiti
 
 ### 7.1 Per-tile ELF
 
-Each tile_programs entry MUST identify artifact ID, tile coordinate (column,row) in the documented coordinate system, tile role, ELF class, endianness, machine, flags, ABI version, entry point, required sections/symbols/relocation policy, code/data/BSS sizes, tile-local memory requirements and digest reference.
+Each tile_programs entry MUST identify artifact ID, tile coordinate (column,row) in the documented coordinate system, tile role, ELF class, endianness, machine, flags, ABI version, raw ELF `e_entry` field value, separately established loader start/entry semantics (if any), required sections/symbols/relocation policy, code/data/BSS sizes, tile-local memory requirements and digest reference.
 
-Pinned LLVM-AIE source defines EM_AIE as 264 (0x108) and EF_AIE_AIE2 as 0x02; its AIE2 target streamer selects those flags and its linker tests use ELF32 little-endian. Treat these identifiers as source-confirmed target checks, not as proof of Phoenix loader acceptance. Section, relocation, entry-point and loader constraints remain TBD. See docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md.
+Pinned LLVM-AIE source defines EM_AIE as 264 (0x108) and EF_AIE_AIE2 as 0x02; its AIE2 target streamer selects those flags and its linker tests use ELF32 little-endian. Treat these identifiers as source-confirmed target checks, not as proof of Phoenix loader acceptance. Section, relocation and loader constraints remain TBD. A located Phoenix/NPU1 per-core ELF fixture has `e_entry = 0`; ZERO MUST NOT assume that this field alone defines the tile's execution start. See docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md.
 
 ### 7.2 Overlay
 
