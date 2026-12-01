@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/zero-npu-contract", "crates/zero-npu-probe"]
+members = ["crates/zero-npu-contract", "crates/zero-npu-probe", "crates/zero-aie-elf"]
 resolver = "2"
 
 [workspace.package]
