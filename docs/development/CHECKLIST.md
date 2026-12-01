@@ -93,7 +93,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P4.1 Define the versioned model manifest: NPU generation, shapes, layout, precision, operator set, thresholds and feature-config hash.
 - [ ] P4.2 Implement Rust artifact validation and SHA-256 verification.
 - [ ] P4.3 Implement Rust-authored model description and AIE representation emission.
-- [ ] P4.4 Implement a Rust-only compiler/assembler path for the required NPU artifact format, or document the precise blocker.
+- [x] P4.4 **BLOCKER DOCUMENTED 2026-12-01:** no complete Rust-only Phoenix AIE2 compiler found. See `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`: RLX emits MLIR but invokes native C++ aiecc/Peano; xdna-emu is an emulator and its build includes C++ decoder FFI; hipfire's direct Rust ISA emitter targets AIE2P/Strix Halo, not Phoenix AIE2. No candidate satisfies ZERO policy.
 - [ ] P4.5 Verify that the complete compiler/emitter chain has no C++ or Python source, binary or runtime dependency.
 - [ ] P4.6 Add deterministic artifact packaging and reproducibility tests.
 - [ ] P4.7 Reject artifacts for the wrong NPU generation, precision, shape or feature configuration.
@@ -232,25 +232,26 @@ Append entries; do not replace earlier evidence.
 | ID | Status | Blocker / decision | Next action |
 |---|---|---|---|
 | B-001 | CLOSED FOR CURRENT ARTIFACT | XRT C API has no matching C entry points for the current `register_xclbin + hw_context + kernel(MLIR_AIE)` flow; XRT's C++ runtime is not approved | L0 is not a production option under current policy; XRT remains source reference only |
-| B-002 | HIGH | No fully Rust-only AIE compiler/emitter path has been demonstrated; Python-free C++ binaries are not approved | Research Rust-native artifact emitter/compiler; do not use IRON/Peano/aiecc under current policy |
+| B-002 | HIGH — RESEARCHED, UNRESOLVED | No complete strict-Rust Phoenix AIE2 artifact compiler identified. Candidate assessment: `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`. RLX's Rust MLIR emitter still requires C++ aiecc/Peano; xdna-emu is an emulator with C++ FFI build dependency; hipfire's raw ISA emitter is AIE2P-only | Design a narrow ZERO-owned Phoenix artifact pipeline; begin with offline ELF/CDO/TXN/PDI format and AIE2 instruction-encoding feasibility |
 | B-003 | RESOLVED FOR CURRENT HOST | User confirmed running/installed 6.18.66-1-cachyos-lts, module vermagic matches, and all eight relevant CachyOS cachyos-6.18.66-1 source files match upstream v6.18.66 blob SHAs | Revalidate when the host kernel package changes |
 | B-004 | OPEN | Full NPU-resident confidence/rejection/argmax composition is unproven | Complete Phase 5 operator proofs |
-| B-005 | HIGH RISK | RLX direct Rust ioctl path reports Phoenix commands accepted but never completed; its ABI is based on kernel 7.0, unlike ZERO's 6.18.65 | Compare the exact CachyOS kernel ABI and investigate the firmware/packet cause before any command submission |
+| B-005 | HIGH RISK | RLX direct Rust ioctl path reports Phoenix commands accepted but never completed; its ABI is based on kernel 7.0, unlike ZERO's 6.18.66 | Keep as a risk signal only; do not port its newer ABI or attempt command submission before the artifact gate and separate approval |
 | B-006 | OPEN | Local Rust tests/Clippy/format/policy checks now pass; full tracked-source/dependency inventory and push-triggered GitHub CI result remain unverified | Complete source/dependency inventory and inspect the actual GitHub Actions run for the pushed branch |
-| B-007 | HIGH | A compiler that satisfies the strict Rust-only policy has not been identified | Research a Rust-native AIE emitter/compiler; do not silently use C++/Python tooling |
+| B-007 | HIGH — RESEARCHED, UNRESOLVED | No complete Rust-only Phoenix AIE2 compiler/assembler found; partial candidates and their hard policy/target blockers are documented in `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md` | Define a minimal ZERO-owned Rust-only Phoenix AIE2 artifact pipeline and prove each binary-format/codegen layer offline |
 
 ## Current handoff — 2026-12-01
 
 - **Branch:** development
-- **Last user-verified local/remote commit before the 6.18.66 revalidation docs:** 741051cd3c74c771dce2d2c7136c8084bc3a15e6
-- **Working tree:** user fast-forwarded local development to 741051c; subsequent source-revalidation documentation commits must be pulled
+- **Last user-verified local/remote commit before source/compiler research docs:** 741051cd3c74c771dce2d2c7136c8084bc3a15e6
+- **Remote documentation:** kernel 6.18.66 revalidation and strict-Rust AIE artifact research reports have been committed to development; pull the latest branch before local work
 - **Kernel:** running and installed 6.18.66-1-cachyos-lts; module vermagic matches; XDNA driver bound to 0000:14:00.1
 - **Source:** CachyOS cachyos-6.18.66-1 tag exactly matches upstream v6.18.66 for all eight audited UAPI/driver files
 - **Kernel delta:** amdxdna_gem.c mmap/HMM lifecycle and aie2_ctx.c scheduler-pool implementation changed; ioctl UAPI, context submit path, AIE2 message/PDI path, ERT definitions, NPU1 descriptor and PCI driver are byte-identical
+- **Compiler research:** no complete strict-Rust Phoenix AIE2 compiler identified; RLX, xdna-emu and hipfire candidates fail policy or target requirements in different ways. Report: docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md
 - **CI:** workflow definition includes policy guard, fmt, tests, Clippy and shell syntax; actual GitHub Actions execution remains unverified
 - **Local checks:** 8/8 Rust tests, Clippy with warnings denied, Rust-only policy script, shell syntax, formatting and diff checks passed on 2026-12-01
 - **Hardware evidence:** one explicitly approved metadata-only GET_INFO query returned 5×6 AIE metadata, AIE 1.1; no BO/HWCTX/CU/EXEC_CMD or inference
-- **Next exact action:** continue strict-Rust AIE artifact/emitter research and update the transport design for 6.18.66 GEM mmap/VMA lifetime behavior. Do not create a BO/context or submit a command until the artifact/compiler gate passes and the owner separately approves the exact hardware test.
+- **Next exact action:** begin offline Rust-only binary-format research and AIE2 instruction-encoding feasibility for Phoenix NPU1. Do not add a C++/Python compiler dependency, create a BO/context or submit a command.
 
 ## Session handoff template
 
