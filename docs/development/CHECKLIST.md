@@ -86,7 +86,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P3.7 Confirm the installed kernel package version locally and verify it matches the source tag.
 - [ ] P3.8 **PARTIAL:** added `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md`. Provisional decision: conditional GO for host-independent Rust transport research; NO-GO for hardware command submission until the Rust-only artifact gate, installed-kernel confirmation and separate owner approval. RLX Phoenix completion hang remains an unresolved risk.
 
-**Phase 3 gate:** PARTIAL. Exact source/ABI map and metadata-only hardware query are verified. The single GET_INFO ioctl succeeded and returned AIE metadata. No BO, HWCTX or EXEC_CMD ioctl was issued; command execution remains unproven. Installed package/source match and command-path source review remain open.
+**Phase 3 gate:** PARTIAL. Exact v6.18.65 source-handler path and the metadata-only hardware query are verified. Direct Rust transport is structurally plausible for continued research. BO/HWCTX/CU/EXEC_CMD and AIE compute remain untested; hardware submission is blocked pending the Rust-only artifact/compiler gate, local installed-package confirmation and separate owner approval.
 
 ## Phase 4 — Rust-only model and artifact compiler pipeline
 
@@ -242,13 +242,14 @@ Append entries; do not replace earlier evidence.
 ## Current handoff — 2026-12-01
 
 - **Branch:** `development`
-- **Last known verified remote commit at audit start:** `2f21dad304a0a20878b7c483d28df071922c0843`; branch pointer not independently queried.
-- **Latest substantive plan commit before this handoff update:** `3f705ca4a96bdcfeb0298a9411ea4ff661dffb14` (`docs: specify locked Cargo verification in ZERO plan`).
-- **Working tree:** local checkout state unavailable through the GitHub connector; remote file commits verified
-- **CI:** workflow definition now includes policy guard, fmt, tests, Clippy and shell syntax; combined status and workflow-run queries for `c565094` returned empty; CI execution remains unverified
-- **Tests:** `cargo test --workspace` not run; no NPU hardware command submitted
-- **Completed evidence:** source audit report `docs/research/RUST-XRT-C-API-FEASIBILITY.md`; L0 no-go for current MLIR_AIE overlay executor
-- **Next exact action:** run `cargo fmt --all -- --check`, `cargo test --workspace`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and `bash scripts/check-rust-only-policy.sh` from a local checkout or confirmed GitHub Actions run. Then run `zero-npu-probe` in default sysfs-only mode. Do not use `--allow-transient-npu-resume` or submit any command ioctl until the user explicitly approves that hardware query.
+- **Last user-verified local/remote commit before this documentation update:** `c77f90fa25e7b7b9bf15170fc4533453de6d4534`
+- **Remote documentation:** direct ioctl feasibility report, ABI-map addendum, checklist and plan updates have been committed to `development`; pull the latest remote branch before continuing locally
+- **Working tree:** user verified clean at `c77f90f` before these remote documentation commits; local checkout is now behind the documentation branch until pulled
+- **CI:** workflow definition includes policy guard, fmt, tests, Clippy and shell syntax; actual GitHub Actions execution remains unverified
+- **Local checks:** 8/8 Rust tests, Clippy with warnings denied, Rust-only policy script, shell syntax, formatting and diff checks passed on 2026-12-01
+- **Hardware evidence:** one explicitly approved metadata-only GET_INFO query returned 5×6 AIE metadata, AIE 1.1; no BO/HWCTX/CU/EXEC_CMD or inference
+- **Phase 3 source review:** exact v6.18.65 handlers inspected; direct ioctl path structurally plausible, but artifact/compiler and local installed-kernel package confirmation remain unresolved
+- **Next exact action:** pull the latest `development` documentation, then confirm the installed kernel/package using the read-only host commands requested in the handoff. Continue Rust-only artifact/emitter research. Do not create a BO/context or submit a command until Phase 3/4 gates pass and the owner separately approves the exact hardware test.
 
 ## Session handoff template
 
