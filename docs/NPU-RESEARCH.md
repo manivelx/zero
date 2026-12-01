@@ -72,13 +72,28 @@ Arch/CachyOS package research also found a potentially dangerous version mismatc
 
 A community CachyOS guide demonstrates a userspace-only XDNA plugin build that avoids replacing the in-tree driver on a different, XDNA2 machine. This is a useful packaging pattern, not proof of XDNA1/Phoenix compatibility.
 
+## ZERO Rust-only runtime source audit (2026-12-01)
+
+A source-level PoC-0 report is maintained at [Rust/XRT C API feasibility](research/RUST-XRT-C-API-FEASIBILITY.md).
+
+Key result:
+- XRT 2.21.75's C API includes device, buffer, PL-kernel and legacy AIE-graph entry points.
+- The current MLIR_AIE overlay executor examined in RLX uses `register_xclbin + xrt::hw_context + xrt::kernel`; the inspected XRT headers expose those modern context/kernel interfaces as C++ classes without matching C entry points.
+- RLX's source comments report that the plain C `load_axlf` route returns “Operation not supported” on `amdxdna`. This is third-party evidence, not a reproduction on the ZERO host.
+- Therefore L0 is a no-go for the current MLIR_AIE overlay executor. This does not prove all XRT C APIs are unusable; a separate graph-style artifact path would need its own proof.
+- The next Rust-native execution candidate is direct `amdxdna` ioctls. RLX's direct Phoenix path is reported parked due to a command that never completed, but it uses a kernel 7.0 header while ZERO runs 6.18.65. Do not port its ABI blindly.
+- The exact Linux 6.18.65 UAPI was compared with the AMD XDNA 2.21.75 UAPI mirror. There are ioctl, QoS, KMQ/UMQ and BO-semantics differences that require an exact source-level ABI map.
+- The AMD XDNA 2.21.75 build script writes to global Git config unless isolated/patched and defaults its install prefix to `/opt/xilinx/xrt`. Do not run it unmodified. `-nokmod` is not a blanket no-side-effect guarantee.
+
+No XRT packages were installed and no build, ioctl submission, driver, firmware, boot or system change was performed during this source audit.
+
 ## Recommended path
 
 1. Keep the existing kernel driver, firmware, boot configuration and desktop untouched.
 2. Read-only inspect installed package versions, firmware files, render permissions, memlock and XRT library paths.
-3. Select a mutually compatible XRT base + XDNA plugin/SHIM version for the existing in-tree driver. Prefer a userspace-only plugin path if supported; never replace amdxdna.ko as an exploratory step.
-4. Verify XRT enumeration and device identity.
-5. Run a minimal passthrough kernel, then a deterministic NPU kernel with CPU-reference comparison.
+3. Continue the direct Rust ioctl source audit against the exact 6.18.65 kernel implementation. Keep XRT 2.21.75 only as a source/diagnostic comparison candidate until a specific reason to build it is documented.
+4. If a userspace XRT comparison build is later approved, isolate its prefix and global Git config; do not run the AMD build script unmodified.
+5. Verify device identity and ABI before any command submission. Enumeration alone is not execution proof.
 6. Run a minimal neural model with every learned operation (including activation) on the NPU. Host-side audio DSP is permitted; host-side neural layers/activations are not.
 7. Test INT8 specifically. If the exact NPU1 toolchain does not support the needed INT8 operator set reliably, evaluate a supported precision such as int16 or bfloat16. Do not silently relax the NPU-only requirement.
 
