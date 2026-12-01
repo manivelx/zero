@@ -10,7 +10,6 @@ const DRM_COMMAND_BASE: u32 = 0x40;
 const DRM_AMDXDNA_GET_INFO: u32 = 7;
 
 const QUERY_AIE_METADATA: u32 = 1;
-const QUERY_FIRMWARE_VERSION: u32 = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -50,20 +49,10 @@ pub struct AieMetadata {
     pub shim: AieTileMetadata,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Default, Debug)]
-pub struct FirmwareVersion {
-    pub major: u32,
-    pub minor: u32,
-    pub patch: u32,
-    pub build: u32,
-}
-
 const _: [(); 16] = [(); size_of::<GetInfo>()];
 const _: [(); 8] = [(); size_of::<AieVersion>()];
 const _: [(); 16] = [(); size_of::<AieTileMetadata>()];
 const _: [(); 64] = [(); size_of::<AieMetadata>()];
-const _: [(); 16] = [(); size_of::<FirmwareVersion>()];
 
 const fn ioc(direction: u32, kind: u32, number: u32, size: usize) -> u32 {
     (direction << 30) | ((size as u32) << 16) | (kind << 8) | number
@@ -115,12 +104,6 @@ pub fn query_aie_metadata(fd: RawFd) -> io::Result<AieMetadata> {
     query(fd, QUERY_AIE_METADATA)
 }
 
-/// Query the firmware version. This also passes through the kernel GET_INFO
-/// power-management path and may temporarily resume the NPU.
-pub fn query_firmware_version(fd: RawFd) -> io::Result<FirmwareVersion> {
-    query(fd, QUERY_FIRMWARE_VERSION)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,7 +114,6 @@ mod tests {
         assert_eq!(size_of::<AieVersion>(), 8);
         assert_eq!(size_of::<AieTileMetadata>(), 16);
         assert_eq!(size_of::<AieMetadata>(), 64);
-        assert_eq!(size_of::<FirmwareVersion>(), 16);
     }
 
     #[test]
