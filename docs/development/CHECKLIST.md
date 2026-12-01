@@ -21,9 +21,10 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.65-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
-| Direct Rust ioctl | ACTIVE RESEARCH | Upstream v6.18.65 handler/ABI map documented; exact CachyOS-patched source comparison remains; no ioctl has been issued |
+| Direct Rust ioctl | ACTIVE RESEARCH | CachyOS source tag `cachyos-6.18.65-1` confirmed; relevant UAPI/driver blob SHAs match upstream v6.18.65; no command ioctl issued |
 | NPU passthrough | NOT STARTED | No hardware command proof |
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
+| Read-only NPU metadata probe | IMPLEMENTED, NOT VERIFIED | Rust-only crate added; sysfs-only by default; opt-in GET_INFO may transiently resume NPU; not compiled or run |
 | Rust-only compiler/toolchain | BLOCKED | No fully Rust-only AIE emitter/compiler path demonstrated; Python-free C++ binaries are not approved |
 | Complete NPU classifier | NOT STARTED | No end-to-end model proof; NPU argmax/rejection unproven |
 | ZERO voice pipeline | NOT STARTED | No production audio-to-intent path |
@@ -51,7 +52,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [x] P1.4 Trace the inspected MLIR_AIE overlay sequence (`register_xclbin`, `hw_context`, `kernel`, BOs, run/wait) and compare it with the available C API; document the C-API gap.
 - [x] P1.5 Determine whether the C API exposes the modern hardware-context/MLIR_AIE kernel path: no matching C declarations were found; L0 is no-go for this executor.
 - [x] P1.6 Inspect AMD XDNA SHIM 2.21.75 host platform source and its context/BO/submit/wait ioctl sequence.
-- [ ] P1.7 **PARTIAL:** fetched upstream stable Linux `v6.18.65` UAPI and compared it with the AMD 2.21.75 mirror; exact CachyOS-patched kernel source/header still needs verification.
+- [x] P1.7 Verified the CachyOS package metadata at commit `d16eb41f38a434414c4c8e9bfdc5a1c3d7c81ed5` pins `CachyOS/linux@cachyos-6.18.65-1`; UAPI and relevant amdxdna driver file blob SHAs match upstream stable v6.18.65.
 - [x] P1.8 Inspect RLX XRT C++ shim and direct Rust ioctl backend. The shim uses modern C++ context/kernel APIs; the direct Phoenix path is reported parked.
 - [ ] P1.9 **PARTIAL:** RLX documents native `aiecc` + Peano invocation without Python, but its current AIE MLIR source still uses an IRON Python design step. ZERO's Rust emitter and complete Python-free dependency chain remain unverified.
 - [x] P1.10 Write `docs/research/RUST-XRT-C-API-FEASIBILITY.md` with source links, API matrix, ABI risks, strict language-policy decision and L0 go/no-go.
@@ -89,16 +90,17 @@ Status convention: unchecked until verified; never infer completion from intent 
 
 ## Phase 4 — Direct Rust ioctl research (PoC-2)
 
-- [ ] P4.1 **PARTIAL:** upstream stable `v6.18.65` UAPI and handler sources were inspected; exact CachyOS-patched source/header for `6.18.65-1-cachyos-lts` remains to be obtained and compared.
-- [x] P4.2 Map upstream v6.18.65 context/BO/sync/exec structures and required sequencing; report: `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`. Exact CachyOS patch comparison remains a separate prerequisite.
+- [x] P4.1 Identified the exact CachyOS kernel package source tag `cachyos-6.18.65-1` and verified relevant amdxdna UAPI/handler file blob SHAs against upstream stable v6.18.65. Local installed package version still needs confirmation.
+- [x] P4.2 Map the verified CachyOS/upstream v6.18.65 context/BO/sync/exec structures and required sequencing; report: `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`.
 - [ ] P4.3 **NOT AVAILABLE:** no XRT runtime was installed or run; XRT is not approved as a production dependency. Use its source as reference only.
-- [ ] P4.4 Implement a read-only Rust metadata probe only after exact CachyOS ABI review; `GET_INFO` may transiently resume the NPU.
+- [ ] P4.4 **IMPLEMENTED, NOT VERIFIED:** added `crates/zero-npu-probe`; default mode reads sysfs only, opt-in `--allow-transient-npu-resume` issues one AIE metadata GET_INFO query. Build/tests and local sysfs check remain.
 - [ ] P4.5 **UNVERIFIED:** RLX reports a direct Phoenix command-completion hang on its setup; its ABI is from kernel 7.0, not ZERO's CachyOS 6.18.65 host.
 - [ ] P4.6 Attempt isolated direct submission only after ABI and memory lifetime review.
 - [ ] P4.7 Record a go/no-go report; keep direct backend experimental until proven.
-- [x] P4.8 Inspect upstream ERT_START_NPU packet, CU-mask parsing, instruction address/size and syncobj completion path; record in `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`.
+- [x] P4.8 Inspect ERT_START_NPU packet, CU-mask parsing, instruction address/size and syncobj completion path; record in `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`.
+- [ ] P4.9 Run `cargo test -p zero-npu-probe` and `cargo test --workspace`; record actual output. No hardware ioctl is needed for these tests.
 
-**Phase 4 gate:** PARTIAL. Upstream v6.18.65 ABI/handler behavior is mapped, but the CachyOS patch set, Rust probe and Phoenix execution remain unverified. No ioctl submission or host change has occurred.
+**Phase 4 gate:** PARTIAL. Exact CachyOS source is verified and the Rust probe is authored, but the probe is not compiled/tested and direct Phoenix command execution remains unverified. No ioctl submission or host change has occurred.
 
 ## Phase 5 — NPU operators and complete classifier (PoC-3/4)
 
@@ -201,7 +203,9 @@ Append entries; do not replace earlier evidence.
 | 2026-12-01 | Repository entry point | Updated README links and removed stale Python-worker architecture text | DONE | `307a565` | Links to the active plan/checklist |
 | 2026-12-01 | Baseline review | Existing repository docs and scripts inspected on `development`; Claude Rust-only review read | PARTIAL | — | No NPU inference evidence; CI and local Cargo tests not run in this session |
 | 2026-12-01 | PoC-0 source audit | XRT 2.21.75 headers/source, AMD XDNA SHIM 2.21.75, Linux v6.18.65 UAPI and RLX reference commit inspected; report: `docs/research/RUST-XRT-C-API-FEASIBILITY.md` | PARTIAL | `b748f51` | L0 no-go for current MLIR_AIE overlay; direct Rust ioctl L2 becomes next source-research priority; no hardware changes |
-| 2026-12-01 | Upstream kernel handler/ABI map | Reviewed v6.18.65 `amdxdna_ctx.c`, `amdxdna_gem.c`, `aie2_ctx.c`, `aie2_message.c`, `aie2_pci.c`, `npu1_regs.c` and UAPI; created `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` | PARTIAL | `c40e499` | NPU1 is KMQ; heap must be mapped before context; ERT_START_NPU and syncobj sequence documented; CachyOS patch comparison remains |
+| 2026-12-01 | Kernel handler/ABI map | Identified CachyOS source tag `cachyos-6.18.65-1`; relevant UAPI/amdxdna files have identical blob SHAs to upstream v6.18.65; created `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` | DONE (source review) | `93d268b` | NPU1 is KMQ; heap must be mapped before context; ERT_START_NPU and syncobj sequence documented; installed package still needs local confirmation |
+| 2026-12-01 | Rust metadata probe | Added `zero-npu-probe` workspace crate with sysfs-only default and opt-in single GET_INFO AIE metadata query | PARTIAL | `8144f6d`, `c2e4fd1`, `7f733ba` | Not compiled or run; no hardware ioctl issued |
+| 2026-12-01 | Classification contract | Changed `NpuModelRunner` output from arbitrary `Vec<u8>` to typed `ClassId`, so only final class ID crosses to CPU | PARTIAL | `f52f20b`, `61fb6d4` | Rust tests not run; reinforces NPU-side logits/confidence/rejection/argmax policy |
 | 2026-12-01 | Commit status check | Queried combined status for the documentation commit and available commit-associated workflow runs | UNVERIFIED | `2f21dad` | No status contexts and no PR-associated runs returned; push-run result not established |
 
 ## Blockers and decisions
@@ -224,7 +228,7 @@ Append entries; do not replace earlier evidence.
 - **CI:** workflow definition inspected; latest combined status returned no contexts; push-triggered run remains unverified
 - **Tests:** `cargo test --workspace` not run; no NPU hardware command submitted
 - **Completed evidence:** source audit report `docs/research/RUST-XRT-C-API-FEASIBILITY.md`; L0 no-go for current MLIR_AIE overlay executor
-- **Next exact action:** obtain the exact CachyOS kernel source/header for `6.18.65-1-cachyos-lts` and compare it with `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`; then resolve a fully Rust-only compiler/artifact route. Do not submit an ioctl or change the host yet.
+- **Next exact action:** run `cargo test --workspace` and `cargo test -p zero-npu-probe` from a local checkout and record the results. Then run the probe in its default sysfs-only mode. Do not use `--allow-transient-npu-resume` or submit any command ioctl until the user explicitly approves that hardware query.
 
 ## Session handoff template
 
