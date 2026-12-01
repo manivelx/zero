@@ -19,7 +19,7 @@ Research snapshot: 2026-11-30. Hardware target: Ryzen 7 8700F, PCI device 1022:1
 Repository: https://github.com/amd/IRON
 License: Apache-2.0.
 
-AMD describes IRON as a Python programming API for Ryzen AI NPUs built on MLIR-AIE. Its documented hardware support includes NPU1 (Phoenix/Hawk Point, AIE2) and NPU2. It provides operators, graphs, model applications and per-device tuning. The repository's model table lists Llama 3.2 1B/3B, Granite and EmbeddingGemma on NPU1; Gemma 4's NPU1 audio/vision towers are not listed as tested, while the text decoder is.
+AMD describes IRON as a Python programming API for Ryzen AI NPUs built on MLIR-AIE. Its documented hardware support includes NPU1 (Phoenix/Hawk Point, AIE2) and NPU2. It provides operators, graphs, model applications and per-device tuning. This is research reference only; ZERO does not use IRON or Python. The repository's model table lists Llama 3.2 1B/3B, Granite and EmbeddingGemma on NPU1; Gemma 4's NPU1 audio/vision towers are not listed as tested, while the text decoder is.
 
 Source inspection found a Conv2d graph in iron/common/feature_map.py and a Gemma 4 audio tower in iron/applications/gemma4/audio.py. The inspected Conv2d implementation converts weights to bfloat16 and composes GEMM/copy operations. IRON identifies bfloat16 as its main data type. This is strong evidence for convolutional/audio graph building blocks, but does not prove an INT8 end-to-end command classifier on this machine.
 
@@ -30,7 +30,7 @@ IRON documentation says NPU1 dispatches model steps separately, unlike NPU2 full
 Repository: https://github.com/Xilinx/mlir-aie
 License: Apache-2.0 with LLVM exception for relevant toolchain components.
 
-MLIR-AIE provides MLIR dialects, dataflow/tile abstractions, DMA/ObjectFifo support, AIE kernel libraries, and the aiecc compilation pipeline. Peano is the LLVM-based AIE compiler backend. IRON exposes a higher-level Python API over this stack.
+MLIR-AIE provides MLIR dialects, dataflow/tile abstractions, DMA/ObjectFifo support, AIE kernel libraries, and the aiecc compilation pipeline. Peano is the LLVM-based AIE compiler backend. IRON exposes a higher-level Python API over this stack. These are source research references only; C++-implemented compiler binaries and Python APIs are not approved for ZERO.
 
 Official documentation describes compilation from an IRON design to MLIR, lowering, Peano compilation, xclbin/instruction artifacts, then XRT runtime binding.
 
@@ -38,7 +38,7 @@ Official documentation describes compilation from an IRON design to MLIR, loweri
 
 Repository: https://github.com/amd/xdna-driver
 
-The kernel driver alone is not the complete userspace stack. The XRT base runtime and XDNA plugin/SHIM are required to expose and execute NPU workloads. AMD's repository supports Arch Linux and describes Arch PKGBUILDs for XRT and the XDNA plugin.
+The conventional AMD userspace stack pairs the kernel driver with the XRT base runtime and XDNA plugin/SHIM. However, XRT and the SHIM are C++-implemented and are not approved in ZERO's production dependency chain under the strict Rust-only policy. AMD's repository remains useful as a source reference for the kernel ioctl sequence.
 
 Version matching matters. AMD's driver repository warns that mismatched XRT SHIM, kernel driver and NPU firmware can cause missing ioctl support, enumeration failures or command aborts. Firmware must never be replaced speculatively.
 
@@ -96,7 +96,7 @@ No XRT packages were installed and no build, ioctl submission, driver, firmware,
 ## Recommended path
 
 1. Keep the existing kernel driver, firmware, boot configuration and desktop untouched.
-2. Read-only inspect installed package versions, firmware files, render permissions, memlock and XRT library paths.
+2. Read-only inspect installed kernel/package version, firmware files, PCI identity, render permissions and memlock. Do not install XRT.
 3. Continue the direct Rust ioctl source audit against the exact CachyOS kernel implementation. Use XRT 2.21.75 only as a source reference; do not build or install it under the current strict language policy.
 4. Resolve the Rust-only AIE emitter/compiler path. Python-free C++ binaries are not approved.
 5. Verify device identity and ABI before any command submission. Enumeration alone is not execution proof.
@@ -119,7 +119,7 @@ Candidate: a compact audio command classifier using deterministic log-Mel featur
 - Linux v6.18 amdxdna source: https://github.com/torvalds/linux/tree/v6.18/drivers/accel/amdxdna
 - CachyOS XRT plugin package: https://packages.cachyos.org/package/extra/x86_64/xrt-plugin-amdxdna
 
-## Host-specific follow-up: userspace-only runtime candidate (2026-11-30)
+## Historical host-specific follow-up: XRT userspace candidate (2026-11-30; superseded by Rust-only policy)
 
 The user supplied a second diagnostic confirming:
 - `/sys/bus/pci/devices/0000:14:00.1/fw_version` = `1.5.2.380`.
@@ -130,23 +130,21 @@ The user supplied a second diagnostic confirming:
 - User memlock soft limit is 8192 KB.
 - Repository packages currently offer XRT 2.25.0 and XDNA plugin 2.21.75; neither is installed. There are no cached XRT packages.
 
-### Updated runtime path
+### Superseded XRT proposal — not authorized
 
-Do not install the repository package pair as-is. Do not use the standard AMD Arch plugin PKGBUILD/install hook: the current upstream install hook invokes DKMS, unloads the in-tree `amdxdna` module, reloads it, and configures udev.
+The earlier research considered matching XRT 2.21.75 + amd/xdna-driver 2.21.75 source and a userspace-only `-nokmod` build. That proposal is superseded by the owner's strict Rust-only policy and the PoC-0 source audit:
+- XRT's C API does not expose the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` executor flow examined in RLX.
+- XRT and its AMD XDNA SHIM are C++-implemented dependencies and are not approved for ZERO production.
+- The AMD 2.21.75 build script also writes to global Git config unless isolated/patched and defaults to `/opt/xilinx/xrt`.
+- `-nokmod` is not a blanket no-side-effect guarantee.
+- Do not build, install, link or execute XRT unless the owner explicitly grants a third-party C++ exception.
 
-A safer first candidate is the **matching XRT 2.21.75 + amd/xdna-driver 2.21.75 source family**, built without a kernel module:
-- XRT's 2.21.75 release notes state that the source archive was assembled from XRT tag 2.21.75 and xdna-driver tag 2.21.75.
-- AMD `build/build.sh` documents `-nokmod`; the option sets `SKIP_KMOD`, avoids kernel-module build, and skips the build script's firmware synchronization path.
-- Build the XRT NPU-only userspace and the XDNA SHIM into a user-owned isolated prefix under `~/Downloads/zero-npu-lab`. Do not install into `/opt`, use sudo, or extract archives at filesystem root.
-- This is only a compatibility experiment. It is not yet known whether XRT/SHIM 2.21.75 can execute against this exact 6.18.65 in-tree driver and firmware 1.5.2.380.
+The current runtime research direction is direct Rust `amdxdna` ioctls against the verified CachyOS `cachyos-6.18.65-1` kernel source. No ioctl submission has been made. See [the ABI map](research/AMDXDNA-6.18.65-ABI-MAP.md).
 
-A community CachyOS build guide demonstrates the `-nokmod` approach on a different XDNA2 machine; use it only as a packaging/build reference. A separate XDNA1 project reports a working XRT 2.21.75 stack with the in-tree driver, but its kernel and firmware versions differ from this host. These are supporting examples, not validation of this host.
+### Existing lab preparation
 
-### Safe lab preparation
-
-Added:
-- `scripts/zero-npu-userspace-preflight.sh`: read-only report of build prerequisites, NPU identity, XRT state, free space, and limits.
-- `docs/NPU-USERSPACE-LAB.md`: pinned source-build plan, isolation rules, forbidden actions, and stop conditions.
+- `scripts/zero-npu-userspace-preflight.sh` remains a read-only diagnostic.
+- `docs/NPU-USERSPACE-LAB.md` is retained as historical source/build research and explicitly marks the XRT build procedure unauthorized.
 
 ### Sources for this follow-up
 
