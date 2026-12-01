@@ -14,9 +14,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Enforce Rust-only source and dependency policy
+        run: bash scripts/check-rust-only-policy.sh
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
       - name: Test fail-closed NPU policy
         run: cargo test --workspace
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Check diagnostic shell syntax
         run: |
-          bash -n scripts/zero-npu-diagnose.sh
-          bash -n scripts/zero-npu-userspace-preflight.sh
+          for script in scripts/*.sh; do
+            bash -n "$script"
+          done
