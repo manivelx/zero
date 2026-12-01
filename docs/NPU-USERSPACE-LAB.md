@@ -34,17 +34,27 @@ bash scripts/zero-npu-userspace-preflight.sh
 
 It only reports toolchain/dependency availability, free disk space, NPU identity, current XRT state, and memlock limits. It does not install packages, clone sources, change permissions, alter limits, reload drivers, or touch firmware.
 
+## Updated decision and build-script safety note (2026-12-01)
+
+The source audit in [Rust/XRT C API feasibility](research/RUST-XRT-C-API-FEASIBILITY.md) found that XRT's C API does not expose the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` sequence used by the inspected overlay executor. Therefore this lab is **not** the approved production inference path. Do not build/install XRT merely to continue that executor path. XRT may be used later as a diagnostic comparison only if the reason and scope are documented.
+
+The exact `amd/xdna-driver@2.21.75/build/build.sh` source also has important side effects:
+- It runs `git config --global --add safe.directory '*'` during CMake generation.
+- Its default install prefix is `/opt/xilinx/xrt`.
+- `-nokmod` skips the kernel-module build/firmware-sync branch, but does not mean the entire script is read-only or has no downloads/package staging.
+
+**Do not run the unmodified script.** If a separate userspace comparison build is later approved, first remove/isolate the global Git configuration write in a disposable checkout, set an explicit prefix under `~/Downloads/zero-npu-lab`, inspect every CMake/package step, and verify the staged archive before extraction. Never use sudo. This note does not authorize a build or install.
+
 ## Build procedure after preflight review
 
 The build must stay under `~/Downloads/zero-npu-lab` and must not run as root.
 
-1. Clone AMD `xdna-driver` at tag `2.21.75`; initialize the XRT submodule pinned by that tag. Do not update submodules to arbitrary HEADs.
+1. Only after the userspace comparison build is separately justified, clone AMD `xdna-driver` at tag `2.21.75`; initialize the XRT submodule pinned by that tag. Do not update submodules to arbitrary HEADs.
 2. Inspect the resolved XRT submodule commit and both build scripts before compiling.
 3. Build XRT's NPU-only userspace with an isolated install prefix under the lab directory:
    `./build.sh -npu -opt -disable-werror -j "$(nproc)" -install_prefix "$LAB_PREFIX"`
 4. Install XRT into that user-owned prefix only; do not use `sudo`, `make install` to `/opt`, or system package installation.
-5. Source the isolated prefix's setup script and build the plugin:
-   `./build.sh -release -nokmod -j "$(nproc)" -install_prefix "$LAB_PREFIX"`
+5. Source the isolated prefix's setup script and build the plugin only after removing/isolating the global Git config write. Use `-release -nokmod` and an explicit lab prefix; inspect the complete script and CMake/package flow first.
 6. Inspect the generated archive contents before extracting. Extract only userspace libraries/tools into the lab prefix. Never extract an archive at filesystem root.
 7. Run `xrt-smi examine` using only the isolated prefix's environment. Check that it identifies `RyzenAI-npu1` at `0000:14:00.1`.
 8. Run the least-invasive runtime validation available. Record exact XRT, SHIM, kernel driver, and firmware versions.
