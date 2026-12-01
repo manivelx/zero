@@ -66,8 +66,13 @@ impl fmt::Display for IdentityError {
 
 impl Error for IdentityError {}
 
+/// The only classification value allowed across the NPU boundary. Logits,
+/// confidence, rejection and argmax must already have been processed on-device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClassId(pub u16);
+
 /// A backend error is opaque to the policy layer. The adapter must preserve
-/// the original XRT/IRON error and must never retry on a different provider.
+/// the original kernel/runtime error and must never retry on a different provider.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackendError {
     pub code: String,
@@ -86,7 +91,9 @@ impl Error for BackendError {}
 /// Implementations must execute every model operation on the validated NPU.
 pub trait NpuModelRunner {
     fn identity(&self) -> Result<DeviceIdentity, BackendError>;
-    fn run_model(&mut self, input: &[u8]) -> Result<Vec<u8>, BackendError>;
+    /// Execute the complete model and final classification on the NPU.
+    /// Only the final NPU-selected class ID may be returned to the CPU.
+    fn run_model(&mut self, input: &[u8]) -> Result<ClassId, BackendError>;
 }
 
 #[derive(Debug)]
@@ -129,7 +136,7 @@ impl<B: NpuModelRunner> NpuOnlyEngine<B> {
 
     /// Dispatch once to the configured XDNA backend. Any failure is returned
     /// to the caller; this method intentionally contains no retry/fallback.
-    pub fn infer(&mut self, input: &[u8]) -> Result<Vec<u8>, InferenceError> {
+    pub fn infer(&mut self, input: &[u8]) -> Result<ClassId, InferenceError> {
         self.backend
             .run_model(input)
             .map_err(InferenceError::ExecutionFailed)
@@ -142,7 +149,7 @@ mod tests {
 
     struct FakeRunner {
         identity: Result<DeviceIdentity, BackendError>,
-        output: Result<Vec<u8>, BackendError>,
+        output: Result<ClassId, BackendError>,
         calls: usize,
     }
 
@@ -151,7 +158,7 @@ mod tests {
             self.identity.clone()
         }
 
-        fn run_model(&mut self, _input: &[u8]) -> Result<Vec<u8>, BackendError> {
+        fn run_model(&mut self, _input: &[u8]) -> Result<ClassId, BackendError> {
             self.calls += 1;
             self.output.clone()
         }
@@ -172,7 +179,7 @@ mod tests {
     fn ok_runner() -> FakeRunner {
         FakeRunner {
             identity: Ok(phoenix_identity()),
-            output: Ok(vec![1, 2, 3]),
+            output: Ok(ClassId(3)),
             calls: 0,
         }
     }
@@ -221,6 +228,6 @@ mod tests {
     #[test]
     fn returns_npu_output_on_success() {
         let mut engine = NpuOnlyEngine::initialize(ok_runner()).unwrap();
-        assert_eq!(engine.infer(&[0, 1]).unwrap(), vec![1, 2, 3]);
+        assert_eq!(engine.infer(&[0, 1]).unwrap(), ClassId(3));
     }
 }
