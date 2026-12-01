@@ -171,6 +171,8 @@ Work:
 - Implement Rust-side artifact validation and deterministic packaging.
 - Define the exact Rust-owned representation for AIE partition/PDI data, instruction streams, BO layouts and ERT command packets.
 - Treat the compiled workload as separate products: Phoenix XDNA array overlay (stream-switch configuration plus compute-tile ELF) and ERT `ctrlcode` (a sequence of `XAie_TxnOpcode` operations); include a versioned runtime manifest and package contract.
+- Use `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md` as the pinned source map: LLVM-AIE confirms ELF32/AIE2 identifiers; MLIR-AIE/aie-codegen provides a pinned Phoenix TXN v0.1 reference; CDO/PDI packaging and target-firmware acceptance remain unresolved.
+- Start the offline, dependency-free `zero-aie-elf` Rust reader. Its initial scope is bounded ELF32 little-endian structural parsing and AIE2 identity rejection; it is not a writer, linker, loader or hardware-acceptance test.
 - Reconcile Phoenix geometry as 5 columns × 4 compute rows + 1 memory row + 1 shim row (metadata reports 5×6 total rows); do not call it a 5×6 compute array.
 - Implement AIE representation emission and the required compiler/assembler path in Rust.
 - Do not invoke C++-implemented Peano/aiecc, Python IRON, Python wrappers or vendor C++ binaries.
@@ -183,6 +185,7 @@ Acceptance gate:
 - The validated artifact set includes tile ELF, overlay/configuration, ctrlcode/TXN and the runtime manifest/package contract; ELF alone is insufficient.
 - The complete compiler/emitter path is Rust-only and introduces no C++/Python dependency.
 - Artifact hashes, NPU generation, precision, shapes and feature configuration are verified.
+- The ELF reader rejects malformed/out-of-bounds structures, non-ELF32/non-little-endian inputs, wrong machine IDs and non-AIE2 architecture flags; structural parsing is not described as firmware-loader acceptance.
 - If a Rust-only compiler path is not yet achievable, the phase remains BLOCKED; do not use a C++/Python compiler as a shortcut.
 
 ### Phase 5 — Rust NPU transport proof (PoC-1 hardware)
