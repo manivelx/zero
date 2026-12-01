@@ -232,6 +232,8 @@ Append entries; do not replace earlier evidence.
 
 | 2026-12-01 | Phase 4 workload manifest contract | Added `docs/specs/ARTIFACT-MANIFEST-v0.1.md` covering Phoenix target identity, separate tile ELF/overlay/ctrlcode/PDI products, runtime and tensor ABI, NPU-side final classification, integrity, provenance and unresolved fields | SPECIFIED — NOT IMPLEMENTED | `bca7962b39ec3f91e2d61671f8d694ff97235560` | Draft contract only; no parser, compiler output, hardware artifact or command submission |
 | 2026-12-01 | Phoenix AIE2 format research and ELF reader prototype | Added `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md`; pinned LLVM-AIE and MLIR-AIE/aie-codegen source revisions; added dependency-free `zero-aie-elf` reader and synthetic structural tests | RESEARCHED; CODE ADDED, LOCAL TESTS PENDING | pending follow-up docs commit | ELF identifiers source-confirmed; Phoenix binary fixture located but not imported; TXN firmware acceptance and CDO/PDI formats remain unresolved; no hardware operations |
+| 2026-12-01 | Phoenix AIE2 binary-format research | Added `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md`; pinned LLVM-AIE target identifiers and MLIR-AIE/aie-codegen TXN v0.1 source; located Phoenix NPU1 ELF fixture candidate | RESEARCH COMPLETE FOR READER SCOPE; CDO/PDI AND FIRMWARE GAPS OPEN | `c5c0326`, `126420c`, `6819186` | ELF candidate blob SHA `71a94363e86a26b7aaf26bba96ce4ad9999a47af` (7,568 bytes); bytes not yet imported; no third-party code copied |
+| 2026-12-01 | Rust ELF32 reader prototype | Added dependency-free `zero-aie-elf` workspace crate with ELF32 LE table parsing, AIE2 identity validation and 5 synthetic tests | CODE ADDED; LOCAL TESTS PENDING | `dd01ead`, `b4fc7da`, `d21fa3c`, `2097b98` | No ELF writer, symbols/relocations, real Phoenix fixture test or firmware-loader claim |
 | 2026-12-01 | Phase 3 pinned kernel-handler review | Fetched and inspected exact `gregkh/linux@v6.18.65` UAPI, context, GEM, AIE2 context/message, ERT and NPU1 descriptor sources; inspected AMD XDNA SHIM `2.21.75` host path; report: `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md` | CONDITIONAL GO FOR RESEARCH; HARDWARE SUBMISSION BLOCKED | pending documentation commit | Heap/mmap ordering, 32 KiB BO alignment, PDI BO type, CU config, ERT_START_NPU, 4095 arg limit, syncobj timeline and SHIM ABI mismatch documented; no BO/HWCTX/CU/EXEC_CMD issued |
 
 ## Blockers and decisions
@@ -249,12 +251,12 @@ Append entries; do not replace earlier evidence.
 ## Current handoff — 2026-12-01
 
 - **Branch:** development
-- **Last user-verified local/remote commit before source/compiler research docs:** 741051cd3c74c771dce2d2c7136c8084bc3a15e6
-- **Remote documentation:** kernel 6.18.66 revalidation and strict-Rust AIE artifact research reports have been committed to development; pull the latest branch before local work
+- **Last user-confirmed local checkout:** `5ed4e4d7d008663e53465860232151ac31a461ff` (user pulled at 2026-12-01 16:29 UTC); subsequent research/parser commits require another pull
+- **Current remote HEAD at this handoff:** `6819186c24c37abd79afb6448fb9817a0d5144f3`; contains manifest v0.1 clarification, Phoenix binary-format research, and `zero-aie-elf` parser prototype. User's local checkout is behind this HEAD until pulled
 - **Kernel:** running and installed 6.18.66-1-cachyos-lts; module vermagic matches; XDNA driver bound to 0000:14:00.1
 - **Source:** CachyOS cachyos-6.18.66-1 tag exactly matches upstream v6.18.66 for all eight audited UAPI/driver files
 - **Kernel delta:** amdxdna_gem.c mmap/HMM lifecycle and aie2_ctx.c scheduler-pool implementation changed; ioctl UAPI, context submit path, AIE2 message/PDI path, ERT definitions, NPU1 descriptor and PCI driver are byte-identical
-- **Compiler research:** no complete strict-Rust Phoenix AIE2 compiler identified; RLX, xdna-emu and hipfire candidates fail policy or target requirements in different ways. Report: docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md
+- **Compiler research:** no complete strict-Rust Phoenix AIE2 compiler identified; RLX, xdna-emu and hipfire candidates fail policy or target requirements in different ways. Binary-format follow-up: `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md`; no CDO/PDI emitter or firmware-validated ctrlcode
 - **CI:** workflow definition includes policy guard, fmt, tests, Clippy and shell syntax; actual GitHub Actions execution remains unverified
 - **Local checks:** 8/8 Rust tests, Clippy with warnings denied, Rust-only policy script, shell syntax, formatting and diff checks passed on 2026-12-01
 - **Hardware evidence:** one explicitly approved metadata-only GET_INFO query returned 5×6 AIE metadata, AIE 1.1; no BO/HWCTX/CU/EXEC_CMD or inference
