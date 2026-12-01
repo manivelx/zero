@@ -33,11 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (index, section) in elf.sections().iter().enumerate() {
         println!(
             "section[{index}] {:<24} type={:#010x} offset={:#010x} size={:#010x} flags={:#010x}",
-            section.name,
-            section.section_type,
-            section.offset,
-            section.size,
-            section.flags
+            section.name, section.section_type, section.offset, section.size, section.flags
         );
     }
 
