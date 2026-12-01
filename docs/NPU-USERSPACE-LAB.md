@@ -36,7 +36,7 @@ It only reports toolchain/dependency availability, free disk space, NPU identity
 
 ## Updated decision and build-script safety note (2026-12-01)
 
-The source audit in [Rust/XRT C API feasibility](research/RUST-XRT-C-API-FEASIBILITY.md) found that XRT's C API does not expose the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` sequence used by the inspected overlay executor. Therefore this lab is **not** the approved production inference path. Do not build/install XRT merely to continue that executor path. XRT may be used later as a diagnostic comparison only if the reason and scope are documented.
+The source audit in [Rust/XRT C API feasibility](research/RUST-XRT-C-API-FEASIBILITY.md) found that XRT's C API does not expose the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` sequence used by the inspected overlay executor. XRT and its native runtime are C++-implemented dependencies and are **not approved** in ZERO's production dependency chain under the strict Rust-only policy. This lab is retained as historical source research only. Do not build, install, link or execute XRT unless the owner explicitly approves a third-party C++ exception.
 
 The exact `amd/xdna-driver@2.21.75/build/build.sh` source also has important side effects:
 - It runs `git config --global --add safe.directory '*'` during CMake generation.
@@ -45,9 +45,9 @@ The exact `amd/xdna-driver@2.21.75/build/build.sh` source also has important sid
 
 **Do not run the unmodified script.** If a separate userspace comparison build is later approved, first remove/isolate the global Git configuration write in a disposable checkout, set an explicit prefix under `~/Downloads/zero-npu-lab`, inspect every CMake/package step, and verify the staged archive before extraction. Never use sudo. This note does not authorize a build or install.
 
-## Build procedure after preflight review
+## Historical build procedure — NOT AUTHORIZED
 
-The build must stay under `~/Downloads/zero-npu-lab` and must not run as root.
+The following commands are retained only as historical research notes. They are not the current implementation plan and must not be run unless the owner explicitly approves a third-party C++ diagnostic dependency. The build must stay under `~/Downloads/zero-npu-lab` and must not run as root.
 
 1. Only after the userspace comparison build is separately justified, clone AMD `xdna-driver` at tag `2.21.75`; initialize the XRT submodule pinned by that tag. Do not update submodules to arbitrary HEADs.
 2. Inspect the resolved XRT submodule commit and both build scripts before compiling.
@@ -83,7 +83,7 @@ Stop and report instead of improvising if:
 - XRT cannot enumerate the expected NPU;
 - firmware or command submission errors occur.
 
-A successful `xrt-smi examine` is only enumeration. It is **not** proof of NPU execution. The next gate is a deterministic NPU buffer/command test, followed by a real NPU neural operator and then an end-to-end model with every learned operation on the NPU.
+A successful `xrt-smi examine` is only enumeration. It is **not** proof of NPU execution. Under the current language policy, XRT is not approved for production even if enumeration succeeds. The next gate is a deterministic NPU buffer/command test, followed by a real NPU neural operator and then an end-to-end model with every learned operation on the NPU.
 
 ## References
 
