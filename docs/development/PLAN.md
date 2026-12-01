@@ -304,6 +304,9 @@ Acceptance gate:
 
 ## 5. Required test strategy
 
+- CI runs `cargo fmt --all -- --check`, `cargo test --workspace`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, shell syntax checks, and `scripts/check-rust-only-policy.sh`.
+- The policy script rejects non-Rust native/Python source/build files and a denylist of common C/C++/Python Cargo dependencies. It is a guardrail, not a substitute for auditing system-linked libraries and prebuilt binaries.
+
 - Unit tests for Rust contracts, state machines, manifests, parsers and skill authorization.
 - Integration tests with a fake NPU transport for host-independent behavior.
 - Hardware-in-loop tests for every NPU execution gate.
