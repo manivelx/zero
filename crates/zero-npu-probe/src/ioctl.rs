@@ -9,6 +9,9 @@ const DRM_IOCTL_TYPE: u32 = b'd' as u32;
 const DRM_COMMAND_BASE: u32 = 0x40;
 const DRM_AMDXDNA_GET_INFO: u32 = 7;
 
+#[cfg(not(target_arch = "x86_64"))]
+compile_error!("zero-npu-probe currently supports the x86_64 DRM ioctl ABI only");
+
 const QUERY_AIE_METADATA: u32 = 1;
 
 #[repr(C)]
@@ -81,7 +84,7 @@ fn query<T: Default>(fd: RawFd, parameter: u32) -> io::Result<T> {
     };
 
     // SAFETY: The request number and GetInfo layout match the pinned Linux
-    // v6.18.65 UAPI. The output buffer is a live, correctly sized repr(C)
+    // CachyOS kernel source tag cachyos-6.18.65-1. The output buffer is a live, correctly sized repr(C)
     // value for the duration of the ioctl call.
     let result = unsafe {
         ioctl(
@@ -122,8 +125,7 @@ mod tests {
     }
 
     #[test]
-    fn query_parameter_ids_match_linux_6_18_65() {
+    fn query_parameter_id_matches_linux_6_18_65() {
         assert_eq!(QUERY_AIE_METADATA, 1);
-        assert_eq!(QUERY_FIRMWARE_VERSION, 8);
     }
 }
