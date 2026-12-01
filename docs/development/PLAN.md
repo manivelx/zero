@@ -153,7 +153,7 @@ Work:
 
 Acceptance gate:
 - A Rust executable submits work through the explicitly selected Rust-native backend and obtains the correct deterministic output from the user's XDNA1 NPU.
-- No C++ shim or Python process is involved.
+- No C++ or Python source/runtime/compiler dependency is involved.
 - No unexplained driver errors, device hangs or host modifications.
 - If direct Rust ioctl or the Rust-only compiler path is blocked, document the exact gap and continue Rust-native research; do not add a C++ bridge or vendor C++ compiler.
 
