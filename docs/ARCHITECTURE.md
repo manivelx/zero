@@ -28,9 +28,9 @@ The worker has no API for selecting CPU/GPU providers. If the NPU is unavailable
 
 ### XDNA host backend (Rust)
 
-The XRT C API (L0) has been source-audited. It exposes device, buffer, PL-kernel and legacy AIE-graph entry points, but no matching C API for the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` overlay flow used by the inspected Phoenix executor. Therefore L0 is not the current MLIR_AIE inference backend. Keep it available for device discovery or a separately proven graph-style flow only.
+The XRT C API (L0) has been source-audited and has no matching C entry points for the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` overlay flow used by the inspected Phoenix executor. XRT's native runtime and the AMD SHIM are C++-implemented dependencies, so they are not approved in ZERO's production dependency chain under the strict language policy. Keep XRT as a source/reference comparison only; do not install or link it without a separate explicit owner exception.
 
-The next Rust-native execution candidate is direct `amdxdna` ioctl submission (L2), audited against the exact running kernel UAPI. A third-party RLX direct path reports a Phoenix command-completion hang and uses a newer kernel ABI; this is a risk signal, not a reproduced ZERO result. A third-party C++ shim is not an automatic fallback and requires a separate owner decision.
+The next Rust-native execution candidate is direct `amdxdna` ioctl submission (L2), audited against the exact CachyOS kernel UAPI. A third-party RLX direct path reports a Phoenix command-completion hang and uses a newer kernel ABI; this is a risk signal, not a reproduced ZERO result. No C++ shim or C++ compiler/runtime dependency is an automatic fallback.
 
 ### Compiler and artifact pipeline
 
@@ -46,9 +46,9 @@ The neural classifier emits a final bounded class/intent ID selected on the NPU.
 
 ## NPU execution stack
 
-Current host-runtime research direction: direct Rust `amdxdna` ioctl submission, subject to exact kernel 6.18.65 ABI review and a hardware proof. XRT 2.21.75 remains a source reference and possible diagnostic comparison tool; its C API is not approved for the current MLIR_AIE overlay executor.
+Current host-runtime research direction: direct Rust `amdxdna` ioctl submission, subject to exact CachyOS kernel ABI review and a hardware proof. XRT 2.21.75 remains a source reference only; it is not an approved production dependency.
 
-Candidate compiler path: Rust-authored AIE representation/emission plus pinned native compiler binaries, only if the complete build invocation is proven not to require Python. If not, compiler integration remains blocked pending a compliant path.
+Compiler path: Rust-authored AIE representation/emission and a Rust-only compiler/toolchain. Python-based IRON and C++-implemented Peano/aiecc binaries are not approved under the current policy. Compiler integration remains blocked until a compliant route is proven.
 
 - XRT/XDNA SHIM: host runtime, device buffers and command submission.
 - MLIR-AIE/Peano: possible compiler components; exact versions and Python-free invocation must be established.
