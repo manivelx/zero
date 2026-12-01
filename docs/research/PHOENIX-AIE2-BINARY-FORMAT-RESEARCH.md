@@ -102,7 +102,7 @@ MLIR-AIE pinned at commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` contains:
 - Size: 7,568 bytes.
 - Associated source test: `test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts.mlir`, which declares `aie.device(npu1_1col)` and a core on tile (0,2).
 
-This is a Phoenix/NPU1 fixture candidate, unlike AIE2P/Strix Halo samples. Binary bytes were not retrieved by the available GitHub text connector, so its header and section contents have not yet been independently inspected by ZERO. Do not yet label it a locally validated golden fixture.
+This is a Phoenix/NPU1 fixture candidate, unlike AIE2P/Strix Halo samples. Binary bytes were not yet imported into the ZERO repository. The fixture remains a candidate until its bytes are retrieved into an isolated research directory, its SHA-256 is independently checked, and its ELF header/sections are parsed by ZERO. Do not label it a validated hardware golden fixture.
 
 ### 3.3 ELF parser boundary
 
