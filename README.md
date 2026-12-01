@@ -2,11 +2,15 @@
 
 ZERO is a local-first, modular voice assistant. The first release is a direct voice-command assistant for Linux, not a conversational AI.
 
-## Non-negotiable inference policy
+## Non-negotiable implementation and inference policy
 
-All neural-network inference must execute exclusively on the AMD XDNA NPU. ZERO must never silently fall back to CPU, NVIDIA CUDA, another GPU, or another execution provider. CPU execution is permitted for ordinary deterministic work such as audio capture, VAD, DSP, buffering, parameter parsing, routing, and Linux system operations.
-
-If the supported NPU runtime or model is unavailable, inference fails closed with a clear diagnostic.
+- All ZERO-authored production source is Rust. No ZERO-authored C, C++ or Python.
+- The NPU worker is Rust; there is no Python inference worker or Python runtime in the production application.
+- Every learned neural operation executes exclusively on the AMD XDNA NPU, including confidence, rejection, argmax and final class selection.
+- CPU is limited to deterministic audio DSP, capture, feature extraction, routing, IPC and Linux system operations. It may read back the final small class/intent ID.
+- No CPU, NVIDIA GPU, CUDA, ROCm, Vulkan or other inference fallback is permitted.
+- If the expected NPU runtime or model is unavailable, inference fails closed with a clear diagnostic.
+- ZERO will first test Rust FFI to the XRT C API. No C++ shim is an automatic fallback; direct Rust ioctl research is the next path if the C API proves insufficient.
 
 ## Initial target
 
@@ -18,7 +22,7 @@ If the supported NPU runtime or model is unavailable, inference fails closed wit
 - BSPWM/X11 as the first desktop adapter, not a permanent dependency
 - PipeWire audio integration
 
-The initial hardware diagnostic confirmed the NPU PCI device, loaded amdxdna module, and accelerator node. It did not find xrt-smi or XRT libraries; actual NPU inference is not yet proven.
+The recorded hardware diagnostics confirmed the NPU PCI device, loaded amdxdna module and accelerator node. They did not prove NPU command execution or inference.
 
 ## v1 voice scope
 
@@ -26,19 +30,29 @@ The initial hardware diagnostic confirmed the NPU PCI device, loaded amdxdna mod
 - Direct command classification; no transcript requirement
 - Wake phrase: Hey Zero
 - Pre-recorded Nova voice confirmations
-- System, application, desktop, media, network, file, and developer skills
+- System, application, desktop, media, network, file and developer skills
 - Allowlisted operations, explicit confirmation for destructive/power actions, and OS-managed administrator authentication
+- No LLM dependency in v1
 
 ## Architecture direction
 
-- Rust for ZERO Core and system integration
-- An isolated NPU worker process for the experimental AMD Python toolchain
-- AMD XRT/XDNA userspace runtime + AMD IRON / MLIR-AIE / Peano as the leading NPU path, subject to local validation
+- Rust ZERO Core and Rust NPU Worker
+- Versioned Unix-domain IPC and typed skill contracts
+- Rust XRT C API integration as the first runtime investigation
+- Python-free compiler path required; compiler integration remains gated until verified
 - Desktop and distribution adapters behind stable interfaces
-- No LLM dependency in v1
+- All final neural classification remains on the NPU
 
 ## Development status
 
-P0 — NPU feasibility is in progress. The repository is being established around reproducible diagnostics, documented hardware/runtime compatibility, and a minimal NPU inference proof. No system-level driver, firmware, kernel, bootloader, or desktop changes are authorized by this project stage.
+P0 — Rust/XDNA feasibility is in progress. No NPU inference has been demonstrated on the target machine. Driver binding, device-node presence and runtime enumeration are not acceptance proof.
 
-See docs/ROADMAP.md, docs/ARCHITECTURE.md, and docs/NPU-RESEARCH.md.
+The active engineering branch is `development`.
+
+- [Development plan](docs/development/PLAN.md)
+- [Live development checklist](docs/development/CHECKLIST.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [NPU research ledger](docs/NPU-RESEARCH.md)
+- [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Confirmed product decisions](docs/USER-DECISIONS.md)
