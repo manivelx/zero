@@ -64,9 +64,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     if !allow_transient_resume {
         println!();
         println!("No ioctl was issued.");
-        println!(
-            "To query AIE metadata, rerun with {ACK_FLAG}."
-        );
+        println!("To query AIE metadata, rerun with {ACK_FLAG}.");
         println!("That query may temporarily resume the NPU, but it does not");
         println!("create buffers/contexts, submit commands, or change power policy.");
         return Ok(());
@@ -84,7 +82,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     let metadata = ioctl::query_aie_metadata(device.as_raw_fd())?;
     println!();
     println!("AIE metadata:");
-    println!("  array: {} columns × {} rows", metadata.columns, metadata.rows);
+    println!(
+        "  array: {} columns × {} rows",
+        metadata.columns, metadata.rows
+    );
     println!("  column size: {} bytes", metadata.column_size);
     println!(
         "  AIE version: {}.{}",

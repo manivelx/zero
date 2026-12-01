@@ -37,7 +37,9 @@ impl DeviceIdentity {
             });
         }
         if self.device_node != PHOENIX_ACCEL_NODE {
-            return Err(IdentityError::UnexpectedDeviceNode(self.device_node.clone()));
+            return Err(IdentityError::UnexpectedDeviceNode(
+                self.device_node.clone(),
+            ));
         }
         Ok(())
     }
@@ -123,7 +125,9 @@ pub struct NpuOnlyEngine<B: NpuModelRunner> {
 
 impl<B: NpuModelRunner> NpuOnlyEngine<B> {
     pub fn initialize(backend: B) -> Result<Self, InferenceError> {
-        let identity = backend.identity().map_err(InferenceError::DeviceUnavailable)?;
+        let identity = backend
+            .identity()
+            .map_err(InferenceError::DeviceUnavailable)?;
         identity
             .validate_phoenix_xdna1()
             .map_err(InferenceError::IdentityRejected)?;
@@ -222,7 +226,10 @@ mod tests {
             engine.infer(&[0]),
             Err(InferenceError::ExecutionFailed(_))
         ));
-        assert_eq!(engine.backend.calls, 1, "must dispatch once and never retry elsewhere");
+        assert_eq!(
+            engine.backend.calls, 1,
+            "must dispatch once and never retry elsewhere"
+        );
     }
 
     #[test]

@@ -65,8 +65,10 @@ const fn drm_iowr(number: u32, size: usize) -> c_ulong {
     ioc(IOC_READ | IOC_WRITE, DRM_IOCTL_TYPE, number, size) as c_ulong
 }
 
-const DRM_IOCTL_AMDXDNA_GET_INFO_REQUEST: c_ulong =
-    drm_iowr(DRM_COMMAND_BASE + DRM_AMDXDNA_GET_INFO, size_of::<GetInfo>());
+const DRM_IOCTL_AMDXDNA_GET_INFO_REQUEST: c_ulong = drm_iowr(
+    DRM_COMMAND_BASE + DRM_AMDXDNA_GET_INFO,
+    size_of::<GetInfo>(),
+);
 
 extern "C" {
     fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
