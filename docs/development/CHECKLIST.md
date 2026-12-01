@@ -20,8 +20,8 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Rust workspace foundation | PARTIAL | Workspace and `zero-npu-contract` exist; current branch/commit and full workspace test state must be rechecked |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.65-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
-| Rust XRT C API | NOT STARTED | No Rust FFI runtime proof |
-| Direct Rust ioctl | NOT STARTED | Phoenix direct path remains research only |
+| Rust XRT C API | SOURCE AUDIT: NO-GO FOR CURRENT MLIR_AIE OVERLAY | Modern `register_xclbin + hw_context + kernel` executor path has no matching C API declarations in inspected XRT 2.21.75 headers; no host execution test |
+| Direct Rust ioctl | NEXT RESEARCH PRIORITY | RLX reports Phoenix completion hang using a kernel 7.0 ABI; ZERO must audit exact 6.18.65 UAPI before implementation |
 | NPU passthrough | NOT STARTED | No hardware command proof |
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
 | Complete NPU classifier | NOT STARTED | No end-to-end model proof; NPU argmax/rejection unproven |
@@ -30,32 +30,32 @@ Status convention: unchecked until verified; never infer completion from intent 
 
 ## Phase 0 — Governance, baseline and repository audit
 
-- [ ] P0.1 Record current branch, HEAD SHA, working-tree state and repository remote.
-- [ ] P0.2 Inspect all current CI workflows and latest runs; record actual result and run URL/SHA.
-- [ ] P0.3 Run `cargo test --workspace` and record exact output.
-- [ ] P0.4 Audit all tracked source files for C, C++, Python, generated bindings and shell-out build steps.
-- [ ] P0.5 Audit Cargo dependencies, build scripts, native link dependencies, licences and transitive runtime requirements.
-- [ ] P0.6 Separate ZERO-authored source from third-party binary/library internals in the dependency inventory.
-- [x] P0.7 Align active architecture, ADR, P0 test plan, roadmap and README with the Rust-only worker and NPU-resident final classification policy.
-- [x] P0.8 Record the approved investigation order: Rust FFI to XRT C API first; no automatic C++ shim; direct Rust ioctl research if the C API is insufficient.
-- [ ] P0.9 Confirm scripts are read-only where documented and use user-owned paths only.
+- [ ] P0.1 Record current branch, HEAD SHA, working-tree state and repository remote. **PARTIAL:** remote branch is `development`; HEAD at audit start was `2f21dad304a0a20878b7c483d28df071922c0843`; local working-tree state is not exposed by the GitHub connector.
+- [ ] P0.2 Inspect all current CI workflows and latest runs; record actual result and run URL/SHA. **PARTIAL:** `.github/workflows/ci.yml` inspected; it runs workspace Cargo tests and shell syntax checks. No status contexts were returned for the latest docs commit; the available commit-run query returned no PR-associated runs. Push-run status remains unverified.
+- [ ] P0.3 Run `cargo test --workspace` and record exact output. **NOT RUN:** no local checkout/terminal execution was available through the GitHub repository connector.
+- [ ] P0.4 Audit all tracked source files for C, C++, Python, generated bindings and shell-out build steps. **PARTIAL:** reviewed workspace manifest, `zero-npu-contract` manifest/source, CI workflow, README and both diagnostic scripts; full tracked-tree inventory remains.
+- [ ] P0.5 Audit Cargo dependencies, build scripts, native link dependencies, licences and transitive runtime requirements. **PARTIAL:** workspace and contract manifests inspected; the current contract crate declares no external Cargo dependencies; full lockfile/build-script audit remains.
+- [ ] P0.6 Separate ZERO-authored source from third-party binary/library internals in the dependency inventory. **PARTIAL:** no third-party Cargo dependencies in the inspected contract crate; XRT/Peano/aiecc remain research-only dependencies pending full provenance/licence/build-chain audit.
+- [x] P0.7 Align active architecture, ADR, P0 test plan, roadmap, README, NPU research and userspace lab notes with the Rust-only worker and NPU-resident final classification policy.
+- [x] P0.8 Record the updated investigation order: XRT C API is no-go for the current MLIR_AIE overlay executor; direct Rust ioctl source audit is next; no automatic C++ shim.
+- [x] P0.9 Static source review of `zero-npu-diagnose.sh` and `zero-npu-userspace-preflight.sh` found no system writes; both are diagnostic-only. No script was executed in this session.
 
 **Phase 0 gate:** policy/docs agree; branch/CI baseline is recorded; dependency and source audit is complete.
 
 ## Phase 1 — Rust-to-XRT C API feasibility (PoC-0)
 
-- [ ] P1.1 Obtain exact XRT 2.21.75 source/tag and verify provenance.
-- [ ] P1.2 Inspect pinned XRT `xrt_device.h`, `xrt_bo.h`, `xrt_xclbin.h` and `xrt_kernel.h`.
-- [ ] P1.3 Enumerate exported C symbols and confirm exact signatures/types/error semantics.
-- [ ] P1.4 Trace device open, xclbin load, hardware-context creation, BO allocation/map/sync, run submission, wait and completion status.
-- [ ] P1.5 Determine whether the C API exposes the Phoenix/XDNA hardware-context path needed by the plugin.
-- [ ] P1.6 Inspect exact AMD XDNA plugin/SHIM source at the matching version.
-- [ ] P1.7 Inspect exact kernel 6.18.65 `amdxdna` UAPI and compare structures with the pinned userspace.
-- [ ] P1.8 Inspect RLX shim and backend source to identify why its authors use a C++ shim and which operations run on host.
-- [ ] P1.9 Audit the complete compiler/build invocation for Python runtime use and ZERO-authored non-Rust source.
+- [ ] P1.1 Obtain exact XRT 2.21.75 source/tag and verify provenance. **PARTIAL:** requested source files fetched at ref `2.21.75`; the XRT submodule commit pinned by `amd/xdna-driver@2.21.75` is not yet recorded.
+- [x] P1.2 Inspect XRT 2.21.75 device, BO, kernel, graph, deprecated C API and hardware-context headers.
+- [ ] P1.3 Header-level C API declarations/signatures reviewed; dynamic exported-symbol inventory and exact linked-library symbol verification remain.
+- [x] P1.4 Trace the inspected MLIR_AIE overlay sequence (`register_xclbin`, `hw_context`, `kernel`, BOs, run/wait) and compare it with the available C API; document the C-API gap.
+- [x] P1.5 Determine whether the C API exposes the modern hardware-context/MLIR_AIE kernel path: no matching C declarations were found; L0 is no-go for this executor.
+- [x] P1.6 Inspect AMD XDNA SHIM 2.21.75 host platform source and its context/BO/submit/wait ioctl sequence.
+- [x] P1.7 Fetch Linux `v6.18.65` `amdxdna_accel.h` and compare it with the AMD 2.21.75 UAPI mirror; record ioctl, QoS, KMQ/UMQ and BO-semantics differences.
+- [x] P1.8 Inspect RLX XRT C++ shim and direct Rust ioctl backend. The shim uses modern C++ context/kernel APIs; the direct Phoenix path is reported parked.
+- [ ] P1.9 **PARTIAL:** RLX documents native `aiecc` + Peano invocation without Python, but its current AIE MLIR source still uses an IRON Python design step. ZERO's Rust emitter and complete Python-free dependency chain remain unverified.
 - [ ] P1.10 Write `docs/research/RUST-XRT-C-API-FEASIBILITY.md` with source citations, API matrix, unresolved gaps and go/no-go.
 
-**Phase 1 gate:** a source-backed L0 API sufficiency decision; no C++ shim added.
+**Phase 1 gate:** PARTIAL. L0 no-go for the current MLIR_AIE overlay is source-backed; exact submodule provenance, exported-symbol verification and the complete Python-free compiler path remain open. No C++ shim was added.
 
 ## Phase 2 — Safe userspace runtime compatibility
 
@@ -88,11 +88,11 @@ Status convention: unchecked until verified; never infer completion from intent 
 
 ## Phase 4 — Direct Rust ioctl research (PoC-2)
 
-- [ ] P4.1 Read exact kernel 6.18.65 UAPI definitions and ioctl implementation.
-- [ ] P4.2 Map context/BO/sync/exec ioctl structures and required sequencing.
+- [x] P4.1 Read exact Linux `v6.18.65` `include/uapi/drm/amdxdna_accel.h`; kernel ioctl-handler implementation audit remains.
+- [ ] P4.2 **PARTIAL:** mapped the high-level context/BO/sync/exec structures and compared UAPI revisions; exact 6.18.65 kernel handler semantics and all ABI layouts remain.
 - [ ] P4.3 Capture ioctl sequence from a known-good XRT run if available.
 - [ ] P4.4 Implement a read-only Rust device-info probe.
-- [ ] P4.5 Document whether Phoenix firmware/kernel permits a direct Rust command path.
+- [ ] P4.5 **UNVERIFIED:** RLX reports a direct Phoenix command-completion hang on its setup; its ABI is from kernel 7.0, not ZERO's 6.18.65 host.
 - [ ] P4.6 Attempt isolated direct submission only after ABI and memory lifetime review.
 - [ ] P4.7 Record a go/no-go report; keep direct backend experimental until proven.
 
@@ -198,17 +198,29 @@ Append entries; do not replace earlier evidence.
 | 2026-12-01 | Policy alignment | Updated ADR, architecture, P0 test plan and roadmap | DONE | `1a988ef`, `8fe57a9`, `23a4c41`, `1356655` | Supersedes Python worker; requires NPU final classification |
 | 2026-12-01 | Repository entry point | Updated README links and removed stale Python-worker architecture text | DONE | `307a565` | Links to the active plan/checklist |
 | 2026-12-01 | Baseline review | Existing repository docs and scripts inspected on `development`; Claude Rust-only review read | PARTIAL | — | No NPU inference evidence; CI and local Cargo tests not run in this session |
-| 2026-12-01 | Commit status check | Queried combined status for README documentation commit | UNVERIFIED | `307a565` | No status contexts were returned; do not call CI green |
+| 2026-12-01 | PoC-0 source audit | XRT 2.21.75 headers/source, AMD XDNA SHIM 2.21.75, Linux v6.18.65 UAPI and RLX reference commit inspected; report: `docs/research/RUST-XRT-C-API-FEASIBILITY.md` | PARTIAL | `b748f51` | L0 no-go for current MLIR_AIE overlay; direct Rust ioctl L2 becomes next source-research priority; no hardware changes |
+| 2026-12-01 | Commit status check | Queried combined status for the documentation commit and available commit-associated workflow runs | UNVERIFIED | `2f21dad` | No status contexts and no PR-associated runs returned; push-run result not established |
 
 ## Blockers and decisions
 
 | ID | Status | Blocker / decision | Next action |
 |---|---|---|---|
-| B-001 | OPEN | Exact XRT 2.21.75 C API sufficiency for Phoenix hardware-context execution is unverified | Complete Phase 1 source audit |
+| B-001 | UPDATED | XRT C API has no matching C entry points for the current `register_xclbin + hw_context + kernel(MLIR_AIE)` executor flow | L0 no-go for this artifact path; retain only for discovery/legacy graph research |
 | B-002 | OPEN | Compiler invocation must be proven Python-free | Audit full compiler process/dependency chain in Phase 1 |
 | B-003 | OPEN | XRT/SHIM 2.21.75 compatibility with kernel 6.18.65 and firmware 1.5.2.380 is unverified | Complete Phase 2 isolated userspace compatibility test |
 | B-004 | OPEN | Full NPU-resident confidence/rejection/argmax composition is unproven | Complete Phase 5 operator proofs |
-| B-005 | OPEN | Direct Rust ioctl execution on Phoenix is unproven and reported parked by one third-party project | Complete Phase 4 source/evidence investigation |
+| B-005 | HIGH RISK | RLX direct Rust ioctl path reports Phoenix commands accepted but never completed; its ABI is based on kernel 7.0, unlike ZERO's 6.18.65 | Audit exact 6.18.65 ioctl handlers and derive a version-correct Rust ABI before any hardware probe |
+| B-006 | OPEN | Local `cargo test --workspace`, full tracked-source inventory and push-triggered CI result were not available through the GitHub connector session | Run the workspace tests and inspect CI from a local checkout or an actual push workflow run |
+
+## Current handoff — 2026-12-01
+
+- **Branch:** `development`
+- **HEAD at audit start:** `2f21dad304a0a20878b7c483d28df071922c0843`; documentation commits followed during this session
+- **Working tree:** local checkout state unavailable through the GitHub connector; remote file commits verified
+- **CI:** workflow definition inspected; latest combined status returned no contexts; push-triggered run remains unverified
+- **Tests:** `cargo test --workspace` not run; no NPU hardware command submitted
+- **Completed evidence:** source audit report `docs/research/RUST-XRT-C-API-FEASIBILITY.md`; L0 no-go for current MLIR_AIE overlay executor
+- **Next exact action:** inspect Linux v6.18.65 `amdxdna` ioctl handlers and NPU1 implementation; build a field-by-field Rust ABI map and compare it to XRT SHIM 2.21.75. Do not submit an ioctl or change the host yet.
 
 ## Session handoff template
 
