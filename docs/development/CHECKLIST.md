@@ -17,14 +17,14 @@ Status convention: unchecked until verified; never infer completion from intent 
 
 | Area | Status | Evidence / note |
 |---|---|---|
-| Rust workspace foundation | PARTIAL | Workspace contains `zero-npu-contract` and diagnostic-only `zero-npu-probe`; compile/test state remains unverified |
+| Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Local Rust formatting, workspace tests (8/8), Clippy and Rust-only policy checks passed on 2026-12-01; NPU inference remains unproven |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.65-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
 | Direct Rust ioctl | ACTIVE RESEARCH | CachyOS source tag `cachyos-6.18.65-1` confirmed; relevant UAPI/driver blob SHAs match upstream v6.18.65; no command ioctl issued |
 | NPU passthrough | NOT STARTED | No hardware command proof |
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
-| Read-only NPU metadata probe | IMPLEMENTED, NOT VERIFIED | Rust-only crate added; sysfs-only by default; opt-in GET_INFO may transiently resume NPU; not compiled or run |
+| NPU metadata probe | HARDWARE QUERY PASSED | Local Rust probe identified `0000:14:00.1` / `1022:1502` / `amdxdna`; one AIE metadata GET_INFO succeeded and returned 5×6, AIE 1.1; no BO/HWCTX/EXEC_CMD |
 | Rust-only compiler/toolchain | BLOCKED | No fully Rust-only AIE emitter/compiler path demonstrated; Python-free C++ binaries are not approved |
 | Complete NPU classifier | NOT STARTED | No end-to-end model proof; NPU argmax/rejection unproven |
 | ZERO voice pipeline | NOT STARTED | No production audio-to-intent path |
@@ -34,17 +34,17 @@ Status convention: unchecked until verified; never infer completion from intent 
 
 - [ ] P0.1 Record current branch, HEAD SHA, working-tree state and repository remote. **PARTIAL:** remote branch is `development`; last known verified remote commit at audit start was `2f21dad304a0a20878b7c483d28df071922c0843`; the branch pointer and local working-tree state were not independently exposed.
 - [ ] P0.2 Inspect all current CI workflows and latest runs; record actual result and run URL/SHA. **PARTIAL:** `.github/workflows/ci.yml` now runs the Rust-only policy guard, `cargo fmt`, workspace tests, Clippy and shell syntax checks. No status contexts or workflow runs were returned for the latest push; execution remains unverified.
-- [ ] P0.3 Run `cargo test --workspace` and record exact output. **NOT RUN:** no local checkout/terminal execution was available through the GitHub repository connector.
+- [x] P0.3 Run `cargo test --workspace --locked` locally. **PASS 2026-12-01:** 8 unit tests passed, 0 failed; doc tests 0.
 - [ ] P0.4 Audit all tracked source files for C, C++, Python, generated bindings and shell-out build steps. **PARTIAL:** reviewed workspace manifest, both Rust crate manifests/sources, CI workflow, README, policy guard and diagnostic scripts; full tracked-tree inventory remains.
 - [ ] P0.5 Audit Cargo dependencies, build scripts, native link dependencies, licences and transitive runtime requirements. **PARTIAL:** workspace and both crate manifests inspected; `Cargo.lock` contains only the two ZERO workspace crates and no external packages; full dependency graph/system-library audit remains.
 - [ ] P0.6 Separate ZERO-authored source from third-party binary/library internals in the dependency inventory. **PARTIAL:** no external Cargo dependencies in the two current workspace crates; `Cargo.lock` is committed and CI uses `--locked`; XRT/Peano/aiecc remain reference-only and unapproved; system-linked library audit remains.
 - [x] P0.7 Align active architecture, ADR, P0 test plan, roadmap, README, NPU research, userspace lab notes, ABI research and user decisions with the strict Rust-only worker/compiler policy and NPU-resident final classification policy.
 - [x] P0.8 Record the updated investigation order: XRT C API is no-go for the current MLIR_AIE overlay executor and its C++ runtime is not approved; direct Rust ioctl source audit is next; no C++/Python dependencies or shim.
 - [x] P0.9 Static source review of `zero-npu-diagnose.sh` and `zero-npu-userspace-preflight.sh` found no system writes; both are diagnostic-only. No script was executed in this session.
-- [x] P0.10 Change `zero-npu-contract` inference output from arbitrary `Vec<u8>` to typed `ClassId`, so logits/confidence cannot be returned to the CPU through the contract. Tests not yet run.
+- [x] P0.10 Change `zero-npu-contract` inference output from arbitrary `Vec<u8>` to typed `ClassId`, so logits/confidence cannot be returned to the CPU through the contract. **Verified 2026-12-01:** workspace tests passed, including contract tests.
 - [x] P0.11 Add `scripts/check-rust-only-policy.sh`, a no-external-dependency `Cargo.lock`, and CI gates for forbidden source/dependencies, Rust formatting, locked workspace tests, Clippy and shell syntax. The actual script passed `bash -n` plus positive and negative synthetic tests for forbidden source files and Cargo dependencies; GitHub CI result remains unverified.
 
-**Phase 0 gate:** PARTIAL. Policy/docs agree and CI guard is authored; branch pointer, local working tree, workflow execution, Cargo tests, full tracked-source inventory and full dependency audit remain open.
+**Phase 0 gate:** PARTIAL. Local fmt, workspace tests, Clippy and policy script pass; GitHub workflow execution, branch/working-tree confirmation, full tracked-source inventory and full dependency audit remain open.
 
 ## Phase 1 — Rust-to-XRT C API feasibility (PoC-0)
 
@@ -81,12 +81,12 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [x] P3.2 Map upstream/CachyOS context, BO, sync and EXEC_CMD structures and required sequence; see `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`.
 - [ ] P3.3 Compare the XRT 2.21.75 SHIM source sequence and RLX direct Rust implementation field-by-field as references only; do not build or link XRT.
 - [x] P3.4 Inspect ERT_START_NPU packet, CU-mask parsing, instruction address/size and syncobj timeline completion path; recorded in the ABI map.
-- [ ] P3.5 **IMPLEMENTED, NOT VERIFIED:** Rust-only `crates/zero-npu-probe` exists; default mode reads sysfs only, opt-in `--allow-transient-npu-resume` issues one AIE metadata GET_INFO query.
-- [ ] P3.6 Run `cargo test -p zero-npu-probe`, `cargo test --workspace` and formatting checks; record actual output.
+- [x] P3.5 Rust-only `crates/zero-npu-probe` compiled and ran locally. Default mode is sysfs-only; the explicitly approved `--allow-transient-npu-resume` mode issued exactly one AIE metadata GET_INFO query and returned valid metadata.
+- [x] P3.6 Local verification on 2026-12-01: `cargo fmt --all -- --check` PASS after formatting; `cargo test --workspace --locked` PASS (8/8); `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` PASS; `bash scripts/check-rust-only-policy.sh` PASS; `cargo run -p zero-npu-probe` sysfs-only PASS; acknowledged metadata query PASS.
 - [ ] P3.7 Confirm the installed kernel package version locally and verify it matches the source tag.
 - [ ] P3.8 Complete the direct Rust ioctl source go/no-go report, including the RLX Phoenix hang and remaining command/firmware risks.
 
-**Phase 3 gate:** PARTIAL. Exact source and ABI maps are documented; the Rust probe is authored but uncompiled/unrun, and direct command execution remains unproven. No command ioctl or host change has occurred.
+**Phase 3 gate:** PARTIAL. Exact source/ABI map and metadata-only hardware query are verified. The single GET_INFO ioctl succeeded and returned AIE metadata. No BO, HWCTX or EXEC_CMD ioctl was issued; command execution remains unproven. Installed package/source match and command-path source review remain open.
 
 ## Phase 4 — Rust-only model and artifact compiler pipeline
 
@@ -222,6 +222,8 @@ Append entries; do not replace earlier evidence.
 | 2026-12-01 | Rust-only CI guard | Added source/dependency denylist script, zero-external-dependency `Cargo.lock`, and locked CI format/test/Clippy/shell checks | SCRIPT CHECKED; CI UNVERIFIED | `3ce9792`, `68c8d17`, `2dc0624`, `df80418`, `0dae4e8`, `6e23f2d` | Actual script passed `bash -n` and synthetic pass/fail tests for forbidden source and dependency names; Cargo itself and GitHub workflow remain unverified |
 | 2026-12-01 | Classification contract | Changed `NpuModelRunner` output from arbitrary `Vec<u8>` to typed `ClassId`, so only final class ID crosses to CPU | IMPLEMENTED, NOT TESTED | `f52f20b`, `61fb6d4`, `bbcb0a1` | Rust tests not run; fail-closed test fixture updated to ClassId; reinforces NPU-side logits/confidence/rejection/argmax policy |
 | 2026-12-01 | Commit status check | Queried combined status for the documentation commit and available commit-associated workflow runs | UNVERIFIED | `2f21dad` | No status contexts and no PR-associated runs returned; push-run result not established |
+| 2026-12-01 | Local ZERO verification | User ran fmt, locked workspace tests, Clippy, Rust-only policy script, and sysfs-only probe on CachyOS | PASS | local checkout; HEAD to confirm | 8 tests passed; fmt passed after `cargo fmt --all`; Clippy and policy passed; probe identified `0000:14:00.1`, `1022:1502`, `amdxdna` |
+| 2026-12-01 | P0-B / P3.5 metadata hardware query | User ran `cargo run -p zero-npu-probe -- --allow-transient-npu-resume` after explicit approval | PASS — metadata query only | local checkout; HEAD to confirm | One GET_INFO AIE metadata query returned 5 columns × 6 rows, 504-byte column size, AIE 1.1; core/memory/shim metadata recorded; no BO/HWCTX/EXEC_CMD; no inference |
 
 ## Blockers and decisions
 
