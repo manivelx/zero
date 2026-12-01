@@ -10,8 +10,9 @@ No NPU inference has yet been demonstrated on this host.
 
 - PCI ID 1022:1502 is present at the expected BDF 0000:14:00.1.
 - The currently loaded in-tree amdxdna driver and firmware remain unchanged unless a separate approved change is made.
-- A mutually compatible XRT base runtime and XDNA plugin/SHIM are available as isolated userspace dependencies.
-- Rust can access the required XRT C API without a C++ shim, or the exact API gap is documented before considering direct Rust ioctl research.
+- The exact CachyOS `amdxdna` UAPI/source corresponding to `6.18.65-1-cachyos-lts` has been compared with upstream stable v6.18.65.
+- The direct Rust ioctl ABI, buffer lifetimes, ERT command packet and syncobj completion path are source-reviewed before any hardware submission.
+- XRT's C++ runtime, C++ shims, Python workers and C++/Python compiler binaries are not approved production dependencies.
 - Device access and memlock requirements are satisfied without broadening permissions unnecessarily.
 - The exact NPU generation/geometry is discovered from runtime metadata; it is not guessed from the CPU marketing name.
 - Any compiler path used by ZERO is audited for Python runtime execution and ZERO-authored C/C++.
@@ -22,17 +23,17 @@ No NPU inference has yet been demonstrated on this host.
 
 Record PCI identity, BDF, kernel, driver, firmware, device permissions, memlock, installed packages, XRT libraries and runtime versions. This is inventory only; it proves no execution.
 
-### P0-B: runtime enumeration
+### P0-B: device metadata query
 
-Pass criteria: the selected runtime reports the expected AMD XDNA device and architecture/geometry, and the PCI BDF matches the host diagnostic.
+Use read-only system inventory first. A future Rust `GET_INFO` metadata probe may temporarily resume the NPU through the kernel power-management path, even though it does not create a context or submit work; document that behavior and do not call mutating `SET_STATE` operations.
 
-Enumeration is not proof of command submission or inference.
+Pass criteria: the PCI BDF, VBNV, NPU1 identity and queried AIE metadata agree with the host diagnostic. Metadata query is not proof of command submission or inference.
 
 ### P0-C: minimal Rust transport command
 
-Use a Rust executable and the XRT C API to run a minimal passthrough/buffer command. Verify output bytes and completion state. No C++ shim or Python process may be involved.
+After a separate hardware-test approval, use a Rust executable and the direct `amdxdna` ioctl path to create the required heap/context, configure a minimal supported CU/PDI, submit one deterministic command and wait on the returned syncobj timeline. The command packet and buffer setup must match the exact host kernel ABI. No XRT runtime, C++ shim or Python process may be involved.
 
-Pass criteria: the command actually executes on the physical XDNA1 NPU and returns the expected result.
+Pass criteria: the command actually executes on the physical XDNA1 NPU and returns the expected result. Device open and metadata query alone do not pass this gate.
 
 ### P0-D: single neural operator
 
@@ -79,6 +80,11 @@ Every case must return a structured error and must not execute a neural model on
 - Cold and warm latency distributions over repeated runs.
 - Process CPU/RAM usage and, where supported, NPU power/telemetry.
 - Negative test output proving no result is returned when NPU access is denied.
+
+## Source research links
+
+- [Rust/XRT C API feasibility](research/RUST-XRT-C-API-FEASIBILITY.md)
+- [amdxdna 6.18.65 ABI map](research/AMDXDNA-6.18.65-ABI-MAP.md)
 
 ## Safety boundary
 
