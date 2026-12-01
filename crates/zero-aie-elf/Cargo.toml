@@ -1,0 +1,10 @@
+[package]
+name = "zero-aie-elf"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Dependency-free, read-only ELF32 parser and AIE2 identity validator for ZERO"
+
+[lib]
+name = "zero_aie_elf"
+path = "src/lib.rs"
