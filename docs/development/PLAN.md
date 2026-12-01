@@ -356,6 +356,9 @@ At the beginning of every ZERO work session:
 - Existing read-only scripts: `scripts/zero-npu-diagnose.sh` and `scripts/zero-npu-userspace-preflight.sh`.
 - Existing research and test docs record the Ryzen 7 8700F XDNA1 target and userspace-only investigation path.
 - Host evidence previously recorded: PCI ID `1022:1502`, BDF `0000:14:00.1`, `RyzenAI-npu1`, firmware `1.5.2.380`, kernel `6.18.65-1-cachyos-lts`, in-tree `amdxdna`, `/dev/accel/accel0`.
+- `zero-npu-probe` defaults to sysfs-only; its opt-in GET_INFO mode may transiently resume the NPU and has not been run.
+- `zero-npu-contract` exposes only a typed `ClassId` from inference; tests have not been run.
+- CI now declares formatting, workspace tests, Clippy, shell syntax and Rust-only policy checks; no successful workflow run has been verified.
 - No actual NPU inference has been demonstrated.
 - XRT C API source audit: no-go for the current MLIR_AIE overlay executor; see `docs/research/RUST-XRT-C-API-FEASIBILITY.md`.
 - Direct ioctl Phoenix support remains unproven; RLX reports a command-completion hang using a kernel 7.0 ABI, while ZERO targets kernel 6.18.65.
