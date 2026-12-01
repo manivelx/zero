@@ -36,8 +36,8 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P0.4 Audit all tracked source files for C, C++, Python, generated bindings and shell-out build steps.
 - [ ] P0.5 Audit Cargo dependencies, build scripts, native link dependencies, licences and transitive runtime requirements.
 - [ ] P0.6 Separate ZERO-authored source from third-party binary/library internals in the dependency inventory.
-- [ ] [x] P0.7 Align active architecture, ADR, P0 test plan, roadmap and README with the Rust-only worker and NPU-resident final classification policy.
-- [ ] [x] P0.8 Record the approved investigation order: Rust FFI to XRT C API first; no automatic C++ shim; direct Rust ioctl research if the C API is insufficient.
+- [x] P0.7 Align active architecture, ADR, P0 test plan, roadmap and README with the Rust-only worker and NPU-resident final classification policy.
+- [x] P0.8 Record the approved investigation order: Rust FFI to XRT C API first; no automatic C++ shim; direct Rust ioctl research if the C API is insufficient.
 - [ ] P0.9 Confirm scripts are read-only where documented and use user-owned paths only.
 
 **Phase 0 gate:** policy/docs agree; branch/CI baseline is recorded; dependency and source audit is complete.
