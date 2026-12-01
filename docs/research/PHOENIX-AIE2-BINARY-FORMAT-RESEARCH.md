@@ -92,7 +92,7 @@ Confirmed:
 - LLD recognizes the AIE target as `elf32-aie`.
 - AIE2 linker tests explicitly use `ELFDATA2LSB`, `ET_REL`, `EM_AIE` and `EF_AIE_AIE2`.
 
-These facts are strong implementation references for target identification. They do not prove that every ELF32 section, relocation, memory address, entry point or program-header arrangement is accepted by the Phoenix firmware loader.
+These facts are strong implementation references for target identification. The fixture also shows that real per-core objects can contain AMD-specific program-header and section types, and that `e_entry` may be zero. The parser must preserve unknown types and MUST NOT infer loader start semantics from `e_entry`. None of this proves firmware-loader acceptance.
 
 ### 3.2 Phoenix per-core ELF fixture candidate
 
@@ -102,7 +102,7 @@ MLIR-AIE pinned at commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` contains:
 - Size: 7,568 bytes.
 - Associated source test: `test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts.mlir`, which declares `aie.device(npu1_1col)` and a core on tile (0,2).
 
-This is a Phoenix/NPU1 fixture candidate, unlike AIE2P/Strix Halo samples. Binary bytes were not yet imported into the ZERO repository. The fixture remains a candidate until its bytes are retrieved into an isolated research directory, its SHA-256 is independently checked, and its ELF header/sections are parsed by ZERO. Do not label it a validated hardware golden fixture.
+This is a Phoenix/NPU1 per-core ELF fixture, unlike AIE2P/Strix Halo samples. The 7,568 bytes were retrieved from the pinned Git blob using base64 transport and inspected without modifying the ZERO repository. Parsed header: ELF32, little-endian, ET_EXEC, EM_AIE 0x108, AIE2 flags 0x2, e_entry 0, phoff 52, 8 program headers, shoff 7048, 13 section headers, shstrndx 1. The section table includes `.text` (592 bytes), `.data.DM_bankA.4` (36 bytes), `.tctmemstrtab`, `.tctmemtab`, `.stackinfo`, `.rtstab`, `.eoltab` and `.chesstypeannotationtab`. Two PT_LOAD segments and six AMD-specific program-header types have in-bounds payloads; PT_LOAD size/alignment checks pass. This is a byte-inspected format fixture, not a hardware-accepted executable and not yet checked into ZERO. Its Git blob SHA and immutable source pin identify the exact bytes.
 
 ### 3.3 ELF parser boundary
 
@@ -117,7 +117,7 @@ The first ZERO reader should:
 - preserve unknown section types/flags for inspection, but not assume they are loadable;
 - keep loader acceptance, relocation application and executable semantics out of scope until authoritative Phoenix loader rules are found.
 
-A parser success means only that the ELF structure is internally well-formed and carries the expected AIE2 identifiers. It does not mean the file is executable on the NPU.
+A parser success means only that the ELF structure is internally well-formed and carries the expected AIE2 identifiers. It does not mean the file is executable on the NPU. The new `examples/inspect.rs` tool lets the owner run the Rust parser against the exact fixture after downloading it locally.
 
 ## 4. TXN / ctrlcode findings
 
