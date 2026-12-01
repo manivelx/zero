@@ -44,6 +44,22 @@ The recorded hardware diagnostics confirmed the NPU PCI device, loaded amdxdna m
 - Desktop and distribution adapters behind stable interfaces
 - All final neural classification remains on the NPU
 
+## Read-only NPU metadata probe
+
+A Rust-only diagnostic binary is available in the workspace:
+
+```bash
+cargo run -p zero-npu-probe
+```
+
+The default mode reads PCI sysfs and performs no ioctl. To query AIE metadata:
+
+```bash
+cargo run -p zero-npu-probe -- --allow-transient-npu-resume
+```
+
+The opt-in query may temporarily resume the NPU through the kernel power-management path. It does not create buffers or hardware contexts, submit commands, change power policy, or prove inference. The probe has not yet been compiled or run on the target machine.
+
 ## Development status
 
 P0 — Rust/XDNA feasibility is in progress. The current XRT C API is not sufficient for the inspected MLIR_AIE overlay flow; direct Rust ioctl feasibility is now the next source-research task. No NPU inference has been demonstrated on the target machine. Driver binding, device-node presence and runtime enumeration are not acceptance proof.
