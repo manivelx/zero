@@ -28,9 +28,9 @@ The worker has no API for selecting CPU/GPU providers. If the NPU is unavailable
 
 ### XDNA host backend (Rust)
 
-The primary investigation path is Rust FFI to the XRT C API (L0). FFI and unsafe code remain isolated behind a safe Rust interface. XRT is a third-party AMD dependency; ZERO does not author or build a C++ shim.
+The XRT C API (L0) has been source-audited. It exposes device, buffer, PL-kernel and legacy AIE-graph entry points, but no matching C API for the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` overlay flow used by the inspected Phoenix executor. Therefore L0 is not the current MLIR_AIE inference backend. Keep it available for device discovery or a separately proven graph-style flow only.
 
-If the C API proves insufficient, direct Rust amdxdna ioctl submission (L2) is researched as a separate backend. A third-party C++ shim is not an automatic fallback and requires a separate owner decision.
+The next Rust-native execution candidate is direct `amdxdna` ioctl submission (L2), audited against the exact running kernel UAPI. A third-party RLX direct path reports a Phoenix command-completion hang and uses a newer kernel ABI; this is a risk signal, not a reproduced ZERO result. A third-party C++ shim is not an automatic fallback and requires a separate owner decision.
 
 ### Compiler and artifact pipeline
 
@@ -46,7 +46,7 @@ The neural classifier emits a final bounded class/intent ID selected on the NPU.
 
 ## NPU execution stack
 
-Leading host-runtime candidate: AMD XRT + XDNA SHIM + Rust FFI through the XRT C API. This is a candidate stack, not yet validated on this host.
+Current host-runtime research direction: direct Rust `amdxdna` ioctl submission, subject to exact kernel 6.18.65 ABI review and a hardware proof. XRT 2.21.75 remains a source reference and possible diagnostic comparison tool; its C API is not approved for the current MLIR_AIE overlay executor.
 
 Candidate compiler path: Rust-authored AIE representation/emission plus pinned native compiler binaries, only if the complete build invocation is proven not to require Python. If not, compiler integration remains blocked pending a compliant path.
 
@@ -92,7 +92,7 @@ Logs record intent IDs, model/runtime versions, timings, action outcomes and err
 
 ## Open questions deliberately deferred
 
-- Exact XRT C API support for the Phoenix hardware-context/command path.
+- Whether a Rust implementation of the exact kernel 6.18.65 ioctl flow can execute an MLIR_AIE overlay on Phoenix; a third-party direct implementation reports a hang on a different kernel ABI.
 - Exact userspace XRT/XDNA plugin compatibility with kernel 6.18.65 and firmware 1.5.2.380.
 - A Python-free, Rust-authored model compiler/emitter workflow.
 - Exact supported precision and operator set for the chosen NPU1 classifier.
