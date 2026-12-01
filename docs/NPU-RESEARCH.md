@@ -87,6 +87,12 @@ Key result:
 
 No XRT packages were installed and no build, ioctl submission, driver, firmware, boot or system change was performed during this source audit. XRT and its C++ runtime are reference-only, not approved production dependencies.
 
+## Follow-on ABI and contract progress (2026-12-01)
+
+- The CachyOS LTS package metadata pins `CachyOS/linux@cachyos-6.18.65-1`; the amdxdna UAPI and relevant driver source files fetched from that tag have identical blob SHAs to upstream stable v6.18.65. The source map is in [AMDXDNA-6.18.65-ABI-MAP.md](research/AMDXDNA-6.18.65-ABI-MAP.md).
+- A Rust-only `zero-npu-probe` crate has been added. Default mode reads PCI sysfs only. Its explicit `--allow-transient-npu-resume` mode issues one AIE metadata GET_INFO query; the kernel may temporarily resume the NPU. It does not allocate buffers/contexts or submit commands. The code is not yet compiled or run on the target host.
+- `zero-npu-contract` now returns a typed `ClassId` rather than an arbitrary byte vector. This makes the process boundary carry only the final NPU-selected class ID, not logits or confidence values. Tests remain unrun.
+
 ## Recommended path
 
 1. Keep the existing kernel driver, firmware, boot configuration and desktop untouched.
