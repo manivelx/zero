@@ -198,3 +198,19 @@ The relevant CachyOS package source tag is `cachyos-6.18.65-1`. The following am
 3. Audit the compiler's emitted xclbin/PDI/insts format and decide whether ZERO can emit/parse it from Rust without Python or C++.
 4. Complete the direct command path source review, including heap/context/BO/CU configuration/ERT packet/timeline syncobj and error/cleanup behavior.
 5. Keep hardware command submission blocked until the Rust-only artifact/compiler gate is met and the user separately approves a minimal command test.
+
+
+## 11. Direct Rust source-handler review addendum (2026-12-01)
+
+A pinned-source handler review was completed against `gregkh/linux@v6.18.65`. The detailed decision and sequence are in `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md`. Important implementation-level confirmations:
+
+- The heap's first HMM/SVA mapping records its VMA start as `mem.userptr`; `aie2_hwctx_init` later maps that host address and heap size into firmware. Device-BO allocation rejects a heap whose user pointer is still invalid. Therefore: create heap → GET_BO_INFO → mmap and retain the mapping → allocate DEV BOs/create context.
+- NPU1's `dev_mem_buf_shift=15` makes DEV-BO alignment 32 KiB. `GET_BO_INFO` returns `AMDXDNA_INVALID_ADDR` as the mmap offset for `AMDXDNA_BO_DEV`; the BO is accessed through the mapped heap.
+- CU configuration requires `AMDXDNA_BO_DEV` for each PDI BO, converts its device address by shifting by `dev_mem_buf_shift`, and passes the CU function index. CU configuration is accepted only in INIT state and moves the context to READY on success.
+- `MAX_ARG_COUNT` is 4095 in this kernel. User submission requires one command BO (`cmd_count == 1)); `cmd_handles` carries the scalar command BO handle, while `args` points to the array of argument BO handles. The command BO must be `AMDXDNA_BO_CMD`; the lookup path rejects sizes above 32 KiB.
+- The command BO's ERT header uses opcode 20 for `ERT_START_NPU`. Its payload contains instruction device address, instruction byte size, property count and property/argument words. The CU index is derived from the CU mask; the AIE2 handler converts it to the firmware DPU request.
+- The context sequence number is attached to the context syncobj timeline as a fence point. The v6.18.65 XDNA UAPI has no `WAIT_CMD`; use generic DRM syncobj timeline wait with a finite ZERO-owned deadline.
+- The inspected `SYNC_BO` implementation validates and cache-flushes the requested range but does not branch on the `direction` field. Do not assume directional behavior from the UAPI comment.
+- AMD XDNA SHIM 2.21.75 remains reference-only: its UAPI includes `WAIT_CMD` and newer BO naming/fields absent from 6.18.65. Do not port its structures or request numbers blindly.
+
+This makes the direct ioctl path structurally plausible for further Rust-only research, but it does not establish a usable artifact/compiler path or a successful command. No BO, HWCTX, CU config or EXEC_CMD ioctl was issued. Hardware submission remains blocked pending the Rust-only artifact gate, local installed-kernel confirmation and separate owner approval.
