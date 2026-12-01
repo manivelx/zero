@@ -220,7 +220,7 @@ Append entries; do not replace earlier evidence.
 | 2026-12-01 | Phase 3 kernel handler/ABI map | Identified CachyOS source tag `cachyos-6.18.65-1`; relevant UAPI/amdxdna files have identical blob SHAs to upstream v6.18.65; created `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` | DONE (source review) | `93d268b` | NPU1 is KMQ; heap must be mapped before context; ERT_START_NPU and syncobj sequence documented |
 | 2026-12-01 | Phase 3 Rust metadata probe | Added `zero-npu-probe` workspace crate with sysfs-only default and opt-in single GET_INFO AIE metadata query | PARTIAL | `8144f6d`, `c2e4fd1`, `7f733ba` | Not compiled or run; no hardware ioctl issued |
 | 2026-12-01 | Rust-only CI guard | Added source/dependency denylist script, zero-external-dependency `Cargo.lock`, and locked CI format/test/Clippy/shell checks | SCRIPT CHECKED; CI UNVERIFIED | `3ce9792`, `68c8d17`, `2dc0624`, `df80418`, `0dae4e8`, `6e23f2d` | Actual script passed `bash -n` and synthetic pass/fail tests for forbidden source and dependency names; Cargo itself and GitHub workflow remain unverified |
-| 2026-12-01 | Classification contract | Changed `NpuModelRunner` output from arbitrary `Vec<u8>` to typed `ClassId`, so only final class ID crosses to CPU | IMPLEMENTED, NOT TESTED | `f52f20b`, `61fb6d4` | Rust tests not run; reinforces NPU-side logits/confidence/rejection/argmax policy |
+| 2026-12-01 | Classification contract | Changed `NpuModelRunner` output from arbitrary `Vec<u8>` to typed `ClassId`, so only final class ID crosses to CPU | IMPLEMENTED, NOT TESTED | `f52f20b`, `61fb6d4`, `bbcb0a1` | Rust tests not run; fail-closed test fixture updated to ClassId; reinforces NPU-side logits/confidence/rejection/argmax policy |
 | 2026-12-01 | Commit status check | Queried combined status for the documentation commit and available commit-associated workflow runs | UNVERIFIED | `2f21dad` | No status contexts and no PR-associated runs returned; push-run result not established |
 
 ## Blockers and decisions
@@ -239,7 +239,7 @@ Append entries; do not replace earlier evidence.
 
 - **Branch:** `development`
 - **Last known verified remote commit at audit start:** `2f21dad304a0a20878b7c483d28df071922c0843`; branch pointer not independently queried.
-- **Latest commit authored and verified this session:** `c565094959385294c024cced838d2bfbd4dda0fd` (`docs: strengthen roadmap Rust-only release blocker`).
+- **Latest substantive plan commit before this handoff update:** `3f705ca4a96bdcfeb0298a9411ea4ff661dffb14` (`docs: specify locked Cargo verification in ZERO plan`).
 - **Working tree:** local checkout state unavailable through the GitHub connector; remote file commits verified
 - **CI:** workflow definition now includes policy guard, fmt, tests, Clippy and shell syntax; combined status and workflow-run queries for `c565094` returned empty; CI execution remains unverified
 - **Tests:** `cargo test --workspace` not run; no NPU hardware command submitted
