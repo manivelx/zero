@@ -65,7 +65,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         println!();
         println!("No ioctl was issued.");
         println!(
-            "To query AIE/firmware metadata, rerun with {ACK_FLAG}."
+            "To query AIE metadata, rerun with {ACK_FLAG}."
         );
         println!("That query may temporarily resume the NPU, but it does not");
         println!("create buffers/contexts, submit commands, or change power policy.");
