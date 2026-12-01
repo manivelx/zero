@@ -4,7 +4,7 @@ Date: 2026-12-01
 Status: source research only; no ioctl has been issued by ZERO
 Reference kernel: upstream stable `gregkh/linux@v6.18.65`
 Host kernel recorded for ZERO: `6.18.65-1-cachyos-lts`
-Important caveat: the CachyOS-patched kernel source/header must still be compared with this upstream stable reference before any implementation or hardware call.
+CachyOS source verification: the `linux-cachyos-lts` package metadata at `CachyOS/linux-cachyos@d16eb41f38a434414c4c8e9bfdc5a1c3d7c81ed5` pins source tag `CachyOS/linux@cachyos-6.18.65-1`. The fetched UAPI and relevant amdxdna driver files at that CachyOS tag have the same blob SHAs as the upstream stable v6.18.65 files listed below. This verifies the source baseline for the relevant driver files; the installed package version should still be confirmed locally before hardware use.
 
 ## 1. Device identity and open semantics
 
@@ -23,7 +23,7 @@ NPU1 is KMQ. Do not design an UMQ/doorbell fast path for this target based on ne
 
 Source: `include/uapi/drm/amdxdna_accel.h`, upstream stable v6.18.65, blob `a1fb9785db777155210eadee618ce07cbf75c645`.
 
-The following 64-bit ABI sizes are calculated from the field declarations and natural 8-byte alignment. They must still be checked by Rust compile-time size/alignment assertions before use.
+The following 64-bit ABI sizes are calculated from the field declarations and natural C alignment. They must still be checked by Rust compile-time size/alignment assertions before use.
 
 | Structure | Expected size | Notes |
 |---|---:|---|
@@ -36,6 +36,10 @@ The following 64-bit ABI sizes are calculated from the field declarations and na
 | `amdxdna_drm_sync_bo` | 24 bytes | handle, direction, offset, size |
 | `amdxdna_drm_exec_cmd` | 56 bytes | extension fields, context/type, command/argument pointers, counts, sequence |
 | `amdxdna_drm_get_info` | 16 bytes | param, buffer_size, buffer pointer |
+| `amdxdna_drm_query_aie_version` | 8 bytes | major + minor |
+| `amdxdna_drm_query_aie_tile_metadata` | 16 bytes | Five `u16` values + three `u16` padding values |
+| `amdxdna_drm_query_aie_metadata` | 64 bytes | Array geometry, AIE version and core/memory/shim tile metadata |
+| `amdxdna_drm_query_firmware_version` | 16 bytes | Four `u32` values |
 | `amdxdna_drm_get_array` | 24 bytes | param, element size/count, pad, buffer pointer |
 
 Do not hardcode request numbers from another kernel release. Derive each `DRM_IOWR` request from the exact UAPI enum, `DRM_COMMAND_BASE`, and the exact structure size used by the installed kernel.
@@ -137,11 +141,13 @@ The UAPI exposes `GET_INFO` parameters for AIE status, AIE metadata, AIE version
 
 `GET_ARRAY` supports querying all hardware contexts. `SET_STATE` is mutating (for example, setting power mode) and must not be used in a read-only diagnostic.
 
-A future Rust probe should first use the least-invasive metadata query required, report that the device may be resumed transiently, and must not create a heap/context or submit a command.
+The `GET_INFO` ioctl request for x86_64 is `0xC0106447` (`DRM_COMMAND_BASE + GET_INFO`, 16-byte request structure). AIE metadata query parameter is 1 and firmware version is 8. The kernel copies a 64-byte AIE metadata structure for parameter 1.
+
+A Rust probe should use only the AIE metadata query initially, report that the device may be resumed transiently, and must not create a heap/context or submit a command. Repeated `GET_INFO` calls can repeat the runtime-PM resume/suspend path, so query only the minimum required data.
 
 ## 7. Source references
 
-All Linux source references below use the upstream stable `v6.18.65` ref. ZERO's CachyOS kernel may contain patches; compare its exact source package before relying on this map.
+The relevant CachyOS package source tag is `cachyos-6.18.65-1`. The following amdxdna source files at that tag were fetched and their blob SHAs match upstream stable v6.18.65 exactly: UAPI `a1fb9785db777155210eadee618ce07cbf75c645`; PCI driver `7d98a84b74cde787cf8e82ab7df8ac95583247a3`; NPU1 descriptor `8edee15076b02266dfcecd75787b0f2799c61e5f`; context `feac65f2cab766ae7449b5272b74602d563a9e63`; GEM `412b48f49fa20c69a23824b25219cc0920c332b4`; AIE2 context `a87b24654c36729f688c99a4d102ad84fc358f0e`; AIE2 message `9b3a0706a786cf58c1ddea9a437180f7aef6d5d8`; AIE2 PCI `4a7d1feac6a5e6ee21d7f45cf787242c4869fbd8`; internal context header `d54ccf1a3b6f266965771e11b2002c4a28d5126c`. The installed package version should still be confirmed locally.
 
 - UAPI: https://github.com/gregkh/linux/blob/v6.18.65/include/uapi/drm/amdxdna_accel.h
 - Device registration and ioctl table: https://github.com/gregkh/linux/blob/v6.18.65/drivers/accel/amdxdna/amdxdna_pci_drv.c
