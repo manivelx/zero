@@ -9,14 +9,13 @@ Policy: Rust-only production/compiler/build/runtime chain; all learned inference
 
 This specification defines the versioned metadata contract for a ZERO workload package before compiler and loader implementation.
 
-A complete Phoenix workload is composed of distinct products:
-1. Per-tile AIE2 ELF programs.
-2. XDNA array overlay and partition configuration, including stream-switch and relevant tile/DMA/lock configuration.
-3. ERT ctrlcode containing the ordered transaction operations used to orchestrate overlay loading and execution.
-4. Runtime package metadata defining buffers, arguments, instruction storage and kernel ABI requirements.
-5. The package/container accepted by the kernel/firmware CU configuration path.
+At workload level, the kernel documentation defines two binaries:
+1. **XDNA array overlay** — configures the spatial partition and contains stream-switch configuration plus compute-tile ELF programs.
+2. **ERT ctrlcode** — orchestrates overlay loading/execution as a sequence of XAie_TxnOpcode operations.
 
-An ELF file alone is not a complete workload. A validator MUST reject packages with missing required products or dangling references.
+The compiler may expose additional intermediate and packaging products: per-tile ELF, CDO init/ELF/enable blobs, partition metadata, BIF and PDI. These are not additional peer workload binaries. For ZERO's direct amdxdna CU-configuration path, the overlay/package representation must include the PDI bytes consumed by the kernel; the exact XDNA PDI/container contract remains under research. The standard MLIR-AIE/XRT pipeline packages PDI into its xclbin output and uses the paired instruction stream at runtime.
+
+An ELF file alone is not a complete workload. A validator MUST reject packages with missing overlay/package or ctrlcode products and dangling references.
 
 This is a metadata contract only. It does not define ELF, CDO, PDI, TXN or ctrlcode binary encodings and does not claim ZERO can currently emit or execute them.
 
@@ -150,36 +149,37 @@ The package-wide artifact inventory is keyed by stable artifact ID. Every record
 
 | Required role | Content | Current status |
 |---|---|---|
-| tile-elf | AIE2 executable for each programmed compute tile | Format values provisional; no ZERO emitter |
-| array-overlay | Spatial overlay/configuration, stream-switch and tile setup | Binary format unresolved |
-| ctrlcode-txn | Ordered ERT ctrlcode / XAie_TxnOpcode stream | Opcode/container unresolved |
-| pdi-package | Package consumed by kernel/firmware CU configuration path | ZERO package contract unproven |
+| tile-elf | AIE2 executable for each programmed compute tile | ELF32/AIE2 identifiers source-confirmed; loader rules and ZERO emitter absent |
+| overlay-package | XDNA array overlay packaged for the target loader; direct 6.18.66 CU configuration consumes PDI bytes | Exact XDNA PDI/container contract unproven |
+| ctrlcode-txn | ERT ctrlcode / ordered transaction stream | TXN v0.1 source reference identified; target firmware compatibility unproven |
 | runtime-metadata | Runtime argument and buffer contract | Defined by this specification |
 | model-parameters | Immutable model weights/constants | No model artifact yet |
 
-A role MAY span multiple files. Every file MUST be listed and hashed. Unreferenced executable payloads MUST be rejected unless explicitly classified as non-executable documentation or test data.
+A role MAY span multiple files. Every file MUST be listed and hashed. Per-tile ELF and CDO blobs may be build-stage inputs/intermediates to overlay packaging rather than independent runtime workload binaries. BIF is a packaging input, not a runtime workload binary. PDI is treated as the overlay/package representation for the direct kernel CU-configuration path, not as a third peer workload binary alongside overlay and ctrlcode. Unreferenced executable payloads MUST be rejected unless explicitly classified as non-executable documentation or test data.
+
+The v0.1 compiler inventory SHOULD record CDO init, CDO ELF, CDO enable, partition metadata and BIF as optional build/intermediate artifacts with explicit roles; their exact binary schemas remain unresolved.
 
 ### 7.1 Per-tile ELF
 
 Each tile_programs entry MUST identify artifact ID, tile coordinate (column,row) in the documented coordinate system, tile role, ELF class, endianness, machine, flags, ABI version, entry point, required sections/symbols/relocation policy, code/data/BSS sizes, tile-local memory requirements and digest reference.
 
-Public reference documentation has described AIE ELF32 machine 0x108 and AIE2 e_flags 0x02. ZERO has not independently validated these against an authoritative Phoenix toolchain or hardware loader. These values are provisional research hints, not accepted normative values. Section, relocation and entry-point constraints remain TBD.
+Pinned LLVM-AIE source defines EM_AIE as 264 (0x108) and EF_AIE_AIE2 as 0x02; its AIE2 target streamer selects those flags and its linker tests use ELF32 little-endian. Treat these identifiers as source-confirmed target checks, not as proof of Phoenix loader acceptance. Section, relocation, entry-point and loader constraints remain TBD. See docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md.
 
 ### 7.2 Overlay
 
-The overlay object MUST reference the array-overlay artifact and describe target partition, compute tile program set, stream-switch topology, DMA configuration, lock/event configuration, memory-tile use, overlay format/version and producer revision.
+The overlay object MUST reference the overlay-package artifact and describe target partition, compute tile program set, stream-switch topology, DMA configuration, lock/event configuration, memory-tile use, overlay format/version and producer revision.
 
-The precise overlay/CDO representation and relationship to PDI packaging remain open research items. Parsing a CDO or PDI does not alone prove it is valid.
+The compiler may create multiple CDO intermediates (initialization, per-core ELF transfer and enable). These contribute to the overlay/package but are not peer workload binaries. The precise overlay/CDO representation and XDNA PDI packaging remain open research items. Parsing a CDO or PDI does not alone prove it is valid.
 
 ### 7.3 Ctrlcode / transaction stream
 
 The ctrlcode object MUST reference the ctrlcode/TXN artifact and declare transaction format/version, ordered operation count, opcode-set ID/version, ERT execution mode, overlay dependency, buffer/instruction references and entry/termination semantics.
 
-The workload model is that ERT ctrlcode orchestrates overlay loading/execution through XAie_TxnOpcode operations. Exact opcode values, binary layout, validation and termination semantics remain TBD. No guessed opcode or hand-authored transaction may be submitted to hardware.
+The workload model is that ERT ctrlcode orchestrates overlay loading/execution through XAie_TxnOpcode operations. The pinned MLIR-AIE/aie-codegen reference identifies a Phoenix TXN v0.1 header and opcode layouts; the user's firmware 1.5.2.380 acceptance of this complete opcode set remains unproven. ZERO must pin the exact source revision and target firmware compatibility for every emitted stream. No guessed opcode or hand-authored transaction may be submitted to hardware. See docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md.
 
 ### 7.4 PDI/package
 
-The package metadata MUST identify the exact container accepted by the kernel/firmware CU configuration path, its version, constituent artifacts, offsets, lengths and integrity digests. The ZERO package contract is not established. PDI/package remains a required unresolved product, not an optional field.
+The overlay-package metadata MUST identify the exact container accepted by the kernel/firmware CU configuration path, its version, constituent overlay/CDO artifacts, offsets, lengths and integrity digests. The current direct amdxdna research path configures the CU using PDI bytes in a device BO; the standard MLIR-AIE/XRT path packages PDI into xclbin and pairs that with ctrlcode/insts. These are distinct host-loading routes over the workload's overlay + ctrlcode concepts. ZERO's exact PDI/container contract is not established. The overlay-package remains a required unresolved product, not an optional peer binary.
 
 ## 8. Runtime and buffer ABI
 
