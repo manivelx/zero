@@ -162,14 +162,15 @@ Acceptance gate:
 **Goal:** determine whether the exact CachyOS `amdxdna` ABI can execute the Phoenix overlay using Rust only, without XRT, C++ or Python.
 
 Work:
-- Obtain the exact CachyOS kernel source/header package for `6.18.65-1-cachyos-lts`; compare it with upstream stable v6.18.65 and do not copy RLX's kernel 7.0 structures blindly.
-- Use `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` as the upstream source map; confirm every field against the installed CachyOS build.
+- The `linux-cachyos-lts` package metadata pins source tag `CachyOS/linux@cachyos-6.18.65-1`; the relevant UAPI/driver files have matching blob SHAs with upstream stable v6.18.65. Confirm the installed package locally before hardware use.
+- Use `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` as the verified source map; do not copy RLX's kernel 7.0 structures blindly.
 - Identify context, BO, sync and command submission structures, their exact semantics and required sequencing.
 - Compare the upstream ABI against AMD XDNA SHIM 2.21.75 and the RLX direct backend; document every field/enum/ioctl mismatch.
 - Treat the reported Phoenix direct-command hang as a high-risk third-party result to explain, not as a reproduced ZERO result.
 - Inspect the ERT_START_NPU packet, CU mask, PDI/insts layout and syncobj timeline completion path.
-- Build a read-only Rust device-info probe first; GET_INFO may transiently resume the NPU.
+- A Rust-only `zero-npu-probe` crate now exists. Default mode reads PCI sysfs only; the explicit `--allow-transient-npu-resume` flag issues one AIE metadata GET_INFO query, which may transiently resume the NPU. Build/test it before use.
 - Do not create a heap/context or submit a command until a separate hardware-test approval.
+- Verify the probe's compile-time UAPI size assertions and ioctl request number through `cargo test`; no hardware access is needed for these tests.
 - Keep the backend experimental and separate from the production default.
 
 Acceptance gate:
