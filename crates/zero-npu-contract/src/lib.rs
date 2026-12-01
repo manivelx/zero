@@ -201,7 +201,7 @@ mod tests {
         identity.device_id = 0x17f0;
         let runner = FakeRunner {
             identity: Ok(identity),
-            output: Ok(vec![9]),
+            output: Ok(ClassId(9)),
             calls: 0,
         };
         assert!(matches!(
