@@ -83,8 +83,8 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [x] P3.4 Inspect ERT_START_NPU packet, CU-mask parsing, instruction address/size and syncobj timeline completion path; recorded in the ABI map.
 - [x] P3.5 Rust-only `crates/zero-npu-probe` compiled and ran locally. Default mode is sysfs-only; the explicitly approved `--allow-transient-npu-resume` mode issued exactly one AIE metadata GET_INFO query and returned valid metadata.
 - [x] P3.6 Local verification on 2026-12-01: `cargo fmt --all -- --check` PASS after formatting; `cargo test --workspace --locked` PASS (8/8); `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` PASS; `bash scripts/check-rust-only-policy.sh` PASS; `cargo run -p zero-npu-probe` sysfs-only PASS; acknowledged metadata query PASS.
-- [ ] P3.7 Confirm the installed kernel package version locally and verify it matches the source tag.
-- [ ] P3.8 **PARTIAL:** added `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md`. Provisional decision: conditional GO for host-independent Rust transport research; NO-GO for hardware command submission until the Rust-only artifact gate, installed-kernel confirmation and separate owner approval. RLX Phoenix completion hang remains an unresolved risk.
+- [x] P3.7 **PASS 2026-12-01:** user confirmed running kernel 6.18.66-1-cachyos-lts, installed package linux-cachyos-lts 6.18.66-1, module vermagic 6.18.66-1-cachyos-lts, and binding to NPU PCI function 0000:14:00.1. Compared eight XDNA UAPI/driver files at CachyOS cachyos-6.18.66-1 and upstream v6.18.66; all eight blob SHAs match exactly.
+- [x] P3.8 **SOURCE REVIEW COMPLETE 2026-12-01:** `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md` now includes the exact 6.18.66-1 host/source revalidation. Conditional GO for host-independent Rust transport research; NO-GO for hardware command submission until the Rust-only artifact gate passes and separate owner approval is obtained. RLX Phoenix completion hang remains an unresolved risk.
 
 **Phase 3 gate:** PARTIAL. Exact v6.18.65 source-handler path and the metadata-only hardware query are verified. Direct Rust transport is structurally plausible for continued research. BO/HWCTX/CU/EXEC_CMD and AIE compute remain untested; hardware submission is blocked pending the Rust-only artifact/compiler gate, local installed-package confirmation and separate owner approval.
 
@@ -233,7 +233,7 @@ Append entries; do not replace earlier evidence.
 |---|---|---|---|
 | B-001 | CLOSED FOR CURRENT ARTIFACT | XRT C API has no matching C entry points for the current `register_xclbin + hw_context + kernel(MLIR_AIE)` flow; XRT's C++ runtime is not approved | L0 is not a production option under current policy; XRT remains source reference only |
 | B-002 | HIGH | No fully Rust-only AIE compiler/emitter path has been demonstrated; Python-free C++ binaries are not approved | Research Rust-native artifact emitter/compiler; do not use IRON/Peano/aiecc under current policy |
-| B-003 | PARTIAL / OPEN | CachyOS package metadata pins `cachyos-6.18.65-1` and relevant UAPI/driver blob SHAs match upstream v6.18.65; exact installed local package version has not yet been captured | Confirm `uname -r`, installed `linux-cachyos-lts` package and module metadata on the target host |
+| B-003 | RESOLVED FOR CURRENT HOST | User confirmed running/installed 6.18.66-1-cachyos-lts, module vermagic matches, and all eight relevant CachyOS cachyos-6.18.66-1 source files match upstream v6.18.66 blob SHAs | Revalidate when the host kernel package changes |
 | B-004 | OPEN | Full NPU-resident confidence/rejection/argmax composition is unproven | Complete Phase 5 operator proofs |
 | B-005 | HIGH RISK | RLX direct Rust ioctl path reports Phoenix commands accepted but never completed; its ABI is based on kernel 7.0, unlike ZERO's 6.18.65 | Compare the exact CachyOS kernel ABI and investigate the firmware/packet cause before any command submission |
 | B-006 | OPEN | Local Rust tests/Clippy/format/policy checks now pass; full tracked-source/dependency inventory and push-triggered GitHub CI result remain unverified | Complete source/dependency inventory and inspect the actual GitHub Actions run for the pushed branch |
@@ -241,15 +241,16 @@ Append entries; do not replace earlier evidence.
 
 ## Current handoff — 2026-12-01
 
-- **Branch:** `development`
-- **Last user-verified local/remote commit before this documentation update:** `c77f90fa25e7b7b9bf15170fc4533453de6d4534`
-- **Remote documentation:** direct ioctl feasibility report, ABI-map addendum, checklist and plan updates have been committed to `development`; pull the latest remote branch before continuing locally
-- **Working tree:** user verified clean at `c77f90f` before these remote documentation commits; local checkout is now behind the documentation branch until pulled
+- **Branch:** development
+- **Last user-verified local/remote commit before the 6.18.66 revalidation docs:** 741051cd3c74c771dce2d2c7136c8084bc3a15e6
+- **Working tree:** user fast-forwarded local development to 741051c; subsequent source-revalidation documentation commits must be pulled
+- **Kernel:** running and installed 6.18.66-1-cachyos-lts; module vermagic matches; XDNA driver bound to 0000:14:00.1
+- **Source:** CachyOS cachyos-6.18.66-1 tag exactly matches upstream v6.18.66 for all eight audited UAPI/driver files
+- **Kernel delta:** amdxdna_gem.c mmap/HMM lifecycle and aie2_ctx.c scheduler-pool implementation changed; ioctl UAPI, context submit path, AIE2 message/PDI path, ERT definitions, NPU1 descriptor and PCI driver are byte-identical
 - **CI:** workflow definition includes policy guard, fmt, tests, Clippy and shell syntax; actual GitHub Actions execution remains unverified
 - **Local checks:** 8/8 Rust tests, Clippy with warnings denied, Rust-only policy script, shell syntax, formatting and diff checks passed on 2026-12-01
 - **Hardware evidence:** one explicitly approved metadata-only GET_INFO query returned 5×6 AIE metadata, AIE 1.1; no BO/HWCTX/CU/EXEC_CMD or inference
-- **Phase 3 source review:** exact v6.18.65 handlers inspected; direct ioctl path structurally plausible, but artifact/compiler and local installed-kernel package confirmation remain unresolved
-- **Next exact action:** pull the latest `development` documentation, then confirm the installed kernel/package using the read-only host commands requested in the handoff. Continue Rust-only artifact/emitter research. Do not create a BO/context or submit a command until Phase 3/4 gates pass and the owner separately approves the exact hardware test.
+- **Next exact action:** continue strict-Rust AIE artifact/emitter research and update the transport design for 6.18.66 GEM mmap/VMA lifetime behavior. Do not create a BO/context or submit a command until the artifact/compiler gate passes and the owner separately approves the exact hardware test.
 
 ## Session handoff template
 
