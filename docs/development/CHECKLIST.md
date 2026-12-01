@@ -17,7 +17,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 
 | Area | Status | Evidence / note |
 |---|---|---|
-| Rust workspace foundation | PARTIAL | Workspace and `zero-npu-contract` exist; current branch/commit and full workspace test state must be rechecked |
+| Rust workspace foundation | PARTIAL | Workspace contains `zero-npu-contract` and diagnostic-only `zero-npu-probe`; compile/test state remains unverified |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.65-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
@@ -33,18 +33,18 @@ Status convention: unchecked until verified; never infer completion from intent 
 ## Phase 0 — Governance, baseline and repository audit
 
 - [ ] P0.1 Record current branch, HEAD SHA, working-tree state and repository remote. **PARTIAL:** remote branch is `development`; last known verified remote commit at audit start was `2f21dad304a0a20878b7c483d28df071922c0843`; the branch pointer and local working-tree state were not independently exposed.
-- [ ] P0.2 Inspect all current CI workflows and latest runs; record actual result and run URL/SHA. **PARTIAL:** `.github/workflows/ci.yml` inspected; it runs workspace Cargo tests and shell syntax checks. No status contexts were returned for the latest docs commit; the available commit-run query returned no PR-associated runs. Push-run status remains unverified.
+- [ ] P0.2 Inspect all current CI workflows and latest runs; record actual result and run URL/SHA. **PARTIAL:** `.github/workflows/ci.yml` now runs the Rust-only policy guard, `cargo fmt`, workspace tests, Clippy and shell syntax checks. No status contexts or workflow runs were returned for the latest push; execution remains unverified.
 - [ ] P0.3 Run `cargo test --workspace` and record exact output. **NOT RUN:** no local checkout/terminal execution was available through the GitHub repository connector.
-- [ ] P0.4 Audit all tracked source files for C, C++, Python, generated bindings and shell-out build steps. **PARTIAL:** reviewed workspace manifest, `zero-npu-contract` manifest/source, CI workflow, README and both diagnostic scripts; full tracked-tree inventory remains.
-- [ ] P0.5 Audit Cargo dependencies, build scripts, native link dependencies, licences and transitive runtime requirements. **PARTIAL:** workspace and contract manifests inspected; the current contract crate declares no external Cargo dependencies; full lockfile/build-script audit remains.
-- [ ] P0.6 Separate ZERO-authored source from third-party binary/library internals in the dependency inventory. **PARTIAL:** no third-party Cargo dependencies in the inspected contract crate; XRT/Peano/aiecc remain research-only dependencies pending full provenance/licence/build-chain audit.
+- [ ] P0.4 Audit all tracked source files for C, C++, Python, generated bindings and shell-out build steps. **PARTIAL:** reviewed workspace manifest, both Rust crate manifests/sources, CI workflow, README, policy guard and diagnostic scripts; full tracked-tree inventory remains.
+- [ ] P0.5 Audit Cargo dependencies, build scripts, native link dependencies, licences and transitive runtime requirements. **PARTIAL:** workspace and both crate manifests inspected; neither crate declares external Cargo dependencies; full dependency graph/build-script audit remains.
+- [ ] P0.6 Separate ZERO-authored source from third-party binary/library internals in the dependency inventory. **PARTIAL:** no external Cargo dependencies in the two current workspace crates; XRT/Peano/aiecc remain reference-only and unapproved; full transitive/system library audit remains.
 - [x] P0.7 Align active architecture, ADR, P0 test plan, roadmap, README, NPU research, userspace lab notes, ABI research and user decisions with the strict Rust-only worker/compiler policy and NPU-resident final classification policy.
 - [x] P0.8 Record the updated investigation order: XRT C API is no-go for the current MLIR_AIE overlay executor and its C++ runtime is not approved; direct Rust ioctl source audit is next; no C++/Python dependencies or shim.
 - [x] P0.9 Static source review of `zero-npu-diagnose.sh` and `zero-npu-userspace-preflight.sh` found no system writes; both are diagnostic-only. No script was executed in this session.
 - [x] P0.10 Change `zero-npu-contract` inference output from arbitrary `Vec<u8>` to typed `ClassId`, so logits/confidence cannot be returned to the CPU through the contract. Tests not yet run.
 - [x] P0.11 Add `scripts/check-rust-only-policy.sh` and CI gates for forbidden source/dependencies, Rust formatting, workspace tests, Clippy and shell syntax. Policy script passed `bash -n` and positive/negative harness checks; GitHub CI result remains unverified.
 
-**Phase 0 gate:** policy/docs agree; branch/CI baseline is recorded; dependency and source audit is complete.
+**Phase 0 gate:** PARTIAL. Policy/docs agree and CI guard is authored; branch pointer, local working tree, workflow execution, Cargo tests, full tracked-source inventory and full dependency audit remain open.
 
 ## Phase 1 — Rust-to-XRT C API feasibility (PoC-0)
 
