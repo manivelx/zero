@@ -1,0 +1,236 @@
+# Phoenix AIE2 binary-format and golden-fixture research
+
+Date: 2026-12-01  
+Target: Ryzen 7 8700F / Phoenix NPU1 / AIE2 / KMQ  
+Policy: research only; ZERO production/build/compiler/runtime remains Rust-only
+
+## 1. Executive result
+
+This pass establishes several source-backed format facts, but does **not** establish a complete, firmware-compatible Phoenix artifact specification.
+
+- The kernel documentation defines the NPU workload as two runtime binaries: an XDNA array overlay and ERT `ctrlcode`. The overlay configures the spatial partition, stream switches and compute-tile ELF programs; ctrlcode is an opcode sequence using `XAie_TxnOpcode`.
+- The MLIR-AIE build pipeline exposes more files because it contains compiler intermediates and packaging outputs: per-core ELF, CDO init/ELF/enable blobs, partition metadata, BIF, PDI, xclbin and insts. These must not be mistaken for separate equivalent runtime workload binaries.
+- LLVM's AIE target sources define ELF machine `EM_AIE = 264 (0x108)`, and `EF_AIE_AIE2 = 0x02`. The AIE2 ELF target is ELF32 little-endian.
+- The MLIR-AIE repository pins `Xilinx/aie-codegen` at commit `3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf`. Its `xaie_txn.h` and the matching MLIR-AIE `TxnEncoding.h` provide a useful, version-pinned TXN reference. Phoenix header defaults are generation 3, six metadata rows, five columns and one memory-tile row.
+- A public compiler test provides a Phoenix/NPU1 per-core ELF binary fixture: `test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts_elfs/core_0_2.elf`, blob SHA `71a94363e86a26b7aaf26bba96ce4ad9999a47af`, size 7,568 bytes. Its associated MLIR test declares `aie.device(npu1_1col)` and a core at tile (0,2). The GitHub connector cannot retrieve binary bytes, so the fixture is identified but not locally imported or byte-validated.
+- No Phoenix-specific CDO/PDI binary fixture with independently confirmed target provenance was imported in this pass. Generic Versal Bootgen documentation is not sufficient to claim the XDNA package format.
+
+**Decision:** GO for an offline Rust ELF32 reader/parser prototype using the generic ELF32 layout plus strict AIE2 identity checks. NO-GO for an ELF writer, CDO/TXN/PDI emitter, or hardware command submission until independent byte fixtures, exact firmware compatibility and all artifact-stage semantics are established.
+
+## 2. Workload-level outputs versus compiler intermediates
+
+### 2.1 Kernel workload contract
+
+The Linux AMD NPU documentation says a workload comprises:
+1. **XDNA array overlay** — configures a spatial partition and contains stream-switch configuration plus compute-tile ELF programs.
+2. **`ctrlcode`** — orchestrates overlay loading/execution in the protected ERT instance; it is a sequence of `XAie_TxnOpcode` operations.
+
+It also describes a per-context host-resident 64 MB instruction buffer mapped into ERT, into which ctrlcode is copied.
+
+Source: https://www.kernel.org/doc/html/latest/accel/amdxdna/amdnpu.html
+
+This is the authoritative high-level division for the kernel workload. It does not define all binary container encodings.
+
+### 2.2 Compiler artifact inventory
+
+The MLIR-AIE compilation-stage guide lists these outputs/intermediates:
+- per-core ELF files;
+- AIE CDO init blob (tile/DMA register initialization);
+- AIE CDO ELF blob (per-core ELFs carried to the device);
+- AIE CDO enable blob;
+- AIE partition JSON;
+- BIF input for Bootgen;
+- PDI output;
+- xclbin and paired insts binary;
+- kernel/memory-topology metadata.
+
+It describes PDI as configuration data packed by Bootgen and says the standard XRT runtime consumes the xclbin + insts pair; PDI is not a standalone IRON runtime input.
+
+Source: https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/programming_guide/compilation_stages.md
+
+For ZERO's direct 6.18.66 ioctl research, the CU configuration path separately uses PDI bytes in a device BO (see `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md`). Therefore the manifest must distinguish:
+- **workload concepts:** overlay + ctrlcode;
+- **overlay package representation:** PDI bytes required by the direct kernel CU-configuration path;
+- **compiler intermediates:** tile ELF, CDO components, partition metadata and BIF;
+- **runtime transport:** command/argument BOs and instruction buffer.
+
+Do not count PDI as a third independent workload binary alongside overlay and ctrlcode. It is the packaging representation of the overlay/configuration for the relevant loader path. The exact XDNA PDI/xclbin envelope contract remains to be proven against the target firmware/runtime.
+
+### 2.3 PDI documentation limit
+
+AMD Bootgen documentation describes BIF/PDI packaging for Versal platforms, including partition lists, ELF/CDO payloads, headers, alignment and security attributes. It is useful background for generic PDI construction but does not, by itself, specify the Phoenix XDNA NPU workload package or the exact PDI consumed by the 6.18.66 `amdxdna` CU-configuration ioctl.
+
+Sources:
+- https://docs.amd.com/r/en-US/ug1283-bootgen-user-guide/Boot-Image-Format-BIF
+- https://docs.amd.com/r/2024.2-English/ug1304-versal-acap-ssdg/Creating-a-Boot-Image-PDI
+
+**Status:** generic BIF/PDI concepts researched; XDNA-specific container format and exact package contract still unresolved.
+
+## 3. AIE2 ELF32 findings
+
+### 3.1 Target identifiers
+
+Pinned LLVM-AIE source inspected at commit:
+`Xilinx/llvm-aie@7edeb65bc3f2331091f14410fdf0eb2727e52868`
+
+Relevant source:
+- `llvm/include/llvm/BinaryFormat/ELF.h`
+- `llvm/lib/Target/AIE/MCTargetDesc/AIETargetELFStreamer.cpp`
+- `lld/ELF/Driver.cpp`
+- AIE2 linker tests under `lld/test/ELF/AIE/aie2/`
+
+Source URLs:
+- https://github.com/Xilinx/llvm-aie/blob/7edeb65bc3f2331091f14410fdf0eb2727e52868/llvm/include/llvm/BinaryFormat/ELF.h
+- https://github.com/Xilinx/llvm-aie/blob/7edeb65bc3f2331091f14410fdf0eb2727e52868/llvm/lib/Target/AIE/MCTargetDesc/AIETargetELFStreamer.cpp
+- https://github.com/Xilinx/llvm-aie/blob/7edeb65bc3f2331091f14410fdf0eb2727e52868/lld/ELF/Driver.cpp
+
+Confirmed:
+- `EM_AIE = 264 decimal = 0x108`.
+- `EF_AIE_AIE2 = 0x00000002`.
+- `EF_AIE_AIE2P = 0x00000003`; this is a different architecture and MUST NOT be accepted as Phoenix AIE2.
+- The target streamer writes architecture flags from the target triple: `aie2` selects AIE2 flags; `aie2p` selects AIE2P flags.
+- LLD recognizes the AIE target as `elf32-aie`.
+- AIE2 linker tests explicitly use `ELFDATA2LSB`, `ET_REL`, `EM_AIE` and `EF_AIE_AIE2`.
+
+These facts are strong implementation references for target identification. They do not prove that every ELF32 section, relocation, memory address, entry point or program-header arrangement is accepted by the Phoenix firmware loader.
+
+### 3.2 Phoenix per-core ELF fixture candidate
+
+MLIR-AIE pinned at commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` contains:
+- Binary: `test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts_elfs/core_0_2.elf`
+- Git blob SHA: `71a94363e86a26b7aaf26bba96ce4ad9999a47af`
+- Size: 7,568 bytes.
+- Associated source test: `test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts.mlir`, which declares `aie.device(npu1_1col)` and a core on tile (0,2).
+
+This is a Phoenix/NPU1 fixture candidate, unlike AIE2P/Strix Halo samples. Binary bytes were not retrieved by the available GitHub text connector, so its header and section contents have not yet been independently inspected by ZERO. Do not yet label it a locally validated golden fixture.
+
+### 3.3 ELF parser boundary
+
+The first ZERO reader should:
+- accept ELF32 little-endian only;
+- require ELF identification/version fields to be valid;
+- require `e_machine = 0x108` and AIE2 architecture bits `e_flags & 0x7 = 0x2`;
+- reject AIE1, AIE2P and AIE2PS;
+- parse and bounds-check ELF header, program-header table, section-header table and section-name string table;
+- validate all file-backed ranges, alignment values, entry sizes, links and indices with checked arithmetic;
+- explicitly report unsupported extended numbering or implement it completely; never silently misparse it;
+- preserve unknown section types/flags for inspection, but not assume they are loadable;
+- keep loader acceptance, relocation application and executable semantics out of scope until authoritative Phoenix loader rules are found.
+
+A parser success means only that the ELF structure is internally well-formed and carries the expected AIE2 identifiers. It does not mean the file is executable on the NPU.
+
+## 4. TXN / ctrlcode findings
+
+### 4.1 Pinned source provenance
+
+The MLIR-AIE commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` pins its `third_party/aie-codegen` submodule to:
+`3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf`.
+
+The pinned source file is:
+`Xilinx/aie-codegen/src/common/xaie_txn.h`
+(blob SHA `d4fc29a887576ab3eb9245bd8e4a5e65114d8914`).
+
+The same MLIR-AIE commit contains:
+`include/aie/Runtime/TxnEncoding.h` (Apache-2.0 WITH LLVM-exception).
+
+The aie-codegen file is MIT-licensed. No code has been copied into ZERO.
+
+### 4.2 Phoenix TXN header
+
+The pinned `TxnEncoding.h` defines Phoenix defaults:
+- major = 0;
+- minor = 1;
+- devGen = 3 (comment identifies 3 as NPU Phoenix/Hawk Point; 4 is NPU2 Strix/Krackan);
+- numRows = 6;
+- numCols = 5;
+- numMemTileRows = 1.
+
+The emitted TXN header is four 32-bit words:
+- word 0 = `numRows << 24 | devGen << 16 | minor << 8 | major`;
+- word 1 = `numMemTileRows << 8 | numCols`;
+- word 2 = operation count;
+- word 3 = total transaction size in bytes.
+
+For Phoenix defaults, the first two words are therefore `0x06030100` and `0x00000105`. This is a derivation from the pinned encoder and target metadata, not yet a captured firmware-accepted Phoenix binary fixture.
+
+The 6 rows in this TXN header match the metadata row count; they are not six compute rows.
+
+### 4.3 Opcode family and encoding
+
+The pinned aie-codegen enum assigns:
+- 0 WRITE;
+- 1 BLOCKWRITE;
+- 2 BLOCKSET;
+- 3 MASKWRITE;
+- 4 MASKPOLL;
+- 5 NOOP;
+- 6 PREEMPT;
+- 7 MASKPOLL_BUSY;
+- 8 LOADPDI;
+- 9 LOAD_PM_START;
+- 10 CREATE_SCRATCHPAD;
+- 11 UPDATE_STATE_TABLE;
+- 12 UPDATE_REG;
+- 13 UPDATE_SCRATCH;
+- 14 CONFIG_SHIMDMA_BD;
+- 15 CONFIG_SHIMDMA_DMABUF_BD;
+- 0x80 TCT custom operation;
+- 0x81 DDR_PATCH;
+- additional custom operations follow in the pinned header.
+
+The matching MLIR-AIE encoder contains explicit appenders for WRITE, MASKWRITE, MASKPOLL, TCT, BLOCKWRITE, DDR_PATCH, LOADPDI and PREEMPT, and documents their word layouts. Its parser supports TXN versions 0.1 and 1.0. Version 0.1 encodes 64-bit register offsets and per-op byte sizes; version 1.0 uses a shorter 32-bit register-offset form for common operations. ZERO's first research target should be Phoenix v0.1 only.
+
+Important source caveat: the separate public `Xilinx/aie-rt` repository snapshot inspected at commit `9d399e9f7535c6fff5c8ee2f6696a8ee1d4c00d3` has a shorter `XAie_TxnOpcode` enum and is not identical to the aie-codegen submodule pinned by this MLIR-AIE revision. Do not mix headers from these projects or treat the older aie-rt snapshot as the TXN opcode authority for this pinned compiler. The source pin and version must travel with every fixture.
+
+### 4.4 Existing golden TXN test
+
+MLIR-AIE includes:
+- `test/Runtime/TxnEncoding/txn_encoding_host.cpp`
+- `test/Runtime/TxnEncoding/txn_encoding_host.test`
+
+The test byte-checks the standalone encoder's emitted words for WRITE, MASKWRITE, MASKPOLL, TCT, BLOCKWRITE, DDR_PATCH, LOADPDI and PREEMPT. It is a useful encoder-format golden vector. However, the test explicitly sets `devGen = 4` (NPU2), so its header is **not** a Phoenix NPU1 header fixture. Its opcode payload checks can be used as cross-check vectors only after the NPU1 firmware compatibility of each opcode is established.
+
+The MLIR-AIE parser's source comments also identify some protocol features absent from its vendored enum or handled by literal opcode values. This is further reason to use a strict, explicitly versioned opcode allowlist rather than accepting arbitrary byte values.
+
+### 4.5 Firmware compatibility remains open
+
+The pinned encoder and aie-codegen sources are compiler/runtime references, not proof that every opcode is accepted by the user's firmware 1.5.2.380. The Linux 6.18.66 kernel source maps the host-side ioctl/BO/ERT transport but does not validate the complete ctrlcode operation set. No ctrlcode was submitted to hardware.
+
+## 5. CDO and PDI status
+
+| Product | Evidence | ZERO conclusion |
+|---|---|---|
+| Per-core ELF | LLVM AIE2 target source and Phoenix/NPU1 fixture candidate | Reader research can proceed; loader semantics remain open |
+| CDO init/ELFs/enable | MLIR-AIE compilation-stage inventory | Intermediate roles identified; exact Phoenix binary schema not yet specified |
+| BIF | AMD Bootgen docs | Generic input description only; not XDNA-specific proof |
+| PDI | AMD Bootgen docs and MLIR-AIE artifact inventory | Overlay/package representation; exact XDNA package schema and firmware compatibility unresolved |
+| ctrlcode/TXN | Pinned aie-codegen + MLIR-AIE encoder/parser | Useful versioned format reference; target firmware acceptance unproven |
+
+No CDO/PDI bytes from a confirmed Phoenix workload were imported or validated in this pass. Generic Versal platform CDO/PDI samples MUST NOT be repurposed as Phoenix golden fixtures.
+
+## 6. License and adoption boundary
+
+| Reference | Pin | License evidence | ZERO use |
+|---|---|---|---|
+| LLVM-AIE | `7edeb65bc3f2331091f14410fdf0eb2727e52868` | Apache-2.0 WITH LLVM-exception source headers | Read-only format/target reference; no binaries or libraries |
+| MLIR-AIE | `04e049f3e6e60fb77b9fe3a759e9315bab105610` | Apache-2.0 WITH LLVM-exception source headers | Read-only build-artifact inventory and fixture locator |
+| aie-codegen | `3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf` | MIT license file and source headers | Read-only TXN structure/encoding reference |
+
+No third-party code, generated tables or binary fixtures were copied into ZERO. The Rust-only policy remains unchanged: none of these C/C++ compiler/runtime sources or binaries may enter the ZERO build or production chain.
+
+## 7. Next implementation slice
+
+1. Add a dependency-free Rust crate for bounded ELF32 little-endian parsing.
+2. First milestone: parse header and section/program tables, validate all file ranges and AIE2 identity, expose read-only metadata.
+3. Add synthetic malformed/valid ELF tests generated entirely in Rust; synthetic tests are structural tests, not hardware golden fixtures.
+4. Obtain the exact Phoenix ELF fixture bytes in a controlled local research directory and record its SHA-256 independently before promoting it to a checked-in golden fixture.
+5. Extend the parser for symbols and relocations only after authoritative format/loader requirements are identified.
+6. Keep writer, CDO, PDI, TXN emitter and hardware execution blocked until their own independent references and golden fixtures exist.
+
+## 8. Safety and current status
+
+- No host packages installed or configuration changed.
+- No kernel/driver/firmware/boot changes.
+- No NPU BO, HW context, CU configuration or command submission.
+- No CPU/GPU inference fallback introduced.
+- Research outcome: **GO for offline Rust ELF32 reader prototype; NO-GO for executable artifact generation and hardware submission.**
