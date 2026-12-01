@@ -64,7 +64,7 @@ Nova prerecorded response
 
 - **ZERO Core (Rust):** lifecycle, typed events/intents, skill registry, authorization, confirmation state machine, capability discovery and response orchestration.
 - **NPU Worker (Rust):** device identity checks, runtime initialization, artifact verification, buffer management, dispatch, timeout/error handling and inference telemetry. It exposes no fallback provider.
-- **NPU contract crate (Rust):** versioned request/response types, model metadata, device identity, error taxonomy and bounded message framing.
+- **NPU contract crate (Rust):** versioned request/response types, model metadata, device identity, error taxonomy and bounded message framing. The inference return type is `ClassId`, never logits or confidence data; the CPU receives only the final NPU-selected class.
 - **XDNA backend (Rust):** initially Rust FFI to XRT's C API. Keep unsafe FFI isolated in one crate/module. Direct ioctl backend is a separate experimental backend, not an implicit fallback.
 - **Model toolchain:** Rust-authored model description/emitter and deterministic artifact manifest. Use pinned third-party compiler binaries only after proving that their invocation does not require Python or ZERO-authored C/C++.
 - **Audio engine (Rust):** PipeWire capture, bounded ring buffers, deterministic preprocessing, feature configuration/version hash and golden-vector tests.
