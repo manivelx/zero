@@ -4,8 +4,8 @@
 //!
 //! This crate deliberately defines one permitted hardware target: AMD XDNA1
 //! Phoenix (PCI vendor 0x1022, device 0x1502). It contains no CPU/GPU provider
-//! selection and no fallback path. A concrete XRT/IRON adapter must implement
-//! [`NpuModelRunner`] and prove device placement independently.
+//! selection and no fallback path. A concrete Rust-only `amdxdna` backend must
+//! implement [`NpuModelRunner`] and prove device placement independently.
 
 use std::error::Error;
 use std::fmt;
