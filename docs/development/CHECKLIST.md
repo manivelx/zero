@@ -202,6 +202,7 @@ Append entries; do not replace earlier evidence.
 |---|---|---|---|---|---|
 | 2026-12-01 | Planning docs | Created `PLAN.md` and initial `CHECKLIST.md` on `development` | DONE | `3131d3a`, `d433820` | Initial plan/checklist committed separately |
 | 2026-12-01 | Policy alignment | Updated ADR, architecture, P0 test plan and roadmap | DONE | `1a988ef`, `8fe57a9`, `23a4c41`, `1356655` | Supersedes Python worker; requires NPU final classification |
+| 2026-12-01 | Strict language-policy alignment | Updated architecture, ADR, roadmap, README, research and lab docs: no C++/Python production dependencies; XRT reference-only; direct Rust ioctl next | DONE | `63d4507`, `8b0b3f6`, `0d51192`, `9257942`, `3d6e6f0`, `22fd64f`, `e5d1314`, `c565094` | No language exception approved; compiler path remains blocked until Rust-only implementation is found |
 | 2026-12-01 | Repository entry point | Updated README links and removed stale Python-worker architecture text | DONE | `307a565` | Links to the active plan/checklist |
 | 2026-12-01 | Baseline review | Existing repository docs and scripts inspected on `development`; Claude Rust-only review read | PARTIAL | — | No NPU inference evidence; CI and local Cargo tests not run in this session |
 | 2026-12-01 | PoC-0 source audit | XRT 2.21.75 headers/source, AMD XDNA SHIM 2.21.75, Linux v6.18.65 UAPI and RLX reference commit inspected; report: `docs/research/RUST-XRT-C-API-FEASIBILITY.md` | PARTIAL | `b748f51` | L0 no-go for current MLIR_AIE overlay; direct Rust ioctl L2 becomes next source-research priority; no hardware changes |
@@ -226,9 +227,10 @@ Append entries; do not replace earlier evidence.
 ## Current handoff — 2026-12-01
 
 - **Branch:** `development`
-- **Last known verified remote commit at audit start:** `2f21dad304a0a20878b7c483d28df071922c0843`; branch pointer not independently queried; documentation commits followed during this session
+- **Last known verified remote commit at audit start:** `2f21dad304a0a20878b7c483d28df071922c0843`; branch pointer not independently queried.
+- **Latest commit authored and verified this session:** `c565094959385294c024cced838d2bfbd4dda0fd` (`docs: strengthen roadmap Rust-only release blocker`).
 - **Working tree:** local checkout state unavailable through the GitHub connector; remote file commits verified
-- **CI:** workflow definition inspected; latest combined status returned no contexts; push-triggered run remains unverified
+- **CI:** workflow definition now includes policy guard, fmt, tests, Clippy and shell syntax; combined status and workflow-run queries for `c565094` returned empty; CI execution remains unverified
 - **Tests:** `cargo test --workspace` not run; no NPU hardware command submitted
 - **Completed evidence:** source audit report `docs/research/RUST-XRT-C-API-FEASIBILITY.md`; L0 no-go for current MLIR_AIE overlay executor
 - **Next exact action:** run `cargo fmt --all -- --check`, `cargo test --workspace`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and `bash scripts/check-rust-only-policy.sh` from a local checkout or confirmed GitHub Actions run. Then run `zero-npu-probe` in default sysfs-only mode. Do not use `--allow-transient-npu-resume` or submit any command ioctl until the user explicitly approves that hardware query.
