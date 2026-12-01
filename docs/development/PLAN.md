@@ -15,13 +15,12 @@ The plan prioritizes proof over feature count. ZERO must not claim NPU support, 
 ### 2.1 Language and implementation
 
 1. All ZERO-authored production code is Rust: core, NPU worker, runtime bindings, IPC, audio pipeline, model/artifact loader, skills, adapters, tools and tests that ship with the product.
-2. No ZERO-authored C, C++, or Python source. No Python worker, Python inference process, Python model server, or Python runtime dependency in the production application.
-3. L0 (Rust FFI to XRT's C API) has now been source-audited. It exposes device, buffer, PL-kernel and legacy AIE-graph functions, but no matching C entry points for the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` overlay flow. Do not implement L0 as the executor for the current MLIR_AIE artifact format. See `docs/research/RUST-XRT-C-API-FEASIBILITY.md`.
-4. XRT itself is a third-party AMD runtime and may have a C++ implementation internally. ZERO will consume only its C ABI; it will not author or build a C++ bridge. This is a narrow third-party dependency boundary, not permission to add C++ source to ZERO.
+2. No C, C++ or Python in ZERO-authored source, generated code, build scripts, model-emission pipeline or production runtime. No Python worker, inference process, model server or runtime dependency.
+3. L0 (Rust FFI to XRT's C API) has been source-audited and is a no-go for the current `register_xclbin + hw_context + kernel(MLIR_AIE)` overlay flow because the inspected C API has no matching entry points. In addition, XRT's native runtime is a C++-implemented third-party dependency and is not approved for ZERO's production dependency chain under the strict language policy. Keep XRT as a source/reference comparison only; do not install or link it into ZERO without a separate explicit owner exception. See `docs/research/RUST-XRT-C-API-FEASIBILITY.md`.
 5. A third-party C++ shim (L1) is not an automatic fallback. Do not add it without a separate explicit owner decision.
 6. The next Rust-native execution candidate is a direct `amdxdna` ioctl backend (L2), researched against the exact running kernel UAPI. A third-party RLX direct implementation reports a Phoenix completion hang and uses a newer kernel ABI; treat that as a high-risk signal, not proof about this host. If L2 is not viable, stop and report the blocker; do not silently switch to a C++ shim.
-7. No Python-based IRON design workflow. Any compiler/build chain proposed for ZERO must be audited for Python execution. Prefer Rust-emitted AIE-MLIR and native compiler binaries only if the complete toolchain can run without a Python runtime. If that cannot be demonstrated, record the blocker and research a compliant path.
-8. Third-party compiler/runtime binaries are dependencies, not ZERO-authored source. Pin exact versions, hashes, licences and provenance. Do not vendor incompatible or copyleft code without a licence review.
+7. The model compiler/emitter must be Rust-only. No Python IRON workflow and no C++-implemented Peano/aiecc compiler binaries are approved under the current strict policy. A Python-free invocation alone is not enough: the implementation language and full dependency chain must also satisfy the Rust-only rule. If no compliant compiler path exists, record the blocker and research a Rust-native implementation rather than silently using vendor C++.
+8. Third-party compiler/runtime binaries are not automatically exempt from the language policy. Audit implementation language, transitive runtime requirements, versions, hashes, licences and provenance. A C++ or Python dependency requires a separate explicit owner exception; none is currently approved.
 
 ### 2.2 Inference placement
 
@@ -123,14 +122,14 @@ Acceptance gate:
 
 ### Phase 2 — Safe userspace runtime compatibility (PoC-1 preparation)
 
-**Goal:** establish a compatible userspace stack without touching the kernel driver or firmware.
+**Goal:** establish the Rust-native userspace prerequisites and exact kernel ABI without touching the kernel driver or firmware. XRT/XDNA userspace is reference material only, not an approved production dependency under the current language policy.
 
 Work:
 - Re-run and archive the read-only NPU preflight.
 - Verify exact kernel, PCI identity, firmware, device permissions, memlock and installed XRT state.
-- Select a matched XRT/XDNA userspace version based on exact source evidence.
-- Build only in a user-owned isolated prefix under `~/Downloads/zero-npu-lab`.
-- Inspect build/install scripts before execution; use userspace-only options and reject DKMS/module/firmware actions.
+- Identify the exact CachyOS kernel source/header package matching `6.18.65-1-cachyos-lts` and compare it with upstream stable v6.18.65.
+- Do not install or build XRT/XDNA userspace for production. A diagnostic XRT comparison build requires a separate explicit owner exception because XRT and its SHIM are C++-implemented.
+- Audit the direct Rust syscall/FFI requirements, including libc ABI and device permissions, without changing the host.
 - Record all dependency versions, source commits, hashes, licences and build logs.
 - Do not raise global memlock; test current limits first and only propose per-service limits if measured necessary.
 
@@ -145,7 +144,7 @@ Acceptance gate:
 **Goal:** execute one minimal deterministic command on the actual NPU from a Rust program.
 
 Work:
-- Implement the smallest Rust-only transport layer required by the backend that passes the source and ABI gates (currently direct `amdxdna` ioctl research).
+- Implement the smallest Rust-only direct `amdxdna` ioctl transport layer after the exact CachyOS ABI, BO lifetime and ERT packet requirements are verified.
 - Keep raw FFI and unsafe code isolated; expose safe Rust `Result`-based APIs.
 - Compile/use a minimal passthrough or buffer kernel artifact from an audited, Python-free toolchain.
 - Open device, load artifact, allocate/map/sync buffers, dispatch, wait, validate completion and read back a small known result.
@@ -163,7 +162,7 @@ Acceptance gate:
 **Goal:** preserve a genuinely Rust-native alternative if XRT's C API is insufficient.
 
 Work:
-- Read the exact 6.18.65 `amdxdna` UAPI and kernel implementation; do not copy RLX's kernel 7.0 structures blindly.
+- Obtain the exact CachyOS kernel source/header package for `6.18.65-1-cachyos-lts`; compare it with upstream stable v6.18.65 and do not copy RLX's kernel 7.0 structures blindly.
 - Identify context, BO, sync and command submission structures, their exact semantics and required sequencing.
 - Compare the 6.18.65 ABI against AMD XDNA SHIM 2.21.75 and the RLX direct backend; document every field/enum/ioctl mismatch.
 - Treat the reported Phoenix direct-command hang as a high-risk third-party result to explain, not as a reproduced ZERO result.
