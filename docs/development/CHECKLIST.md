@@ -99,8 +99,8 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P4.7 Reject artifacts for the wrong NPU generation, precision, shape or feature configuration.
 - [x] P4.8 **ARTIFACT CONTRACT RESEARCHED 2026-12-01:** AMD Linux NPU documentation establishes two outputs: XDNA array overlay (stream-switch config + compute-tile ELF) and ERT ctrlcode (`XAie_TxnOpcode` sequence). Phoenix topology reconciled as 5 columns × 4 compute rows + 1 memory row + 1 shim row. See `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`.
 - [ ] P4.9 [x] Specify the versioned ZERO workload-package manifest contract covering target identity, tile/partition allocation, per-tile ELF, overlay/configuration, ctrlcode/TXN, PDI/package, runtime ABI, tensor ABI, classification placement, integrity and provenance. **SPECIFIED 2026-12-01:** `docs/specs/ARTIFACT-MANIFEST-v0.1.md`; draft contract only, not parser or hardware validation.
-- [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures.
-- [ ] P4.11 Implement offline Rust ELF32 parser/writer and structural validation before any device interaction.
+- [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures. **PARTIAL 2026-12-01:** pinned LLVM-AIE ELF identifiers and MLIR-AIE/aie-codegen Phoenix TXN v0.1 source located; a Phoenix NPU1 ELF fixture candidate identified by blob SHA/size; CDO/PDI binary schemas and firmware-accepted golden bytes remain open. See `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md`.
+- [ ] P4.11 **PARTIAL — READER PROTOTYPE ADDED:** new dependency-free `crates/zero-aie-elf` crate parses ELF32 little-endian headers, program/section tables and section-name strings, with AIE2 identity checks and malformed-input tests. No writer, symbol/relocation parser or external Phoenix fixture validation yet.
 - [ ] P4.12 Implement offline Rust overlay/ctrlcode artifact parsing and validation; do not emit unverified hardware artifacts.
 
 **Phase 4 gate:** BLOCKED until a fully Rust-only compiler/emitter produces a valid minimal NPU artifact. No C++/Python compiler shortcut is permitted.
@@ -231,6 +231,7 @@ Append entries; do not replace earlier evidence.
 | 2026-12-01 | P0-B / P3.5 metadata hardware query | User ran `cargo run -p zero-npu-probe -- --allow-transient-npu-resume` after explicit approval | PASS — metadata query only | local checkout; HEAD to confirm | One GET_INFO AIE metadata query returned 5 columns × 6 rows, 504-byte column size, AIE 1.1; core/memory/shim metadata recorded; no BO/HWCTX/EXEC_CMD; no inference |
 
 | 2026-12-01 | Phase 4 workload manifest contract | Added `docs/specs/ARTIFACT-MANIFEST-v0.1.md` covering Phoenix target identity, separate tile ELF/overlay/ctrlcode/PDI products, runtime and tensor ABI, NPU-side final classification, integrity, provenance and unresolved fields | SPECIFIED — NOT IMPLEMENTED | `bca7962b39ec3f91e2d61671f8d694ff97235560` | Draft contract only; no parser, compiler output, hardware artifact or command submission |
+| 2026-12-01 | Phoenix AIE2 format research and ELF reader prototype | Added `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md`; pinned LLVM-AIE and MLIR-AIE/aie-codegen source revisions; added dependency-free `zero-aie-elf` reader and synthetic structural tests | RESEARCHED; CODE ADDED, LOCAL TESTS PENDING | pending follow-up docs commit | ELF identifiers source-confirmed; Phoenix binary fixture located but not imported; TXN firmware acceptance and CDO/PDI formats remain unresolved; no hardware operations |
 | 2026-12-01 | Phase 3 pinned kernel-handler review | Fetched and inspected exact `gregkh/linux@v6.18.65` UAPI, context, GEM, AIE2 context/message, ERT and NPU1 descriptor sources; inspected AMD XDNA SHIM `2.21.75` host path; report: `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md` | CONDITIONAL GO FOR RESEARCH; HARDWARE SUBMISSION BLOCKED | pending documentation commit | Heap/mmap ordering, 32 KiB BO alignment, PDI BO type, CU config, ERT_START_NPU, 4095 arg limit, syncobj timeline and SHIM ABI mismatch documented; no BO/HWCTX/CU/EXEC_CMD issued |
 
 ## Blockers and decisions
@@ -257,7 +258,7 @@ Append entries; do not replace earlier evidence.
 - **CI:** workflow definition includes policy guard, fmt, tests, Clippy and shell syntax; actual GitHub Actions execution remains unverified
 - **Local checks:** 8/8 Rust tests, Clippy with warnings denied, Rust-only policy script, shell syntax, formatting and diff checks passed on 2026-12-01
 - **Hardware evidence:** one explicitly approved metadata-only GET_INFO query returned 5×6 AIE metadata, AIE 1.1; no BO/HWCTX/CU/EXEC_CMD or inference
-- **Next exact action:** identify authoritative, license-safe Phoenix AIE2 ELF/CDO/TXN/PDI format references and independent golden fixtures, then start the offline Rust ELF32 parser. Manifest v0.1 is specified but not implemented. Do not add a C++/Python compiler dependency, create a BO/context or submit a command.
+- **Next exact action:** pull latest `development`, run fmt/tests/Clippy/policy checks for `zero-aie-elf`, then obtain and independently hash the pinned Phoenix ELF fixture. The ELF reader is a prototype; writer, CDO/PDI parser and firmware-compatible ctrlcode remain blocked. Do not add a C++/Python compiler dependency, create a BO/context or submit a command.
 
 ## Session handoff template
 
