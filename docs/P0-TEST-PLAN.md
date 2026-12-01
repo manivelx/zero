@@ -37,7 +37,7 @@ Pass criteria: the command actually executes on the physical XDNA1 NPU and retur
 
 ### P0-D: single neural operator
 
-Run a small matrix/GEMM or other validated neural operator compiled for AIE2. Compare every output element against a deterministic CPU reference. CPU is used only as a test oracle, not as inference execution.
+Run a small matrix/GEMM or other validated neural operator compiled for AIE2 using a fully Rust-only compiler/emitter path. No C++/Python compiler binary may be used under the current policy. Compare every output element against a deterministic CPU reference. CPU is used only as a test oracle, not as inference execution.
 
 ### P0-E: multi-layer neural model
 
