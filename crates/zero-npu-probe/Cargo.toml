@@ -1,0 +1,10 @@
+[package]
+name = "zero-npu-probe"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Read-only AMD XDNA1 metadata probe for ZERO"
+
+[[bin]]
+name = "zero-npu-probe"
+path = "src/main.rs"
