@@ -15,7 +15,7 @@ No NPU inference has yet been demonstrated on this host.
 - XRT's C++ runtime, C++ shims, Python workers and C++/Python compiler binaries are not approved production dependencies.
 - Device access and memlock requirements are satisfied without broadening permissions unnecessarily.
 - The exact NPU generation/geometry is discovered from runtime metadata; it is not guessed from the CPU marketing name.
-- Any compiler path used by ZERO is audited for Python runtime execution and ZERO-authored C/C++.
+- The compiler/emitter and all production dependencies must be Rust-only; no C++ or Python compiler/runtime binary is approved under current policy.
 
 ## Test sequence
 
@@ -25,7 +25,7 @@ Record PCI identity, BDF, kernel, driver, firmware, device permissions, memlock,
 
 ### P0-B: device metadata query
 
-Use read-only system inventory first. A future Rust `GET_INFO` metadata probe may temporarily resume the NPU through the kernel power-management path, even though it does not create a context or submit work; document that behavior and do not call mutating `SET_STATE` operations.
+The Rust-only `zero-npu-probe` now exists. Its default mode reads PCI sysfs only and performs no ioctl. Its explicit `--allow-transient-npu-resume` mode issues one AIE metadata `GET_INFO` query, which may temporarily resume the NPU through the kernel power-management path; it does not create a context or submit work. Do not call mutating `SET_STATE` operations.
 
 Pass criteria: the PCI BDF, VBNV, NPU1 identity and queried AIE metadata agree with the host diagnostic. Metadata query is not proof of command submission or inference.
 
@@ -63,7 +63,7 @@ Pass criteria:
 
 ### P0-G: fail-closed fault injection
 
-Test absent device, incorrect PCI ID, missing XRT plugin, incompatible driver/runtime, unsupported model precision, compile failure, dispatch failure, timeout and worker crash.
+Test absent device, incorrect PCI ID, missing/incompatible kernel ABI, inaccessible accelerator node, unsupported model precision, compile failure, dispatch failure, timeout and worker crash.
 
 Every case must return a structured error and must not execute a neural model on CPU/GPU or return a fallback class.
 
