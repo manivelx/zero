@@ -4,13 +4,14 @@ ZERO is a local-first, modular voice assistant. The first release is a direct vo
 
 ## Non-negotiable implementation and inference policy
 
-- All ZERO-authored production source is Rust. No ZERO-authored C, C++ or Python.
-- The NPU worker is Rust; there is no Python inference worker or Python runtime in the production application.
+- ZERO's application, NPU worker, model compiler and production build/runtime code are Rust only.
+- No C++ or Python source, compiler, runtime or third-party dependency is approved in the production chain; exceptions require explicit owner approval.
 - Every learned neural operation executes exclusively on the AMD XDNA NPU, including confidence, rejection, argmax and final class selection.
 - CPU is limited to deterministic audio DSP, capture, feature extraction, routing, IPC and Linux system operations. It may read back the final small class/intent ID.
 - No CPU, NVIDIA GPU, CUDA, ROCm, Vulkan or other inference fallback is permitted.
 - If the expected NPU runtime or model is unavailable, inference fails closed with a clear diagnostic.
-- ZERO will first test Rust FFI to the XRT C API. No C++ shim is an automatic fallback; direct Rust ioctl research is the next path if the C API proves insufficient.
+- XRT C API source audit is complete and is a no-go for the current MLIR_AIE overlay executor; XRT's C++ runtime is not approved for production.
+- Direct Rust `amdxdna` ioctl submission is the next runtime research candidate. No C++ shim or vendor C++ compiler is an automatic fallback.
 
 ## Initial target
 
