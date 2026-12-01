@@ -53,7 +53,7 @@ Rust ZERO Core <----> versioned Unix-domain IPC <----> Rust NPU Worker
         |                                                   |
 typed intent / skill router                         Rust XDNA backend
         |                                                   |
-Linux capability adapters                         XRT C ABI via Rust FFI
+Linux capability adapters                         Rust direct amdxdna ioctl candidate (unproven)
         |                                                   |
 verified OS action                                  AMD XDNA1 NPU
         |
@@ -65,8 +65,8 @@ Nova prerecorded response
 - **ZERO Core (Rust):** lifecycle, typed events/intents, skill registry, authorization, confirmation state machine, capability discovery and response orchestration.
 - **NPU Worker (Rust):** device identity checks, runtime initialization, artifact verification, buffer management, dispatch, timeout/error handling and inference telemetry. It exposes no fallback provider.
 - **NPU contract crate (Rust):** versioned request/response types, model metadata, device identity, error taxonomy and bounded message framing. The inference return type is `ClassId`, never logits or confidence data; the CPU receives only the final NPU-selected class.
-- **XDNA backend (Rust):** initially Rust FFI to XRT's C API. Keep unsafe FFI isolated in one crate/module. Direct ioctl backend is a separate experimental backend, not an implicit fallback.
-- **Model toolchain:** Rust-authored model description/emitter and deterministic artifact manifest. Use pinned third-party compiler binaries only after proving that their invocation does not require Python or ZERO-authored C/C++.
+- **XDNA backend (Rust):** direct `amdxdna` ioctl implementation is the current Rust-native candidate, subject to exact ABI and hardware proof. Keep all unsafe ioctl/mmap code isolated in one Rust crate/module. XRT is reference-only and not an approved production dependency.
+- **Model toolchain:** Rust-authored model description, AIE emitter, compiler and deterministic artifact manifest. No C++- or Python-implemented compiler binary is approved; if no Rust-only compiler exists, record the blocker and continue Rust-native research.
 - **Audio engine (Rust):** PipeWire capture, bounded ring buffers, deterministic preprocessing, feature configuration/version hash and golden-vector tests.
 - **Skills (Rust):** typed capability contracts, parameter schemas, authorization class, preconditions, execution and postcondition verification.
 - **Platform adapters (Rust):** standard Linux interfaces first (D-Bus, MPRIS, PipeWire, Polkit, systemd/logind, XDG); X11/Wayland-specific code isolated behind adapters.
@@ -96,7 +96,7 @@ Work:
 
 Acceptance gate:
 - No contradictory Python-worker instructions remain in active architecture decisions.
-- Production-source language policy and third-party XRT boundary are explicit.
+- Strict source, compiler and third-party dependency language policy is explicit.
 - Baseline branch/commit and CI evidence are recorded.
 - No unapproved host changes.
 
@@ -126,7 +126,7 @@ Acceptance gate:
 
 Work:
 - Re-run and archive the read-only NPU preflight.
-- Verify exact kernel, PCI identity, firmware, device permissions, memlock and installed XRT state.
+- Verify exact kernel/source tag, PCI identity, firmware, device permissions and memlock. XRT is not an approved production runtime and is not required for this phase.
 - Identify the exact CachyOS kernel source/header package matching `6.18.65-1-cachyos-lts` and compare it with upstream stable v6.18.65.
 - Do not install or build XRT/XDNA userspace for production. A diagnostic XRT comparison build requires a separate explicit owner exception because XRT and its SHIM are C++-implemented.
 - Audit the direct Rust syscall/FFI requirements, including libc ABI and device permissions, without changing the host.
@@ -146,7 +146,7 @@ Acceptance gate:
 Work:
 - Implement the smallest Rust-only direct `amdxdna` ioctl transport layer after the exact CachyOS ABI, BO lifetime and ERT packet requirements are verified.
 - Keep raw FFI and unsafe code isolated; expose safe Rust `Result`-based APIs.
-- Compile/use a minimal passthrough or buffer kernel artifact from an audited, Python-free toolchain.
+- Compile/use a minimal passthrough or buffer kernel artifact only after a fully Rust-only compiler/emitter path exists; a Python-free C++ toolchain is not acceptable.
 - Open device, load artifact, allocate/map/sync buffers, dispatch, wait, validate completion and read back a small known result.
 - Add timeout, cancellation, device-loss and structured error handling.
 - Capture kernel logs and runtime dispatch evidence.
@@ -155,7 +155,7 @@ Acceptance gate:
 - A Rust executable submits work through the explicitly selected Rust-native backend and obtains the correct deterministic output from the user's XDNA1 NPU.
 - No C++ shim or Python process is involved.
 - No unexplained driver errors, device hangs or host modifications.
-- If C API fails, document the exact gap and move to Phase 4 research; do not add a C++ bridge automatically.
+- If direct Rust ioctl or the Rust-only compiler path is blocked, document the exact gap and continue Rust-native research; do not add a C++ bridge or vendor C++ compiler.
 
 ### Phase 4 — Direct Rust ioctl feasibility (active Rust-native research, PoC-2)
 
@@ -210,19 +210,19 @@ Acceptance gate:
 
 ### Phase 6 — Rust model/artifact pipeline
 
-**Goal:** make model builds reproducible without Python or ZERO-authored C/C++.
+**Goal:** make model builds reproducible with a fully Rust-only compiler/emitter pipeline and no C++/Python dependency.
 
 Work:
 - Define versioned model manifest: device generation, shapes, layout, precision, operators, thresholds, feature config hash, compiler/runtime versions and artifact hashes.
 - Implement Rust-side artifact validation and deterministic packaging.
 - Emit the selected AIE representation from Rust.
-- Invoke only audited native compiler binaries if their complete execution path does not require Python or ZERO-authored C/C++.
-- Record source provenance, toolchain hashes and licences.
-- Keep training/data preparation offline and outside the production runtime; no Python code ships with ZERO.
+- Implement/maintain the compiler and AIE emitter in Rust; do not invoke C++-implemented Peano/aiecc or Python IRON.
+- Record source provenance, toolchain hashes and licences for all Rust dependencies.
+- Keep training/data preparation offline and outside the production runtime; no C++ or Python tool/runtime is permitted in the ZERO pipeline.
 
 Acceptance gate:
 - A clean build can reproduce or verify the model artifact and manifest.
-- Production runtime has no Python interpreter or Python inference worker dependency.
+- Production runtime and build pipeline have no C++ or Python interpreter/compiler/runtime dependency.
 - Artifacts for a different NPU generation or feature configuration are rejected.
 
 ### Phase 7 — Rust Core, IPC and audio engine
@@ -359,7 +359,7 @@ At the beginning of every ZERO work session:
 - No actual NPU inference has been demonstrated.
 - XRT C API source audit: no-go for the current MLIR_AIE overlay executor; see `docs/research/RUST-XRT-C-API-FEASIBILITY.md`.
 - Direct ioctl Phoenix support remains unproven; RLX reports a command-completion hang using a kernel 7.0 ABI, while ZERO targets kernel 6.18.65.
-- No production Python/C++ bridge is approved.
+- No C++ or Python source/runtime/compiler dependency is approved in ZERO's production chain.
 - Current CI state and latest branch head must be checked at the start of the next implementation session.
 
 ## 9. Explicit non-goals / prohibited shortcuts
