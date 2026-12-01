@@ -401,3 +401,18 @@ At the beginning of every ZERO work session:
 - No unreviewed AGPL code copied into ZERO.
 - No speculative kernel, firmware, boot, driver, udev or desktop modifications.
 - No “complete” or “production-ready” claims without the relevant evidence gate.
+
+
+## 2026-12-01 Phase 3 source-handler review addendum
+
+The exact upstream stable v6.18.65 handler paths have now been inspected in addition to the UAPI map. See `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md` for the full sequence and pinned source links.
+
+Current engineering decision:
+- Direct Rust ioctl transport is **structurally plausible** for continued host-independent research.
+- Heap creation and HMM/SVA mmap must precede DEV-BO allocation and HWCTX creation; the heap mapping must remain valid.
+- NPU1 is KMQ, DEV-BO alignment is 32 KiB, CU configuration requires a DEV-BO PDI, and ERT_START_NPU is translated to the firmware DPU request.
+- v6.18.65 completion uses the context syncobj timeline; the XDNA-specific WAIT_CMD ioctl from newer SHIM/UAPI is absent.
+- The AMD XDNA SHIM 2.21.75 is reference-only and not a binary-compatible template for the host kernel UAPI.
+- The Rust-only AIE artifact/compiler path remains blocked, and the exact installed local kernel package still needs confirmation.
+
+This is not authorization for a hardware command. No BO, HWCTX, CU config or EXEC_CMD has been issued. Hardware submission remains blocked until the Rust-only artifact gate passes and the owner separately approves the specific experiment.
