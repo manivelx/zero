@@ -97,6 +97,11 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P4.5 Verify that the complete compiler/emitter chain has no C++ or Python source, binary or runtime dependency.
 - [ ] P4.6 Add deterministic artifact packaging and reproducibility tests.
 - [ ] P4.7 Reject artifacts for the wrong NPU generation, precision, shape or feature configuration.
+- [x] P4.8 **ARTIFACT CONTRACT RESEARCHED 2026-12-01:** AMD Linux NPU documentation establishes two outputs: XDNA array overlay (stream-switch config + compute-tile ELF) and ERT ctrlcode (`XAie_TxnOpcode` sequence). Phoenix topology reconciled as 5 columns × 4 compute rows + 1 memory row + 1 shim row. See `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`.
+- [ ] P4.9 Specify a versioned ZERO artifact manifest covering target identity, tile/partition allocation, per-tile ELF, overlay/configuration, ctrlcode/TXN, instruction-buffer requirements and runtime argument ABI.
+- [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures.
+- [ ] P4.11 Implement offline Rust ELF32 parser/writer and structural validation before any device interaction.
+- [ ] P4.12 Implement offline Rust overlay/ctrlcode artifact parsing and validation; do not emit unverified hardware artifacts.
 
 **Phase 4 gate:** BLOCKED until a fully Rust-only compiler/emitter produces a valid minimal NPU artifact. No C++/Python compiler shortcut is permitted.
 
