@@ -36,8 +36,8 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P0.4 Audit all tracked source files for C, C++, Python, generated bindings and shell-out build steps.
 - [ ] P0.5 Audit Cargo dependencies, build scripts, native link dependencies, licences and transitive runtime requirements.
 - [ ] P0.6 Separate ZERO-authored source from third-party binary/library internals in the dependency inventory.
-- [ ] P0.7 Confirm no active document still specifies a Python worker or Python inference runtime.
-- [ ] P0.8 Record the approved XRT C ABI boundary and explicitly keep third-party C++ shim L1 unapproved.
+- [ ] [x] P0.7 Align active architecture, ADR, P0 test plan, roadmap and README with the Rust-only worker and NPU-resident final classification policy.
+- [ ] [x] P0.8 Record the approved investigation order: Rust FFI to XRT C API first; no automatic C++ shim; direct Rust ioctl research if the C API is insufficient.
 - [ ] P0.9 Confirm scripts are read-only where documented and use user-owned paths only.
 
 **Phase 0 gate:** policy/docs agree; branch/CI baseline is recorded; dependency and source audit is complete.
@@ -194,7 +194,11 @@ Append entries; do not replace earlier evidence.
 
 | Date | Phase / item | Evidence (command, test, report) | Result | Commit SHA | Notes |
 |---|---|---|---|---|---|
-| 2026-12-01 | Baseline review | Existing repository docs and scripts inspected on `development`; Claude Rust-only review read | PARTIAL | To be recorded after commit | No NPU inference evidence; CI not checked in this session |
+| 2026-12-01 | Planning docs | Created `PLAN.md` and initial `CHECKLIST.md` on `development` | DONE | `3131d3a`, `d433820` | Initial plan/checklist committed separately |
+| 2026-12-01 | Policy alignment | Updated ADR, architecture, P0 test plan and roadmap | DONE | `1a988ef`, `8fe57a9`, `23a4c41`, `1356655` | Supersedes Python worker; requires NPU final classification |
+| 2026-12-01 | Repository entry point | Updated README links and removed stale Python-worker architecture text | DONE | `307a565` | Links to the active plan/checklist |
+| 2026-12-01 | Baseline review | Existing repository docs and scripts inspected on `development`; Claude Rust-only review read | PARTIAL | — | No NPU inference evidence; CI and local Cargo tests not run in this session |
+| 2026-12-01 | Commit status check | Queried combined status for README documentation commit | UNVERIFIED | `307a565` | No status contexts were returned; do not call CI green |
 
 ## Blockers and decisions
 
