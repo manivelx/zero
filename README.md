@@ -38,14 +38,15 @@ The recorded hardware diagnostics confirmed the NPU PCI device, loaded amdxdna m
 
 - Rust ZERO Core and Rust NPU Worker
 - Versioned Unix-domain IPC and typed skill contracts
-- Rust XRT C API integration as the first runtime investigation
-- Python-free compiler path required; compiler integration remains gated until verified
+- XRT C API source audit completed: no-go for the current MLIR_AIE overlay executor
+- Direct Rust `amdxdna` ioctl path is the next runtime research candidate; Phoenix execution remains unproven
+- Python-free compiler path and Rust-authored AIE-MLIR emission required
 - Desktop and distribution adapters behind stable interfaces
 - All final neural classification remains on the NPU
 
 ## Development status
 
-P0 — Rust/XDNA feasibility is in progress. No NPU inference has been demonstrated on the target machine. Driver binding, device-node presence and runtime enumeration are not acceptance proof.
+P0 — Rust/XDNA feasibility is in progress. The current XRT C API is not sufficient for the inspected MLIR_AIE overlay flow; direct Rust ioctl feasibility is now the next source-research task. No NPU inference has been demonstrated on the target machine. Driver binding, device-node presence and runtime enumeration are not acceptance proof.
 
 The active engineering branch is `development`.
 
