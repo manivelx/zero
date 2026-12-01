@@ -45,6 +45,15 @@ The exact `amd/xdna-driver@2.21.75/build/build.sh` source also has important sid
 
 **Do not run the unmodified script.** If a separate userspace comparison build is later approved, first remove/isolate the global Git configuration write in a disposable checkout, set an explicit prefix under `~/Downloads/zero-npu-lab`, inspect every CMake/package step, and verify the staged archive before extraction. Never use sudo. This note does not authorize a build or install.
 
+## Rust-only metadata probe
+
+The workspace now contains `crates/zero-npu-probe`.
+
+- Default, sysfs-only check: `cargo run -p zero-npu-probe`
+- Opt-in AIE metadata query: `cargo run -p zero-npu-probe -- --allow-transient-npu-resume`
+
+The default command performs no ioctl. The opt-in command uses the v6.18.65 `GET_INFO/QUERY_AIE_METADATA` ioctl only; the kernel may temporarily resume the NPU. It does not create a device heap, hardware context, BO, or submit an ERT command. Do not run the opt-in command until the user explicitly approves the transient NPU resume. The crate has not yet been compiled or executed on the target host.
+
 ## Historical build procedure — NOT AUTHORIZED
 
 The following commands are retained only as historical research notes. They are not the current implementation plan and must not be run unless the owner explicitly approves a third-party C++ diagnostic dependency. The build must stay under `~/Downloads/zero-npu-lab` and must not run as root.
