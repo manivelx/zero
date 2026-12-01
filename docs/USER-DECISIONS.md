@@ -40,3 +40,15 @@ These decisions were confirmed by the project owner on 2026-11-30.
 - ZERO must not be hard-coded to BSPWM or X11.
 - The first implementation targets the current CachyOS/BSPWM/X11 environment.
 - Future desktop environments are supported through adapters and runtime capability detection.
+
+## Implementation language and NPU execution
+
+Confirmed by the project owner on 2026-12-01:
+
+- ZERO must be implemented in Rust only. No C++ or Python in ZERO-authored source, generated code, build pipeline or production runtime.
+- Do not add a C++ bridge, Python worker, Python inference runtime, or C++/Python compiler dependency as a convenience shortcut.
+- The model's final classification—including confidence, rejection, argmax and final class selection—must execute on the AMD XDNA1 NPU.
+- CPU may perform deterministic audio DSP/feature extraction and orchestration, and may read the final small class/intent ID. It must not calculate the model result or final class.
+- No CPU/GPU inference fallback is permitted. NPU failure must fail closed.
+- Third-party C++/Python libraries or compiler binaries are not automatically exempt. Any such dependency requires a separate explicit owner exception; none is currently approved.
+- The existing operating-system kernel driver is a platform dependency and must not be modified without explicit approval.
