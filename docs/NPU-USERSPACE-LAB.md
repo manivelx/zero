@@ -1,6 +1,6 @@
 # ZERO NPU userspace-only compatibility lab
 
-Status: approved investigation path; **not yet hardware-validated**.
+Status: historical source research only; **not an approved ZERO runtime path**.
 
 ## Target host
 
@@ -10,19 +10,11 @@ Status: approved investigation path; **not yet hardware-validated**.
 - In-tree `amdxdna` driver
 - Running firmware reported by sysfs: `1.5.2.380`
 
-## Decision
+## Historical decision (superseded)
 
-Do not install CachyOS's currently available `xrt 2.25.0` with `xrt-plugin-amdxdna 2.21.75`. Their version mismatch is not acceptable for a hardware bring-up experiment.
+The earlier investigation considered matching AMD XRT/XDNA 2.21.75 source. That proposal is superseded: XRT and its AMD XDNA SHIM are C++-implemented dependencies and are not approved under ZERO's strict Rust-only production policy. Do not install or build them unless the owner explicitly grants a third-party C++ exception.
 
-Use AMD's matching **2.21.75** source family as the first compatibility candidate:
-
-- XRT release 2.21.75 identifies its archive as built from XRT tag 2.21.75 and amd/xdna-driver tag 2.21.75.
-- Build XRT NPU userspace from the XRT submodule pinned by that driver source.
-- Build the AMD XDNA SHIM/plugin with `build/build.sh -release -nokmod`.
-- The `-nokmod` option sets `SKIP_KMOD`, so the build does not build/package the kernel module and skips the plugin build's firmware synchronization path.
-- This is a source-build candidate, not a guarantee of ABI compatibility with kernel 6.18.65 or firmware 1.5.2.380.
-
-AMD's normal Arch plugin package is **not** safe for this experiment: its install hook invokes DKMS, unloads `amdxdna`, and reloads the module. Do not install that package.
+The normal AMD Arch plugin package is also unsafe for exploratory use: its install hook invokes DKMS, unloads `amdxdna`, and reloads the module. Do not install that package. The remaining build instructions in this file are historical only.
 
 ## First action: read-only preflight
 
