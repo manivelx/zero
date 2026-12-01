@@ -19,29 +19,62 @@ const SHT_NOBITS: u32 = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ElfError {
-    Truncated { field: &'static str, offset: usize, size: usize, file_size: usize },
+    Truncated {
+        field: &'static str,
+        offset: usize,
+        size: usize,
+        file_size: usize,
+    },
     Invalid(&'static str),
     UnsupportedClass(u8),
     UnsupportedEndian(u8),
     UnsupportedExtendedNumbering,
     UnexpectedMachine(u16),
     UnexpectedArchitecture(u32),
-    InvalidLoadSegmentSize { index: usize, file_size: u32, memory_size: u32 },
+    InvalidLoadSegmentSize {
+        index: usize,
+        file_size: u32,
+        memory_size: u32,
+    },
 }
 
 impl fmt::Display for ElfError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Truncated { field, offset, size, file_size } =>
-                write!(f, "truncated ELF {field}: {offset}+{size} exceeds {file_size}"),
+            Self::Truncated {
+                field,
+                offset,
+                size,
+                file_size,
+            } => write!(
+                f,
+                "truncated ELF {field}: {offset}+{size} exceeds {file_size}"
+            ),
             Self::Invalid(field) => write!(f, "invalid ELF {field}"),
             Self::UnsupportedClass(v) => write!(f, "unsupported ELF class {v}; expected ELF32"),
-            Self::UnsupportedEndian(v) => write!(f, "unsupported ELF data encoding {v}; expected little-endian"),
-            Self::UnsupportedExtendedNumbering => write!(f, "ELF extended table numbering is not yet supported"),
-            Self::UnexpectedMachine(v) => write!(f, "unexpected ELF machine {v:#x}; expected EM_AIE 0x108"),
-            Self::UnexpectedArchitecture(v) => write!(f, "unexpected AIE architecture flags {:#x}; expected AIE2 0x2", v & EF_AIE_ARCH_MASK),
-            Self::InvalidLoadSegmentSize { index, file_size, memory_size } =>
-                write!(f, "PT_LOAD segment {index}: file size {file_size} exceeds memory size {memory_size}"),
+            Self::UnsupportedEndian(v) => write!(
+                f,
+                "unsupported ELF data encoding {v}; expected little-endian"
+            ),
+            Self::UnsupportedExtendedNumbering => {
+                write!(f, "ELF extended table numbering is not yet supported")
+            }
+            Self::UnexpectedMachine(v) => {
+                write!(f, "unexpected ELF machine {v:#x}; expected EM_AIE 0x108")
+            }
+            Self::UnexpectedArchitecture(v) => write!(
+                f,
+                "unexpected AIE architecture flags {:#x}; expected AIE2 0x2",
+                v & EF_AIE_ARCH_MASK
+            ),
+            Self::InvalidLoadSegmentSize {
+                index,
+                file_size,
+                memory_size,
+            } => write!(
+                f,
+                "PT_LOAD segment {index}: file size {file_size} exceeds memory size {memory_size}"
+            ),
         }
     }
 }
@@ -98,11 +131,21 @@ impl<'a> Elf32File<'a> {
     /// Extended numbering is explicitly rejected rather than guessed.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, ElfError> {
         require(bytes, 0, ELF32_HEADER_SIZE, "header")?;
-        if &bytes[..4] != b"\x7fELF" { return Err(ElfError::Invalid("magic")); }
-        if bytes[4] != 1 { return Err(ElfError::UnsupportedClass(bytes[4])); }
-        if bytes[5] != 1 { return Err(ElfError::UnsupportedEndian(bytes[5])); }
-        if bytes[6] != 1 || u32_at(bytes, 20)? != 1 { return Err(ElfError::Invalid("version")); }
-        if u16_at(bytes, 40)? as usize != ELF32_HEADER_SIZE { return Err(ElfError::Invalid("e_ehsize")); }
+        if &bytes[..4] != b"\x7fELF" {
+            return Err(ElfError::Invalid("magic"));
+        }
+        if bytes[4] != 1 {
+            return Err(ElfError::UnsupportedClass(bytes[4]));
+        }
+        if bytes[5] != 1 {
+            return Err(ElfError::UnsupportedEndian(bytes[5]));
+        }
+        if bytes[6] != 1 || u32_at(bytes, 20)? != 1 {
+            return Err(ElfError::Invalid("version"));
+        }
+        if u16_at(bytes, 40)? as usize != ELF32_HEADER_SIZE {
+            return Err(ElfError::Invalid("e_ehsize"));
+        }
 
         let phoff = u32_at(bytes, 28)?;
         let shoff = u32_at(bytes, 32)?;
@@ -147,9 +190,15 @@ impl<'a> Elf32File<'a> {
         })
     }
 
-    pub fn header(&self) -> &Elf32Header { &self.header }
-    pub fn sections(&self) -> &[SectionHeader] { &self.sections }
-    pub fn program_headers(&self) -> &[ProgramHeader] { &self.program_headers }
+    pub fn header(&self) -> &Elf32Header {
+        &self.header
+    }
+    pub fn sections(&self) -> &[SectionHeader] {
+        &self.sections
+    }
+    pub fn program_headers(&self) -> &[ProgramHeader] {
+        &self.program_headers
+    }
 
     /// Rejects non-AIE objects and AIE1/AIE2P/AIE2PS architecture flags.
     pub fn validate_aie2(&self) -> Result<(), ElfError> {
@@ -163,30 +212,49 @@ impl<'a> Elf32File<'a> {
     }
 
     pub fn find_section(&self, name: &str) -> Option<usize> {
-        self.sections.iter().position(|section| section.name == name)
+        self.sections
+            .iter()
+            .position(|section| section.name == name)
     }
 
     pub fn section_data(&self, index: usize) -> Result<&'a [u8], ElfError> {
-        let section = self.sections.get(index).ok_or(ElfError::Invalid("section index"))?;
+        let section = self
+            .sections
+            .get(index)
+            .ok_or(ElfError::Invalid("section index"))?;
         if section.section_type == SHT_NOBITS {
             return Err(ElfError::Invalid("SHT_NOBITS has no file payload"));
         }
-        let range = checked_range(self.bytes.len(), section.offset, section.size, "section payload")?;
+        let range = checked_range(
+            self.bytes.len(),
+            section.offset,
+            section.size,
+            "section payload",
+        )?;
         Ok(&self.bytes[range])
     }
 }
 
 fn parse_sections(
-    bytes: &[u8], offset: u32, count: u16, entry_size: u16, names_index: u16,
+    bytes: &[u8],
+    offset: u32,
+    count: u16,
+    entry_size: u16,
+    names_index: u16,
 ) -> Result<Vec<SectionHeader>, ElfError> {
     if count == 0 {
-        if names_index != 0 { return Err(ElfError::Invalid("e_shstrndx without sections")); }
+        if names_index != 0 {
+            return Err(ElfError::Invalid("e_shstrndx without sections"));
+        }
         return Ok(Vec::new());
     }
-    let table_size = u32::from(count).checked_mul(u32::from(entry_size))
+    let table_size = u32::from(count)
+        .checked_mul(u32::from(entry_size))
         .ok_or(ElfError::Invalid("section table size overflow"))?;
     let table = checked_range(bytes.len(), offset, table_size, "section table")?;
-    if names_index != 0 && names_index >= count { return Err(ElfError::Invalid("e_shstrndx")); }
+    if names_index != 0 && names_index >= count {
+        return Err(ElfError::Invalid("e_shstrndx"));
+    }
 
     let mut sections = Vec::with_capacity(count as usize);
     for index in 0..count as usize {
@@ -224,9 +292,16 @@ fn parse_sections(
         if strings_section.section_type != SHT_STRTAB {
             return Err(ElfError::Invalid("section-name table type"));
         }
-        let range = checked_range(bytes.len(), strings_section.offset, strings_section.size, "section-name table")?;
+        let range = checked_range(
+            bytes.len(),
+            strings_section.offset,
+            strings_section.size,
+            "section-name table",
+        )?;
         let strings = &bytes[range];
-        if strings.first() != Some(&0) { return Err(ElfError::Invalid("section-name table leading NUL")); }
+        if strings.first() != Some(&0) {
+            return Err(ElfError::Invalid("section-name table leading NUL"));
+        }
         for (index, section) in sections.iter_mut().enumerate() {
             let name_offset = u32_at(bytes, table.start + index * ELF32_SECTION_HEADER_SIZE)?;
             section.name = read_c_string(strings, name_offset)?;
@@ -236,10 +311,16 @@ fn parse_sections(
 }
 
 fn parse_programs(
-    bytes: &[u8], offset: u32, count: u16, entry_size: u16,
+    bytes: &[u8],
+    offset: u32,
+    count: u16,
+    entry_size: u16,
 ) -> Result<Vec<ProgramHeader>, ElfError> {
-    if count == 0 { return Ok(Vec::new()); }
-    let table_size = u32::from(count).checked_mul(u32::from(entry_size))
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    let table_size = u32::from(count)
+        .checked_mul(u32::from(entry_size))
         .ok_or(ElfError::Invalid("program table size overflow"))?;
     let table = checked_range(bytes.len(), offset, table_size, "program table")?;
     let mut result = Vec::with_capacity(count as usize);
@@ -254,14 +335,21 @@ fn parse_programs(
             flags: u32_at(bytes, base + 24)?,
             alignment: u32_at(bytes, base + 28)?,
         };
-        checked_range(bytes.len(), header.offset, header.file_size, "segment payload")?;
+        checked_range(
+            bytes.len(),
+            header.offset,
+            header.file_size,
+            "segment payload",
+        )?;
         if header.alignment > 1 && !header.alignment.is_power_of_two() {
             return Err(ElfError::Invalid("segment alignment"));
         }
         if header.segment_type == PT_LOAD {
             if header.file_size > header.memory_size {
                 return Err(ElfError::InvalidLoadSegmentSize {
-                    index, file_size: header.file_size, memory_size: header.memory_size,
+                    index,
+                    file_size: header.file_size,
+                    memory_size: header.memory_size,
                 });
             }
             if header.alignment > 1
@@ -277,21 +365,33 @@ fn parse_programs(
 
 fn read_c_string(table: &[u8], offset: u32) -> Result<String, ElfError> {
     let start = usize::try_from(offset).map_err(|_| ElfError::Invalid("string offset overflow"))?;
-    if start >= table.len() { return Err(ElfError::Invalid("section-name offset")); }
+    if start >= table.len() {
+        return Err(ElfError::Invalid("section-name offset"));
+    }
     let tail = &table[start..];
-    let end = tail.iter().position(|byte| *byte == 0)
+    let end = tail
+        .iter()
+        .position(|byte| *byte == 0)
         .ok_or(ElfError::Invalid("unterminated section name"))?;
     String::from_utf8(tail[..end].to_vec()).map_err(|_| ElfError::Invalid("non-UTF8 section name"))
 }
 
 fn checked_range(
-    file_size: usize, offset: u32, size: u32, field: &'static str,
+    file_size: usize,
+    offset: u32,
+    size: u32,
+    field: &'static str,
 ) -> Result<Range<usize>, ElfError> {
     let start = usize::try_from(offset).map_err(|_| ElfError::Invalid(field))?;
     let length = usize::try_from(size).map_err(|_| ElfError::Invalid(field))?;
     let end = start.checked_add(length).ok_or(ElfError::Invalid(field))?;
     if end > file_size {
-        return Err(ElfError::Truncated { field, offset: start, size: length, file_size });
+        return Err(ElfError::Truncated {
+            field,
+            offset: start,
+            size: length,
+            file_size,
+        });
     }
     Ok(start..end)
 }
@@ -299,7 +399,12 @@ fn checked_range(
 fn require(bytes: &[u8], offset: usize, size: usize, field: &'static str) -> Result<(), ElfError> {
     let end = offset.checked_add(size).ok_or(ElfError::Invalid(field))?;
     if end > bytes.len() {
-        return Err(ElfError::Truncated { field, offset, size, file_size: bytes.len() });
+        return Err(ElfError::Truncated {
+            field,
+            offset,
+            size,
+            file_size: bytes.len(),
+        });
     }
     Ok(())
 }
@@ -311,7 +416,12 @@ fn u16_at(bytes: &[u8], offset: usize) -> Result<u16, ElfError> {
 
 fn u32_at(bytes: &[u8], offset: usize) -> Result<u32, ElfError> {
     require(bytes, offset, 4, "u32 field")?;
-    Ok(u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]))
+    Ok(u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ]))
 }
 
 #[cfg(test)]
@@ -332,7 +442,9 @@ mod tests {
         let shoff = (names_offset + names.len() + 3) & !3;
         let mut bytes = vec![0u8; shoff + 3 * ELF32_SECTION_HEADER_SIZE];
         bytes[..4].copy_from_slice(b"\x7fELF");
-        bytes[4] = 1; bytes[5] = 1; bytes[6] = 1;
+        bytes[4] = 1;
+        bytes[5] = 1;
+        bytes[6] = 1;
         put16(&mut bytes, 16, 1);
         put16(&mut bytes, 18, EM_AIE);
         put32(&mut bytes, 20, 1);
@@ -376,18 +488,27 @@ mod tests {
         let mut bytes = fixture();
         put32(&mut bytes, 36, 0x3);
         let elf = Elf32File::parse(&bytes).unwrap();
-        assert!(matches!(elf.validate_aie2(), Err(ElfError::UnexpectedArchitecture(_))));
+        assert!(matches!(
+            elf.validate_aie2(),
+            Err(ElfError::UnexpectedArchitecture(_))
+        ));
     }
 
     #[test]
     fn rejects_wrong_machine_and_endian() {
         let mut wrong_machine = fixture();
         put16(&mut wrong_machine, 18, 0x3e);
-        assert!(matches!(Elf32File::parse(&wrong_machine).unwrap().validate_aie2(), Err(ElfError::UnexpectedMachine(_))));
+        assert!(matches!(
+            Elf32File::parse(&wrong_machine).unwrap().validate_aie2(),
+            Err(ElfError::UnexpectedMachine(_))
+        ));
 
         let mut big_endian = fixture();
         big_endian[5] = 2;
-        assert!(matches!(Elf32File::parse(&big_endian), Err(ElfError::UnsupportedEndian(2))));
+        assert!(matches!(
+            Elf32File::parse(&big_endian),
+            Err(ElfError::UnsupportedEndian(2))
+        ));
     }
 
     #[test]
@@ -397,7 +518,10 @@ mod tests {
         let text = shoff + ELF32_SECTION_HEADER_SIZE;
         put32(&mut bytes, text + 16, u32::MAX - 1);
         put32(&mut bytes, text + 20, 32);
-        assert!(matches!(Elf32File::parse(&bytes), Err(ElfError::Truncated { .. })));
+        assert!(matches!(
+            Elf32File::parse(&bytes),
+            Err(ElfError::Truncated { .. })
+        ));
     }
 
     #[test]
