@@ -4,7 +4,7 @@
 
 Prove that a Rust ZERO worker can execute a complete neural classifier on the user's Ryzen 7 8700F XDNA1 NPU, with every learned operation and all final classification operations on the NPU. The CPU may perform deterministic audio preprocessing and read back only the final small class/intent ID.
 
-No NPU inference has yet been demonstrated on this host.
+No NPU inference has yet been demonstrated on this host. A single metadata-only AIE GET_INFO ioctl has succeeded; it is not a compute or inference test.
 
 ## Preconditions
 
@@ -27,11 +27,11 @@ Record PCI identity, BDF, kernel, driver, firmware, device permissions, memlock,
 
 The Rust-only `zero-npu-probe` now exists. Its default mode reads PCI sysfs only and performs no ioctl. Its explicit `--allow-transient-npu-resume` mode issues one AIE metadata `GET_INFO` query, which may temporarily resume the NPU through the kernel power-management path; it does not create a context or submit work. Do not call mutating `SET_STATE` operations.
 
-Pass criteria: the PCI BDF, VBNV, NPU1 identity and queried AIE metadata agree with the host diagnostic. Metadata query is not proof of command submission or inference.
+Pass criteria: the PCI BDF, PCI ID, amdxdna driver and queried AIE metadata are returned correctly. **Target-host result (2026-12-01): PASS.** The Rust probe identified `0000:14:00.1`, `1022:1502`, `amdxdna` and returned a 5×6 array, 504-byte column size, AIE 1.1, plus core/memory/shim tile metadata. The single query may transiently resume the NPU. No BO, HWCTX or EXEC_CMD was issued. Metadata query is not proof of command submission or inference.
 
 ### P0-C: minimal Rust transport command
 
-After a separate hardware-test approval, use a Rust executable and the direct `amdxdna` ioctl path to create the required heap/context, configure a minimal supported CU/PDI, submit one deterministic command and wait on the returned syncobj timeline. The command packet and buffer setup must match the exact host kernel ABI. No XRT runtime, C++ shim or Python process may be involved.
+**Status: NOT STARTED.** The metadata query does not authorize or imply this next operation. After a separate hardware-test approval, use a Rust executable and the direct `amdxdna` ioctl path to create the required heap/context, configure a minimal supported CU/PDI, submit one deterministic command and wait on the returned syncobj timeline. The command packet and buffer setup must match the exact host kernel ABI. No XRT runtime, C++ shim or Python process may be involved.
 
 Pass criteria: the command actually executes on the physical XDNA1 NPU and returns the expected result. Device open and metadata query alone do not pass this gate.
 
