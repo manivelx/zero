@@ -41,6 +41,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [x] P0.7 Align active architecture, ADR, P0 test plan, roadmap, README, NPU research, userspace lab notes, ABI research and user decisions with the strict Rust-only worker/compiler policy and NPU-resident final classification policy.
 - [x] P0.8 Record the updated investigation order: XRT C API is no-go for the current MLIR_AIE overlay executor and its C++ runtime is not approved; direct Rust ioctl source audit is next; no C++/Python dependencies or shim.
 - [x] P0.9 Static source review of `zero-npu-diagnose.sh` and `zero-npu-userspace-preflight.sh` found no system writes; both are diagnostic-only. No script was executed in this session.
+- [x] P0.10 Change `zero-npu-contract` inference output from arbitrary `Vec<u8>` to typed `ClassId`, so logits/confidence cannot be returned to the CPU through the contract. Tests not yet run.
 
 **Phase 0 gate:** policy/docs agree; branch/CI baseline is recorded; dependency and source audit is complete.
 
@@ -205,7 +206,7 @@ Append entries; do not replace earlier evidence.
 | 2026-12-01 | PoC-0 source audit | XRT 2.21.75 headers/source, AMD XDNA SHIM 2.21.75, Linux v6.18.65 UAPI and RLX reference commit inspected; report: `docs/research/RUST-XRT-C-API-FEASIBILITY.md` | PARTIAL | `b748f51` | L0 no-go for current MLIR_AIE overlay; direct Rust ioctl L2 becomes next source-research priority; no hardware changes |
 | 2026-12-01 | Kernel handler/ABI map | Identified CachyOS source tag `cachyos-6.18.65-1`; relevant UAPI/amdxdna files have identical blob SHAs to upstream v6.18.65; created `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` | DONE (source review) | `93d268b` | NPU1 is KMQ; heap must be mapped before context; ERT_START_NPU and syncobj sequence documented; installed package still needs local confirmation |
 | 2026-12-01 | Rust metadata probe | Added `zero-npu-probe` workspace crate with sysfs-only default and opt-in single GET_INFO AIE metadata query | PARTIAL | `8144f6d`, `c2e4fd1`, `7f733ba` | Not compiled or run; no hardware ioctl issued |
-| 2026-12-01 | Classification contract | Changed `NpuModelRunner` output from arbitrary `Vec<u8>` to typed `ClassId`, so only final class ID crosses to CPU | PARTIAL | `f52f20b`, `61fb6d4` | Rust tests not run; reinforces NPU-side logits/confidence/rejection/argmax policy |
+| 2026-12-01 | Classification contract | Changed `NpuModelRunner` output from arbitrary `Vec<u8>` to typed `ClassId`, so only final class ID crosses to CPU | IMPLEMENTED, NOT TESTED | `f52f20b`, `61fb6d4` | Rust tests not run; reinforces NPU-side logits/confidence/rejection/argmax policy |
 | 2026-12-01 | Commit status check | Queried combined status for the documentation commit and available commit-associated workflow runs | UNVERIFIED | `2f21dad` | No status contexts and no PR-associated runs returned; push-run result not established |
 
 ## Blockers and decisions
