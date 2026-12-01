@@ -427,3 +427,16 @@ Eight relevant XDNA UAPI/driver files from CachyOS cachyos-6.18.66-1 have exact 
 - aie2_ctx.c: device-managed scheduler pool and per-context scheduler slot allocation/free.
 
 The Rust backend's mmap and VMA lifetime model must now target 6.18.66. The exact report is docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md. This revalidation does not establish successful NPU command execution. No BO/HWCTX/CU/EXEC_CMD or inference was attempted. Continue Rust-only artifact/emitter research; hardware submission remains blocked pending that gate and separate owner approval.
+
+
+## 2026-12-01 strict Rust-only Phoenix AIE2 compiler research
+
+Research report: docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md.
+
+No complete strict-Rust Phoenix AIE2 artifact compiler has been identified:
+- MIT-RLX emits AIE MLIR in Rust, but compiles it with native C++ aiecc and Peano; its direct Phoenix path is parked due to command completion failure on its kernel 7.0 baseline.
+- FIM43-Redeye/xdna-emu is an AIE2 emulator/parser/architecture reference, not a complete compiler; its workspace build also includes a C++ decoder FFI.
+- warpfront/hipfire has a Rust raw-ISA emitter, but the inspected kernel targets AIE2P/Strix Halo, not Phoenix AIE2.
+- Xilinx mlir-aie/llvm-aie are mature references but prohibited as ZERO build/compiler dependencies under the strict language policy.
+
+Phase 4.4 now records the precise blocker; no candidate is accepted. Recommended next work is a ZERO-owned offline Rust pipeline, starting with ELF32 and CDO/TXN/PDI format research, then a minimal Phoenix AIE2 instruction-encoding slice with independently validated golden fixtures. Do not begin hardware execution or weaken the Rust-only policy.
