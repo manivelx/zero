@@ -157,24 +157,25 @@ Acceptance gate:
 - No unexplained driver errors, device hangs or host modifications.
 - If C API fails, document the exact gap and move to Phase 4 research; do not add a C++ bridge automatically.
 
-### Phase 4 — Direct Rust ioctl feasibility (parallel fallback research, PoC-2)
+### Phase 4 — Direct Rust ioctl feasibility (active Rust-native research, PoC-2)
 
-**Goal:** preserve a genuinely Rust-native alternative if XRT's C API is insufficient.
+**Goal:** determine whether the exact CachyOS `amdxdna` ABI can execute the Phoenix overlay using Rust only, without XRT, C++ or Python.
 
 Work:
 - Obtain the exact CachyOS kernel source/header package for `6.18.65-1-cachyos-lts`; compare it with upstream stable v6.18.65 and do not copy RLX's kernel 7.0 structures blindly.
+- Use `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` as the upstream source map; confirm every field against the installed CachyOS build.
 - Identify context, BO, sync and command submission structures, their exact semantics and required sequencing.
-- Compare the 6.18.65 ABI against AMD XDNA SHIM 2.21.75 and the RLX direct backend; document every field/enum/ioctl mismatch.
+- Compare the upstream ABI against AMD XDNA SHIM 2.21.75 and the RLX direct backend; document every field/enum/ioctl mismatch.
 - Treat the reported Phoenix direct-command hang as a high-risk third-party result to explain, not as a reproduced ZERO result.
-- Compare the UAPI with XRT's observed ioctl sequence from a successful run, if available.
-- Build a read-only Rust device-info probe first.
-- Attempt direct command submission only in an isolated test after the ABI and buffer lifetimes are understood.
+- Inspect the ERT_START_NPU packet, CU mask, PDI/insts layout and syncobj timeline completion path.
+- Build a read-only Rust device-info probe first; GET_INFO may transiently resume the NPU.
+- Do not create a heap/context or submit a command until a separate hardware-test approval.
 - Keep the backend experimental and separate from the production default.
 
 Acceptance gate:
 - Either a minimal direct Rust ioctl command runs correctly on Phoenix, or a precise, source-backed blocker is recorded.
 - No speculative ioctl replay, unsafe driver manipulation or kernel changes.
-- This phase does not weaken the XRT L0 or NPU-only policy.
+- This phase does not weaken the Rust-only or NPU-only policy and introduces no XRT/C++/Python runtime dependency.
 
 ### Phase 5 — NPU operator proof and complete classifier (PoC-3/4)
 
