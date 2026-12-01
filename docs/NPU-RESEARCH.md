@@ -91,8 +91,8 @@ No XRT packages were installed and no build, ioctl submission, driver, firmware,
 
 1. Keep the existing kernel driver, firmware, boot configuration and desktop untouched.
 2. Read-only inspect installed package versions, firmware files, render permissions, memlock and XRT library paths.
-3. Continue the direct Rust ioctl source audit against the exact 6.18.65 kernel implementation. Keep XRT 2.21.75 only as a source/diagnostic comparison candidate until a specific reason to build it is documented.
-4. If a userspace XRT comparison build is later approved, isolate its prefix and global Git config; do not run the AMD build script unmodified.
+3. Continue the direct Rust ioctl source audit against the exact CachyOS kernel implementation. Use XRT 2.21.75 only as a source reference; do not build or install it under the current strict language policy.
+4. Resolve the Rust-only AIE emitter/compiler path. Python-free C++ binaries are not approved.
 5. Verify device identity and ABI before any command submission. Enumeration alone is not execution proof.
 6. Run a minimal neural model with every learned operation (including activation) on the NPU. Host-side audio DSP is permitted; host-side neural layers/activations are not.
 7. Test INT8 specifically. If the exact NPU1 toolchain does not support the needed INT8 operator set reliably, evaluate a supported precision such as int16 or bfloat16. Do not silently relax the NPU-only requirement.
