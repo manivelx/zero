@@ -169,6 +169,8 @@ Work:
 - Define a versioned model manifest: device generation, shapes, layout, precision, operators, thresholds, feature-config hash, compiler/runtime versions and artifact hashes.
 - Implement Rust-side artifact validation and deterministic packaging.
 - Define the exact Rust-owned representation for AIE partition/PDI data, instruction streams, BO layouts and ERT command packets.
+- Treat the compiled workload as separate products: Phoenix XDNA array overlay (stream-switch configuration plus compute-tile ELF) and ERT `ctrlcode` (a sequence of `XAie_TxnOpcode` operations); include a versioned runtime manifest and package contract.
+- Reconcile Phoenix geometry as 5 columns × 4 compute rows + 1 memory row + 1 shim row (metadata reports 5×6 total rows); do not call it a 5×6 compute array.
 - Implement AIE representation emission and the required compiler/assembler path in Rust.
 - Do not invoke C++-implemented Peano/aiecc, Python IRON, Python wrappers or vendor C++ binaries.
 - Record source provenance, toolchain hashes and licences for all Rust dependencies.
@@ -176,6 +178,7 @@ Work:
 
 Acceptance gate:
 - A clean build can reproduce or verify a minimal NPU artifact and its manifest.
+- The validated artifact set includes tile ELF, overlay/configuration, ctrlcode/TXN and the runtime manifest/package contract; ELF alone is insufficient.
 - The complete compiler/emitter path is Rust-only and introduces no C++/Python dependency.
 - Artifact hashes, NPU generation, precision, shapes and feature configuration are verified.
 - If a Rust-only compiler path is not yet achievable, the phase remains BLOCKED; do not use a C++/Python compiler as a shortcut.
