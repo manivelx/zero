@@ -82,8 +82,6 @@ fn run() -> Result<(), Box<dyn Error>> {
         .open(DEVICE_NODE)?;
 
     let metadata = ioctl::query_aie_metadata(device.as_raw_fd())?;
-    let firmware = ioctl::query_firmware_version(device.as_raw_fd())?;
-
     println!();
     println!("AIE metadata:");
     println!("  array: {} columns × {} rows", metadata.columns, metadata.rows);
@@ -96,10 +94,6 @@ fn run() -> Result<(), Box<dyn Error>> {
     print_tile("memory", metadata.memory);
     print_tile("shim", metadata.shim);
 
-    println!(
-        "Firmware: {}.{}.{}+{}",
-        firmware.major, firmware.minor, firmware.patch, firmware.build
-    );
     println!();
     println!("Completed metadata queries only; no BO, HWCTX, or EXEC_CMD ioctl was issued.");
 
