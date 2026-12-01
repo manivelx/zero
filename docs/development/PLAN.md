@@ -416,3 +416,14 @@ Current engineering decision:
 - The Rust-only AIE artifact/compiler path remains blocked, and the exact installed local kernel package still needs confirmation.
 
 This is not authorization for a hardware command. No BO, HWCTX, CU config or EXEC_CMD has been issued. Hardware submission remains blocked until the Rust-only artifact gate passes and the owner separately approves the specific experiment.
+
+
+## 2026-12-01 installed kernel revalidation: CachyOS 6.18.66-1
+
+The user's read-only host output confirms running kernel/package 6.18.66-1-cachyos-lts, matching module vermagic, and the amdxdna driver bound to 0000:14:00.1.
+
+Eight relevant XDNA UAPI/driver files from CachyOS cachyos-6.18.66-1 have exact blob SHA matches with upstream gregkh/linux v6.18.66. The UAPI, context ioctl/submit, AIE2 firmware message/CU/PDI, ERT definitions, NPU1 descriptor and PCI registration files are unchanged from v6.18.65. Two driver implementation files changed:
+- amdxdna_gem.c: BO-owned HMM unregistration, non-zero mmap-offset rejection, vm_insert_pages(), VM_MIXEDMAP and custom VMA fault/open/close behavior.
+- aie2_ctx.c: device-managed scheduler pool and per-context scheduler slot allocation/free.
+
+The Rust backend's mmap and VMA lifetime model must now target 6.18.66. The exact report is docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md. This revalidation does not establish successful NPU command execution. No BO/HWCTX/CU/EXEC_CMD or inference was attempted. Continue Rust-only artifact/emitter research; hardware submission remains blocked pending that gate and separate owner approval.
