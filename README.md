@@ -52,6 +52,8 @@ A Rust-only diagnostic binary is available in the workspace:
 cargo run -p zero-npu-probe
 ```
 
+CI also runs `scripts/check-rust-only-policy.sh`, Rust formatting, workspace tests and Clippy to guard the language policy. The dependency guard is a denylist and still requires manual auditing of external system libraries.
+
 The default mode reads PCI sysfs and performs no ioctl. To query AIE metadata:
 
 ```bash
