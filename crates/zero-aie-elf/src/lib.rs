@@ -528,6 +528,9 @@ mod tests {
     fn rejects_extended_numbering_instead_of_guessing() {
         let mut bytes = fixture();
         put16(&mut bytes, 48, 0);
-        assert!(matches!(Elf32File::parse(&bytes), Err(ElfError::UnsupportedExtendedNumbering)));
+        assert!(matches!(
+            Elf32File::parse(&bytes),
+            Err(ElfError::UnsupportedExtendedNumbering)
+        ));
     }
 }
