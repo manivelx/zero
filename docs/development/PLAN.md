@@ -139,46 +139,71 @@ Acceptance gate:
 - Runtime enumerates the exact NPU at the expected BDF and identifies NPU1/Phoenix correctly.
 - Enumeration is not reported as proof of inference.
 
-### Phase 3 — Rust NPU transport proof (PoC-1 hardware)
+### Phase 3 — Direct Rust ioctl feasibility (PoC-2 source gate)
 
-**Goal:** execute one minimal deterministic command on the actual NPU from a Rust program.
-
-Work:
-- Implement the smallest Rust-only direct `amdxdna` ioctl transport layer after the exact CachyOS ABI, BO lifetime and ERT packet requirements are verified.
-- Keep raw FFI and unsafe code isolated; expose safe Rust `Result`-based APIs.
-- Compile/use a minimal passthrough or buffer kernel artifact only after a fully Rust-only compiler/emitter path exists; a Python-free C++ toolchain is not acceptable.
-- Open device, load artifact, allocate/map/sync buffers, dispatch, wait, validate completion and read back a small known result.
-- Add timeout, cancellation, device-loss and structured error handling.
-- Capture kernel logs and runtime dispatch evidence.
-
-Acceptance gate:
-- A Rust executable submits work through the explicitly selected Rust-native backend and obtains the correct deterministic output from the user's XDNA1 NPU.
-- No C++ or Python source/runtime/compiler dependency is involved.
-- No unexplained driver errors, device hangs or host modifications.
-- If direct Rust ioctl or the Rust-only compiler path is blocked, document the exact gap and continue Rust-native research; do not add a C++ bridge or vendor C++ compiler.
-
-### Phase 4 — Direct Rust ioctl feasibility (active Rust-native research, PoC-2)
-
-**Goal:** determine whether the exact CachyOS `amdxdna` ABI can execute the Phoenix overlay using Rust only, without XRT, C++ or Python.
+**Goal:** establish a source-backed, Rust-only implementation path for the exact CachyOS XDNA1 KMQ ABI before any command submission.
 
 Work:
 - The `linux-cachyos-lts` package metadata pins source tag `CachyOS/linux@cachyos-6.18.65-1`; the relevant UAPI/driver files have matching blob SHAs with upstream stable v6.18.65. Confirm the installed package locally before hardware use.
 - Use `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` as the verified source map; do not copy RLX's kernel 7.0 structures blindly.
-- Identify context, BO, sync and command submission structures, their exact semantics and required sequencing.
-- Compare the upstream ABI against AMD XDNA SHIM 2.21.75 and the RLX direct backend; document every field/enum/ioctl mismatch.
+- Identify context, BO, sync and command submission structures, exact semantics and required sequencing.
+- Compare the upstream ABI against AMD XDNA SHIM 2.21.75 and the RLX direct backend as source references only; do not include XRT's C++ runtime.
 - Treat the reported Phoenix direct-command hang as a high-risk third-party result to explain, not as a reproduced ZERO result.
 - Inspect the ERT_START_NPU packet, CU mask, PDI/insts layout and syncobj timeline completion path.
-- A Rust-only `zero-npu-probe` crate now exists. Default mode reads PCI sysfs only; the explicit `--allow-transient-npu-resume` flag issues one AIE metadata GET_INFO query, which may transiently resume the NPU. Build/test it before use.
-- Do not create a heap/context or submit a command until a separate hardware-test approval.
-- Verify the probe's compile-time UAPI size assertions and ioctl request number through `cargo test`; no hardware access is needed for these tests.
-- Keep the backend experimental and separate from the production default.
+- Build/test the Rust-only `zero-npu-probe`; default mode reads PCI sysfs only, while explicit `--allow-transient-npu-resume` issues one AIE metadata GET_INFO query that may transiently resume the NPU.
+- Verify the probe's compile-time UAPI size assertions and ioctl request number through `cargo test`; no command hardware access is needed for these tests.
+- Do not create a heap/context or submit a command until the source gate passes and a separate hardware-test approval is given.
 
 Acceptance gate:
-- Either a minimal direct Rust ioctl command runs correctly on Phoenix, or a precise, source-backed blocker is recorded.
-- No speculative ioctl replay, unsafe driver manipulation or kernel changes.
-- This phase does not weaken the Rust-only or NPU-only policy and introduces no XRT/C++/Python runtime dependency.
+- The exact CachyOS UAPI and relevant driver handlers are mapped and source-versioned.
+- The metadata probe compiles and its ABI/argument tests pass.
+- The command packet, BO lifetimes, context setup and syncobj completion sequence are documented.
+- The remaining direct-command risks are explicitly recorded.
+- No command ioctl, C++/Python dependency or host modification is introduced. Passing this phase does not claim NPU command execution.
 
-### Phase 5 — NPU operator proof and complete classifier (PoC-3/4)
+### Phase 4 — Rust-only model and artifact compiler pipeline
+
+**Goal:** produce reproducible XDNA1 artifacts without C++ or Python source, compiler binaries or runtime dependencies.
+
+Work:
+- Define a versioned model manifest: device generation, shapes, layout, precision, operators, thresholds, feature-config hash, compiler/runtime versions and artifact hashes.
+- Implement Rust-side artifact validation and deterministic packaging.
+- Define the exact Rust-owned representation for AIE partition/PDI data, instruction streams, BO layouts and ERT command packets.
+- Implement AIE representation emission and the required compiler/assembler path in Rust.
+- Do not invoke C++-implemented Peano/aiecc, Python IRON, Python wrappers or vendor C++ binaries.
+- Record source provenance, toolchain hashes and licences for all Rust dependencies.
+- Keep training/data preparation offline and outside the production runtime; no C++ or Python tool/runtime is permitted in the ZERO pipeline.
+
+Acceptance gate:
+- A clean build can reproduce or verify a minimal NPU artifact and its manifest.
+- The complete compiler/emitter path is Rust-only and introduces no C++/Python dependency.
+- Artifact hashes, NPU generation, precision, shapes and feature configuration are verified.
+- If a Rust-only compiler path is not yet achievable, the phase remains BLOCKED; do not use a C++/Python compiler as a shortcut.
+
+### Phase 5 — Rust NPU transport proof (PoC-1 hardware)
+
+**Goal:** execute one minimal deterministic command on the actual NPU from a Rust program, using the source-verified direct `amdxdna` ioctl path and a Phase-4 Rust-generated artifact.
+
+Preconditions:
+- Phase 3 source/ABI gate passes.
+- Phase 4 produces a valid minimal Rust-generated artifact.
+- The owner explicitly approves the hardware command test. Metadata queries alone do not authorize context creation or command submission.
+
+Work:
+- Implement the smallest Rust-only direct `amdxdna` ioctl transport layer.
+- Keep raw FFI and unsafe code isolated; expose safe Rust `Result`-based APIs.
+- Create/map the device heap, create the hardware context, configure the PDI/CU, allocate/map/sync BOs, build the ERT command packet, submit, wait on the syncobj timeline and validate completion.
+- Open only the expected NPU1 device; reject wrong PCI identity or kernel ABI.
+- Add timeout, cancellation, device-loss, cleanup and structured error handling.
+- Capture kernel logs and command-dispatch evidence.
+
+Acceptance gate:
+- A Rust executable submits work through direct `amdxdna` ioctls and obtains the correct deterministic output from the user's physical XDNA1 NPU.
+- No XRT runtime, C++ shim, C++ compiler or Python process/dependency is involved.
+- No unexplained driver errors, device hangs or host modifications.
+- If direct Rust ioctl or the Rust-only compiler path is blocked, document the exact gap and continue Rust-native research; do not add a C++ bridge or vendor C++ compiler.
+
+### Phase 6 — NPU operator proof and complete classifier (PoC-3/4)
 
 **Goal:** prove a complete classifier with final classification wholly on the NPU.
 
