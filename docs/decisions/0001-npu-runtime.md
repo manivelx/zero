@@ -31,7 +31,7 @@ No NPU inference has yet been demonstrated on this host.
 ## Why retain a separate worker
 
 - Isolates runtime/device faults from the core.
-- Keeps the XRT and device lifecycle out of the core process.
+- Keeps low-level device/driver lifecycle out of the core process.
 - Allows protocol and core tests without physical NPU hardware.
 - Makes NPU failure explicit and prevents it from triggering a fallback provider.
 - Allows the host backend to evolve without changing skill contracts.
@@ -73,7 +73,7 @@ Trade-offs:
 
 - A source-backed or hardware test changes the current conclusion that the XRT C API cannot express the required MLIR_AIE overlay flow.
 - A direct Rust ioctl path is shown to be infeasible with the current kernel/firmware.
-- The compiler toolchain cannot be operated without Python.
+- No fully Rust-only compiler/toolchain path is currently demonstrated.
 - The owner explicitly changes the Rust-only or NPU-only policy.
 
 Any proposed relaxation must be recorded as a new ADR; it is never an implicit engineering shortcut.
