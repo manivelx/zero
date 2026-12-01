@@ -1,38 +1,79 @@
-# ADR 0001: Isolated NPU worker and fail-closed XDNA1 inference
+# ADR 0001: Rust-only ZERO implementation and fail-closed XDNA1 inference
 
-Status: accepted as the development direction; hardware stack remains provisional until P0 passes.
+Status: accepted development direction; runtime path and hardware execution remain unverified.
+Supersedes: the initial Python NPU worker decision recorded in the original version of this ADR.
+Decision date: 2026-12-01
 
 ## Context
 
-ZERO requires all neural inference to execute only on the AMD Phoenix XDNA1 NPU. The most promising open tooling is currently Python-oriented (AMD IRON / MLIR-AIE / Peano) and has moving runtime/compiler dependencies. ZERO's core must remain stable and must never gain an implicit CPU/GPU inference fallback.
+ZERO requires every learned neural-network operation to execute exclusively on the AMD Phoenix XDNA1 NPU. The owner has made Rust-only implementation a hard project requirement: ZERO-authored production source must not contain C, C++, or Python. This includes the assistant core, NPU worker, runtime integration, model/artifact handling, audio pipeline, skills and adapters.
+
+The first hardware target is Ryzen 7 8700F, PCI ID 1022:1502, BDF 0000:14:00.1, NPU1/Phoenix, firmware 1.5.2.380, kernel 6.18.65-1-cachyos-lts and the existing in-tree amdxdna driver.
+
+No NPU inference has yet been demonstrated on this host.
 
 ## Decision
 
-1. Keep the assistant core in Rust.
-2. Run NPU inference in a separate, isolated worker process initially implemented in Python.
-3. Use a versioned, permission-restricted Unix-domain socket with typed request/response messages.
-4. The worker only supports the explicit AMD XDNA NPU backend and verifies PCI/device identity and runtime target before accepting model requests.
-5. Model metadata pins architecture, tensor shapes, precision, operator set, runtime/compiler versions, model hash and expected NPU generation.
-6. Any missing device, incompatible runtime, unsupported operator, failed compilation or dispatch error returns an explicit error. No fallback provider is registered.
-7. Prefer AMD IRON + MLIR-AIE + Peano for custom AIE2 graph/kernel work. Evaluate IREE/iree-amd-aie separately if ONNX import provides a material benefit without violating the all-operations-on-NPU rule.
-8. Do not vendor Open-XDNA source into ZERO; use its public documentation and tests as a bring-up reference. Its original project is AGPL-3.0.
+1. All ZERO-authored production code is Rust.
+2. The NPU worker is a separate Rust process, not Python.
+3. Core/worker communication uses a versioned, bounded Unix-domain socket protocol with typed messages, timeouts and peer-credential validation.
+4. The first host runtime path to investigate is Rust FFI calling XRT's C API directly (L0). The XRT library is a third-party AMD dependency; ZERO uses its C ABI and does not author or build a C++ shim.
+5. A third-party C++ shim (L1) is not an approved fallback. It must not be added without a separate explicit owner decision.
+6. If the XRT C API is insufficient, investigate direct Rust amdxdna ioctl submission (L2). If neither Rust path works on Phoenix, stop and report the precise blocker. Do not silently relax the language rule.
+7. No Python worker, Python inference server, Python runtime dependency or Python-authored IRON design is permitted in the production path. Proposed build/compiler tooling must be audited for Python execution. Native third-party compiler binaries may be used only if their complete invocation path satisfies the no-Python requirement.
+8. Every learned operation runs on XDNA1, including layers, activations, model reductions, confidence calculation, threshold/rejection, argmax and final class selection.
+9. CPU performs deterministic signal processing and orchestration only. It may read back the final small class/intent ID and map it to a typed ZERO intent; it may not calculate that class or confidence.
+10. There is no CPU, NVIDIA GPU, CUDA, ROCm, Vulkan or other inference fallback. NPU absence or failure returns a structured error and no inference result.
+11. Backend selection is explicit and cannot silently switch providers at runtime.
+12. Artifacts are checked against device generation, shapes, precision, operator set, feature configuration, compiler/runtime versions and cryptographic hashes.
+13. No kernel, driver, firmware, bootloader, initramfs, udev, global limit or desktop changes without separate explicit approval.
+
+## Why retain a separate worker
+
+- Isolates runtime/device faults from the core.
+- Keeps the XRT and device lifecycle out of the core process.
+- Allows protocol and core tests without physical NPU hardware.
+- Makes NPU failure explicit and prevents it from triggering a fallback provider.
+- Allows the host backend to evolve without changing skill contracts.
+
+## Backend decision ladder
+
+| Level | Path | Status |
+|---|---|---|
+| L0 | Rust FFI → XRT C API → AMD XDNA userspace plugin | Primary investigation; untested on target hardware |
+| L1 | Rust plus third-party C++ shim | Not approved; requires separate owner decision |
+| L2 | Rust direct amdxdna ioctls | Research fallback; Phoenix support unproven |
+| L3 | Writing a complete vendor compiler/toolchain | Out of scope unless future evidence makes it necessary |
+
+The XRT C API path is not considered proven until a Rust executable submits a deterministic command and reads back the correct result from the user's physical XDNA1 NPU.
+
+## Model direction
+
+Start with a small operator-first classifier. CPU may produce deterministic log-Mel features. NPU executes all learned layers and the complete final classification path: logits processing, confidence, rejection, argmax and class selection. Host-side pooling, im2col, quantization/requantization or activation is not permitted where it is part of the model.
+
+Test bf16 and INT8 based on actual operator support and measurements. Fuse operations where practical to limit dispatch overhead. A CPU reference is allowed only as a test oracle and must not be linked into production inference.
 
 ## Consequences
 
 Positive:
-- Experimental runtime upgrades do not force a Rust core rewrite.
-- A worker crash cannot trigger a fallback inference provider.
-- IPC contracts can be tested without physical NPU hardware.
-- Desktop and Linux skill modules remain independent of model implementation.
+- One implementation language for ZERO-owned production source.
+- No Python inference worker or runtime lifecycle.
+- Clear isolation between deterministic host processing and NPU inference.
+- Strict failure behavior when the NPU is unavailable.
+- Architecture remains modular for future models, skills and platform adapters.
 
 Trade-offs:
-- One additional process and IPC boundary.
-- Python environment and compiler/runtime versions must be pinned.
-- NPU1 graph dispatch overhead must be measured.
-- The initial INT8 CNN is not considered validated until the complete model's learned operations execute on NPU1.
+- Rust XRT bindings and Phoenix runtime integration require additional source-level work.
+- Direct ioctl support may be difficult on Phoenix.
+- The compiler path must be audited to exclude Python.
+- Full NPU-resident confidence/rejection/argmax needs custom implementation and hardware proof.
+- Hardware execution remains unproven until the PoC gates pass.
 
-## Revisit when
+## Revisit only when
 
-- AMD provides a stable supported C/C++ API suitable for direct integration.
-- A production-ready Rust binding becomes available and is verified on Phoenix.
-- P0 measurements show the worker/IPC boundary materially harms latency.
+- A source-backed test proves the XRT C API cannot perform a required Phoenix operation.
+- A direct Rust ioctl path is shown to be infeasible with the current kernel/firmware.
+- The compiler toolchain cannot be operated without Python.
+- The owner explicitly changes the Rust-only or NPU-only policy.
+
+Any proposed relaxation must be recorded as a new ADR; it is never an implicit engineering shortcut.
