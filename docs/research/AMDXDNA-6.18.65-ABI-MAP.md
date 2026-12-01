@@ -1,7 +1,7 @@
 # amdxdna Linux 6.18.65 ABI Map — ZERO Direct Rust Research
 
 Date: 2026-12-01
-Status: source research only; no ioctl has been issued by ZERO
+Status: source research plus one successful metadata-only GET_INFO hardware query; no command-submission ioctl has been issued by ZERO
 Reference kernel: upstream stable `gregkh/linux@v6.18.65`
 Host kernel recorded for ZERO: `6.18.65-1-cachyos-lts`
 CachyOS source verification: the `linux-cachyos-lts` package metadata at `CachyOS/linux-cachyos@d16eb41f38a434414c4c8e9bfdc5a1c3d7c81ed5` pins source tag `CachyOS/linux@cachyos-6.18.65-1`. The fetched UAPI and relevant amdxdna driver files at that CachyOS tag have the same blob SHAs as the upstream stable v6.18.65 files listed below. This verifies the source baseline for the relevant driver files; the installed package version should still be confirmed locally before hardware use.
@@ -145,7 +145,31 @@ The `GET_INFO` ioctl request for x86_64 is `0xC0106447` (`DRM_COMMAND_BASE + GET
 
 A Rust probe should use only the AIE metadata query initially, report that the device may be resumed transiently, and must not create a heap/context or submit a command. Repeated `GET_INFO` calls can repeat the runtime-PM resume/suspend path, so query only the minimum required data.
 
-## 7. Source references
+## 7. Target-host metadata-query evidence (2026-12-01)
+
+The user ran the Rust-only `zero-npu-probe` on the target CachyOS host after explicitly approving one transient-resume-capable metadata query:
+
+```text
+Device node: /dev/accel/accel0
+PCI BDF: 0000:14:00.1
+PCI ID: 1022:1502
+Driver: amdxdna
+array: 5 columns × 6 rows
+column size: 504 bytes
+AIE version: 1.1
+core: rows=4 start=2 DMA=2 locks=16 events=4
+memory: rows=1 start=1 DMA=6 locks=64 events=6
+shim: rows=1 start=0 DMA=2 locks=16 events=4
+Completed metadata queries only; no BO, HWCTX, or EXEC_CMD ioctl was issued.
+```
+
+This is direct evidence that the Rust probe opened the expected accelerator node, issued the single `DRM_IOCTL_AMDXDNA_GET_INFO` request with `DRM_AMDXDNA_QUERY_AIE_METADATA`, and received a structurally valid metadata response. The returned 5×6 array and AIE 1.1 geometry are runtime observations from this host, not values inferred from the CPU model.
+
+The query traverses the kernel's `amdxdna_pm_resume_get()` / `pm_runtime_resume_and_get()` path and may resume the device before copying cached metadata. It then calls `amdxdna_pm_suspend_put()` / `pm_runtime_put_autosuspend()`. The operation did not create a BO or HWCTX and did not submit an `EXEC_CMD` workload.
+
+This proves metadata-query communication only. It does not prove KMQ command submission, completion, AIE compute, neural operator execution or inference.
+
+## 8. Source references
 
 The relevant CachyOS package source tag is `cachyos-6.18.65-1`. The following amdxdna source files at that tag were fetched and their blob SHAs match upstream stable v6.18.65 exactly: UAPI `a1fb9785db777155210eadee618ce07cbf75c645`; PCI driver `7d98a84b74cde787cf8e82ab7df8ac95583247a3`; NPU1 descriptor `8edee15076b02266dfcecd75787b0f2799c61e5f`; context `feac65f2cab766ae7449b5272b74602d563a9e63`; GEM `412b48f49fa20c69a23824b25219cc0920c332b4`; AIE2 context `a87b24654c36729f688c99a4d102ad84fc358f0e`; AIE2 message `9b3a0706a786cf58c1ddea9a437180f7aef6d5d8`; AIE2 PCI `4a7d1feac6a5e6ee21d7f45cf787242c4869fbd8`; internal context header `d54ccf1a3b6f266965771e11b2002c4a28d5126c`. The installed package version should still be confirmed locally.
 
@@ -158,7 +182,7 @@ The relevant CachyOS package source tag is `cachyos-6.18.65-1`. The following am
 - NPU command packet and mailbox conversion: https://github.com/gregkh/linux/blob/v6.18.65/drivers/accel/amdxdna/aie2_message.c
 - Internal ERT packet definitions: https://github.com/gregkh/linux/blob/v6.18.65/drivers/accel/amdxdna/amdxdna_ctx.h
 
-## 8. Conclusions and remaining blockers
+## 9. Conclusions and remaining blockers
 
 - Direct Rust ioctl execution is structurally possible in principle: the driver exposes the required context, BO, configuration and command-submit interfaces.
 - This does not prove that a user-authored command packet or MLIR_AIE overlay will execute successfully on Phoenix.
@@ -167,9 +191,10 @@ The relevant CachyOS package source tag is `cachyos-6.18.65-1`. The following am
 - The direct RLX implementation is not a drop-in reference: it reports a Phoenix completion hang and documents a kernel 7.0 ABI.
 - No ioctl should be submitted until the host ABI, compiler artifact format, buffer lifetimes, timeout/cleanup path and command packet have been reviewed.
 
-## 9. Next exact actions
+## 10. Next exact actions
 
-1. Resolve the CachyOS-patched kernel source/header corresponding to `6.18.65-1-cachyos-lts` and compare it with this upstream map.
-2. Inspect the XRT 2.21.75 XDNA SHIM's exact heap, CU/PDI, ERT command and syncobj sequence and compare every field with this map.
-3. Audit the compiler's emitted xclbin/PDI/insts format and decide whether ZERO can emit/parse it from Rust without Python.
-4. Only then implement a read-only Rust metadata probe; do not create contexts, allocate BOs or submit commands in that probe.
+1. Confirm the installed local kernel package version and its source package/tag match; the source tag mapping has been verified, but the user's current package metadata was not captured in this test output.
+2. Inspect the XRT 2.21.75 XDNA SHIM's exact heap, CU/PDI, ERT command and syncobj sequence as source reference only; do not install/link XRT.
+3. Audit the compiler's emitted xclbin/PDI/insts format and decide whether ZERO can emit/parse it from Rust without Python or C++.
+4. Complete the direct command path source review, including heap/context/BO/CU configuration/ERT packet/timeline syncobj and error/cleanup behavior.
+5. Keep hardware command submission blocked until the Rust-only artifact/compiler gate is met and the user separately approves a minimal command test.
