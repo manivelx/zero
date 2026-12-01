@@ -338,7 +338,7 @@ Acceptance gate:
 - Negative tests proving there is no CPU/GPU fallback.
 - Golden-vector tests for deterministic audio preprocessing.
 - Repeated-run latency histograms and stability/soak tests.
-- CI must compile and test the Rust workspace and check scripts/docs; CI success does not substitute for physical NPU evidence.
+- CI runs `cargo fmt --all -- --check`, `cargo test --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, shell syntax checks and `scripts/check-rust-only-policy.sh`; CI success does not substitute for physical NPU evidence.
 
 ## 6. Evidence and status rules
 
