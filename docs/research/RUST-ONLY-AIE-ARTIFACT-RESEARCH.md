@@ -175,3 +175,16 @@ The LLVM project remains a public technical reference only. ZERO may not invoke 
 The artifact gate is more explicit now: a valid per-tile ELF alone is not a valid Phoenix workload. ZERO needs the tile ELF **and** the overlay configuration **and** ctrlcode/TXN plus a versioned runtime manifest/package contract. No one of these has been emitted or accepted by hardware.
 
 **Status remains NO-GO for compiler adoption and NO-GO for hardware command submission.** All work in this section is offline documentation/source research; no device buffers, contexts or commands were created.
+
+## 7. Phoenix AIE2 binary-format research and parser prototype (2026-12-01)
+
+Follow-on research is recorded in `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md`.
+
+- Kernel documentation defines the workload pair as array overlay + ERT ctrlcode; compiler CDO/ELF/BIF/PDI files are build intermediates or packaging layers, not peer workload binaries.
+- Pinned LLVM-AIE source confirms `EM_AIE=264 (0x108)`, `EF_AIE_AIE2=0x02`, and AIE2 little-endian ELF32 test objects. AIE2P flags are explicitly distinct and rejected by ZERO's AIE2 validator.
+- MLIR-AIE commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` pins aie-codegen `3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf`. Its TXN v0.1 reference identifies Phoenix generation 3, six metadata rows, five columns and one memory row. Opcode/firmware compatibility with the user's firmware 1.5.2.380 remains unproven.
+- A Phoenix/NPU1 ELF fixture candidate is located at `test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts_elfs/core_0_2.elf` (blob SHA `71a94363e86a26b7aaf26bba96ce4ad9999a47af`, 7,568 bytes). Binary bytes have not yet been imported or independently hashed by ZERO.
+- A dependency-free Rust crate `crates/zero-aie-elf` has been added as a read-only ELF32 little-endian parser prototype with AIE2 machine/flags checks and synthetic malformed-input tests. Local compilation/tests are pending user verification.
+- No ELF writer, linker, CDO/PDI parser/emitter, firmware-compatible ctrlcode stream or hardware command submission has been demonstrated.
+
+Decision: GO for offline ELF reader validation and fixture acquisition. Keep the complete compiler gate BLOCKED and hardware submission NO-GO.
