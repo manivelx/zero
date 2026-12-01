@@ -17,9 +17,9 @@ No NPU inference has yet been demonstrated on this host.
 1. All ZERO-authored production code is Rust.
 2. The NPU worker is a separate Rust process, not Python.
 3. Core/worker communication uses a versioned, bounded Unix-domain socket protocol with typed messages, timeouts and peer-credential validation.
-4. The first host runtime path to investigate is Rust FFI calling XRT's C API directly (L0). The XRT library is a third-party AMD dependency; ZERO uses its C ABI and does not author or build a C++ shim.
+4. L0 (Rust FFI to XRT's C API) was the first source investigation. It exposes device, buffer, PL-kernel and legacy AIE-graph APIs, but no matching C entry points for the modern `register_xclbin + hw_context + kernel(MLIR_AIE)` overlay flow. Do not implement L0 as the current MLIR_AIE executor. XRT remains a third-party source/diagnostic reference; ZERO does not author or build a C++ shim.
 5. A third-party C++ shim (L1) is not an approved fallback. It must not be added without a separate explicit owner decision.
-6. If the XRT C API is insufficient, investigate direct Rust amdxdna ioctl submission (L2). If neither Rust path works on Phoenix, stop and report the precise blocker. Do not silently relax the language rule.
+6. The next Rust-native execution candidate is direct Rust `amdxdna` ioctl submission (L2), researched against the exact running kernel UAPI. A third-party RLX direct path reports a Phoenix command-completion hang using a newer kernel ABI; this is a risk signal, not a reproduced result on ZERO's host. If L2 is not viable, stop and report the precise blocker. Do not silently relax the language rule.
 7. No Python worker, Python inference server, Python runtime dependency or Python-authored IRON design is permitted in the production path. Proposed build/compiler tooling must be audited for Python execution. Native third-party compiler binaries may be used only if their complete invocation path satisfies the no-Python requirement.
 8. Every learned operation runs on XDNA1, including layers, activations, model reductions, confidence calculation, threshold/rejection, argmax and final class selection.
 9. CPU performs deterministic signal processing and orchestration only. It may read back the final small class/intent ID and map it to a typed ZERO intent; it may not calculate that class or confidence.
@@ -40,12 +40,12 @@ No NPU inference has yet been demonstrated on this host.
 
 | Level | Path | Status |
 |---|---|---|
-| L0 | Rust FFI → XRT C API → AMD XDNA userspace plugin | Primary investigation; untested on target hardware |
+| L0 | Rust FFI → XRT C API → AMD XDNA userspace plugin | No-go for the current MLIR_AIE overlay executor; legacy device/graph APIs remain separately unproven |
 | L1 | Rust plus third-party C++ shim | Not approved; requires separate owner decision |
-| L2 | Rust direct amdxdna ioctls | Research fallback; Phoenix support unproven |
+| L2 | Rust direct amdxdna ioctls | Next Rust-native research candidate; Phoenix completion remains unproven and exact 6.18.65 ABI audit is required |
 | L3 | Writing a complete vendor compiler/toolchain | Out of scope unless future evidence makes it necessary |
 
-The XRT C API path is not considered proven until a Rust executable submits a deterministic command and reads back the correct result from the user's physical XDNA1 NPU.
+No runtime path is considered proven until a Rust executable submits a deterministic command and reads back the correct result from the user's physical XDNA1 NPU. The current L0 source report is recorded in `docs/research/RUST-XRT-C-API-FEASIBILITY.md`.
 
 ## Model direction
 
@@ -63,7 +63,7 @@ Positive:
 - Architecture remains modular for future models, skills and platform adapters.
 
 Trade-offs:
-- Rust XRT bindings and Phoenix runtime integration require additional source-level work.
+- Direct Rust ioctl submission must reproduce the exact XRT setup against the 6.18.65 UAPI; a third-party Phoenix implementation reports a completion hang.
 - Direct ioctl support may be difficult on Phoenix.
 - The compiler path must be audited to exclude Python.
 - Full NPU-resident confidence/rejection/argmax needs custom implementation and hardware proof.
@@ -71,7 +71,7 @@ Trade-offs:
 
 ## Revisit only when
 
-- A source-backed test proves the XRT C API cannot perform a required Phoenix operation.
+- A source-backed or hardware test changes the current conclusion that the XRT C API cannot express the required MLIR_AIE overlay flow.
 - A direct Rust ioctl path is shown to be infeasible with the current kernel/firmware.
 - The compiler toolchain cannot be operated without Python.
 - The owner explicitly changes the Rust-only or NPU-only policy.
