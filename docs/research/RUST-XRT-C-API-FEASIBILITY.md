@@ -124,9 +124,9 @@ This is an important risk signal, not a verdict for ZERO. Its local ABI source w
 The inspected RLX overlay compilation note describes a Python-free invocation of the native ELF `mlir_aie/bin/aiecc` and native Peano/LLVM tools. It also says the existing `aie.mlir` source was still produced through an IRON Python design workflow, while Rust-side AIE-MLIR emission is a future direction.
 
 Implication for ZERO:
-- A native compiler binary may be acceptable only after a local version-pinned toolchain audit.
-- ZERO must emit its AIE representation from Rust.
-- Do not use IRON Python design scripts, Python wrappers, or a Python runtime in the ZERO build/runtime path.
+- A Python-free invocation alone is not enough for ZERO: C++-implemented native compiler binaries are not approved under the strict Rust-only policy.
+- ZERO must emit its AIE representation and implement/own a Rust-only compiler path, or record a hard blocker.
+- Do not use IRON Python design scripts, Python wrappers, Peano/aiecc binaries until their language status is audited and explicitly approved, or a Python runtime in the ZERO build/runtime path.
 - The RLX note is third-party evidence and has not been reproduced in ZERO's environment.
 
 ## 7. AMD userspace build-script safety finding
@@ -155,9 +155,9 @@ No build script was executed during this audit.
 
 1. **Do not implement an L0 XRT C-API inference executor for the current `MLIR_AIE` + `insts.bin` model artifact format.** Keep C API investigation available for discovery or a separately proven graph-based flow.
 2. **Promote L2 direct Rust ioctl feasibility to the next source-research priority**, but do not assume it will work on Phoenix.
-3. Do not introduce an L1 C++ shim. It remains unapproved and would violate the ZERO-authored source policy.
-4. Do not install XRT, compile the plugin, run ioctl probes, or change the host during this paper audit.
-5. Keep the final-classification-on-NPU requirement unchanged.
+3. Do not introduce an L1 C++ shim. It is prohibited under the current policy unless the owner explicitly approves an exception.
+4. Do not install/link XRT or compile the AMD plugin into ZERO's production chain; their native runtime/SHIM are C++-implemented. XRT remains reference-only.
+5. Keep the final-classification-on-NPU requirement unchanged and do not change the host.
 
 ## 9. Exact next actions
 
