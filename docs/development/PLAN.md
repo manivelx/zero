@@ -352,7 +352,7 @@ At the beginning of every ZERO work session:
 ## 8. Current known baseline (2026-12-01)
 
 - Repository: `manivelx/zero`; target branch: `development`.
-- Rust workspace currently contains `zero-npu-contract`.
+- Rust workspace contains `zero-npu-contract` and the diagnostic-only `zero-npu-probe` crate; neither has external Cargo dependencies at this baseline.
 - Existing read-only scripts: `scripts/zero-npu-diagnose.sh` and `scripts/zero-npu-userspace-preflight.sh`.
 - Existing research and test docs record the Ryzen 7 8700F XDNA1 target and userspace-only investigation path.
 - Host evidence previously recorded: PCI ID `1022:1502`, BDF `0000:14:00.1`, `RyzenAI-npu1`, firmware `1.5.2.380`, kernel `6.18.65-1-cachyos-lts`, in-tree `amdxdna`, `/dev/accel/accel0`.
