@@ -6,79 +6,95 @@ ZERO v1 is a local-first, direct voice-command assistant. It is not an LLM chat 
 
 ## Hard inference boundary
 
-- Every learned/neural model operation executes on the AMD XDNA NPU and nowhere else.
-- CPU use is allowed for deterministic audio capture, buffering, resampling, VAD, FFT/log-Mel feature extraction, parameter parsing, routing, IPC, and Linux system calls.
-- No CPU, CUDA, Vulkan, ROCm, or other execution-provider fallback is permitted for neural model execution.
-- The NPU worker must fail closed if it cannot identify and initialize the expected XDNA1 device/runtime.
-- A model artifact is accepted only when its manifest, checksum, expected device generation, supported precision, and operator set match the installed worker.
+- Every learned/neural model operation executes on the AMD XDNA1 NPU and nowhere else.
+- This includes learned layers, activations, normalization, reductions that belong to the model, logits processing, confidence calculation, threshold/rejection, argmax and final class selection.
+- CPU use is allowed for deterministic audio capture, buffering, resampling, VAD/endpointing, FFT/log-Mel feature extraction, bounded parameter validation, routing, IPC and Linux system calls.
+- CPU may read back the final small class/intent ID and map it to a typed intent. It must not calculate confidence, rejection, argmax or the selected class.
+- No CPU, CUDA, Vulkan, ROCm, NVIDIA GPU or other execution-provider fallback is permitted for neural model execution.
+- The NPU worker fails closed if it cannot identify and initialize the expected XDNA1 device/runtime.
+- A model artifact is accepted only when its manifest, checksum, expected device generation, supported precision, feature configuration and operator set match the installed worker.
 
 ## Process boundaries
 
 ### ZERO Core (Rust)
 
-Owns lifecycle, typed command/event contracts, skill registry, authorization, confirmations, system capability discovery, and audio playback orchestration. It does not embed the experimental XDNA compiler/runtime in-process.
+Owns lifecycle, typed command/event contracts, skill registry, authorization, confirmations, system capability discovery and audio playback orchestration. It does not embed experimental XDNA runtime details in the core.
 
-### NPU Worker (initially Python, isolated environment)
+### NPU Worker (Rust)
 
-Owns NPU runtime initialization, model loading, inference, device identity checks, and inference profiling. It communicates with ZERO Core over a permission-restricted Unix-domain socket using versioned typed messages. It has no API for selecting CPU/GPU providers.
+Owns NPU runtime initialization, device identity checks, model/artifact loading, buffer management, dispatch, completion handling, profiling and inference errors. It communicates with ZERO Core over a versioned, permission-restricted Unix-domain socket using typed messages.
 
-Rust/Python is a deliberate boundary: the current AMD IRON programming interface is Python-based, while the long-lived assistant core benefits from Rust. The IPC contract keeps the experimental toolchain replaceable.
+The worker has no API for selecting CPU/GPU providers. If the NPU is unavailable or dispatch fails, it returns a structured error and no inference result.
+
+### XDNA host backend (Rust)
+
+The primary investigation path is Rust FFI to the XRT C API (L0). FFI and unsafe code remain isolated behind a safe Rust interface. XRT is a third-party AMD dependency; ZERO does not author or build a C++ shim.
+
+If the C API proves insufficient, direct Rust amdxdna ioctl submission (L2) is researched as a separate backend. A third-party C++ shim is not an automatic fallback and requires a separate owner decision.
+
+### Compiler and artifact pipeline
+
+ZERO-authored model descriptions, artifact manifests and integration tooling are Rust. Python-based IRON design scripts and Python inference runtimes are excluded. A proposed native compiler toolchain must be audited end-to-end for Python runtime execution and non-Rust source introduced by ZERO. Third-party compiler binaries are version-pinned and licence-audited.
 
 ### Voice Engine
 
-PipeWire capture, audio ring buffers, deterministic VAD, sample-rate conversion and feature extraction are host-side signal processing. Neural wake-word and command classifiers are separate model invocations on the NPU. No speech transcript is required.
+PipeWire capture, audio ring buffers, deterministic VAD, sample-rate conversion and feature extraction are host-side signal processing. Neural wake-word and command classifiers are separate NPU-only models. No speech transcript is required.
 
 ### Intent and parameters
 
-The neural classifier emits a bounded intent ID and confidence information. Deterministic parsers may extract constrained parameters such as a volume percentage or a known application identifier. They must not turn speech into shell text or executable commands.
+The neural classifier emits a final bounded class/intent ID selected on the NPU. CPU maps that ID to a typed intent and validates constrained parameters. It must not derive the class through host-side neural arithmetic. Speech must never become arbitrary shell text or executable commands.
 
 ## NPU execution stack
 
-Leading candidate: AMD XRT + XDNA SHIM + AMD IRON (built on Xilinx MLIR-AIE) + Peano/LLVM-AIE. This is a candidate stack, not yet validated on this host.
+Leading host-runtime candidate: AMD XRT + XDNA SHIM + Rust FFI through the XRT C API. This is a candidate stack, not yet validated on this host.
 
-- XRT/XDNA SHIM: host runtime, device buffers, command submission.
-- MLIR-AIE/IRON: graph and AIE2 tile/dataflow construction.
-- Peano: LLVM-based compiler backend for AIE2 kernels.
+Candidate compiler path: Rust-authored AIE representation/emission plus pinned native compiler binaries, only if the complete build invocation is proven not to require Python. If not, compiler integration remains blocked pending a compliant path.
+
+- XRT/XDNA SHIM: host runtime, device buffers and command submission.
+- MLIR-AIE/Peano: possible compiler components; exact versions and Python-free invocation must be established.
 - amdxdna: Linux kernel driver.
-- NPU1/Phoenix: expected device family for PCI ID 1022:1502; runtime discovery must still verify the actual target/geometry.
+- NPU1/Phoenix: expected device family for PCI ID 1022:1502; runtime discovery must verify actual target/geometry.
 
-Open-XDNA is a valuable bring-up and implementation reference, not a dependency to copy blindly. IREE's AMD AIE backend remains an alternative for imported ONNX graphs, but its wake-word example is explicitly hybrid (CPU ReLU/requantization), which does not satisfy ZERO's strict inference boundary without redesign.
+Open-XDNA and other third-party implementations are references, not code to copy blindly. Review licences and host-side operations before adopting any component.
 
 ## Model pipeline
 
-Microphone -> deterministic VAD/framing -> deterministic log-Mel features -> NPU command classifier -> bounded intent ID -> parameter validation -> safety/confirmation policy -> skill -> state verification -> Nova confirmation.
+Microphone → deterministic VAD/framing → deterministic log-Mel features → NPU command classifier → NPU confidence/rejection/argmax → final class ID → typed intent mapping → parameter validation → safety/confirmation policy → skill → state verification → Nova confirmation.
 
-Wake phrase 'Hey Zero' is a separate model and is also NPU-only. During development, push-to-talk or explicit test clips can exercise command classification without weakening the final wake-phrase requirement.
+Wake phrase “Hey Zero” is a separate model and is also NPU-only. During development, push-to-talk or explicit test clips can exercise command classification without weakening the final wake-phrase requirement.
 
 ## Skill architecture
 
-Skills expose typed capability declarations, parameter schemas, preconditions, authorization class, execution, and postcondition verification. Skills never receive arbitrary shell commands from recognition. Platform-specific implementations are selected through adapters.
+Skills expose typed capability declarations, parameter schemas, preconditions, authorization class, execution and postcondition verification. Skills never receive arbitrary shell commands from recognition. Platform-specific implementations are selected through adapters.
 
-Initial domains: system maintenance, package management, applications, desktop/window management, media, audio, connectivity, files, developer tools, and power management.
+Initial domains: system maintenance, package management, applications, desktop/window management, media, audio, connectivity, files, developer tools and power management.
 
 ## Portability
 
-Desktop and distribution are runtime capabilities, not core assumptions. The first adapter targets the current CachyOS/BSPWM/X11 machine. Future adapters may target Wayland compositors and other desktop environments without changing voice, intent, permission, or skill contracts.
+Desktop and distribution are runtime capabilities, not core assumptions. The first adapter targets the current CachyOS/BSPWM/X11 machine. Future adapters may target Wayland compositors and other desktop environments without changing voice, intent, permission or skill contracts.
 
-Prefer standard interfaces where possible: D-Bus, MPRIS, PipeWire, Polkit, systemd/logind, XDG desktop entries, and NetworkManager. Use X11/Wayland-specific adapters only for functions without a portable interface.
+Prefer standard interfaces where possible: D-Bus, MPRIS, PipeWire, Polkit, systemd/logind, XDG desktop entries and NetworkManager. Use X11/Wayland-specific adapters only for functions without a portable interface.
 
 ## Safety and authorization
 
 - Destructive operations require a spoken confirmation tied to a short-lived pending action.
-- Restart and shutdown also require a spoken confirmation.
+- Restart and shutdown require a spoken confirmation.
 - Administrator authentication is handled by the operating system (Polkit or a trusted terminal prompt); ZERO never records or accepts spoken passwords.
-- Package operations are explicit typed operations with separate pacman, yay, and paru commands.
-- 'Update system' coordinates pacman, yay and paru as requested by the user, but must avoid duplicate repository upgrades and detect conflicts before executing.
+- Package operations are explicit typed operations with separate pacman, yay and paru commands.
+- “Update system” coordinates pacman, yay and paru as requested by the owner, but must avoid duplicate repository upgrades and detect conflicts before executing.
 - Verify actual system state before speaking success.
-- Unknown, low-confidence, ambiguous, or unsupported commands are rejected.
+- Unknown, low-confidence, ambiguous or unsupported commands are rejected.
+- Confirmations must use fresh audio captured after the prompt; buffered pre-prompt audio cannot authorize an action.
 
 ## Observability
 
-Logs record intent IDs, model/runtime versions, timings, action outcomes and error codes. They must not record raw audio by default, passwords, secrets, or unrestricted speech transcripts.
+Logs record intent IDs, model/runtime versions, timings, action outcomes and error codes. They must not record raw audio by default, passwords, secrets or unrestricted speech transcripts.
 
 ## Open questions deliberately deferred
 
-- Exact XRT/plugin/driver/firmware version set for the current CachyOS kernel.
-- Exact supported precision and operator set for the chosen NPU1 CNN.
+- Exact XRT C API support for the Phoenix hardware-context/command path.
+- Exact userspace XRT/XDNA plugin compatibility with kernel 6.18.65 and firmware 1.5.2.380.
+- A Python-free, Rust-authored model compiler/emitter workflow.
+- Exact supported precision and operator set for the chosen NPU1 classifier.
+- Whether the complete confidence/rejection/argmax composition can be fused into one or two NPU submissions.
 - Final audio frame/window sizes, command vocabulary and model architecture after measured experiments.
-- Exact package update sequencing after checking the user's installed pacman/yay/paru versions and configuration.
