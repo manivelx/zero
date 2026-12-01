@@ -189,3 +189,74 @@ Before a hardware test can be proposed:
 - [Linux v6.18.65 ERT command definitions](https://github.com/gregkh/linux/blob/v6.18.65/drivers/accel/amdxdna/amdxdna_ctx.h)
 - [Linux v6.18.65 NPU1 descriptor](https://github.com/gregkh/linux/blob/v6.18.65/drivers/accel/amdxdna/npu1_regs.c)
 - [AMD XDNA SHIM 2.21.75 host platform reference](https://github.com/amd/xdna-driver/blob/2.21.75/src/shim/host/platform_host.cpp)
+
+## 8. Installed kernel revalidation: CachyOS 6.18.66-1 (2026-12-01)
+
+### 8.1 Host evidence
+
+The user ran read-only checks and supplied:
+- Running kernel: 6.18.66-1-cachyos-lts
+- Installed package: linux-cachyos-lts 6.18.66-1
+- Installed module: /lib/modules/6.18.66-1-cachyos-lts/kernel/drivers/accel/amdxdna/amdxdna.ko.zst
+- Module vermagic: 6.18.66-1-cachyos-lts SMP preempt mod_unload
+- PCI driver binding: /sys/bus/pci/drivers/amdxdna for 0000:14:00.1
+
+This confirms the running kernel, installed package and module vermagic agree on 6.18.66. The driver is bound to the expected NPU PCI function.
+
+### 8.2 Exact source comparison
+
+Fetched eight files from upstream gregkh/linux v6.18.65, upstream gregkh/linux v6.18.66, and CachyOS/linux cachyos-6.18.66-1:
+- include/uapi/drm/amdxdna_accel.h
+- drivers/accel/amdxdna/amdxdna_ctx.c
+- drivers/accel/amdxdna/amdxdna_gem.c
+- drivers/accel/amdxdna/aie2_ctx.c
+- drivers/accel/amdxdna/aie2_message.c
+- drivers/accel/amdxdna/amdxdna_ctx.h
+- drivers/accel/amdxdna/npu1_regs.c
+- drivers/accel/amdxdna/amdxdna_pci_drv.c
+
+All eight CachyOS 6.18.66 file blob SHAs exactly match their upstream v6.18.66 counterparts. The UAPI header, context ioctl implementation, AIE2 message/CU/PDI implementation, ERT definitions, NPU1 descriptor and PCI driver are byte-identical between v6.18.65 and v6.18.66 except for the two changed implementation files below.
+
+### 8.3 Changes that matter to ZERO
+
+**GEM and HMM/SVA mapping (amdxdna_gem.c) changed materially:**
+
+- HMM invalidation/unregistration work is now queued against the GEM BO rather than an individual mapping object.
+- The unregistration worker drains eligible mappings from the BO's mapping list and resets the heap user pointer when the list becomes empty.
+- The normal GEM shmem mmap path now explicitly rejects non-zero BO mmap offsets.
+- Instead of eagerly faulting every page with repeated handle_mm_fault(), the new path uses vm_insert_pages() and marks the VMA VM_MIXEDMAP.
+- New custom mixed-map VMA fault/open/close operations use vmf_insert_page() for ordinary struct pages and maintain shmem page references across VMA lifetime/fork.
+- The imported dma-buf mapping path has separate handling and invalidates the relevant mapping state.
+
+**ZERO impact:** implement and test the actual 6.18.66 mapping behavior. Do not copy the old 6.18.65 eager-fault assumption into Rust wrappers or tests. The heap VMA's lifetime, page references, fork behavior, mapping offsets, and teardown ordering need explicit treatment. Keep the heap mapping alive throughout every dependent BO/context use.
+
+**AIE2 scheduler internals (aie2_ctx.c) changed:**
+
+- Scheduler instances are initialized and managed as a device-level pool sized by the hardware-context limit.
+- Each context allocates a scheduler slot from an IDA and initializes its entity against that scheduler.
+- Context teardown returns the slot to the pool instead of finalizing a private scheduler instance.
+- The scheduling call sites now use the scheduler pointer stored in the context private structure.
+
+**ZERO impact:** this is a kernel-internal scheduling/lifecycle change, not a change to the userspace context/submit structures. Context concurrency, resource limits and scheduler behavior must be considered against the 6.18.66 implementation.
+
+### 8.4 What did not change
+
+Across the compared versions, these relevant source files are byte-identical:
+- UAPI header amdxdna_accel.h
+- Context ioctl/EXEC_CMD path amdxdna_ctx.c
+- AIE2 firmware message and CU/PDI configuration aie2_message.c
+- ERT packet definitions amdxdna_ctx.h
+- NPU1 device descriptor npu1_regs.c
+- PCI/driver registration amdxdna_pci_drv.c
+
+Therefore the previously documented ioctl field layouts, one-command-BO submission model, ERT_START_NPU packet structure, NPU1 KMQ descriptor, PDI BO type and syncobj timeline completion path remain supported by the 6.18.66 source comparison. This is source-level compatibility evidence, not a successful runtime execution test.
+
+### 8.5 Revised decision
+
+- Installed kernel/package/module identity: CONFIRMED 6.18.66-1 from user-supplied read-only command output.
+- CachyOS source tag vs upstream relevant source: EXACT MATCH for all eight audited files.
+- UAPI and command-submission structure compatibility with 6.18.65: UNCHANGED in compared files.
+- GEM/HMM mmap and AIE2 scheduler implementation: CHANGED; Rust design must target 6.18.66.
+- Hardware BO/HWCTX/CU/EXEC_CMD and inference: NOT TESTED.
+
+The direct Rust ioctl path remains conditionally plausible for host-independent work. Hardware command submission remains blocked by the missing strict-Rust AIE artifact/compiler path and requires separate explicit owner approval. No NPU ioctl beyond the previously approved metadata GET_INFO query was performed during this revalidation.
