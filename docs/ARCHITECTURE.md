@@ -42,7 +42,7 @@ PipeWire capture, audio ring buffers, deterministic VAD, sample-rate conversion 
 
 ### Intent and parameters
 
-The neural classifier emits a final bounded class/intent ID selected on the NPU. CPU maps that ID to a typed intent and validates constrained parameters. It must not derive the class through host-side neural arithmetic. Speech must never become arbitrary shell text or executable commands.
+The neural classifier emits a typed `ClassId` selected on the NPU. The `zero-npu-contract` API exposes only this class ID; logits, confidence values and intermediate tensors do not cross the NPU boundary. CPU maps that ID to a typed intent and validates constrained parameters. It must not derive the class through host-side neural arithmetic. Speech must never become arbitrary shell text or executable commands.
 
 ## NPU execution stack
 
