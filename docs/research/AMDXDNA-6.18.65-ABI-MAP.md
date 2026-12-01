@@ -214,3 +214,21 @@ A pinned-source handler review was completed against `gregkh/linux@v6.18.65`. Th
 - AMD XDNA SHIM 2.21.75 remains reference-only: its UAPI includes `WAIT_CMD` and newer BO naming/fields absent from 6.18.65. Do not port its structures or request numbers blindly.
 
 This makes the direct ioctl path structurally plausible for further Rust-only research, but it does not establish a usable artifact/compiler path or a successful command. No BO, HWCTX, CU config or EXEC_CMD ioctl was issued. Hardware submission remains blocked pending the Rust-only artifact gate, local installed-kernel confirmation and separate owner approval.
+
+
+## 12. Installed host kernel revalidation — CachyOS 6.18.66-1 (2026-12-01)
+
+User-supplied read-only host evidence confirms:
+- Running kernel: 6.18.66-1-cachyos-lts
+- Installed package: linux-cachyos-lts 6.18.66-1
+- AMD XDNA module path: /lib/modules/6.18.66-1-cachyos-lts/kernel/drivers/accel/amdxdna/amdxdna.ko.zst
+- Module vermagic: 6.18.66-1-cachyos-lts SMP preempt mod_unload
+- Driver binding: /sys/bus/pci/drivers/amdxdna for 0000:14:00.1
+
+Compared eight relevant files at upstream v6.18.65, upstream v6.18.66, and CachyOS cachyos-6.18.66-1. All eight CachyOS file blobs exactly match upstream v6.18.66. The UAPI header, context ioctl path, AIE2 message/CU/PDI implementation, ERT definitions, NPU1 descriptor and PCI driver are byte-identical between 6.18.65 and 6.18.66.
+
+Two implementation files changed between 6.18.65 and 6.18.66:
+- amdxdna_gem.c: HMM unregistration moved to BO-owned work; normal GEM mmap rejects non-zero BO offsets, uses vm_insert_pages() and VM_MIXEDMAP, and adds custom VMA fault/open/close operations. Rust mmap/lifetime handling must target 6.18.66.
+- aie2_ctx.c: AIE2 schedulers are now a device-managed pool with per-context scheduler slot allocation/free, rather than a scheduler initialized/finalized independently for each context.
+
+Thus the userspace ioctl layouts and command-submission structures audited previously remain unchanged in the compared source files, but internal memory mapping and scheduler lifecycle changed. Full details are recorded in docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md. No BO/HWCTX/CU/EXEC_CMD or inference was tested.
