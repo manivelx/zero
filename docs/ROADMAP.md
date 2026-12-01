@@ -8,9 +8,10 @@ The detailed source of truth for execution order and task state is:
 ## P0 — Rust/XDNA feasibility and proof
 
 - Rust-only production implementation; Rust NPU worker.
-- Rust FFI to XRT C API feasibility audit (no C++ shim).
-- Isolated userspace compatibility with the existing in-tree amdxdna driver.
-- Rust passthrough command on the physical NPU.
+- XRT C API source audit: no-go for the current MLIR_AIE overlay executor; no C++ shim.
+- Exact 6.18.65 `amdxdna` UAPI/kernel implementation audit for direct Rust ioctl execution.
+- Isolated XRT userspace comparison only if separately justified; preserve the in-tree driver.
+- Rust-native passthrough command on the physical NPU using a backend that passes the source/ABI gates.
 - NPU neural operator and complete classifier proof.
 - Final confidence, rejection, argmax and class selection on NPU.
 - Negative tests proving no CPU/GPU fallback.
