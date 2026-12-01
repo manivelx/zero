@@ -1,67 +1,64 @@
 # ZERO Roadmap
 
-## P0 — NPU feasibility and proof
+Status: active; all NPU execution gates remain unproven.
+The detailed source of truth for execution order and task state is:
+- `docs/development/PLAN.md`
+- `docs/development/CHECKLIST.md`
 
-Status: in progress; no inference proof yet.
+## P0 — Rust/XDNA feasibility and proof
 
-Acceptance gates:
-1. Read-only inventory of kernel, PCI identity, driver, firmware, permissions, memlock, XRT packages and libraries.
-2. A mutually compatible userspace XRT + XDNA plugin/SHIM is available without replacing the current kernel module or firmware.
-3. XRT identifies the correct NPU1/Phoenix device.
-4. A passthrough test executes and returns correct data.
-5. A small neural model executes with all learned operations on the NPU; outputs match a deterministic host reference within a documented tolerance.
-6. Runtime is configured to fail closed; no CPU/GPU execution provider is available as a fallback.
-7. Repeat-run stability and latency are measured on the user's actual machine.
+- Rust-only production implementation; Rust NPU worker.
+- Rust FFI to XRT C API feasibility audit (no C++ shim).
+- Isolated userspace compatibility with the existing in-tree amdxdna driver.
+- Rust passthrough command on the physical NPU.
+- NPU neural operator and complete classifier proof.
+- Final confidence, rejection, argmax and class selection on NPU.
+- Negative tests proving no CPU/GPU fallback.
 
-Deliverables: NPU research ledger, read-only diagnostic tool, version/compatibility lock, minimal NPU kernel test, NPU-only model proof and evidence report.
+No NPU proof means no voice-model release.
 
-## P1 — Direct voice recognition
+## P1 — Rust audio and direct voice recognition
 
-- PipeWire capture and deterministic audio preprocessing.
+- PipeWire capture and deterministic audio preprocessing in Rust.
 - Indian English initial vocabulary.
-- Train/validate compact command classifier with negative/unknown samples and varied speakers/noise.
-- Test INT8 support; choose the smallest validated precision/operator combination.
-- All neural operations on NPU.
-- Bounded intent IDs, confidence/rejection policy and deterministic parameter extraction.
+- Compact command classifier with unknown/background/near-miss rejection.
+- NPU-only learned operations and final classification.
+- Bounded intent IDs and deterministic allowlisted parameter validation.
 
-## P2 — ZERO Core
+## P2 — ZERO Core and NPU Worker
 
 - Rust workspace and service lifecycle.
-- Versioned Unix-domain IPC to NPU worker.
+- Separate Rust NPU worker over versioned Unix-domain IPC.
 - Typed intent, event and skill contracts.
-- Fail-closed inference policy.
-- Capability discovery, permission classes and pending-confirmation state machine.
+- Artifact/device validation and fail-closed inference policy.
+- No Python runtime or worker; no ZERO-authored C/C++.
 
 ## P3 — Skills
 
 - System information and health checks.
-- pacman, yay and paru update operations with explicit semantics and duplicate-upgrade avoidance.
+- pacman, yay and paru operations with explicit semantics and duplicate-upgrade avoidance.
 - Applications, desktop adapters, media/MPRIS, PipeWire, networking, file management and developer tools.
-- OS-managed admin authentication; no voice password capture.
+- OS-managed administrator authentication; no voice password capture.
 - Verify postconditions before reporting success.
 
-## P4 — Nova
+## P4 — Nova and wake phrase
 
-- Pre-recorded concise confirmations.
+- Prerecorded concise confirmations.
 - Success, failure, unknown-command and confirmation prompts.
-- Voice asset format, sample rate and loudness normalization documented.
+- Separate NPU-only “Hey Zero” detector.
+- Fresh post-prompt audio for destructive confirmations; prevent self-trigger.
 
-## P5 — Wake phrase and background service
-
-- Hey Zero detector is a separate NPU-only model.
-- PipeWire background capture with bounded buffering and privacy controls.
-- Start/stop controls, service restart handling and resource monitoring.
-
-## P6 — v1.0 release
+## P5 — v1 release
 
 - Hardware-in-loop tests, fault injection and false-accept/false-reject evaluation.
-- CPU/RAM/NPU power and latency benchmarks, reported only from measurements.
+- CPU/RAM/NPU power and latency benchmarks based on measurements.
 - Installer, updater, uninstall and rollback.
 - Security audit, package manifest, reproducible build notes and user documentation.
 
 ## Release blockers
 
 - No NPU proof means no voice-model release.
-- No CPU/GPU fallback is allowed to bypass a failed NPU test.
-- No kernel, firmware, bootloader, GRUB, SDDM, or desktop changes without separate explicit approval.
-- No destructive skill is enabled without a tested confirmation and authorization policy.
+- No CPU/GPU inference fallback is allowed.
+- Final confidence/rejection/argmax/class selection must execute on NPU.
+- No Python worker/runtime or ZERO-authored C/C++ source.
+- No kernel, firmware, bootloader, GRUB, SDDM or desktop changes without separate explicit approval.
