@@ -110,3 +110,68 @@ A compiler that emits only ELF code but omits placement/routing or PDI/CDO/TXN i
 The most promising research direction is not to wrap a vendor compiler. It is to define a narrow ZERO-owned Phoenix artifact pipeline and prove each layer independently, beginning with binary formats and a minimal AIE2 instruction encoder. This is substantial compiler work; it may take longer than using Peano/aiecc, but it is the only direction consistent with the user's explicit policy.
 
 No package was installed. No host configuration was changed. No NPU command was submitted. No external source was copied into ZERO.
+
+## 6. AMD Linux NPU application-binary decomposition (2026-12-01)
+
+### 6.1 Authoritative runtime contract
+
+The Linux kernel AMD NPU documentation describes a workload as **two separate compiler outputs**, not one monolithic executable:
+
+1. **XDNA Array overlay**
+   - Configures the workload's spatial partition.
+   - Contains stream-switch configuration and ELF programs for compute tiles.
+   - Is loaded onto the partition bound to the workload context by its ERT instance.
+2. **`ctrlcode`**
+   - Orchestrates loading and execution of the overlay.
+   - Runs inside the protected-mode ERT instance on the NPU microcontroller.
+   - Is a sequence of `XAie_TxnOpcode` operations.
+
+Source: https://origin.kernel.org/doc/html/latest/accel/amdxdna/amdnpu.html (sections “Application Binaries” and “Special Host Buffers”).
+
+The same documentation states that each workload context has a host-resident 64 MiB instruction buffer mapped into ERT; the workload's ctrlcode is copied there. This is a runtime transport fact, not permission to submit a command: ZERO must still implement and validate the exact 6.18.66 ABI and artifact contract before hardware execution.
+
+### 6.2 Phoenix geometry correction / reconciliation
+
+The kernel documentation describes Phoenix as a **4 × 5 compute topology**: four compute rows across five columns, with one memory-tile row in each column. The previously queried AIE metadata reported a 5-column × 6-row array, with four core rows, one memory row and one shim row. These descriptions are consistent when the metadata's six rows include the shim row: the five compute/memory rows are 4+1, and the additional row is shim.
+
+Do not describe Phoenix as a 5×6 compute array. The target contract should say:
+- 5 columns;
+- 4 compute rows;
+- 1 memory row;
+- 1 shim row;
+- metadata array dimensions 5 columns × 6 rows.
+
+The kernel documentation also states Phoenix/Hawk Point shared L2 is 2560 KiB and the resource solver assigns spatial columns based on workload metadata/hints. These values should be treated as platform facts to validate against the exact NPU1 metadata and partition constraints before code generation.
+
+### 6.3 What compiler decomposition now follows
+
+The compiler and artifact project must be split into independently testable products:
+
+| Product | Required responsibility | ZERO status |
+|---|---|---|
+| Per-tile AIE2 ELF | Executable code and tile-local sections/symbols | Format research only |
+| Overlay/configuration | Spatial partition, stream switch, DMA/locks and tile ELF loading | Format and semantics research only |
+| ctrlcode/TXN | Ordered `XAie_TxnOpcode` stream that orchestrates overlay setup/execution | Format and opcode research only |
+| Runtime manifest | NPU target, tile/partition allocation, artifact hashes, instruction buffer and argument ABI | Not yet specified |
+| Runtime command packet | 6.18.66 ERT_START_NPU command and argument BO contract | Source-mapped; not implemented |
+| Container/package | Exact package accepted by the kernel/firmware CU configuration path | Not yet proven |
+
+AMD's public MLIR-AIE compilation-stage documentation independently lists per-core ELF files, an AIE CDO carrying per-core ELFs, a CDO enable stage, a BIF used to assemble PDI, and kernel metadata consumed by XRT. This is useful artifact inventory evidence, but the documented build flow invokes `aiecc`, Peano/Chess and Bootgen; it is **not** a compliant ZERO compiler path.
+
+Sources:
+- https://github.com/Xilinx/mlir-aie/blob/main/programming_guide/compilation_stages.md
+- https://docs.amd.com/r/2023.1-English/ug1076-ai-engine-environment/Packaging
+
+### 6.4 Phoenix instruction-set reference
+
+Xilinx llvm-aie explicitly maps XDNA (Phoenix/Hawk Point) to target triple `aie2-none-unknown-elf`, and distinguishes XDNA2/Strix Point as `aie2p-none-unknown-elf`. It describes the AI Engine core as an in-order exposed-pipeline VLIW processor: instruction bundles can issue multiple functional-unit operations together and the pipeline has no stall logic. This reinforces that a correct AIE2 backend needs a real instruction scheduler and hazard/latency model, not just byte encoding.
+
+Source: https://github.com/Xilinx/llvm-aie
+
+The LLVM project remains a public technical reference only. ZERO may not invoke or link LLVM/Peano/Chess/aiecc or use Python IRON under the current strict Rust-only policy.
+
+### 6.5 Updated decision
+
+The artifact gate is more explicit now: a valid per-tile ELF alone is not a valid Phoenix workload. ZERO needs the tile ELF **and** the overlay configuration **and** ctrlcode/TXN plus a versioned runtime manifest/package contract. No one of these has been emitted or accepted by hardware.
+
+**Status remains NO-GO for compiler adoption and NO-GO for hardware command submission.** All work in this section is offline documentation/source research; no device buffers, contexts or commands were created.
