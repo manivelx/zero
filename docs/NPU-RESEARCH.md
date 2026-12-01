@@ -74,7 +74,7 @@ A community CachyOS guide demonstrates a userspace-only XDNA plugin build that a
 
 ## ZERO Rust-only runtime source audit (2026-12-01)
 
-A source-level PoC-0 report is maintained at [Rust/XRT C API feasibility](research/RUST-XRT-C-API-FEASIBILITY.md).
+A source-level PoC-0 report is maintained at [Rust/XRT C API feasibility](research/RUST-XRT-C-API-FEASIBILITY.md). The follow-on upstream kernel handler map is [amdxdna 6.18.65 ABI map](research/AMDXDNA-6.18.65-ABI-MAP.md).
 
 Key result:
 - XRT 2.21.75's C API includes device, buffer, PL-kernel and legacy AIE-graph entry points.
@@ -85,7 +85,7 @@ Key result:
 - The exact Linux 6.18.65 UAPI was compared with the AMD XDNA 2.21.75 UAPI mirror. There are ioctl, QoS, KMQ/UMQ and BO-semantics differences that require an exact source-level ABI map.
 - The AMD XDNA 2.21.75 build script writes to global Git config unless isolated/patched and defaults its install prefix to `/opt/xilinx/xrt`. Do not run it unmodified. `-nokmod` is not a blanket no-side-effect guarantee.
 
-No XRT packages were installed and no build, ioctl submission, driver, firmware, boot or system change was performed during this source audit.
+No XRT packages were installed and no build, ioctl submission, driver, firmware, boot or system change was performed during this source audit. XRT and its C++ runtime are reference-only, not approved production dependencies.
 
 ## Recommended path
 
