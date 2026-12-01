@@ -75,54 +75,65 @@ Status convention: unchecked until verified; never infer completion from intent 
 
 **Phase 2 gate:** isolated userspace runtime enumerates the correct NPU; enumeration is not counted as inference proof.
 
-## Phase 3 — Rust NPU transport proof (PoC-1)
+## Phase 3 — Direct Rust ioctl feasibility (PoC-2 source gate)
 
-- [ ] P3.1 Create a minimal Rust FFI crate for the proven XRT C API.
-- [ ] P3.2 Keep all unsafe FFI in one module and expose safe Rust handles/results.
-- [ ] P3.3 Add device identity validation before artifact load.
-- [ ] P3.4 Load a minimal audited passthrough artifact.
-- [ ] P3.5 Allocate/map/sync input and output buffers from Rust.
-- [ ] P3.6 Submit command, wait with timeout and retrieve completion state.
-- [ ] P3.7 Verify exact output bytes against expected values.
-- [ ] P3.8 Capture dispatch/runtime logs and kernel logs.
-- [ ] P3.9 Add device-unavailable, timeout and malformed-artifact tests.
-- [ ] P3.10 Record the first successful Rust-to-XDNA1 execution report.
+- [x] P3.1 Identify the CachyOS LTS source tag `cachyos-6.18.65-1` and verify relevant amdxdna UAPI/driver blob SHAs against upstream stable v6.18.65. Local installed package confirmation remains.
+- [x] P3.2 Map upstream/CachyOS context, BO, sync and EXEC_CMD structures and required sequence; see `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`.
+- [ ] P3.3 Compare the XRT 2.21.75 SHIM source sequence and RLX direct Rust implementation field-by-field as references only; do not build or link XRT.
+- [x] P3.4 Inspect ERT_START_NPU packet, CU-mask parsing, instruction address/size and syncobj timeline completion path; recorded in the ABI map.
+- [ ] P3.5 **IMPLEMENTED, NOT VERIFIED:** Rust-only `crates/zero-npu-probe` exists; default mode reads sysfs only, opt-in `--allow-transient-npu-resume` issues one AIE metadata GET_INFO query.
+- [ ] P3.6 Run `cargo test -p zero-npu-probe`, `cargo test --workspace` and formatting checks; record actual output.
+- [ ] P3.7 Confirm the installed kernel package version locally and verify it matches the source tag.
+- [ ] P3.8 Complete the direct Rust ioctl source go/no-go report, including the RLX Phoenix hang and remaining command/firmware risks.
 
-**Phase 3 gate:** a Rust program has executed a deterministic command on the user's physical XDNA1 NPU with no C++ shim or Python process.
+**Phase 3 gate:** PARTIAL. Exact source and ABI maps are documented; the Rust probe is authored but uncompiled/unrun, and direct command execution remains unproven. No command ioctl or host change has occurred.
 
-## Phase 4 — Direct Rust ioctl research (PoC-2)
+## Phase 4 — Rust-only model and artifact compiler pipeline
 
-- [x] P4.1 Identified the exact CachyOS kernel package source tag `cachyos-6.18.65-1` and verified relevant amdxdna UAPI/handler file blob SHAs against upstream stable v6.18.65. Local installed package version still needs confirmation.
-- [x] P4.2 Map the verified CachyOS/upstream v6.18.65 context/BO/sync/exec structures and required sequencing; report: `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`.
-- [ ] P4.3 **NOT AVAILABLE:** no XRT runtime was installed or run; XRT is not approved as a production dependency. Use its source as reference only.
-- [ ] P4.4 **IMPLEMENTED, NOT VERIFIED:** added `crates/zero-npu-probe`; default mode reads sysfs only, opt-in `--allow-transient-npu-resume` issues one AIE metadata GET_INFO query. Build/tests and local sysfs check remain.
-- [ ] P4.5 **UNVERIFIED:** RLX reports a direct Phoenix command-completion hang on its setup; its ABI is from kernel 7.0, not ZERO's CachyOS 6.18.65 host.
-- [ ] P4.6 Attempt isolated direct submission only after ABI and memory lifetime review.
-- [ ] P4.7 Record a go/no-go report; keep direct backend experimental until proven.
-- [x] P4.8 Inspect ERT_START_NPU packet, CU-mask parsing, instruction address/size and syncobj completion path; record in `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`.
-- [ ] P4.9 Run `cargo test -p zero-npu-probe` and `cargo test --workspace`; record actual output. No hardware ioctl is needed for these tests.
+- [ ] P4.1 Define the versioned model manifest: NPU generation, shapes, layout, precision, operator set, thresholds and feature-config hash.
+- [ ] P4.2 Implement Rust artifact validation and SHA-256 verification.
+- [ ] P4.3 Implement Rust-authored model description and AIE representation emission.
+- [ ] P4.4 Implement a Rust-only compiler/assembler path for the required NPU artifact format, or document the precise blocker.
+- [ ] P4.5 Verify that the complete compiler/emitter chain has no C++ or Python source, binary or runtime dependency.
+- [ ] P4.6 Add deterministic artifact packaging and reproducibility tests.
+- [ ] P4.7 Reject artifacts for the wrong NPU generation, precision, shape or feature configuration.
 
-**Phase 4 gate:** PARTIAL. Exact CachyOS source is verified and the Rust probe is authored, but the probe is not compiled/tested and direct Phoenix command execution remains unverified. No ioctl submission or host change has occurred.
+**Phase 4 gate:** BLOCKED until a fully Rust-only compiler/emitter produces a valid minimal NPU artifact. No C++/Python compiler shortcut is permitted.
 
-## Phase 5 — NPU operators and complete classifier (PoC-3/4)
+## Phase 5 — Rust NPU transport proof (PoC-1 hardware)
 
-- [ ] P5.1 Establish a deterministic CPU test oracle (test-only; never production inference).
-- [ ] P5.2 Prove a matrix/GEMM operator on XDNA1.
-- [ ] P5.3 Prove bias and activation on XDNA1.
-- [ ] P5.4 Prove a multi-layer network with all intermediate learned operations on XDNA1.
-- [ ] P5.5 Prove on-NPU reduction/max.
-- [ ] P5.6 Prove on-NPU confidence calculation.
-- [ ] P5.7 Prove on-NPU threshold comparison and reject/unknown decision.
-- [ ] P5.8 Prove on-NPU argmax and final class selection.
-- [ ] P5.9 Read back only the final small class/intent ID to Rust.
-- [ ] P5.10 Audit and eliminate host pooling, im2col, quantization, requantization, activation, softmax, argmax and rejection.
-- [ ] P5.11 Compare bf16 and INT8 only on supported, measured kernels.
-- [ ] P5.12 Fuse the model to reduce dispatch/context overhead where possible.
-- [ ] P5.13 Run repeated cold/warm latency measurements and stability tests.
-- [ ] P5.14 Deny/remove NPU access and prove inference returns an error with no class result.
-- [ ] P5.15 Publish the complete operator-placement and hardware evidence report.
+- [ ] P5.1 Implement the safe Rust wrapper around the source-verified direct `amdxdna` ioctls; isolate unsafe FFI.
+- [ ] P5.2 Validate PCI identity, driver binding and kernel ABI before opening the inference path.
+- [ ] P5.3 Load a minimal artifact produced by the Phase 4 Rust-only compiler.
+- [ ] P5.4 Create/map the device heap, then create the hardware context and allocate/map/sync BOs in the required order.
+- [ ] P5.5 Configure the PDI/CU using the exact kernel UAPI.
+- [ ] P5.6 Build the ERT_START_NPU command packet and bounded argument BO list in Rust.
+- [ ] P5.7 Submit one command and wait for completion through the context syncobj timeline.
+- [ ] P5.8 Verify exact output bytes against a deterministic expected result.
+- [ ] P5.9 Capture kernel logs and command-dispatch evidence.
+- [ ] P5.10 Add timeout, cancellation, device-loss, cleanup and no-fallback tests.
 
-**Phase 5 gate:** the full feature-to-class pipeline, including confidence, rejection and argmax, executes on NPU; CPU only reads the final class ID.
+**Phase 5 gate:** NOT STARTED. Requires Phase 3 and Phase 4 gates plus separate explicit hardware-test approval. No command ioctl has been issued.
+
+## Phase 6 — NPU operators and complete classifier (PoC-3/4)
+
+- [ ] P6.1 Establish a deterministic CPU test oracle (test-only; never production inference).
+- [ ] P6.2 Prove a matrix/GEMM operator on XDNA1.
+- [ ] P6.3 Prove bias and activation on XDNA1.
+- [ ] P6.4 Prove a multi-layer network with all intermediate learned operations on XDNA1.
+- [ ] P6.5 Prove on-NPU reduction/max.
+- [ ] P6.6 Prove on-NPU confidence calculation.
+- [ ] P6.7 Prove on-NPU threshold comparison and reject/unknown decision.
+- [ ] P6.8 Prove on-NPU argmax and final class selection.
+- [ ] P6.9 Read back only the final small class/intent ID to Rust.
+- [ ] P6.10 Audit and eliminate host pooling, im2col, quantization, requantization, activation, softmax, argmax and rejection.
+- [ ] P6.11 Compare bf16 and INT8 only on supported, measured kernels.
+- [ ] P6.12 Fuse the model to reduce dispatch/context overhead where possible.
+- [ ] P6.13 Run repeated cold/warm latency measurements and stability tests.
+- [ ] P6.14 Deny/remove NPU access and prove inference returns an error with no class result.
+- [ ] P6.15 Publish the complete operator-placement and hardware evidence report.
+
+**Phase 6 gate:** the full feature-to-class pipeline, including confidence, rejection and argmax, executes on NPU; CPU only reads the final class ID.
 
 ## Phase 6 — Rust model/artifact pipeline
 
@@ -206,8 +217,8 @@ Append entries; do not replace earlier evidence.
 | 2026-12-01 | Repository entry point | Updated README links and removed stale Python-worker architecture text | DONE | `307a565` | Links to the active plan/checklist |
 | 2026-12-01 | Baseline review | Existing repository docs and scripts inspected on `development`; Claude Rust-only review read | PARTIAL | — | No NPU inference evidence; CI and local Cargo tests not run in this session |
 | 2026-12-01 | PoC-0 source audit | XRT 2.21.75 headers/source, AMD XDNA SHIM 2.21.75, Linux v6.18.65 UAPI and RLX reference commit inspected; report: `docs/research/RUST-XRT-C-API-FEASIBILITY.md` | PARTIAL | `b748f51` | L0 no-go for current MLIR_AIE overlay; direct Rust ioctl L2 becomes next source-research priority; no hardware changes |
-| 2026-12-01 | Kernel handler/ABI map | Identified CachyOS source tag `cachyos-6.18.65-1`; relevant UAPI/amdxdna files have identical blob SHAs to upstream v6.18.65; created `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` | DONE (source review) | `93d268b` | NPU1 is KMQ; heap must be mapped before context; ERT_START_NPU and syncobj sequence documented; installed package still needs local confirmation |
-| 2026-12-01 | Rust metadata probe | Added `zero-npu-probe` workspace crate with sysfs-only default and opt-in single GET_INFO AIE metadata query | PARTIAL | `8144f6d`, `c2e4fd1`, `7f733ba` | Not compiled or run; no hardware ioctl issued |
+| 2026-12-01 | Phase 3 kernel handler/ABI map | Identified CachyOS source tag `cachyos-6.18.65-1`; relevant UAPI/amdxdna files have identical blob SHAs to upstream v6.18.65; created `docs/research/AMDXDNA-6.18.65-ABI-MAP.md` | DONE (source review) | `93d268b` | NPU1 is KMQ; heap must be mapped before context; ERT_START_NPU and syncobj sequence documented |
+| 2026-12-01 | Phase 3 Rust metadata probe | Added `zero-npu-probe` workspace crate with sysfs-only default and opt-in single GET_INFO AIE metadata query | PARTIAL | `8144f6d`, `c2e4fd1`, `7f733ba` | Not compiled or run; no hardware ioctl issued |
 | 2026-12-01 | Rust-only CI guard | Added source/dependency denylist script and CI format/test/Clippy/shell checks | SCRIPT CHECKED; CI UNVERIFIED | `3ce9792`, `68c8d17` | `bash -n` and synthetic pass/fail harness passed; Cargo graph and GitHub workflow not executed/confirmed |
 | 2026-12-01 | Classification contract | Changed `NpuModelRunner` output from arbitrary `Vec<u8>` to typed `ClassId`, so only final class ID crosses to CPU | IMPLEMENTED, NOT TESTED | `f52f20b`, `61fb6d4` | Rust tests not run; reinforces NPU-side logits/confidence/rejection/argmax policy |
 | 2026-12-01 | Commit status check | Queried combined status for the documentation commit and available commit-associated workflow runs | UNVERIFIED | `2f21dad` | No status contexts and no PR-associated runs returned; push-run result not established |
