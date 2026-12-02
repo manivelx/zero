@@ -76,7 +76,7 @@ The next experiment should run in a disposable user-owned workspace outside the 
 
 1. Select the explicit NPU1 / `target_aie_ml` / AIE2 target. Never infer target from the host CPU or attached device.
 2. Use a minimal, deterministic AIE design with a stable input source and known partition metadata.
-3. Run only the compiler and packaging steps required to emit the NPU1 CDOs, PDI and XCLBIN.
+3. For the first fixture, run only the compiler and packaging steps required to emit the NPU1 CDOs and raw PDI through the AMDXDNA HAL. XCLBIN is a separate optional XRT packaging experiment and is not part of the first fixture.
 4. Do not run the generated design, simulation that invokes device services, signing scripts, firmware setup, XRT runtime, or any hardware test.
 5. Preserve the exact generated BIF, ordered CDO inputs, PDI, XCLBIN, partition JSON, compiler logs and command line in the lab directory.
 
@@ -111,7 +111,7 @@ No production code, third-party binary or external compiler dependency is added 
 - **PDI fixture:** still blocked pending an actual compile-only NPU1 output or owner-supplied PDI/XCLBIN.
 - **ZERO production compiler:** remains blocked under the strict Rust-only policy.
 
-Next task: resolve the exact pinned dependency matrix and determine whether the compile-only producer can be built in an isolated user workspace without hardware access. Do not ask the owner to install or execute anything until this source/dependency audit is complete.
+Next task: prepare and run the isolated CPU compiler build plus first no-uKernel NPU1 PDI compile. The source/dependency audit is sufficiently complete to move to owner-side testing; no hardware operation is part of that test.
 
 
 ## 8. 2026-12-02 pinned producer build-path refinement
@@ -224,3 +224,17 @@ The exact `iree-compile` output naming and raw PDI dump location must be confirm
 - ZERO production compiler policy: unchanged; the external producer remains isolated research tooling only.
 
 Next owner gate is now a reproducible build/compile test, not more broad source discovery. Before asking the owner to run it, prepare a minimal disposable-workspace script that checks all pinned hashes and tool versions, builds only the CPU compiler prerequisites, emits a PDI with microkernels disabled, hashes the outputs, and never invokes runtime/device commands.
+
+
+## 15. Corrected scope for the first owner test
+
+The first test is **not** a general IREE/XRT/XCLBIN build. It is:
+- CPU-only build of the pinned IREE AMD-AIE compiler with its AMDXDNA HAL plugin support.
+- Explicit Phoenix `npu1_4col` compile target.
+- Peano main-core compiler.
+- No enabled microkernels and Chess disabled.
+- AMDXDNA HAL so the producer's raw PDI output branch is selected.
+- Compiler-only invocation, retaining generated CDOs, BIF, raw PDI, dumped executable artifacts and logs.
+- No runtime runner, XRT device, device query, ioctl, firmware load, or inference.
+
+XCLBIN packaging via the XRT HAL and `iree-aie-xclbinutil` is deferred until the raw-PDI path has produced a real, provenance-complete Phoenix fixture. It is not required to validate the raw PDI parser input.
