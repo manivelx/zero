@@ -902,3 +902,43 @@ The owner pulled commit `668119e03159f9f3e792a5ee30c10fba0814c504` into the Cach
 The earlier owner run passed `cargo test --workspace --locked` (32/32), Clippy with warnings denied, the Rust-only policy script and `bash -n` for all shell scripts. No hardware command, BO/HWCTX creation, firmware load, dispatch or inference was performed. The binary remains outside the ZERO repository. GitHub combined status for the code commit returned an empty status list; CI is unconfirmed.
 
 **Stage decision:** close the bounded, read-only Phoenix TXN v0.1 parser implementation and owner verification. Do not describe it as a generic ctrlcode implementation or firmware-accepted artifact. Next artifact-format work returns to the unresolved overlay path: trace and classify the raw CDO/PDI/container boundary from pinned NPU1 producer and kernel-consumer sources, and seek immutable byte fixtures before writing any parser. No hardware testing is required for this research.
+
+
+### 10.20 Pinned CachyOS kernel PDI-consumer trace — 2026-12-02
+
+A read-only source trace was added for the current CachyOS kernel source tag `CachyOS/linux@cachyos-6.18.66-1`. This narrows the direct-kernel boundary for the overlay/PDI investigation; it does not define the PDI byte format.
+
+**Pinned source files and blob identities**
+- `include/uapi/drm/amdxdna_accel.h`, blob `a1fb9785db777155210eadee618ce07cbf75c645`.
+- `drivers/accel/amdxdna/amdxdna_ctx.c`, blob `feac65f2cab766ae7449b5272b74602d563a9e63`.
+- `drivers/accel/amdxdna/aie2_ctx.c`, blob `fb411887b64701b73d22319085d5b2cff0316f43`.
+- `drivers/accel/amdxdna/aie2_message.c`, blob `9b3a0706a786cf58c1ddea9a437180f7aef6d5d8`.
+
+**UAPI CU configuration contract**
+- `struct amdxdna_cu_config` contains a `cu_bo` GEM handle, `cu_func`, and three zero-required padding bytes.
+- `struct amdxdna_hwctx_param_config_cu` contains a 16-bit `num_cus`, three 16-bit zero-required padding values, and a counted array of CU entries.
+- `DRM_AMDXDNA_HWCTX_CONFIG_CU` is passed through `DRM_IOCTL_AMDXDNA_CONFIG_HWCTX`; the UAPI comment caps the pointer-backed parameter buffer at 4 KiB.
+- The generic ioctl copies the parameter structure from userspace, and the AIE2 path checks padding, nonzero CU count, counted-structure extent, and initial context state before retaining the config.
+
+**PDI consumer boundary in the AIE2 driver**
+- `aie2_config_cu()` resolves each `cu_bo` GEM handle and requires its object type to be `AMDXDNA_BO_DEV`.
+- It takes the BO's device address, shifts it by the device's `dev_mem_buf_shift`, packs that address into `AIE2_MSG_CFG_CU_PDI_ADDR`, packs the CU function, and sends a firmware mailbox message with opcode `MSG_OP_CONFIG_CU`.
+- The inspected path does not parse, inspect, validate, or transform PDI bytes in host kernel code. The PDI content is opaque at this boundary; firmware receives a device address through the configuration message.
+- The context becomes READY only after the firmware configuration request succeeds. This is an actual hardware configuration path, not a safe test operation; ZERO did not invoke it.
+
+**What this establishes / does not establish**
+- Establishes the direct `amdxdna` CU-config interface shape and that the kernel treats the CU BO payload as opaque PDI data at this layer.
+- Does not establish PDI header/section grammar, authentication/signature rules, payload length constraints, alignment, required contents, version compatibility, firmware parsing behavior, or whether the selected firmware accepts any particular PDI.
+- Does not imply that raw CDO files can be passed directly as the CU BO. Compiler packaging evidence still distinguishes CDO intermediate blobs from the final PDI/package representation.
+- Does not prove that a standalone PDI is sufficient: the CU configuration also associates a CU function, and runtime command/instruction buffers are a separate contract.
+
+**Artifact research decision**
+Keep the overlay/PDI parser blocked. The next source task is to trace the pinned NPU1 compiler's exact BIF/Bootgen inputs and final PDI output provenance, then seek a downloadable PDI plus its corresponding BIF/partition metadata and hashes. Only after the producer and consumer agree on a byte-level contract should ZERO define a PDI inspection crate. CDO intermediates, final PDI, tile ELF, TXN instructions and IREE `.pdir` remain distinct types. No hardware command, BO allocation, context creation, firmware load or NPU dispatch was performed.
+
+Sources:
+- https://github.com/CachyOS/linux/blob/cachyos-6.18.66-1/include/uapi/drm/amdxdna_accel.h
+- https://github.com/CachyOS/linux/blob/cachyos-6.18.66-1/drivers/accel/amdxdna/amdxdna_ctx.c
+- https://github.com/CachyOS/linux/blob/cachyos-6.18.66-1/drivers/accel/amdxdna/aie2_ctx.c
+- https://github.com/CachyOS/linux/blob/cachyos-6.18.66-1/drivers/accel/amdxdna/aie2_message.c
+- https://xilinx.github.io/mlir-aie/1.4.5/programming_guide/compilation_stages/
+- https://docs.amd.com/r/2024.1-English/ug1642-aie-sw-driver-ref/XRT-and-AI-Engine-Driver
