@@ -561,3 +561,16 @@ Next action: verify the native compiler version and backend list, resolve the ha
 - [ ] Firmware/driver acceptance, NPU execution and inference remain untested and are not implied by the compiler or Bootgen results.
 
 **Boundary:** offline host-only analysis. No device open/ioctl, BO/HWCTX, firmware load, CU configuration, command submission or inference. ZERO production remains Rust-only; Bootgen/IREE/Peano remain isolated research tooling. Do not commit generated binary artifacts.
+
+
+## Phoenix NPU1 CDO merge / PDI length source trace — 2026-12-02
+
+- [x] Correct CDO classification: extracted payload is CDO v2.0; first word 4 is `remaining_words`, not a version.
+- [x] Confirm Versal PHT length fields are 32-bit word counts; `total_length=0x29e0` corresponds to 42,880 bytes.
+- [x] Trace pinned Bootgen `ImportCdo -> ParseCdos`: decode each BIF input, serialize/post-process with auto-alignment, strip source headers, concatenate command bodies in order, emit one merged CDO v2.0 header.
+- [x] Record CDO v2 command-header framing (16-bit opcode, 8-bit argument count, extended count when 255) and nested command handling.
+- [ ] Reconcile exact 3,152-byte difference between 46,032-byte sum of four source CDOs and 42,880-byte extracted partition using per-file physical sizes and declared header lengths.
+- [ ] Inspect CDO v2 command inventory/semantics for the generated Phoenix overlay before defining any Rust parser scope.
+- [ ] Firmware/driver acceptance and hardware execution remain untested.
+
+**Boundary:** offline host-side source and artifact analysis only. No NPU device operations. ZERO production remains Rust-only; no C/C++/Python production dependency and no generated binary committed.
