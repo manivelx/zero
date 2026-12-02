@@ -516,3 +516,23 @@ Structural fixture and symbol-table verification are complete locally: 22 worksp
 - **Next owner input/test gate:** acquire a real PDI (or XCLBIN from which exact PDI can be extracted) plus source hash, extracted PDI hash, matching BIF and partition metadata; run read-only SHA-256/size/hex inspection only. Do not configure a CU or submit commands.
 
 - Additional public PDI candidate checked: `joshmorgan1000/xdna-npu@6483d0a80c11fd0bdde10399f3561b22cd8abd78`, `kernels/dense_bf16_f32/main.pdi` (70,560 bytes, blob `945c93fe213eb3e542044b42ce1fbb2acae248d0`). Its source explicitly targets NPU2/Strix, so excluded as Phoenix fixture. Header confirms generic Versal PDI framing only; no ZERO code copied.
+
+## Phoenix / NPU1 external compiler research — owner evidence update (2026-12-02)
+
+Status: **PARTIAL — IREE build tree and Peano tool inventory verified; backend and harness preflight pending.**
+
+Owner-side evidence:
+- Correct cached IREE source path recovered from CMakeCache.txt and validated by the presence of CMakeLists.txt.
+- CMake configure/generate succeeded with `IREE_BUILD_PYTHON_BINDINGS=OFF`.
+- Cache confirms `IREE_BUILD_COMPILER=ON`, `IREE_BUILD_PYTHON_BINDINGS=OFF`, `CMAKE_BUILD_TYPE=Release`.
+- Resumed `cmake --build ... --parallel 6` returned `ninja: no work to do.`
+- Native executable found: `source/iree-build/tools/iree-compile`.
+- Peano `opt`, `llc`, `clang`, `llvm-readelf` all found executable; LLVM reports 19.0.0; Clang reports pinned commit `31d2aa6e9f865e4e2a567252244e033a381a1ba1`; package metadata is `19.0.0.2025052701+31d2aa6e`.
+
+Not yet verified:
+- Native `iree-compile --version`.
+- AMD-AIE backend registration in `--iree-hal-list-target-backends`.
+- ZERO compile-only harness `--probe-only`.
+- Successful NPU1 compile-only output or raw PDI generation.
+
+Next action: verify the native compiler version and backend list, resolve the harness's expected IREE prefix, then run `--probe-only`. This external C/C++/Python toolchain remains isolated research-only and is not approved for ZERO production. No device or firmware operation is authorized by this progress update.
