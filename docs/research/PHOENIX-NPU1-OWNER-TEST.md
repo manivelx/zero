@@ -194,3 +194,21 @@ Pinned source references:
 - Repository commit: `fddfec1be6ceefbdb890079d957947dfa1fe0848`.
 
 Safe next check: `command -v bootgen` and a read-only search for executable files named `bootgen` inside the isolated Phoenix lab. If no standalone CLI exists, stop and report; do not assume a path or pass undocumented flags to `iree-compile`. A separate pinned Bootgen CLI build or a source-grounded read-only PDI inspector must be reviewed before use.
+
+
+### Owner-side Bootgen read and partition extraction — 2026-12-02
+
+**PASS — offline structural extraction only.**
+
+- Built standalone Bootgen v2024.1 from pristine source at pinned commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c`, in a separate lab directory, reusing existing isolated OpenSSL headers and static libraries. The existing IREE build/source was not modified.
+- `bootgen -arch versal -read design.pdi` succeeded. PDI SHA-256: `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`; 43,216 bytes.
+- Parsed: no boot header; image header table v`0x00040000`; one image `aie_image`, ID `0x1c000000`; `id_code=0x14ca8093`; extended ID `0x01`; ID string `PPDI`; one CDO partition `aie_image.0.0`.
+- Partition header: encrypted/unencrypted/total length `0x29e0`; partition offset `0x54`; section count 1; load address `0xffffffffffffffff`; attributes `0x02000006`.
+- `bootgen -arch versal -dump design.pdi -dump_dir pdi-partition-dump` extracted one file, `aie_image.0.0.bin`, 42,880 bytes, SHA-256 `1d07091ebeac0ad106a3c7c55010d9ecaa279e0bf8ccfc6a748eea302afa5b7f`.
+- Extracted payload starts `04 00 00 00 43 44 4f 00`, consistent with CDO version 4 and `CDO\0` identifier.
+- `0x29e0 * 4 = 42,880`; verify Bootgen field units in source before interpreting `total_length`.
+- Four BIF input CDO files total 46,032 bytes, 3,152 bytes larger than extracted partition. Cause not yet established; inspect Bootgen merge/import implementation and compare byte streams before explaining it.
+- Build emitted vendor-source warnings (including mismatched allocation/deallocation diagnostics); executable linked and read/dumped the PDI. Keep this CLI isolated research tooling.
+- No device/runtime/hardware operation or ZERO production change.
+
+Next: source-trace Bootgen's AIE CDO merge/import path and length units; then inspect CDO v4 framing. No binary fixtures are to be committed.
