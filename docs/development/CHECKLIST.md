@@ -100,7 +100,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [x] P4.8 **ARTIFACT CONTRACT RESEARCHED 2026-12-01:** AMD Linux NPU documentation establishes two outputs: XDNA array overlay (stream-switch config + compute-tile ELF) and ERT ctrlcode (`XAie_TxnOpcode` sequence). Phoenix topology reconciled as 5 columns × 4 compute rows + 1 memory row + 1 shim row. See `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`.
 - [x] P4.9 Specify the versioned ZERO workload-package manifest contract covering target identity, tile/partition allocation, per-tile ELF, overlay/configuration, ctrlcode/TXN, PDI/package, runtime ABI, tensor ABI, classification placement, integrity and provenance. **SPECIFIED 2026-12-01:** `docs/specs/ARTIFACT-MANIFEST-v0.1.md`; draft contract only, not parser or hardware validation.
 - [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures. **PARTIAL 2026-12-02:** ELF32/AIE2 identifiers and Phoenix TXN v0.1 references are pinned; the exact Phoenix `core_0_2.elf` fixture was downloaded and parsed by ZERO locally (7,568 bytes; SHA-256 `e3fbef981102068a4f2af43ffb5e984abda9350bc4d023c3b6fd7192203e8e66`; 8 program headers, 13 section headers). Vendor section names/types are inventoried, but most vendor schemas and all vendor program-header semantics remain unresolved. CDO/PDI schemas and firmware-accepted golden bytes remain open.
-- [x] P4.11 **STRUCTURAL ELF READER VERIFIED 2026-12-02:** dependency-free `crates/zero-aie-elf` parses ELF32 little-endian headers, program/section tables and section-name strings, preserves unknown vendor types, and validates AIE2 identity. Owner ran the inspector against the exact pinned Phoenix `core_0_2.elf` fixture; structural checks PASS. Owner-local checks: 16 unit tests passed; fmt, Clippy (`-D warnings`), Rust-only policy and shell syntax checks passed. CI run #139 passed configured checks on parent commit `93879976fe45671755897873bae80254ab584349`; current follow-up commit is documentation-only. Read-only ELF32 symbol decoding and synthetic malformed-table tests have now been added; their local/CI verification and actual Phoenix symbol output remain pending. Relocation decoding, writer, CDO/PDI/TXN parser and firmware acceptance are not included.
+- [x] P4.11 **ELF32 READER + SYMBOL INSPECTOR VERIFIED LOCALLY 2026-12-02:** dependency-free `crates/zero-aie-elf` parses ELF32 little-endian headers, program/section tables, section-name strings and standard symbol tables, while preserving unknown vendor types and validating AIE2 identity. Owner ran the inspector against the pinned Phoenix `core_0_2.elf`; all 38 symbols matched `readelf -sW`, and section metadata matched `readelf -SW`. Owner-local workspace tests: 22 passed (14 ELF, 4 contract, 4 probe); Clippy (`-D warnings`), Rust-only policy and shell syntax checks passed. `cargo fmt --check` initially failed on formatting-only differences; fixes are committed and the fresh format check is pending. CI run #139 applies to the earlier code baseline, not these latest symbol-inspector commits. Relocation decoding, writer, CDO/PDI/TXN parser and firmware acceptance are not included.
 - [ ] P4.12 Implement offline Rust overlay/ctrlcode artifact parsing and validation; do not emit unverified hardware artifacts.
 
 **Phase 4 gate:** BLOCKED until a fully Rust-only compiler/emitter produces a valid minimal NPU artifact. No C++/Python compiler shortcut is permitted.
@@ -296,7 +296,7 @@ The source review identified and addressed these parser-scope issues:
 
 Extended ELF numbering remains explicitly unsupported and must be reported as such; it is not silently parsed. No symbol/relocation interpretation, writer, CDO/PDI/TXN parser, firmware acceptance, or hardware execution is claimed.
 
-Initial structural fixture verification is complete (see the 2026-12-02 evidence entry below). Next verification must include the newly added symbol-table decoder and synthetic malformed-table tests; do not claim symbol decoding is verified until the owner supplies the local test and fixture-inspector output.
+Structural fixture and symbol-table verification are complete locally: 22 workspace tests passed and the 38 decoded Phoenix symbols match `readelf -sW`. A rustfmt-only failure was found and fixed in commits `b8b66c52cc99d9491cf499ee3a43d2ea8a391e9a` and `5a720d3f90dca3fe4bb28278b391617b0b528708`; the fresh `cargo fmt --check` remains pending.
 
 
 **Formatting follow-up:** CI run #138 caught rustfmt-only differences in the inspector and new tests; these were corrected in commit `93879976fe45671755897873bae80254ab584349`. The follow-up CI result is pending.
@@ -331,3 +331,17 @@ Initial structural fixture verification is complete (see the 2026-12-02 evidence
 - Verification: **PENDING**. The environment used for repository editing does not have Rust/rustfmt installed, and the latest commit has no reported status entries from the available GitHub status endpoint. Do not claim the new code compiles until local tests or CI confirm it.
 
 **Next exact action:** owner pulls `development`, runs format/tests/Clippy/policy checks, then reruns the inspector on the pinned Phoenix ELF to verify actual `.symtab` metadata and decoded symbols. No hardware operations.
+
+
+## 2026-12-02 owner verification of Phoenix ELF32 symbol decoding
+
+- Owner pulled commit `cc9144417e9dac2d917116ed8d129e04656544fa`; pre-pull working tree was clean.
+- `cargo test --workspace --locked`: PASS, 22 total tests (14 ELF parser, 4 NPU contract, 4 probe), 0 failures.
+- `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`: PASS.
+- Rust-only source/dependency policy: PASS.
+- All `bash -n scripts/*.sh` checks: PASS.
+- `cargo fmt --all -- --check`: initially failed on rustfmt-only diffs in the inspector and ELF parser tests. Corrective commits: `b8b66c52cc99d9491cf499ee3a43d2ea8a391e9a` and `5a720d3f90dca3fe4bb28278b391617b0b528708`. Re-run format check after pulling current HEAD.
+- Phoenix `.symtab`: 38 entries; section index 3; `.strtab` index 2; `sh_link=2`; `sh_info=20`; `sh_entsize=16`.
+- `readelf -SW` and ZERO agree on all 13 section headers and vendor section types.
+- `readelf -sW` and ZERO agree on all 38 symbol entries.
+- This is structural/parser validation only; no firmware acceptance, NPU command submission or inference is claimed.
