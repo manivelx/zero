@@ -991,3 +991,9 @@ Sources:
 - https://github.com/Xilinx/bootgen/blob/e28e05fa04b270873afb43f98c63f7d1406f6dbc/utils/src/cdo-binary.c
 - https://github.com/midhatn/phoenix-npu-pqc/tree/54db01cd4d9b7eef1673ae2cc9040942f172f408
 - https://github.com/warpfront/hipfire/tree/c1061ff001f24d0fd42f575525bee5adc14256c9/crates/peacemaker-npu
+
+
+**Additional byte-available but wrong-target PDI candidate**
+- `joshmorgan1000/xdna-npu@6483d0a80c11fd0bdde10399f3561b22cd8abd78` tracks `kernels/dense_bf16_f32/main.pdi` (70,560 bytes; Git blob SHA-1 `945c93fe213eb3e542044b42ce1fbb2acae248d0`). The repository README and commit message explicitly identify its compiled target as NPU2 / Strix and say the earlier NPU1 target was wrong. It is therefore not a Phoenix/NPU1 fixture and is excluded from target validation.
+- A read-only decode of the first 48 little-endian words shows the common Versal Bootgen framing pattern: SMAP words, IHT version `0x00040000`, one image, first image-header word offset `0x24`, one partition, first partition-header word offset `0x34`, ID code `0x14ca8093`, identification string `IDPP`, header-size word `0x00201020`, and AIE image ID `0x1c000000`. This is useful generic container evidence only; it does not identify the CDO payload as Phoenix-compatible or establish the full PDI grammar.
+- This candidate may be useful later as an explicitly NPU2-labelled generic Versal-PDI parser fixture if a parser is deliberately scoped to the outer Bootgen container. It must not be presented as a Phoenix acceptance fixture or silently mixed with the NPU1 artifact set.
