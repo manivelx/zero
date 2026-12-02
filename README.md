@@ -1,4 +1,4 @@
-# ◉ ZERO
+# ∿ ZERO
 ### A local voice-command assistant for Linux
 
 ZERO is a local-first personal assistant built around direct voice-command recognition. Version 1 is deliberately **not a conversational AI**: it should recognise an intent, route it to an approved Linux skill, perform the action and provide an audio confirmation.
