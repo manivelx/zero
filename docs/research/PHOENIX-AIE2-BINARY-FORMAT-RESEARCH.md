@@ -725,3 +725,36 @@ These are compiler packaging observations at the pinned revision. They do not es
 
 **Decision / next action**
 Treat output packaging order and mode separation as established compiler-source facts, but keep CDO, PDI and transaction byte schemas open. The next useful input is an immutable public or owner-supplied Phoenix/NPU1 raw artifact (with hash and compiler/target provenance). No ZERO code change, third-party binary addition, hardware command or inference was made.
+
+
+
+
+### 10.16 Byte-available Phoenix NPU1 instruction-stream candidate — 2026-12-02
+
+A stronger fixture lead was found in the public repository `MirakSalama/phoenix-xdna1-runtime`.
+
+**Immutable identity**
+- Repository commit: `bf71e2bf237920f4c17167c4478fbb56c73f65f7`, message `Release Phoenix XDNA 1 0.5.0`.
+- Path: `runtime/programs/bonsai-q1-3072x5120.bin`.
+- Size: 4,208 bytes.
+- Git blob SHA-1: `7226dcb19fd67b723780a17b7acb6d1730d3872f`.
+- Adjacent `runtime/programs/source/provenance.json` blob: `9c0b1d8ded337a43baefd63ffb14e7ae7120491b`; recorded binary SHA-256: `86408450a3c80307a73a690f89a048eeab20761e7e6217df6f0839d4edfc1925`.
+- v0.5.0 release asset ZIP: 253,069 bytes, release SHA-256 `9aa3af6a78e7684db4ee6bd36d94e126e1cfa6323bcb22fe1f1d4702a3cc6b31`.
+
+**Producer evidence**
+The pinned `runtime/programs/source/bonsai_q1.py` (blob `644381ce7939cf16dc6cd59d1e7e8def57113709`) imports `NPU1`, selects `iron.set_current_device(NPU1())`, compiles the resolved IRON program and copies the returned `instructions` file to the named `.bin`. The provenance records variant `paired16`, 16 cores, device `NPU1 (XDNA 1, Ryzen 5 8645HS)`, shape 3072x5120, MLIR-AIE 1.4.3 and LLVM AIE `22.0.0.2026090701+3e93bf7b`.
+
+**Consumer evidence**
+The pinned runtime source reads the 4,208-byte file, rejects non-four-byte-aligned lengths, writes it into an XRT buffer object, syncs the buffer to device and passes both buffer and length as kernel arguments. The repository's hardware target check accepts device names containing Phoenix or Hawk. This is stronger producer/consumer provenance than the previously discovered hash-only compile log.
+
+**Classification is deliberately conservative**
+The source calls the file an IRON compiler-returned `instructions` artifact. It does not explicitly identify this standalone file as a raw generic `XAie_TxnOpcode` stream or define a universal ctrlcode ABI. Record it as a byte-available Phoenix NPU1 instruction-stream candidate. Do not silently rename it to ctrlcode or assume it contains only standard transaction records. It may be a kernel-specific instruction buffer with a producer/consumer contract narrower than the general AMD ctrlcode format.
+
+**What is and is not verified**
+- Verified from immutable Git metadata: the binary object exists at the pinned commit, size 4,208 bytes, Git blob SHA-1 as above.
+- Verified from the producer's adjacent provenance manifest: expected SHA-256 as above.
+- Verified from source: NPU1 target selection, compile output naming, and XRT buffer/argument consumption.
+- Not yet verified by ZERO: downloaded bytes, SHA-256 recomputation, byte order/word inspection, record framing, comparison against the pinned TXN header, or actual firmware acceptance.
+- Third-party README claims about successful hardware execution and timings are not independently reproduced and are not treated as ZERO test results.
+
+**Next action:** download the file to `~/Downloads/zero-npu-lab/bonsai-q1-3072x5120.bin`, verify the recorded SHA-256, then inspect it offline only. No NPU hardware command is needed or authorized for this check.
