@@ -696,3 +696,32 @@ A separate Phoenix npu1 compile-only log in public repository midhatn/phoenix-np
 
 **ZERO implementation decision**
 Keep the following as separate artifact types with independent provenance and parsers: tile ELF, XDNA array-overlay CDO, raw ERT ctrlcode/TXN, PDI, XCLBIN and IREE .pdir. Continue source tracing and byte-fixture search. No parser/writer is implemented from header definitions alone. Unknown metadata remains opaque. No hardware command, firmware loading or NPU dispatch was attempted.
+
+
+
+
+### 10.15 IREE pinned NPU1 overlay packaging path and no-artifact result — 2026-12-02
+
+**Pinned IREE compiler source**
+- Commit: `fddfec1be6ceefbdb890079d957947dfa1fe0848`.
+- File: `compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/XCLBinGen.cpp`.
+- Blob SHA: `5bea25e0ec8562d100e190c603784ed822dd41b6`.
+- The target selector maps NPU version `npu1` to `target_aie_ml` and architecture version `20`; `npu4` maps to `target_aie2p` and architecture version `21`.
+
+**Overlay component order**
+In normal (non-control-packet) mode, the generated BIF lists:
+1. `aie_cdo_elfs.bin`
+2. `aie_cdo_init.bin`
+3. `aie_cdo_switches.bin`
+4. `aie_cdo_enable.bin`
+
+The source explicitly describes this order as critical. In control-packet mode, the generated BIF includes only `aie_cdo_switches.bin`; the comment says the other binaries are skipped because configuration is carried through control packets. The compiler's `generateControlPackets` path separately emits the control-packet instruction and sequence outputs. The same NPU1 target pipeline subsequently generates PDI and XCLBIN outputs.
+
+These are compiler packaging observations at the pinned revision. They do not establish the exact internal record schemas of CDO or PDI and are not a general promise that all firmware versions consume identical files.
+
+**Downloadable golden-artifact search**
+- Public repository `midhatn/phoenix-npu-pqc@54db01cd4d9b7eef1673ae2cc9040942f172f408`: release entries have no attached assets; selected Actions runs 46366574658, 45124121726, 43816536420, 42572693108, 40279323457 and 34012707263 have zero downloadable workflow artifacts. The compile-only log records output sizes/hashes but not binary bytes.
+- IREE AMD-AIE tree at `fddfec1be6ceefbdb890079d957947dfa1fe0848`: the only raw .pdi/.pdir/.cdo/.bin/.txn/.elf match in its test tree is the already inspected 8,436-byte `pi.elf`; no raw CDO, PDI or ctrlcode fixture appears in that pinned tree.
+
+**Decision / next action**
+Treat output packaging order and mode separation as established compiler-source facts, but keep CDO, PDI and transaction byte schemas open. The next useful input is an immutable public or owner-supplied Phoenix/NPU1 raw artifact (with hash and compiler/target provenance). No ZERO code change, third-party binary addition, hardware command or inference was made.

@@ -435,3 +435,17 @@ Structural fixture and symbol-table verification are complete locally: 22 worksp
 - **Important container distinction:** the schema's patch-runlist comments define triples (offset, arg_idx, arg_plus) used by the AMD XDNA HAL to patch a 48-bit shim-DMA address. The schema explicitly keeps transaction-format knowledge in the compiler; the HAL applies patches without parsing the instruction stream. Therefore IREE .pdir is a runtime executable container, not the raw PDI, not raw ctrlcode/TXN, and not a tile ELF.
 - **Artifact search result:** a public compile-only Phoenix npu1 evidence log reports CDO/ELF/XCLBIN/PDI sizes and SHA-256 values, but the actual generated .bin, .elf, .xclbin and .pdi files are not checked into that pinned repository tree. They are not a downloadable golden binary fixture. No hash-only manifest entry is treated as bytes.
 - **Decision:** keep ELF, raw CDO/overlay, raw PDI, ERT ctrlcode/TXN and IREE .pdir as separate types. Do not implement a TXN parser/writer or infer firmware acceptance until a byte-available Phoenix/NPU1 ctrlcode fixture is found and matched to a versioned producer/consumer. No production code changes or hardware operations.
+
+
+
+
+## 2026-12-02 IREE NPU1 overlay packaging trace and golden-artifact search
+
+- **Pinned source:** nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848, `compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/XCLBinGen.cpp`, blob `5bea25e0ec8562d100e190c603784ed822dd41b6`.
+- **Target selection:** source maps `npu1` to `target_aie_ml` and AIE architecture version 20; `npu4` maps to a separate `target_aie2p` path. This supports using the pinned IREE build path as NPU1 compiler-side research, not as proof about firmware.
+- **Normal overlay packaging:** the generated BIF lists CDO files in a fixed order: `aie_cdo_elfs.bin`, `aie_cdo_init.bin`, `aie_cdo_switches.bin`, `aie_cdo_enable.bin`. The source explicitly says ordering is critical.
+- **Control-packet packaging mode:** when enabled, the BIF references only `aie_cdo_switches.bin`; the CDO path comment says all other binaries are skipped because reconfiguration is carried as control packets. The compiler separately emits the control-packet instruction stream and sequence files through its `generateControlPackets` path.
+- **PDI/XCLBIN stage:** after ELF and CDO generation, the same pipeline calls PDI and XCLBIN generation. These are packaging outputs, not the same byte format as tile ELF or raw transaction/control-packet data.
+- **Search completion:** the Phoenix compile-only evidence repository has no release binary assets; inspected GitHub Actions runs #46366574658, #45124121726, #43816536420, #42572693108, #40279323457 and #34012707263 report zero downloadable workflow artifacts. The pinned IREE tree contains only the existing `pi.elf` among raw .pdi/.pdir/.cdo/.bin/.txn/.elf candidates. No Phoenix ctrlcode/transaction or raw CDO/PDI golden fixture was found in those distribution channels.
+- **Next exact task:** find a public, pinned Phoenix/NPU1 producer repository or owner-supplied output containing the actual raw `aie_cdo_elfs.bin`, `aie_cdo_init.bin`, `aie_cdo_switches.bin`, `aie_cdo_enable.bin`, `design.pdi` or ERT ctrlcode bytes. Obtain hashes and target/compiler provenance; no implementation until the record format and consumer path are grounded.
+- **No implementation or hardware change:** ZERO production code remains untouched; no binary added; no hardware operation or inference.
