@@ -495,3 +495,21 @@ Research report: `docs/research/PHOENIX-NPU1-CROSS-COMPILATION.md`, sections 10â
 Added `scripts/research/phoenix-npu1-compile-only.sh`, a guarded compiler-only harness. It verifies the pinned IREE AMD-AIE and relevant submodule SHAs, checks the pinned Peano version and binaries, generates a fixed BF16 matmul input, compiles explicitly for `npu1_4col` with AMDXDNA HAL and microkernels/Chess disabled, then hashes the generated files. It never invokes a runtime or device command. Local `bash -n` passed for the harness; the compiler itself has not been built or run.
 
 Added `docs/research/PHOENIX-NPU1-OWNER-TEST.md` with the pinned source checkout, Linux build prerequisites, isolated build steps, compile-only invocation and evidence required. The wheel's SHA-256 and exact host compiler package versions remain to be recorded during acquisition; the upstream workflow does not pin all apt package revisions. Owner-side build and compile is now the next required test gate.
+
+
+## 2026-12-02 Phoenix CDO merge and Bootgen re-encoding investigation
+
+Research report: [Phoenix CDO/PDI/Bootgen investigation](../research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md).
+
+**Status: PARTIAL â€” exact byte arithmetic and the transformation stage are established; command-level accounting remains open.**
+
+- The generated BIF contains one Versal `type=cdo` AIE image (`aie_image`, ID `0x1c000000`) with four ordered inputs: `aie_cdo_elfs.bin`, `aie_cdo_init.bin`, `aie_cdo_switches.bin`, `aie_cdo_enable.bin`.
+- The four files total 46,032 bytes and contain 11,488 payload words after their four 20-byte headers.
+- The extracted AIE CDO partition is 42,880 bytes with one 20-byte CDO v2.0 header and 10,715 payload words.
+- Full-file reduction is 3,152 bytes. Header consolidation accounts for 60 bytes; the unresolved payload reduction is **773 words / 3,092 bytes**.
+- The ordinary Bootgen `ImportCdo -> ParseCdos` path decodes each input into a command sequence and serializes it again before producing one merged CDO header. The encoder omits comment commands and has command-specific serializers/compact forms.
+- The exact contribution of comments, command compaction, rewrites, padding or other transformations is not yet measured. Do not mark the 773-word delta explained.
+- **Correction:** the earlier checklist wording that attributed auto-alignment/post-processing to ordinary `ParseCdos()` is not supported by the current call-graph evidence. The auto-align setting appears in a separate `cdocmd_post_process_cdo()` path; keep that and the special SLR/NoC-marker merge path distinct unless a direct caller trace proves otherwise.
+- The investigation is offline only. No firmware acceptance, NPU command execution or inference is claimed. No C/C++/Python production dependency is approved.
+
+Next work: generate per-command inventories for each input and the extracted output, preserve source offsets/provenance, compare command semantics, and reconcile every word of the 773-word delta. Do not begin hardware execution or implement a production CDO parser from this single fixture alone.
