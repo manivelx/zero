@@ -328,3 +328,19 @@ Next safe implementation slice:
 - Vendor program-header semantic decoding: **UNRESOLVED**.
 - CDO/PDI schema and Phoenix firmware acceptance: **UNRESOLVED**.
 - NPU command submission and inference: **NOT AUTHORIZED / NOT TESTED**.
+
+
+### 10.5 ZERO ELF32 symbol inspection implementation update
+
+A dependency-free, read-only symbol-table decoder has now been added to `zero-aie-elf`.
+
+- It accepts standard ELF32 `.symtab` and `.dynsym` entries only when `sh_entsize = 16` and the table size is an exact multiple of 16.
+- It follows the symbol table's `sh_link` to an `SHT_STRTAB`, validates the string table's leading/trailing NUL, and bounds-checks every referenced name.
+- It retains symbol names as raw bytes (not assumed UTF-8), and exposes `st_value`, `st_size`, `st_info`, `st_other` and `st_shndx`, plus binding/type nibble accessors.
+- It validates the null symbol, `sh_info` bounds, local-before-global ordering and ordinary section-index bounds.
+- It explicitly rejects `SHN_XINDEX` because companion `SHT_SYMTAB_SHNDX` handling is not implemented.
+- It does not resolve symbols, apply relocations, infer a start address or make loader claims.
+
+Synthetic tests now cover normal symbol decoding and malformed entry size, name offset, section index, extended index, local/global boundary, table-size divisibility, `sh_info` and unterminated string-table cases.
+
+**Verification status:** code and synthetic tests are committed, but these new tests have not yet been run on the owner's machine or confirmed by a CI result. The next local fixture run must show the Phoenix `.symtab` entry count and names, along with `sh_link`, `sh_info` and `sh_entsize`. Compare against `readelf -sW` if available. If the decoder rejects the actual Phoenix symbol table, stop and inspect the exact field that differs; do not weaken validation without a source-backed reason.
