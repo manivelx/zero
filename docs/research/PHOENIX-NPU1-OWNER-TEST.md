@@ -67,15 +67,24 @@ If the required compiler/build tools or development headers are absent, stop and
 
 ## 4. Install the pinned Peano compiler in the lab directory
 
-The source pin is `llvm_aie==19.0.0.2025052701+31d2aa6e`. Install it into a dedicated directory, not the global Python environment:
+The source pin is `llvm_aie==19.0.0.2025052701+31d2aa6e`. Download the exact wheel first so its hash is retained, then install it into a dedicated directory rather than the global Python environment:
 
 ```bash
-mkdir -p ~/Downloads/zero-npu-lab/phoenix/peano
-cd ~/Downloads/zero-npu-lab/phoenix/peano
-bash ~/Downloads/zero-npu-lab/phoenix/source/build_tools/download_peano.sh
+LAB=~/Downloads/zero-npu-lab/phoenix
+mkdir -p "$LAB/wheelhouse" "$LAB/peano"
+
+python -m pip download --no-deps \
+  --dest "$LAB/wheelhouse" \
+  'llvm_aie==19.0.0.2025052701+31d2aa6e' \
+  -f https://github.com/Xilinx/llvm-aie/releases/expanded_assets/nightly
+
+sha256sum "$LAB"/wheelhouse/llvm_aie-19.0.0.2025052701+31d2aa6e-py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+
+python -m pip install --no-deps --target "$LAB/peano" \
+  "$LAB"/wheelhouse/llvm_aie-19.0.0.2025052701+31d2aa6e-py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
 ```
 
-The matching Linux wheel is 136,087,766 bytes. GitHub release metadata did not provide a SHA-256 digest, so compute and preserve the downloaded wheel's SHA-256 before relying on it. The compile harness checks the installed package metadata version and required Peano executables.
+The matching Linux wheel is 136,087,766 bytes. GitHub release metadata did not provide a SHA-256 digest; retain the locally computed hash with the build logs. The compile harness checks the installed package metadata version and required Peano executables.
 
 ## 5. Build LLVM and IREE compiler
 
