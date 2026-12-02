@@ -354,3 +354,34 @@ Synthetic tests now cover normal symbol decoding and malformed entry size, name 
 - Firmware-loader acceptance, CDO/PDI semantics, vendor program-header meanings and NPU execution remain untested.
 
 This establishes local parser correctness against this pinned ELF fixture and the system ELF utility. It does not establish compatibility with every Phoenix ELF or firmware acceptance.
+
+
+### 10.7 Phoenix ELF program-header inventory — 2026-12-02
+
+The exact pinned binary was fetched again from the immutable MLIR-AIE commit and its ELF32 program-header table decoded independently from the raw bytes. The Git blob SHA remains `71a94363e86a26b7aaf26bba96ce4ad9999a47af`; decoded file size is 7,568 bytes. The eight entries are:
+
+| Index | `p_type` | `p_offset` | `p_filesz` | Exact matching section by offset + size |
+|---:|---:|---:|---:|---|
+| 0 | `PT_LOAD (0x1)` | `0x134` | 36 | `.data.DM_bankA.4` |
+| 1 | `PT_LOAD (0x1)` | `0x158` | 592 | `.text` |
+| 2 | `0x70123457` | `0x3a8` | 2,520 | `.tctmemstrtab` |
+| 3 | `0x70123456` | `0xd80` | 16 | `.tctmemtab` |
+| 4 | `0x70123458` | `0xd90` | 16 | `.stackinfo` |
+| 5 | `0x70123459` | `0xda0` | 91 | `.rtstab` |
+| 6 | `0x70123461` | `0xdfb` | 1,008 | `.eoltab` |
+| 7 | `0x70123466` | `0x11eb` | 1,120 | `.chesstypeannotationtab` |
+
+For all six processor-specific entries, the fixture has `p_vaddr=0`, `p_paddr=0`, `p_memsz=0`, `p_flags=0` and `p_align=0`. Their non-zero `p_filesz` values identify file payload ranges only. The exact offset-and-size correspondence establishes that each entry points at bytes also represented by a named section; it does not establish what a consumer does with those bytes.
+
+Important distinction: the program-header `p_type` namespace is not interchangeable with section `sh_type`. In particular, the program header `0x70123456` maps by payload range to a `.tctmemtab` section whose `sh_type` is `0x70123467`. The fixture also contains a second `.tctmemtab` section at a different file offset that is not covered by one of these program-header payload ranges. Do not infer a one-to-one numeric mapping between segment and section type values.
+
+The generic ELF ABI reserves `PT_LOPROC (0x70000000)` through `PT_HIPROC (0x7fffffff)` for processor-specific segment semantics; it does not assign names or meanings to these six values. The inspected public Xilinx LLVM-AIE `ELF.h` snapshot defines the generic processor-specific range but contains no named AIE-specific program-header constants for these values. This is a bounded source finding, not proof that no proprietary/private definition exists.
+
+A later MLIR-AIE linker-script snapshot comments that Peano's `.tctmemstrtab`, `.tctmemtabl` and `.tctmemtab` memory tables are not loaded. This is useful corroborating context for those table sections only; it does not explain the other three custom segment types, define the program-header ABI, or prove the exact pinned fixture's runtime treatment.
+
+Sources:
+- ELF program-header type range: https://refspecs.linuxfoundation.org/elf/elfspec.pdf#page=41
+- Inspected public LLVM-AIE ELF constants: https://github.com/Xilinx/llvm-aie/blob/5f856237fa0c1e7a57fb5b28cac18a4c90f60e65/llvm/include/llvm/BinaryFormat/ELF.h
+- Later MLIR-AIE linker-script comment: https://github.com/Xilinx/mlir-aie/blob/483426acc771992a9c6a5b5140143a91bfbc3130/lib/Targets/AIETargetLdScript.cpp
+
+**Decision:** retain all six program-header types and payload ranges as opaque metadata. Do not name them, discard them, treat them as loadable segments, or implement a loader for them until a version-pinned producer and consumer definition plus additional byte-level fixtures establish the contract.
