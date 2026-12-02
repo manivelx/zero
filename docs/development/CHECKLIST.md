@@ -548,3 +548,16 @@ Next action: verify the native compiler version and backend list, resolve the ha
 - [ ] Firmware/driver acceptance and hardware execution remain untested and are not implied by compilation.
 
 **Evidence boundary:** no runtime/device command, ioctl, BO/HWCTX, firmware load, command submission or inference was invoked. Third-party compiler stack remains research-only; ZERO production remains Rust-only.
+
+
+## Phoenix NPU1 PDI / CDO inspection — owner evidence 2026-12-02
+
+- [x] Build isolated standalone Bootgen v2024.1 from exact pinned commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c` using existing lab OpenSSL headers/static libraries.
+- [x] Read-only parse of `design.pdi`: PPDI identifier; no boot header; one `aie_image` image (ID `0x1c000000`); one CDO partition.
+- [x] Read-only extraction: one 42,880-byte CDO payload, SHA-256 `1d07091ebeac0ad106a3c7c55010d9ecaa279e0bf8ccfc6a748eea302afa5b7f`; prefix `04 00 00 00 43 44 4f 00`.
+- [ ] Confirm Bootgen partition length-field units from pinned source.
+- [ ] Trace how the four ordered BIF CDO input files (46,032 bytes total) are merged into the 42,880-byte extracted CDO payload; explain the 3,152-byte difference from source-level evidence.
+- [ ] Inspect CDO v4 command framing and compare source inputs/output offsets.
+- [ ] Firmware/driver acceptance, NPU execution and inference remain untested and are not implied by the compiler or Bootgen results.
+
+**Boundary:** offline host-only analysis. No device open/ioctl, BO/HWCTX, firmware load, CU configuration, command submission or inference. ZERO production remains Rust-only; Bootgen/IREE/Peano remain isolated research tooling. Do not commit generated binary artifacts.
