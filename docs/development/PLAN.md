@@ -457,3 +457,16 @@ The Phoenix TXN v0.1 reader is closed at the owner verification gate. The next o
 The outer Bootgen Versal header definitions are available, but no actual Phoenix/NPU1 PDI byte fixture was found in the checked public repositories. A public PDI fixture in `joshmorgan1000/xdna-npu` is explicitly NPU2/Strix and is excluded from Phoenix validation. A separate Rust PDI implementation in `warpfront/hipfire` is AIE2P/XDNA2 and is not reused. Hash/size-only Phoenix PDI claims are not fixtures.
 
 **Current blocker / next owner gate:** obtain one actual Phoenix/NPU1 raw PDI, or an XCLBIN plus the matching AIE partition metadata from a known NPU1 build. Record immutable producer revision, BIF, CDO inputs or build provenance, PDI size and SHA-256. Then implement a bounded read-only Rust parser for the source-confirmed Bootgen subset and validate it against those bytes. No C/C++/Python toolchain dependency, hardware BO/context/CU configuration, firmware load, command submission or inference is authorized by this research step.
+
+
+## 2026-12-02 Phoenix/NPU1 cross-compilation research
+
+Research report: `docs/research/PHOENIX-NPU1-CROSS-COMPILATION.md`.
+
+Current upstream MLIR-AIE IRON documentation explicitly supports selecting NPU1/AIE2 as a cross-compilation target without requiring that target to be physically attached. The pinned IREE AMD-AIE producer maps `npu1` to `target_aie_ml` (AIE architecture 20), then packages ordered CDO inputs through Versal Bootgen into PDI and XCLBIN. This makes a compile-only fixture-generation route plausible on the owner's non-NPU desktop.
+
+The exact historical pinned build dependency matrix has not yet been closed. The 2024 IREE AMD-AIE guide references Vitis 2023.2, Python dependency synchronization, CMake/Clang, MLIR-AIE and LLVM-AIE/Peano; it is not accepted as a reproducible recipe for the pinned IREE producer until all submodule/tool versions are verified.
+
+**Policy:** any such toolchain is isolated research-only and is not a ZERO production dependency. The strict Rust-only compiler rule remains unchanged. No physical NPU, XRT runtime, signing, firmware installation, BO/HWCTX/CU configuration, command submission or inference is required or authorized for compile-only research.
+
+**Next gate:** resolve the exact pinned dependency matrix and statically audit the compile path for device access before asking the owner to run a compile-only experiment. Generated PDI/XCLBIN bytes, BIF, ordered CDO inputs, partition metadata and complete provenance must be retained outside the repository and hashed before they can serve as parser fixtures.
