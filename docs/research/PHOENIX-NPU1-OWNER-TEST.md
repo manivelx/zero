@@ -212,3 +212,19 @@ Safe next check: `command -v bootgen` and a read-only search for executable file
 - No device/runtime/hardware operation or ZERO production change.
 
 Next: source-trace Bootgen's AIE CDO merge/import path and length units; then inspect CDO v4 framing. No binary fixtures are to be committed.
+
+
+### Correction and pinned Bootgen source trace — 2026-12-02
+
+**Correction:** the extracted partition is CDO **version 2.0**, not version 4. The first word `0x00000004` is `remaining_words`; version is the third 32-bit header word at offset 0x08 (`0x00000200`).
+
+Pinned Bootgen commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c` source confirms:
+- Versal PHT encrypted, unencrypted and total partition lengths are stored as 32-bit word counts (`bytes / sizeof(uint32_t)`). The total-length getter multiplies by four for file reads. Therefore `0x29e0` represents exactly 42,880 bytes.
+- Extracted CDO header: remaining words 4; ID `CDO\0`; version `0x00000200`; body length `0x29db` words; checksum `0xffb08fdd`. Header plus payload is `5 + 0x29db = 0x29e0` words.
+- `ImportCdo -> ParseCdos` loads each BIF CDO, decodes and reserializes its command sequence, runs the CDO post-process pass with auto-alignment enabled, strips each input CDO header, concatenates processed command bodies in input order, and writes one replacement CDO v2.0 header.
+- CDO v2 command word: low 16 bits command ID; bits 16–23 argument count; count 255 means a following extended count word. The parser validates command-specific argument counts and supports nested command blocks; CDO is not a flat record stream.
+- `decode_v2` uses the declared header and payload word counts and bounds parsing to that declared length if physical input is longer. Auto-alignment can add NOP words for selected commands.
+
+The 3,152-byte difference between the four source CDO files (46,032 bytes total) and extracted partition (42,880 bytes) is **not yet fully reconciled**. Need owner output of each input's physical size and first five little-endian 32-bit header words; compare declared CDO byte length against physical file length before assigning the difference to trailing bytes or re-encoding.
+
+No ZERO implementation or hardware operation.
