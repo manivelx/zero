@@ -1,30 +1,30 @@
 <p align="center">
-  <img src="./readme-banner.svg" alt="zero project banner" width="100%" />
+  <img src="./readme-banner.svg" alt="ZERO · Personal Linux Assistant — LOCAL VOICE COMMANDS · RUST CORE · AMD XDNA RESEARCH" width="100%" />
+</p>
+
+<p align="center"><strong>ZERO is a local-first, modular voice assistant. The first release is a direct voice-command assistant for Linux, not a conversational AI.</strong></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/CORE-RUST___PLANNED-F59E0B?style=for-the-badge&labelColor=171717" alt="CORE: RUST · PLANNED" />
+  <img src="https://img.shields.io/badge/V1_MODE-DIRECT_VOICE_COMMANDS-38BDF8?style=for-the-badge&labelColor=171717" alt="V1 MODE: DIRECT VOICE COMMANDS" />
+  <img src="https://img.shields.io/badge/INFERENCE-AMD_XDNA___STRICT_POLICY-A78BFA?style=for-the-badge&labelColor=171717" alt="INFERENCE: AMD XDNA · STRICT POLICY" />
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Rust_Core_%C2%B7_Planned-F59E0B?style=for-the-badge&labelColor=171717" alt="Rust Core · Planned" />
-  <img src="https://img.shields.io/badge/PipeWire_Audio_%C2%B7_Planned-38BDF8?style=for-the-badge&labelColor=171717" alt="PipeWire Audio · Planned" />
-  <img src="https://img.shields.io/badge/Direct_Voice_Intent_%C2%B7_v1_Scope-A78BFA?style=for-the-badge&labelColor=171717" alt="Direct Voice Intent · v1 Scope" />
-  <img src="https://img.shields.io/badge/XDNA1_Feasibility_Research-34D399?style=for-the-badge&labelColor=171717" alt="XDNA1 Feasibility Research" />
-  <img src="https://img.shields.io/badge/Linux_Skill_Routing_%C2%B7_Planned-F97316?style=for-the-badge&labelColor=171717" alt="Linux Skill Routing · Planned" />
-</p>
-
-<p align="center">
-  <a href="https://github.com/manivelx">GITHUB</a> · <a href="https://manivelx.github.io">PORTFOLIO</a>
+  <a href="https://github.com/manivelx/zero"><img src="https://img.shields.io/badge/GITHUB-SOURCE-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub repository" /></a> &nbsp; <a href="https://manivelx.github.io"><img src="https://img.shields.io/badge/PORTFOLIO-MANIVELX.GITHUB.IO-EC4899?style=for-the-badge" alt="Portfolio website" /></a> &nbsp; <a href="https://www.linkedin.com/in/mr-manivel-r/"><img src="https://img.shields.io/badge/LINKEDIN-PROFILE-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn profile" /></a>
 </p>
 
 ---
 
-ZERO is a local-first, modular voice assistant. The first release is a direct voice-command assistant for Linux, not a conversational AI.
-
-## Non-negotiable inference policy
+<h2 align="center">• non-negotiable inference policy •</h2>
+<hr />
 
 All neural-network inference must execute exclusively on the AMD XDNA NPU. ZERO must never silently fall back to CPU, NVIDIA CUDA, another GPU, or another execution provider. CPU execution is permitted for ordinary deterministic work such as audio capture, VAD, DSP, buffering, parameter parsing, routing, and Linux system operations.
 
 If the supported NPU runtime or model is unavailable, inference fails closed with a clear diagnostic.
 
-## Initial target
+<h2 align="center">• initial target •</h2>
+<hr />
 
 - CachyOS Linux
 - AMD Ryzen 7 8700F, Phoenix XDNA1 NPU (PCI ID 1022:1502)
@@ -36,7 +36,8 @@ If the supported NPU runtime or model is unavailable, inference fails closed wit
 
 The initial hardware diagnostic confirmed the NPU PCI device, loaded amdxdna module, and accelerator node. It did not find xrt-smi or XRT libraries; actual NPU inference is not yet proven.
 
-## v1 voice scope
+<h2 align="center">• v1 voice scope •</h2>
+<hr />
 
 - Indian English command recognition
 - Direct command classification; no transcript requirement
@@ -45,7 +46,8 @@ The initial hardware diagnostic confirmed the NPU PCI device, loaded amdxdna mod
 - System, application, desktop, media, network, file, and developer skills
 - Allowlisted operations, explicit confirmation for destructive/power actions, and OS-managed administrator authentication
 
-## Architecture direction
+<h2 align="center">• architecture direction •</h2>
+<hr />
 
 - Rust for ZERO Core and system integration
 - An isolated NPU worker process for the experimental AMD Python toolchain
@@ -53,7 +55,8 @@ The initial hardware diagnostic confirmed the NPU PCI device, loaded amdxdna mod
 - Desktop and distribution adapters behind stable interfaces
 - No LLM dependency in v1
 
-## Development status
+<h2 align="center">• development status •</h2>
+<hr />
 
 P0 — NPU feasibility is in progress. The repository is being established around reproducible diagnostics, documented hardware/runtime compatibility, and a minimal NPU inference proof. No system-level driver, firmware, kernel, bootloader, or desktop changes are authorized by this project stage.
 
