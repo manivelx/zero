@@ -1,10 +1,14 @@
-<p align="center"><img src="./logo.svg" width="76" alt="ZERO voice and signal mark" /></p>
+<p align="left"><img src="./logo.svg" width="48" alt="ZERO symbol" /></p>
+<h1>ZERO</h1>
+<p><strong>A voice command in. A local action out.</strong></p>
+<p>
+<img src="https://img.shields.io/badge/Rust-DEA584?style=flat-square&labelColor=171717" alt="Rust" />
+<img src="https://img.shields.io/badge/Linux-FCC624?style=flat-square&labelColor=171717" alt="Linux" />
+<img src="https://img.shields.io/badge/PipeWire-8A5CF6?style=flat-square&labelColor=171717" alt="PipeWire" />
+<img src="https://img.shields.io/badge/AMD_XDNA1_research-0F9D8A?style=flat-square&labelColor=171717" alt="AMD XDNA1 research" />
+</p>
 
-<h1 align="center">ZERO</h1>
-<p align="center"><strong>A local voice-command assistant for Linux.</strong></p>
-
-ZERO is a local-first personal assistant built around direct voice-command recognition. Version 1 is deliberately **not a conversational AI**: it should recognise an intent, route it to an approved Linux skill, perform the action and provide an audio confirmation.
-
+ZERO is a local-first Linux voice assistant built around direct command recognition. Version 1 routes recognised intents to approved skills and returns audio confirmation; it is deliberately not a conversational AI.
 ## Product boundary
 
 - Direct command classification; a transcript is not required.
