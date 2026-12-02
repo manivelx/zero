@@ -142,3 +142,85 @@ The source path inspected here is a compiler/packaging path and contains no NPU 
 - Historical IREE AMD-AIE Getting Started guide (2024-03-19): https://github.com/nod-ai/iree-amd-aie/wiki/Getting-Started
 
 Moving documentation and the 2024 guide are references, not substitutes for the immutable source pins and dependency lock required for the eventual experiment.
+
+
+## 10. Exact pinned dependency lock recovered from the producer commit
+
+The Git tree for IREE AMD-AIE commit `fddfec1be6ceefbdb890079d957947dfa1fe0848` resolves the following submodule gitlinks. These are immutable commit IDs, not branch names:
+
+| Submodule | Repository | Pinned commit |
+|---|---|---|
+| XRT | `nod-ai/XRT` | `a9fdf618ceba32d28bbf6715a5ee627a51a74b24` |
+| AIE runtime | `Xilinx/aie-rt` | `a6196ebd905ceaf92cabc2e594017fa11b9e4323` |
+| Bootgen | `Xilinx/bootgen` | `92e09bf37ea17d7b1f0e102a2548f27fb768651c` |
+| IREE | `iree-org/iree` | `26083307b8753a11870b8caf590afea15c9429fa` |
+| MLIR-AIR | `nod-ai/mlir-air` | `ca2448548d66d7e8e05bacb9e81e7df48a9ef729` |
+| OpenSSL CMake helper | `viaduck/openssl-cmake` | `0e04e101507df752500093ff4b04cce5a898abaa` |
+
+Nested IREE gitlinks at the pinned IREE commit include:
+- LLVM project: `8be29edc20dfb19245ab8cf49669c80125ece4f5` (built by the pinned Linux CI build script).
+- flatcc: `9362cd00f0007d8cbee7bff86e90fb4b6b227ff3`.
+- Other gitlinks include googletest, benchmark, hip-build-deps, HSA runtime headers, musl, SPIRV-Cross, StableHLO, torch-mlir, Tracy, Vulkan headers and WebGPU headers. The CI checkout explicitly skips StableHLO and torch-mlir, and configures IREE with missing unused submodules allowed.
+
+Nested XRT gitlinks exist, but the pinned Linux CPU build workflow explicitly skips the XRT submodule. The raw-PDI AMDXDNA HAL route is the candidate path; the XRT HAL/XCLBIN path is not needed for the first PDI fixture.
+
+## 11. Pinned Linux CPU-build recipe evidence
+
+The pinned repository's `.github/workflows/ci-linux.yml` separates:
+- `build_and_ctest` on `azure-cpubuilder-linux-scale` (CPU build runner).
+- `test_linux_phoenix` on a dedicated `linux-phoenix` hardware runner.
+- `test_linux_strix` on a dedicated `linux-strix` hardware runner.
+
+The CPU job checks out the pinned submodules, installs Python 3.11, creates a venv, installs IREE runtime build requirements plus `pyyaml`, `pybind11[global]==2.13.6`, and `nanobind==2.9.0`; installs Ninja, Clang, LLD, libudev and uuid development headers; downloads Peano; builds LLVM and IREE; and runs software compiler tests. Its CTest invocation explicitly excludes `/cts/` and tests labelled `requires-npu`. NPU metadata queries, runtime dispatch and execution occur only in the separate hardware jobs.
+
+Pinned build inputs visible in these scripts:
+- Python: 3.11.
+- CMake installer: 3.28.1.
+- Ninja, Clang, LLD, ccache, `build-essential`, `libudev-dev`, `uuid-dev`.
+- IREE Python runtime build requirements from the pinned IREE submodule: pip >=21.3, setuptools >=62.4.0, numpy >=2.0.0b1, requests >=2.28.0, wheel >=0.36.2, sympy >=1.14.0, ml_dtypes >=0.5.4.
+- Additional CI Python packages: pyyaml, pybind11 2.13.6, nanobind 2.9.0.
+- Peano package version: `llvm_aie==19.0.0.2025052701+31d2aa6e`, as pinned in `build_tools/peano_commit_linux.txt`.
+- Peano wheel found in the corresponding Xilinx LLVM-AIE nightly release: `llvm_aie-19.0.0.2025052701+31d2aa6e-py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl`, 136,087,766 bytes. GitHub release metadata did not publish a SHA-256 digest; compute and record it on download before using the wheel.
+- The CI builds LLVM from the pinned IREE `llvm-project` submodule with MLIR, Clang and LLD enabled and X86-only targets; it then builds IREE with the AMD-AIE plugin and `IREE_EXTERNAL_HAL_DRIVERS=amdxdna`.
+
+This is sufficient to define a pinned Linux CPU build environment. The workflow itself uses Ubuntu runners and apt package names; a CachyOS-native package translation or disposable Ubuntu container has not been tested. Do not run the upstream CI script unchanged: it builds runtime/device-test binaries too, and the full script's test stage must be kept separate from the hardware jobs.
+
+## 12. Microkernel / Vitis dependency boundary
+
+The pinned `AIETarget.h` establishes:
+- `useChess` defaults to false (main AIE core compilation uses Peano by default).
+- `useChessForUKernel` defaults to true.
+- `enableAMDAIEUkernels` defaults to `none`.
+- The command-line options are `--iree-amd-aie-enable-chess`, `--iree-amd-aie-enable-chess-for-ukernel`, and `--iree-amdaie-enable-ukernels`.
+
+The pinned `Target/CMakeLists.txt` embeds NPU1 microkernel sources under `uKernels/npu1/chess/`; the Peano microkernel source files shown there are NPU4-only. Therefore:
+- A design with no enabled AIE microkernels can use the default Peano main-core route without invoking Vitis/Chess.
+- If a design enables NPU1 microkernels, the default Chess microkernel route requires Vitis AIE tools and its licensed Chess compiler.
+- Disabling Chess for microkernels does not establish that an NPU1 Peano microkernel implementation exists in this revision. The embedded NPU1 Peano sources are not present in the pinned target CMake list.
+- The first fixture experiment must explicitly keep microkernels disabled (`--iree-amdaie-enable-ukernels=none`) and Chess disabled for both core and microkernel compilation. It must fail closed if the chosen design unexpectedly requests an unavailable NPU1 Peano microkernel.
+
+This corrects the earlier broad statement that Vitis/Chess is simply optional: it is optional for a no-uKernel compile-only design, but may be required for NPU1 workloads that depend on the embedded microkernels.
+
+## 13. Compile-only command boundary for the first experiment
+
+The pinned `build_tools/ci/run_matmul_test.sh` demonstrates the compiler invocation separately from the later test-runner invocation. Its generation and `iree-compile` stages are before the “Running” section. The first experiment should reuse the deterministic MLIR generator and compiler flags, but **must not execute** `iree-e2e-matmul-test`, `iree-run-module`, a runtime driver, or any device test.
+
+For the first NPU1 PDI fixture:
+1. Generate the MLIR source using the pinned `build_tools/ci/generate_e2e_matmul_tests.py` with fixed scalar types and dimensions; save the exact generator command and generated source.
+2. Invoke the pinned `iree-compile` with `--iree-hal-target-backends=amd-aie`, `--iree-amdaie-target-device=npu1_4col`, `--iree-amd-aie-peano-install-dir=<locked-peano-dir>`, `--iree-amd-aie-install-dir=<iree-install-dir>`, `--iree-amdaie-device-hal=amdxdna`, `--iree-amdaie-enable-ukernels=none`, `--iree-amd-aie-enable-chess=false`, `--iree-amd-aie-enable-chess-for-ukernel=false`, and `--iree-amd-aie-show-invoked-commands`.
+3. Preserve the `iree-hal-dump-executable-files-to` output directory and all intermediate files. Record whether the compiler emitted a raw PDI file there and its hash; do not assume the VMFB is itself a raw PDI.
+4. Stop after compiler success and read-only file inspection. No runtime command, device discovery, ioctl, firmware load, BO/HWCTX/CU config, command submission or inference.
+
+The exact `iree-compile` output naming and raw PDI dump location must be confirmed from the first run's logs; this report does not invent an output path or assert a fixture exists before the command succeeds.
+
+## 14. Updated readiness decision
+
+- Source/submodule revision lock: **closed** for the six top-level gitlinks and relevant IREE LLVM/flatcc gitlinks.
+- CPU-only compiler build strategy: **source-supported**, with a dedicated CI CPU build job and separate hardware test jobs.
+- Peano version: **pinned** to the repository's exact version string and release wheel filename; downloaded wheel SHA-256 still needs recording.
+- NPU1 no-uKernel compile route: **plausible and source-backed**, not yet reproduced.
+- NPU1 workload requiring embedded microkernels: **Vitis/Chess dependency remains**.
+- Raw Phoenix PDI output: **not generated yet**.
+- ZERO production compiler policy: unchanged; the external producer remains isolated research tooling only.
+
+Next owner gate is now a reproducible build/compile test, not more broad source discovery. Before asking the owner to run it, prepare a minimal disposable-workspace script that checks all pinned hashes and tool versions, builds only the CPU compiler prerequisites, emits a PDI with microkernels disabled, hashes the outputs, and never invokes runtime/device commands.
