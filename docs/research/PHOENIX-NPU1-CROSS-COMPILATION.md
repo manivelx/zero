@@ -276,3 +276,14 @@ Read-only Bootgen inspection of the 43,216-byte `design.pdi` (SHA-256 `22fcdb169
 - Read-only `-dump` extracted one 42,880-byte partition `aie_image.0.0.bin`, SHA-256 `1d07091ebeac0ad106a3c7c55010d9ecaa279e0bf8ccfc6a748eea302afa5b7f`. Its first eight bytes are `04 00 00 00 43 44 4f 00`, indicating CDO version 4 and `CDO\0` framing.
 
 The length field `0x29e0` multiplied by four equals the extracted 42,880 bytes. Its units still need to be confirmed against pinned Bootgen source. The four BIF CDO inputs total 46,032 bytes, 3,152 bytes more than the extracted partition; no explanation is asserted until the Bootgen merge path is traced. This establishes parser readability and one CDO partition extraction, not firmware/driver acceptance or execution. All work remained offline; no NPU device operation occurred.
+
+
+## 2026-12-02 — pinned Bootgen CDO merge / PHT length trace
+
+Pinned Bootgen `Xilinx/bootgen@92e09bf37ea17d7b1f0e102a2548f27fb768651c` source establishes:
+- The extracted partition is CDO v2.0 (`version=0x00000200`); the leading word 4 is the header's `remaining_words` field.
+- Versal PHT encrypted/unencrypted/total partition lengths are stored in 32-bit words. Bootgen's setters divide byte lengths by four and the total-length getter multiplies by four. Thus `total_length=0x29e0` means 42,880 bytes, matching the extracted partition exactly.
+- `ImportCdo -> ParseCdos` decodes each BIF CDO, serializes and post-processes it with auto-alignment, strips each source header, concatenates command bodies in BIF order, then writes one replacement CDO v2.0 header.
+- CDO v2 command framing uses a 32-bit header (command ID in low 16 bits, argument-word count in bits 16–23; 255 introduces an extended count word). Command-specific validation and nested PROC/block commands mean the stream is not a flat fixed-record sequence.
+
+The four source CDO files total 46,032 bytes; the extracted merged partition is 42,880 bytes. Bootgen's merge/re-encode path explains why verbatim concatenation is not expected, but the exact 3,152-byte delta is not yet accounted for. Owner-side input header/physical-size evidence is the next gate. No firmware or hardware acceptance is implied.
