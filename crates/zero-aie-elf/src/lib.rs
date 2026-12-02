@@ -315,6 +315,9 @@ impl<'a> Elf32File<'a> {
         if strings.first() != Some(&0) {
             return Err(ElfError::Invalid("symbol string table leading NUL"));
         }
+        if strings.last() != Some(&0) {
+            return Err(ElfError::Invalid("symbol string table trailing NUL"));
+        }
         let table = self.section_data(index)?;
         let mut symbols = Vec::with_capacity(count);
         for (symbol_index, entry) in table.chunks_exact(ELF32_SYMBOL_SIZE).enumerate() {
@@ -815,31 +818,85 @@ mod tests {
         let sym = shoff + 2 * ELF32_SECTION_HEADER_SIZE;
         put32(&mut bad_size, sym + 36, 8);
         let elf = Elf32File::parse(&bad_size).unwrap();
-        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("ELF32 symbol entry size"))));
+        assert!(matches!(
+            elf.symbols(2),
+            Err(ElfError::Invalid("ELF32 symbol entry size"))
+        ));
 
         let mut bad_name = symbol_fixture();
         let shoff = u32_at(&bad_name, 32).unwrap() as usize;
-        let symtab = u32_at(&bad_name, shoff + 2 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
+        let symtab =
+            u32_at(&bad_name, shoff + 2 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
         put32(&mut bad_name, symtab + ELF32_SYMBOL_SIZE, u32::MAX);
         let elf = Elf32File::parse(&bad_name).unwrap();
-        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("string offset"))));
+        assert!(matches!(
+            elf.symbols(2),
+            Err(ElfError::Invalid("string offset"))
+        ));
     }
 
     #[test]
     fn rejects_invalid_symbol_section_indices_and_extended_indices() {
         let mut bad_index = symbol_fixture();
         let shoff = u32_at(&bad_index, 32).unwrap() as usize;
-        let symtab = u32_at(&bad_index, shoff + 2 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
+        let symtab =
+            u32_at(&bad_index, shoff + 2 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
         put16(&mut bad_index, symtab + ELF32_SYMBOL_SIZE + 14, 9);
         let elf = Elf32File::parse(&bad_index).unwrap();
-        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("symbol section index"))));
+        assert!(matches!(
+            elf.symbols(2),
+            Err(ElfError::Invalid("symbol section index"))
+        ));
 
         let mut extended = symbol_fixture();
         let shoff = u32_at(&extended, 32).unwrap() as usize;
-        let symtab = u32_at(&extended, shoff + 2 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
+        let symtab =
+            u32_at(&extended, shoff + 2 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
         put16(&mut extended, symtab + ELF32_SYMBOL_SIZE + 14, SHN_XINDEX);
         let elf = Elf32File::parse(&extended).unwrap();
-        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("SHN_XINDEX requires extended symbol indices"))));
+        assert!(matches!(
+            elf.symbols(2),
+            Err(ElfError::Invalid("SHN_XINDEX requires extended symbol indices"))
+        ));
+    }
+
+    #[test]
+    fn rejects_symbol_table_size_and_sh_info_errors() {
+        let mut bad_size = symbol_fixture();
+        let shoff = u32_at(&bad_size, 32).unwrap() as usize;
+        let sym = shoff + 2 * ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bad_size, sym + 20, 31);
+        let elf = Elf32File::parse(&bad_size).unwrap();
+        assert!(matches!(
+            elf.symbols(2),
+            Err(ElfError::Invalid("symbol table size divisibility"))
+        ));
+
+        let mut bad_info = symbol_fixture();
+        let shoff = u32_at(&bad_info, 32).unwrap() as usize;
+        let sym = shoff + 2 * ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bad_info, sym + 28, 3);
+        let elf = Elf32File::parse(&bad_info).unwrap();
+        assert!(matches!(
+            elf.symbols(2),
+            Err(ElfError::Invalid("symbol table sh_info"))
+        ));
+    }
+
+    #[test]
+    fn rejects_unterminated_symbol_string_table() {
+        let mut bytes = symbol_fixture();
+        let shoff = u32_at(&bytes, 32).unwrap() as usize;
+        let strtab_offset =
+            u32_at(&bytes, shoff + 3 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
+        let strtab_size =
+            u32_at(&bytes, shoff + 3 * ELF32_SECTION_HEADER_SIZE + 20).unwrap() as usize;
+        bytes[strtab_offset + strtab_size - 1] = b'x';
+        let elf = Elf32File::parse(&bytes).unwrap();
+        assert!(matches!(
+            elf.symbols(2),
+            Err(ElfError::Invalid("symbol string table trailing NUL"))
+        ));
     }
 
     #[test]
@@ -849,7 +906,10 @@ mod tests {
         let sym = shoff + 2 * ELF32_SECTION_HEADER_SIZE;
         put32(&mut bytes, sym + 28, 2); // Both entries claimed local.
         let elf = Elf32File::parse(&bytes).unwrap();
-        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("symbol local/global ordering"))));
+        assert!(matches!(
+            elf.symbols(2),
+            Err(ElfError::Invalid("symbol local/global ordering"))
+        ));
     }
 
     #[test]
