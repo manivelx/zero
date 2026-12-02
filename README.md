@@ -5,9 +5,9 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Rust_Core_%C2%B7_Planned-F59E0B?style=for-the-badge&labelColor=171717" alt="Rust Core · Planned" />
   <img src="https://img.shields.io/badge/PipeWire_Audio_%C2%B7_Planned-38BDF8?style=for-the-badge&labelColor=171717" alt="PipeWire Audio · Planned" />
-  <img src="https://img.shields.io/badge/Direct_Voice_Intent_v1-A78BFA?style=for-the-badge&labelColor=171717" alt="Direct Voice Intent v1" />
+  <img src="https://img.shields.io/badge/Direct_Voice_Intent_%C2%B7_v1_Scope-A78BFA?style=for-the-badge&labelColor=171717" alt="Direct Voice Intent · v1 Scope" />
   <img src="https://img.shields.io/badge/XDNA1_Feasibility_Research-34D399?style=for-the-badge&labelColor=171717" alt="XDNA1 Feasibility Research" />
-  <img src="https://img.shields.io/badge/Linux_Skill_Routing-F97316?style=for-the-badge&labelColor=171717" alt="Linux Skill Routing" />
+  <img src="https://img.shields.io/badge/Linux_Skill_Routing_%C2%B7_Planned-F97316?style=for-the-badge&labelColor=171717" alt="Linux Skill Routing · Planned" />
 </p>
 
 <p align="center">
