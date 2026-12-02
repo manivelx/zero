@@ -9,20 +9,20 @@
 
 ## 1. Current outcome
 
-**The pinned Phoenix/NPU1 compiler has not yet completed a successful build or generated a PDI.** The work is still CPU-only compiler/artifact research. No NPU device operation, firmware interaction, BO/HWCTX creation, command submission, inference, or hardware test has been performed or authorised.
+**Updated 2026-12-02 after owner-side build verification.** The isolated Phoenix compiler lab has advanced through successful CMake reconfiguration and an up-to-date IREE build-tree check. The existing build directory was preserved.
 
-The captured IREE build log shows progress through at least 3,405/3,691 Ninja actions; the failing compilation area was optional Python runtime bindings. The exact final completed-action count is not treated as established. The reported diagnostics involved CPython 3.11 `pyconfig.h` redefining `_POSIX_C_SOURCE` and `_XOPEN_SOURCE` against the newer CachyOS/glibc headers, with warnings promoted to errors. This is a host-header / optional Python-binding build issue, not evidence of an AMD-AIE target compiler failure. Do not patch system headers or alter the pinned CPython headers to hide it.
+Verified owner-side evidence:
+- The cached IREE source directory is `/home/mr/Downloads/zero-npu-lab/phoenix/source/third_party/iree`; its CMakeLists.txt was verified before reconfiguration.
+- CMake configure/generate completed successfully with `IREE_BUILD_PYTHON_BINDINGS=OFF`.
+- The cache reports `IREE_BUILD_COMPILER:BOOL=ON`, `IREE_BUILD_PYTHON_BINDINGS:BOOL=OFF`, and `CMAKE_BUILD_TYPE:STRING=Release`.
+- `cmake --build "$BUILD" --parallel 6` returned `ninja: no work to do.`
+- Executable native compiler found at `$BUILD/tools/iree-compile`. A second executable path exists under `compiler/bindings/python/iree/compiler/_mlir_libs/`; use the native `tools/iree-compile` binary for verification.
+- Peano tools `opt`, `llc`, `clang` and `llvm-readelf` all exist and are executable under `$LAB/peano/llvm-aie/bin`. LLVM tools report LLVM 19.0.0; Clang identifies the pinned Xilinx/llvm-aie commit `31d2aa6e9f865e4e2a567252244e033a381a1ba1`.
+- Peano package metadata reports `llvm-aie` version `19.0.0.2025052701+31d2aa6e`.
 
-The attempted workaround used the CMake option `IREE_BUILD_PYTHON_BINDINGS=OFF`, but the command was run with the wrong source directory:
-```text
-cmake -S "$LAB/source" -B "$LAB/source/iree-build" -DIREE_BUILD_PYTHON_BINDINGS=OFF
-CMake Error: The source directory ".../phoenix/source" does not appear to contain CMakeLists.txt.
-```
-The cache still reports:
-```text
-IREE_BUILD_PYTHON_BINDINGS:BOOL=ON
-```
-Therefore the option has **not** been applied successfully. The immediate next step is to read the original source path from the existing cache, verify its CMakeLists.txt, then reconfigure the existing build directory (do not delete/recreate it).
+**Still pending:** invoke native `iree-compile --version`, inspect `--iree-hal-list-target-backends` for `amd-aie`, run the committed ZERO harness in `--probe-only` mode, then (only if all checks pass) perform the guarded CPU-only compile-only NPU1 artifact experiment.
+
+This is not yet proof of successful AMD-AIE backend compilation or PDI generation. No NPU device operation, firmware interaction, BO/HWCTX creation, command submission, inference, or hardware test has been performed or authorised. ZERO production remains strict Rust-only; this external compiler stack is isolated research tooling.
 
 ## 2. Exact lab paths
 
@@ -185,3 +185,28 @@ docs/research/PHOENIX-NPU1-SESSION-HANDOFF-2026-12-02.md
 
 First read that handoff, then inspect the current development branch and the existing docs/scripts before giving commands. Do not repeat completed research. Current immediate task: recover CMAKE_HOME_DIRECTORY from $HOME/Downloads/zero-npu-lab/phoenix/source/iree-build/CMakeCache.txt, verify the real CMakeLists.txt path, and apply IREE_BUILD_PYTHON_BINDINGS=OFF to the existing build directory. The previous command failed because it incorrectly used $LAB/source as the CMake source. Preserve the build cache and resume the existing build. Keep all compiler work CPU-only and isolated. Do not perform any NPU hardware/device/firmware/runtime operations. ZERO production stays Rust-only. Continue autonomously and stop only when owner-side testing or approval is required.
 ```
+
+## 10. Owner-side build verification addendum — 2026-12-02 14:26 UTC
+
+The owner ran the corrected CMake configure and resumed build in the existing lab directory. Configure/generate succeeded with Python bindings disabled; the subsequent build reported `ninja: no work to do.` The owner then confirmed the cache options and executable/tool inventory:
+
+| Check | Owner-side result |
+|---|---|
+| IREE compiler build enabled | PASS — `IREE_BUILD_COMPILER=ON` |
+| Python bindings disabled | PASS — `IREE_BUILD_PYTHON_BINDINGS=OFF` |
+| Build type | `Release` |
+| Native IREE compiler executable | FOUND — `source/iree-build/tools/iree-compile` |
+| Peano `opt`, `llc`, `clang`, `llvm-readelf` | All four FOUND and executable |
+| Peano LLVM version | 19.0.0 |
+| Peano Clang source pin | `31d2aa6e9f865e4e2a567252244e033a381a1ba1` |
+| Peano package metadata | `19.0.0.2025052701+31d2aa6e` |
+
+The `ninja: no work to do` result means the configured build tree had no pending Ninja actions. It does not, by itself, prove the AMD-AIE backend is registered or that a Phoenix compile succeeds.
+
+**Next exact gate:**
+1. Run `$BUILD/tools/iree-compile --version`.
+2. Run `$BUILD/tools/iree-compile --iree-hal-list-target-backends` and confirm `amd-aie` is listed.
+3. Resolve the correct IREE prefix expected by `scripts/research/phoenix-npu1-compile-only.sh`; do not assume the uninstalled build-tree path is already a `bin/iree-compile` prefix.
+4. Run the committed harness with `--probe-only`. Only after a clean probe may the CPU-only NPU1 compile-only test proceed.
+
+No runtime, NPU discovery, ioctl, firmware, BO/HWCTX/CU, command submission or inference action is part of this next gate.
