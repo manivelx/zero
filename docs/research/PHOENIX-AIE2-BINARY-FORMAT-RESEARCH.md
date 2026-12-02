@@ -312,12 +312,7 @@ The symbol table's `sh_link` identifies its associated string table; `sh_info` r
 
 Source: https://gabi.xinuos.com/v42/elf/05-symtab.html
 
-Next safe implementation slice:
-1. Extend the inspector to print complete section-header fields (`sh_link`, `sh_info`, `sh_addralign`, `sh_entsize`).
-2. Add bounded, read-only ELF32 `.symtab` decoding only after validating `sh_entsize = 16`, table-size divisibility, linked `SHT_STRTAB`, string offsets and NUL termination, and section-index bounds/special values.
-3. Keep symbol values descriptive; do not treat them as loader entry points or apply relocations.
-4. Run the updated inspector on this exact Phoenix fixture and compare its output with `readelf -sW` (if available) as an independent tooling cross-check.
-5. Continue investigating custom program-header types separately. Their meanings remain unresolved; preserve raw numeric types and payload ranges.
+Implementation update: items 1 and 2 are now present in `zero-aie-elf` (see §10.5), but have not yet been locally verified. The next actions are to run the new tests, inspect the actual Phoenix symbol table, compare with `readelf -sW` if available, and continue investigating custom program-header types. Keep symbol values descriptive; do not treat them as loader entry points or apply relocations.
 
 ### 10.4 Current boundary
 
