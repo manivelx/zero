@@ -1,0 +1,10 @@
+[package]
+name = "zero-aie-txn"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Dependency-free, read-only parser for the source-backed Phoenix AIE2 TXN v0.1 subset"
+
+[lib]
+name = "zero_aie_txn"
+path = "src/lib.rs"
