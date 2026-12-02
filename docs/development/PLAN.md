@@ -488,3 +488,10 @@ Important correction: Peano is the default main-core compiler, but Chess is the 
 Candidate first output route: IREE AMD-AIE backend + explicit `npu1_4col` + Peano + `amdxdna` HAL, then stop after compiler artifact generation and read-only hashing. Do not run the runtime/test runner. The exact PDI dump path must be discovered from compiler logs, not guessed.
 
 Research report: `docs/research/PHOENIX-NPU1-CROSS-COMPILATION.md`, sections 10–15. Remaining owner gate: run a disposable isolated CPU compiler build and first no-uKernel NPU1 compile, then provide the resulting logs and artifact hashes for review. No firmware, ioctl, BO/HWCTX/CU configuration, command submission, inference, or ZERO production dependency is involved.
+
+
+### Owner-side compile test prepared
+
+Added `scripts/research/phoenix-npu1-compile-only.sh`, a guarded compiler-only harness. It verifies the pinned IREE AMD-AIE and relevant submodule SHAs, checks the pinned Peano version and binaries, generates a fixed BF16 matmul input, compiles explicitly for `npu1_4col` with AMDXDNA HAL and microkernels/Chess disabled, then hashes the generated files. It never invokes a runtime or device command. Local `bash -n` passed for the harness; the compiler itself has not been built or run.
+
+Added `docs/research/PHOENIX-NPU1-OWNER-TEST.md` with the pinned source checkout, Linux build prerequisites, isolated build steps, compile-only invocation and evidence required. The wheel's SHA-256 and exact host compiler package versions remain to be recorded during acquisition; the upstream workflow does not pin all apt package revisions. Owner-side build and compile is now the next required test gate.
