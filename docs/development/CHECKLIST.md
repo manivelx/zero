@@ -1,6 +1,5 @@
 # ZERO Development Checklist
 
-| 2026-12-02 | Phoenix ELF program-header inventory | Decoded all 8 program headers from the pinned fixture; mapped six processor-specific payload ranges to sections; checked public LLVM-AIE ELF constants and generic ELF PT_LOPROC range | PARTIAL — STRUCTURE MAPPED, SEMANTICS UNRESOLVED | `a94ddc51db6b44a80d510de8b4579191eca7d9f0` | All six custom entries have zero vaddr/paddr/memsz/flags/align and nonzero file payloads; no AIE-specific p_type names found in inspected public header; retain opaque; no loader/hardware claim |
 Last updated: 2026-12-02
 Target branch: `development`
 Status convention: unchecked until verified; never infer completion from intent or third-party claims.
@@ -217,6 +216,7 @@ Append entries; do not replace earlier evidence.
 
 | Date | Phase / item | Evidence (command, test, report) | Result | Commit SHA | Notes |
 |---|---|---|---|---|---|
+| 2026-12-02 | Phoenix ELF program-header inventory | Decoded all 8 program headers from the pinned fixture; mapped six processor-specific payload ranges to sections; checked public LLVM-AIE ELF constants and generic ELF PT_LOPROC range | PARTIAL — STRUCTURE MAPPED, SEMANTICS UNRESOLVED | `a94ddc51db6b44a80d510de8b4579191eca7d9f0` | All six custom entries have zero vaddr/paddr/memsz/flags/align and nonzero file payloads; no AIE-specific p_type names found in inspected public header; retain opaque; no loader/hardware claim |
 | 2026-12-01 | Planning docs | Created `PLAN.md` and initial `CHECKLIST.md` on `development` | DONE | `3131d3a`, `d433820` | Initial plan/checklist committed separately |
 | 2026-12-01 | Policy alignment | Updated ADR, architecture, P0 test plan and roadmap | DONE | `1a988ef`, `8fe57a9`, `23a4c41`, `1356655` | Supersedes Python worker; requires NPU final classification |
 | 2026-12-01 | Strict language-policy alignment | Updated architecture, ADR, roadmap, README, research and lab docs: no C++/Python production dependencies; XRT reference-only; direct Rust ioctl next | DONE | `63d4507`, `8b0b3f6`, `0d51192`, `9257942`, `3d6e6f0`, `22fd64f`, `e5d1314`, `c565094` | No language exception approved; compiler path remains blocked until Rust-only implementation is found |
