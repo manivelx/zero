@@ -382,19 +382,19 @@ At the beginning of every ZERO work session:
 10. Commit coherent work. Update the plan only when scope or architecture changes.
 11. End the session with the next exact action and explicit unverified items.
 
-## 8. Current known baseline (2026-12-01)
+## 8. Current known baseline (updated 2026-12-02)
 
 - Repository: `manivelx/zero`; target branch: `development`.
-- Rust workspace contains `zero-npu-contract` and the diagnostic-only `zero-npu-probe` crate; neither has external Cargo dependencies at this baseline.
+- Rust workspace includes `zero-npu-contract`, diagnostic-only `zero-npu-probe`, and research-only `zero-aie-elf`; the latter is dependency-free and read-only.
 - Existing read-only scripts: `scripts/zero-npu-diagnose.sh` and `scripts/zero-npu-userspace-preflight.sh`.
 - Existing research and test docs record the Ryzen 7 8700F XDNA1 target and userspace-only investigation path.
-- Host evidence previously recorded: PCI ID `1022:1502`, BDF `0000:14:00.1`, `RyzenAI-npu1`, firmware `1.5.2.380`, kernel `6.18.65-1-cachyos-lts`, in-tree `amdxdna`, `/dev/accel/accel0`.
+- Host evidence previously recorded: PCI ID `1022:1502`, BDF `0000:14:00.1`, `RyzenAI-npu1`, firmware `1.5.2.380`, kernel `6.18.66-1-cachyos-lts`, in-tree `amdxdna`, `/dev/accel/accel0`.
 - `zero-npu-probe` defaults to sysfs-only; on 2026-12-01 the user ran its opt-in mode after approval and one AIE metadata GET_INFO succeeded (5×6 array, AIE 1.1). No BO/HWCTX/EXEC_CMD or inference has been performed.
 - `zero-npu-contract` exposes only a typed `ClassId` from inference; tests have not been run.
-- CI now declares formatting, workspace tests, Clippy, shell syntax and Rust-only policy checks; no successful workflow run has been verified.
+- GitHub Actions run #137 on commit `b8588073eb147c118d1a9f49b242429232968203` passed configured formatting, workspace tests, Clippy, shell syntax and Rust-only policy checks; local execution against the real Phoenix ELF remains pending.
 - One real metadata-only GET_INFO ioctl succeeded on the target NPU; no actual NPU command execution or inference has been demonstrated.
 - XRT C API source audit: no-go for the current MLIR_AIE overlay executor; see `docs/research/RUST-XRT-C-API-FEASIBILITY.md`.
-- Direct ioctl Phoenix support remains unproven; RLX reports a command-completion hang using a kernel 7.0 ABI, while ZERO targets kernel 6.18.65.
+- Direct ioctl Phoenix support remains unproven; RLX reports a command-completion hang using a kernel 7.0 ABI, while ZERO's recorded host baseline is kernel 6.18.66.
 - No C++ or Python source/runtime/compiler dependency is approved in ZERO's production chain.
 - Current CI state and latest branch head must be checked at the start of the next implementation session.
 

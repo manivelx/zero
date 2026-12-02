@@ -98,9 +98,9 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P4.6 Add deterministic artifact packaging and reproducibility tests.
 - [ ] P4.7 Reject artifacts for the wrong NPU generation, precision, shape or feature configuration.
 - [x] P4.8 **ARTIFACT CONTRACT RESEARCHED 2026-12-01:** AMD Linux NPU documentation establishes two outputs: XDNA array overlay (stream-switch config + compute-tile ELF) and ERT ctrlcode (`XAie_TxnOpcode` sequence). Phoenix topology reconciled as 5 columns × 4 compute rows + 1 memory row + 1 shim row. See `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`.
-- [ ] P4.9 [x] Specify the versioned ZERO workload-package manifest contract covering target identity, tile/partition allocation, per-tile ELF, overlay/configuration, ctrlcode/TXN, PDI/package, runtime ABI, tensor ABI, classification placement, integrity and provenance. **SPECIFIED 2026-12-01:** `docs/specs/ARTIFACT-MANIFEST-v0.1.md`; draft contract only, not parser or hardware validation.
+- [x] P4.9 Specify the versioned ZERO workload-package manifest contract covering target identity, tile/partition allocation, per-tile ELF, overlay/configuration, ctrlcode/TXN, PDI/package, runtime ABI, tensor ABI, classification placement, integrity and provenance. **SPECIFIED 2026-12-01:** `docs/specs/ARTIFACT-MANIFEST-v0.1.md`; draft contract only, not parser or hardware validation.
 - [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures. **PARTIAL 2026-12-01:** pinned LLVM-AIE ELF identifiers and MLIR-AIE/aie-codegen Phoenix TXN v0.1 source located; retrieved and inspected Phoenix/NPU1 `core_0_2.elf` (Git blob SHA `71a94363e86a26b7aaf26bba96ce4ad9999a47af`, 7,568 bytes), confirming ELF32 LE / ET_EXEC / EM_AIE / AIE2 flags and 8 program + 13 section headers. CDO/PDI binary schemas and firmware-accepted golden bytes remain open.
-- [ ] P4.11 **PARTIAL — READER + INSPECTOR VERIFIED IN CI:** dependency-free `crates/zero-aie-elf` parses ELF32 little-endian headers, program/section tables and section-name strings, with AIE2 identity checks, five synthetic tests and `examples/inspect.rs` for real files. GitHub Actions run #133 passed all 5 new tests plus the existing workspace tests. The actual Phoenix fixture has been independently inspected, but the Rust CLI has not yet been run against it. No writer or symbol/relocation parser.
+- [ ] P4.11 **PARTIAL — READER + INSPECTOR VERIFIED IN CI:** dependency-free `crates/zero-aie-elf` parses ELF32 little-endian headers, program/section tables and section-name strings, with AIE2 identity checks, five synthetic tests and `examples/inspect.rs` for real files. GitHub Actions run #137 passed the configured workspace checks (13/13 tests recorded in the handoff); the real Phoenix fixture still requires a local parser run. The actual Phoenix fixture has been independently inspected, but the Rust CLI has not yet been run against it. No writer or symbol/relocation parser.
 - [ ] P4.12 Implement offline Rust overlay/ctrlcode artifact parsing and validation; do not emit unverified hardware artifacts.
 
 **Phase 4 gate:** BLOCKED until a fully Rust-only compiler/emitter produces a valid minimal NPU artifact. No C++/Python compiler shortcut is permitted.
@@ -283,3 +283,17 @@ At the end of each session, append:
 - **Unverified claims:**
 - **Blockers:**
 - **Next exact action:**
+
+
+## 2026-12-02 ELF reader review addendum
+
+The source review identified and addressed these parser-scope issues:
+- Preserve the ELF32 program-header physical address field (p_paddr) rather than dropping it.
+- Keep generic AIE2 identity validation separate from stricter Phoenix per-core ET_EXEC validation; ET_REL remains structurally parseable.
+- Interpret sh_link only for standard symbol and relocation section types. Unknown/vendor section types and their sh_link values are preserved without imposing generic semantics.
+- Extend tests for ET_REL versus ET_EXEC validation, unknown vendor section preservation, and known symbol-table link validation.
+- Extend the inspection example to report program-header details and use the explicit ET_EXEC validation path.
+
+Extended ELF numbering remains explicitly unsupported and must be reported as such; it is not silently parsed. No symbol/relocation interpretation, writer, CDO/PDI/TXN parser, firmware acceptance, or hardware execution is claimed.
+
+Local verification required: run formatting, workspace tests, Clippy, Rust-only policy and the pinned Phoenix fixture inspector after pulling this commit. Do not mark P4.11 real-fixture validation complete until the owner supplies the command output and fixture SHA-256 matches the pinned source bytes.

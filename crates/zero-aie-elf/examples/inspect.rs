@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let bytes = fs::read(&path)?;
     let elf = Elf32File::parse(&bytes)?;
-    elf.validate_aie2()?;
+    elf.validate_aie2_executable()?;
 
     let header = elf.header();
     println!("ZERO AIE ELF32 inspection");
@@ -29,6 +29,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("Program headers: {}", header.program_header_count);
     println!("Section headers: {}", header.section_header_count);
     println!("Section-name table: {}", header.section_name_table_index);
+
+    println!("Program-header offset: {:#010x}", header.program_header_offset);
+    println!("Section-header offset: {:#010x}", header.section_header_offset);
+
+    for (index, segment) in elf.program_headers().iter().enumerate() {
+        println!(
+            "segment[{index}] type={:#010x} offset={:#010x} vaddr={:#010x} paddr={:#010x} filesz={:#010x} memsz={:#010x} flags={:#x} align={:#x}",
+            segment.segment_type, segment.offset, segment.virtual_address,
+            segment.physical_address, segment.file_size, segment.memory_size,
+            segment.flags, segment.alignment
+        );
+    }
 
     for (index, section) in elf.sections().iter().enumerate() {
         println!(

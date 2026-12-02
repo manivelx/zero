@@ -12,10 +12,15 @@ pub const EM_AIE: u16 = 264;
 pub const EF_AIE_AIE2: u32 = 0x2;
 pub const EF_AIE_ARCH_MASK: u32 = 0x7;
 
+const ET_EXEC: u16 = 2;
 const PT_LOAD: u32 = 1;
 const SHT_NULL: u32 = 0;
+const SHT_SYMTAB: u32 = 2;
 const SHT_STRTAB: u32 = 3;
+const SHT_RELA: u32 = 4;
 const SHT_NOBITS: u32 = 8;
+const SHT_REL: u32 = 9;
+const SHT_DYNSYM: u32 = 11;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ElfError {
@@ -30,6 +35,7 @@ pub enum ElfError {
     UnsupportedEndian(u8),
     UnsupportedExtendedNumbering,
     UnexpectedMachine(u16),
+    UnexpectedObjectType(u16),
     UnexpectedArchitecture(u32),
     InvalidLoadSegmentSize {
         index: usize,
@@ -61,6 +67,9 @@ impl fmt::Display for ElfError {
             }
             Self::UnexpectedMachine(v) => {
                 write!(f, "unexpected ELF machine {v:#x}; expected EM_AIE 0x108")
+            }
+            Self::UnexpectedObjectType(v) => {
+                write!(f, "unexpected ELF object type {v}; expected ET_EXEC")
             }
             Self::UnexpectedArchitecture(v) => write!(
                 f,
@@ -98,6 +107,7 @@ pub struct ProgramHeader {
     pub segment_type: u32,
     pub offset: u32,
     pub virtual_address: u32,
+    pub physical_address: u32,
     pub file_size: u32,
     pub memory_size: u32,
     pub flags: u32,
@@ -211,6 +221,15 @@ impl<'a> Elf32File<'a> {
         Ok(())
     }
 
+    /// Require a Phoenix per-core executable after checking AIE2 identity.
+    pub fn validate_aie2_executable(&self) -> Result<(), ElfError> {
+        self.validate_aie2()?;
+        if self.header.object_type != ET_EXEC {
+            return Err(ElfError::UnexpectedObjectType(self.header.object_type));
+        }
+        Ok(())
+    }
+
     pub fn find_section(&self, name: &str) -> Option<usize> {
         self.sections
             .iter()
@@ -267,9 +286,6 @@ fn parse_sections(
         if alignment != 0 && !alignment.is_power_of_two() {
             return Err(ElfError::Invalid("section alignment"));
         }
-        if link >= u32::from(count) && link != 0 {
-            return Err(ElfError::Invalid("section sh_link"));
-        }
         if section_type != SHT_NULL && section_type != SHT_NOBITS {
             checked_range(bytes.len(), section_offset, size, "section payload")?;
         }
@@ -286,6 +302,8 @@ fn parse_sections(
             entry_size: u32_at(bytes, base + 36)?,
         });
     }
+
+    validate_known_section_links(&sections)?;
 
     if names_index != 0 {
         let strings_section = &sections[names_index as usize];
@@ -310,6 +328,31 @@ fn parse_sections(
     Ok(sections)
 }
 
+fn validate_known_section_links(sections: &[SectionHeader]) -> Result<(), ElfError> {
+    for section in sections {
+        let link = section.link as usize;
+        match section.section_type {
+            SHT_SYMTAB | SHT_DYNSYM => {
+                let target = sections.get(link).ok_or(ElfError::Invalid("symbol table sh_link"))?;
+                if target.section_type != SHT_STRTAB {
+                    return Err(ElfError::Invalid("symbol table sh_link target"));
+                }
+            }
+            SHT_REL | SHT_RELA => {
+                let target = sections.get(link).ok_or(ElfError::Invalid("relocation sh_link"))?;
+                if target.section_type != SHT_SYMTAB && target.section_type != SHT_DYNSYM {
+                    return Err(ElfError::Invalid("relocation sh_link target"));
+                }
+                if section.info as usize >= sections.len() {
+                    return Err(ElfError::Invalid("relocation sh_info"));
+                }
+            }
+            // Unknown/vendor section types are preserved without interpreting sh_link.
+            _ => {}
+        }
+    }
+    Ok(())
+}
 fn parse_programs(
     bytes: &[u8],
     offset: u32,
@@ -330,6 +373,7 @@ fn parse_programs(
             segment_type: u32_at(bytes, base)?,
             offset: u32_at(bytes, base + 4)?,
             virtual_address: u32_at(bytes, base + 8)?,
+            physical_address: u32_at(bytes, base + 12)?,
             file_size: u32_at(bytes, base + 16)?,
             memory_size: u32_at(bytes, base + 20)?,
             flags: u32_at(bytes, base + 24)?,
@@ -524,6 +568,36 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn executable_validation_checks_object_type_separately() {
+        let mut bytes = fixture();
+        put16(&mut bytes, 16, 1); // ET_REL remains structurally parseable.
+        let elf = Elf32File::parse(&bytes).unwrap();
+        elf.validate_aie2().unwrap();
+        assert!(matches!(elf.validate_aie2_executable(), Err(ElfError::UnexpectedObjectType(1))));
+    }
+
+    #[test]
+    fn preserves_unknown_section_link_values() {
+        let mut bytes = fixture();
+        let shoff = u32_at(&bytes, 32).unwrap() as usize;
+        let text = shoff + ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bytes, text + 4, 0x7000_0001);
+        put32(&mut bytes, text + 24, u32::MAX);
+        let elf = Elf32File::parse(&bytes).unwrap();
+        assert_eq!(elf.sections()[1].section_type, 0x7000_0001);
+        assert_eq!(elf.sections()[1].link, u32::MAX);
+    }
+
+    #[test]
+    fn rejects_known_symbol_table_link_to_non_string_table() {
+        let mut bytes = fixture();
+        let shoff = u32_at(&bytes, 32).unwrap() as usize;
+        let text = shoff + ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bytes, text + 4, SHT_SYMTAB);
+        put32(&mut bytes, text + 24, 1);
+        assert!(matches!(Elf32File::parse(&bytes), Err(ElfError::Invalid("symbol table sh_link target"))));
+    }
     #[test]
     fn rejects_extended_numbering_instead_of_guessing() {
         let mut bytes = fixture();

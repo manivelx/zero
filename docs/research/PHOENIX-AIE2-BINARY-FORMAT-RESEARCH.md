@@ -234,3 +234,15 @@ No third-party code, generated tables or binary fixtures were copied into ZERO. 
 - No NPU BO, HW context, CU configuration or command submission.
 - No CPU/GPU inference fallback introduced.
 - Research outcome: **GO for offline Rust ELF32 reader prototype; NO-GO for executable artifact generation and hardware submission.**
+
+
+## 9. 2026-12-02 Rust reader review update
+
+The zero-aie-elf reader review keeps parsing and target acceptance deliberately separate:
+- Generic ELF32/AIE2 identity validation does not imply a per-core executable. The inspector uses an explicit ET_EXEC validation method for the located Phoenix core_0_2.elf; ET_REL remains parseable for future compiler/linker research.
+- ELF32 program headers expose p_paddr as well as p_vaddr, file/memory sizes, flags and alignment.
+- Standard sh_link semantics are checked only for known symbol and relocation section types. Unknown AMD/vendor section types remain opaque and their fields are preserved.
+- Extended numbering remains an explicit unsupported case.
+- The inspector prints all program-header metadata so the owner can compare parser output with the independently recorded fixture inspection.
+
+This review does not change the binary-format evidence: the Phoenix fixture still needs to be downloaded locally, SHA-256 checked, and parsed by the ZERO executable. No firmware acceptance or NPU execution is implied.
