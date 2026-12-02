@@ -495,3 +495,11 @@ Structural fixture and symbol-table verification are complete locally: 22 worksp
 - **Evidence boundary:** structural subset only; no semantic/firmware acceptance, hardware command, BO/HWCTX, firmware load, dispatch or inference.
 - **CI:** GitHub combined status query for `668119e` returned no status entries; CI remains unconfirmed.
 - **Stage:** bounded read-only TXN v0.1 parser closed. Next research task is the unresolved NPU1 overlay CDO/PDI/container producer-to-kernel-consumer contract and byte-fixture discovery. No parser implementation until immutable byte fixtures and source-grounded schemas are available.
+
+
+## 2026-12-02 — PDI consumer source trace (research only)
+
+- Pinned CachyOS kernel tag `cachyos-6.18.66-1`; recorded UAPI and three AIE2 driver source blob identities in `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md` §10.20.
+- Confirmed the AIE2 CU-config UAPI carries a device BO handle plus CU function; kernel resolves the BO, requires `AMDXDNA_BO_DEV`, packs its device address into a firmware `MSG_OP_CONFIG_CU` request, and does not parse PDI bytes in this host path.
+- This narrows the consumer boundary only. PDI byte grammar, firmware validation, signature/authentication and actual acceptance remain unknown. No BO/context/config ioctl or hardware action was performed.
+- Next: trace exact pinned NPU1 BIF/Bootgen producer inputs and locate a byte-available PDI with matching metadata before any parser implementation.
