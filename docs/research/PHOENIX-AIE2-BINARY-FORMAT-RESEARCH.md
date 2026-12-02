@@ -860,3 +860,30 @@ Sources:
 - Pinned standalone encoder: https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/include/aie/Runtime/TxnEncoding.h
 - Pinned matching XAie opcode definitions: https://github.com/Xilinx/aie-codegen/blob/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf/src/common/xaie_txn.h
 - Byte fixture: https://github.com/MirakSalama/phoenix-xdna1-runtime/blob/bf71e2bf237920f4c17167c4478fbb56c73f65f7/runtime/programs/bonsai-q1-3072x5120.bin
+
+
+### 10.18 Bounded Rust TXN v0.1 reader implemented — 2026-12-02
+
+ZERO now has a separate dependency-free crate, `crates/zero-aie-txn`, for offline parsing of the explicitly source-backed subset observed in the pinned Phoenix NPU1 instruction fixture.
+
+**Supported record subset**
+- WRITE (opcode 0): fixed 24-byte record; source-grounded reserved words and size field checked.
+- BLOCKWRITE (opcode 1): 16-byte header plus bounded payload; total record size must be at least 16 bytes and divisible by four. Tile-coordinate word, address and payload bytes are retained without assigning undocumented semantics.
+- MASKWRITE (opcode 3): fixed 28-byte record; source-grounded reserved words and size field checked.
+- TCT (opcode 128): fixed 16-byte record; packed coordinate/route words are retained raw. The source-defined low byte of the route word is checked as zero; no tile-route semantic decoder is claimed.
+- DDR_PATCH (opcode 129): fixed 48-byte record; source-grounded reserved words and size field checked. Action, register address, argument index and 64-bit argument-plus value are retained; no firmware-side effect is inferred.
+
+**Stream checks**
+- Requires TXN major 0, minor 1 and device generation 3.
+- Checks header geometry encoding, exact declared total byte length and operation count against the minimum possible record extent.
+- Uses checked record bounds, validates fixed record sizes, rejects unknown or non-exact opcode words, and requires the final cursor to equal end-of-file.
+- BLOCKWRITE payloads are borrowed opaque bytes; no rewriting or normalization occurs.
+- A small Rust example prints target/header information and opcode counts: `cargo run -p zero-aie-txn --example inspect -- <txn-file>`.
+
+**Tests and evidence status**
+- Ten synthetic unit tests cover all five supported record layouts, opaque BLOCKWRITE payload preservation, unsupported opcode/version rejection, header-size/count mismatch, fixed-size mismatch, source-grounded reserved fields, truncated BLOCKWRITE payloads, invalid BLOCKWRITE lengths and TCT reserved-byte handling.
+- These are synthetic parser tests, not a substitute for the owner-supplied 4,208-byte artifact. The binary is deliberately not checked into ZERO.
+- CI and the real-fixture parser run remain pending at the time of this commit. The owner must run the Rust example against the already hash-verified local fixture and compare its counts/boundary with the earlier diagnostic walk.
+- This parser is not a general ERT ctrlcode reader, a TXN writer, a firmware validator or proof of Phoenix firmware acceptance. It does not submit any command, create BO/HWCTX, load firmware or invoke the NPU.
+
+**Next exact action:** run workspace formatting/tests/Clippy/policy checks on the owner's CachyOS checkout, then run the example against `~/Downloads/zero-npu-lab/bonsai-q1-3072x5120.bin`. If any real-fixture record fails a source-grounded reserved-field check, stop and reconcile it against the pinned encoder before relaxing the parser.
