@@ -1,14 +1,12 @@
-<h1 align="center">ZERO · Personal Linux Assistant</h1>
-
 <p align="center">
-  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=18&duration=2800&pause=900&color=F59E0B&center=true&vCenter=true&width=900&lines=RUST%20%20%C2%B7%20%20PIPEWIRE%20%20%C2%B7%20%20LINUX%20%20%C2%B7%20%20AMD-XDNA" alt="RUST, PIPEWIRE, LINUX, AMD-XDNA" />
+  <img src="./readme-banner.svg" alt="ZERO · Personal Linux Assistant — LOCAL-FIRST VOICE COMMANDS · RUST · AMD XDNA NPU PATH" width="100%" />
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/RUST-171717?style=for-the-badge&labelColor=F59E0B" alt="RUST" />
-  <img src="https://img.shields.io/badge/PIPEWIRE-171717?style=for-the-badge&labelColor=F59E0B" alt="PIPEWIRE" />
-  <img src="https://img.shields.io/badge/LINUX-171717?style=for-the-badge&labelColor=F59E0B" alt="LINUX" />
-  <img src="https://img.shields.io/badge/AMD-XDNA-171717?style=for-the-badge&labelColor=F59E0B" alt="AMD XDNA" />
+  <img src="https://img.shields.io/badge/Rust-171717?style=for-the-badge&labelColor=F59E0B" alt="Rust" />
+  <img src="https://img.shields.io/badge/PipeWire-171717?style=for-the-badge&labelColor=F59E0B" alt="PipeWire" />
+  <img src="https://img.shields.io/badge/Linux-171717?style=for-the-badge&labelColor=F59E0B" alt="Linux" />
+  <img src="https://img.shields.io/badge/AMD_XDNA-171717?style=for-the-badge&labelColor=F59E0B" alt="AMD XDNA" />
 </p>
 
 <p align="center">
