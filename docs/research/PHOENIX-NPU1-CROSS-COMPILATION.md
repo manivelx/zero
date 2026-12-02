@@ -249,3 +249,17 @@ The owner has now completed the isolated IREE build-tree recovery and Peano exec
 - Peano `opt`, `llc`, `clang` and `llvm-readelf` all exist and are executable. LLVM tools report 19.0.0; Clang reports source commit `31d2aa6e9f865e4e2a567252244e033a381a1ba1`; package metadata reports `19.0.0.2025052701+31d2aa6e`.
 
 **Readiness update:** the compiler build tree and Peano tool inventory are verified. The native compiler version and AMD-AIE backend registration have not yet been checked; the ZERO harness `--probe-only` has not yet run; no NPU1 artifact or PDI has been generated. The next gate is compiler version/backend verification followed by the harness preflight. The existing Rust-only production restriction and CPU-only research boundary are unchanged.
+
+## 2026-12-02 owner-side Phoenix NPU1 compile-only evidence
+
+The pinned external IREE AMD-AIE compiler was successfully installed in the isolated lab and its registered target list included `amd-aie`. The ZERO compile-only harness v2 passed both preflight and full compile with source pins enforced.
+
+- Workload: static BF16 64x64x64 matmul, accumulate=false.
+- Target: Phoenix `npu1_4col`, AMDXDNA HAL, Peano main-core compiler, Chess disabled and AIE microkernels disabled.
+- Result: `status=OK`, exit 0.
+- Outputs: 16 AIE2 core ELF files, AIE CDO files, BIF, 43,216-byte PDI, instruction-stream text and 50,264-byte VMFB.
+- PDI SHA-256: `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`.
+- VMFB SHA-256: `5eddb8693df522ec77217af3b2128db0fb1c53a856ddae578b8e1fa393a51d31`.
+- Evidence bundle: `~/Downloads/zero-npu-lab/phoenix/output-compile/`.
+
+This proves compiler-side artifact generation only. The PDI/BIF/CDO bundle still requires read-only structural/provenance inspection; firmware acceptance, driver acceptance and execution are untested. No runtime/device operation occurred. The third-party C/C++/Python compiler remains isolated research-only and is not a ZERO production dependency.
