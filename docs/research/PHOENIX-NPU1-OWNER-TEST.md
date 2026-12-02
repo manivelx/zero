@@ -1,7 +1,7 @@
 # Phoenix / NPU1 Owner-Side Compile-Only Test
 
 Date: 2026-12-02
-Status: prepared; not executed
+Status: IREE build tree configured and up to date; Peano tools verified; backend/preflight pending
 Purpose: build the pinned CPU-side compiler and emit one Phoenix/NPU1 PDI fixture without an attached NPU
 
 This is an isolated research experiment, not a ZERO production build. Keep all third-party sources, build trees, Python environments and generated artifacts under `~/Downloads/zero-npu-lab/`, not inside the ZERO repository.
@@ -142,3 +142,17 @@ The owner-side stage passes only if:
 6. No runtime/device command was run.
 
 The PDI parser gate remains separate: inspect the emitted artifact, prove whether it is raw PDI rather than VMFB/XCLBIN/`.pdir`, and validate its provenance before implementing any parser.
+
+## 9. Owner-side progress — 2026-12-02
+
+The owner completed the first compiler-build recovery gate:
+- Correct cached IREE source path was used and validated.
+- CMake configure/generate succeeded with Python bindings OFF.
+- Existing build directory was preserved; resumed Ninja build returned `no work to do`.
+- Cache confirms Release build, compiler ON and Python bindings OFF.
+- Native executable exists at `~/Downloads/zero-npu-lab/phoenix/source/iree-build/tools/iree-compile`.
+- Peano tools `opt`, `llc`, `clang`, `llvm-readelf` are all executable; package metadata and source commit match the pinned Peano version.
+
+This advances the build setup, but the AMD-AIE backend has not yet been confirmed from the compiler's backend list. The harness has not yet been run, and no NPU1 PDI or other compile artifact has been generated.
+
+**Next owner command gate:** verify `iree-compile --version` and `--iree-hal-list-target-backends`; then run the ZERO harness in `--probe-only` mode using the correct compiler prefix. Do not run a runtime or device command.
