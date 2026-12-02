@@ -420,3 +420,40 @@ Sources:
 - Generated XAIE V2 call site: https://github.com/Xilinx/mlir-aie/blob/483426acc771992a9c6a5b5140143a91bfbc3130/lib/Targets/AIETargetXAIEV2.cpp#L505-L548
 
 **Decision update:** the XAie loader behavior is now source-backed: custom segment types outside `PT_LOAD` and `PT_FILLSEGMENTS` are ignored by this implementation. Keep the ZERO parser's representation opaque and preserve every segment. No loader, writer or firmware-compatibility behavior should be implemented from this single consumer.
+
+
+### 10.9 Cross-linker evidence for vendor metadata retention — 2026-12-02
+
+A further source review found independent compiler/linker handling for several of the same section names. This adds producer/linker context, but does not provide a complete section ABI.
+
+**Pinned MLIR-AIE linker-script generator**
+
+At `Xilinx/mlir-aie@483426acc771992a9c6a5b5140143a91bfbc3130`, `lib/Targets/AIETargetLdScript.cpp` emits output-section rules for `.tctmemstrtab`, `.tctmemtabl` and `.tctmemtab`. Its adjacent comment specifically says these are memory tables Peano emits into core objects and that they are not loaded. The comment is scoped to those named Peano tables; it does not establish semantics for `.stackinfo`, `.rtstab`, `.eoltab` or `.chesstypeannotationtab`, nor does it define Phoenix firmware behavior.
+
+**Independent IREE AMD-AIE linker-script generator**
+
+At `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`, `compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/AMDAIETargetLdScript.cpp` explicitly places output rules for:
+- `.tctmemtab`
+- `.rtstab`
+- `.eoltab`
+- `.chesstypeannotationtab`
+
+This proves that this compiler/linker path deliberately gives those input sections output-section homes rather than leaving them as unhandled orphans. The inspected code does not decode their payload formats or establish that a runtime loads them. It also does not include rules for every section present in the Phoenix fixture.
+
+**Vitis AIE simulation documentation**
+
+The pinned Vitis Tutorials AIE simulation guide at `Xilinx/Vitis-Tutorials@e887412cc0e65421f1930ba5ee0cc2933ebdc74f` includes an example `readelf -S` listing with all six familiar Chess/TCT section names. In that example, each of those metadata sections has no `A` (SHF_ALLOC) flag, while the text/data sections have `AX`/`WA`. The guide explains that `WA` and `AX` identify sections loaded into tile memory. This is an AIE simulation example, not a Phoenix/NPU1 golden fixture; it corroborates the distinction between tile-memory sections and non-alloc metadata but cannot be used to infer the exact Phoenix consumer contract.
+
+**Additional linker implementation lead — not yet accepted as ABI authority**
+
+A public GNU gold fork search result contains a target-specific `.tctmemtab` output-section implementation. Its code associates the table with a string table, sets an 8-byte entry size and 16-byte alignment, marks it no-load, and creates a processor-specific non-load segment. However, repository provenance and correspondence to the exact Phoenix fixture toolchain have not been established. Treat this as a lead for further provenance review only; do not import its record layout or numeric values into ZERO.
+
+Sources:
+- MLIR-AIE linker script: https://github.com/Xilinx/mlir-aie/blob/483426acc771992a9c6a5b5140143a91bfbc3130/lib/Targets/AIETargetLdScript.cpp
+- IREE AMD-AIE linker script: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/AMDAIETargetLdScript.cpp
+- Vitis AIE simulation example: https://github.com/Xilinx/Vitis-Tutorials/blob/e887412cc0e65421f1930ba5ee0cc2933ebdc74f/AI_Engine_Development/AIE/Feature_Tutorials/09-debug-walkthrough/AIE_Simulation/README.md
+- Unverified GNU gold fork lead: https://github.com/nxp-auto-tools/apex_gold/blob/58cb5f07ccb3c1ba17170acd75ba3988081c6a27/gold/apex.cc
+
+**Updated conclusion:** more than one compiler/linker path preserves or assigns explicit output-section handling to parts of this vendor metadata family. The pinned XAie host loader separately skips the six custom program-header types in the inspected Phoenix fixture. These facts are compatible: linker retention and runtime tile-memory loading are different questions. ZERO must preserve all unknown vendor section and segment records as opaque bytes. No vendor decoder or dropping policy is justified yet.
+
+**Next research target:** obtain another independently pinned Phoenix/NPU1 core ELF (preferably produced by a different compiler path or containing a different set of core metadata), then compare section types, program-header types, flags, links, alignments and payload hashes. AIE1/Vitis examples and AIE2P/NPU2 issue artifacts are not substitutes for that Phoenix fixture.
