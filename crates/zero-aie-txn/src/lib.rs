@@ -69,10 +69,12 @@ impl fmt::Display for TxnError {
             Self::UnsupportedVersion { major, minor, device_generation } => write!(
                 f,
                 "unsupported TXN target/version: devGen={device_generation}, version={major}.{minor}"
+
             ),
             Self::UnsupportedOpcode { record_index, offset, opcode_word } => write!(
                 f,
                 "unsupported TXN opcode word {opcode_word:#010x} at record {record_index}, offset {offset:#x}"
+
             ),
             Self::InvalidRecord { record_index, field, value } => write!(
                 f,
@@ -328,7 +330,12 @@ fn read_word(bytes: &[u8], offset: usize, record_index: Option<usize>) -> Result
     Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
-fn require_record(bytes: &[u8], offset: usize, size: usize, record_index: usize) -> Result<(), TxnError> {
+fn require_record(
+    bytes: &[u8],
+    offset: usize,
+    size: usize,
+    record_index: usize,
+) -> Result<(), TxnError> {
     let end = offset.checked_add(size).ok_or(TxnError::Truncated {
         record_index: Some(record_index),
         offset,
@@ -346,7 +353,12 @@ fn require_record(bytes: &[u8], offset: usize, size: usize, record_index: usize)
     Ok(())
 }
 
-fn expect_zero(bytes: &[u8], offset: usize, record_index: usize, field: &'static str) -> Result<(), TxnError> {
+fn expect_zero(
+    bytes: &[u8],
+    offset: usize,
+    record_index: usize,
+    field: &'static str,
+) -> Result<(), TxnError> {
     let value = read_word(bytes, offset, Some(record_index))?;
     if value != 0 {
         return Err(TxnError::InvalidRecord { record_index, field, value });
