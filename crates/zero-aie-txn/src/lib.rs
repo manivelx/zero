@@ -451,7 +451,8 @@ mod tests {
     #[test]
     fn rejects_declared_size_mismatch() {
         let mut bytes = fixture_subset();
-        bytes[12..16].copy_from_slice(&((bytes.len() as u32) - 1).to_le_bytes());
+        let declared_size = (bytes.len() as u32) - 1;
+        bytes[12..16].copy_from_slice(&declared_size.to_le_bytes());
         assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidHeader("declared total size"))));
     }
 
@@ -478,7 +479,7 @@ mod tests {
 
     #[test]
     fn rejects_truncated_blockwrite_payload() {
-        let mut bytes = header(1, 20);
+        let mut bytes = header(1, 32);
         for word in [1, 0, 0x1d000, 24] {
             push_word(&mut bytes, word);
         }
