@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZERO Phoenix/NPU1 compile-only research run (v2).
+# ZERO Phoenix/NPU1 compile-only research run (v3).
 #
 # Compile-only: never touches device nodes, never runs XRT or any runtime/test
 # runner, never writes into the pinned source tree, never needs root.
@@ -17,7 +17,7 @@
 set -Eeuo pipefail
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
 
-readonly SCRIPT_VERSION=2
+readonly SCRIPT_VERSION=3
 
 # ---------------------------------------------------------------- pinned revisions
 # Do NOT edit these to make a run pass. A mismatch means the checkout is wrong.
@@ -368,7 +368,7 @@ if (( RC == 124 )); then die 21 "iree-compile exceeded ${TIMEOUT_S}s"; fi
 # ---------------------------------------------------------------- stage 7: manifest
 STAGE="manifest"
 log ""; log "Generated files and SHA-256:"
-( cd "$OUT" && find . -type f ! -name compile-only.log ! -name RESULT.txt -print0 | sort -z | xargs -0 -r sha256sum ) | tee "$OUT/SHA256SUMS" | tee -a "$LOG"
+( cd "$OUT" && find . -type f ! -name compile-only.log ! -name RESULT.txt ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum ) | tee "$OUT/SHA256SUMS" | tee -a "$LOG"
 log ""; log "Artifact candidates (xclbin / PDI / instruction streams):"
 find "$OUT" -type f \( -iname '*.xclbin' -o -iname '*.pdi' -o -iname '*.bin' -o -iname '*.cdo' \
   -o -iname '*.elf' -o -iname '*insts*' -o -iname '*.npu*' -o -iname '*.vmfb' \) -printf '%p (%s bytes)\n' | sort | tee "$DIAG/artifact-candidates.txt" | tee -a "$LOG"
