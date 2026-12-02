@@ -448,3 +448,12 @@ No complete strict-Rust Phoenix AIE2 artifact compiler has been identified:
 - Xilinx mlir-aie/llvm-aie are mature references but prohibited as ZERO build/compiler dependencies under the strict language policy.
 
 Phase 4.4 now records the precise blocker; no candidate is accepted. Recommended next work is a ZERO-owned offline Rust pipeline, starting with ELF32 and CDO/TXN/PDI format research, then a minimal Phoenix AIE2 instruction-encoding slice with independently validated golden fixtures. Do not begin hardware execution or weaken the Rust-only policy.
+
+
+## 2026-12-02 PDI producer research handoff
+
+The Phoenix TXN v0.1 reader is closed at the owner verification gate. The next overlay/PDI research pass has traced the pinned IREE NPU1 producer: four ordered CDO inputs (ELF transfer, init, switches, enable) are wrapped by a Versal `type=cdo` BIF and Bootgen into `design.pdi`, then packaged with AIE partition/kernel/memory metadata into XCLBIN. The direct kernel CU-config path passes the device BO address to firmware and leaves PDI bytes opaque in host kernel code.
+
+The outer Bootgen Versal header definitions are available, but no actual Phoenix/NPU1 PDI byte fixture was found in the checked public repositories. A public PDI fixture in `joshmorgan1000/xdna-npu` is explicitly NPU2/Strix and is excluded from Phoenix validation. A separate Rust PDI implementation in `warpfront/hipfire` is AIE2P/XDNA2 and is not reused. Hash/size-only Phoenix PDI claims are not fixtures.
+
+**Current blocker / next owner gate:** obtain one actual Phoenix/NPU1 raw PDI, or an XCLBIN plus the matching AIE partition metadata from a known NPU1 build. Record immutable producer revision, BIF, CDO inputs or build provenance, PDI size and SHA-256. Then implement a bounded read-only Rust parser for the source-confirmed Bootgen subset and validate it against those bytes. No C/C++/Python toolchain dependency, hardware BO/context/CU configuration, firmware load, command submission or inference is authorized by this research step.
