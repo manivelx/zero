@@ -817,3 +817,46 @@ Sources:
 - Pinned encoder: https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/include/aie/Runtime/TxnEncoding.h
 - Pinned matching opcode/structure definitions: https://github.com/Xilinx/aie-codegen/blob/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf/src/common/xaie_txn.h
 - Producer and runtime consumer provenance: https://github.com/MirakSalama/phoenix-xdna1-runtime/tree/bf71e2bf237920f4c17167c4478fbb56c73f65f7/runtime/programs
+
+
+### 10.17 Owner diagnostic walk of all 112 operations — 2026-12-02
+
+The owner ran a read-only Python diagnostic against the locally downloaded, hash-verified `bonsai-q1-3072x5120.bin`. The diagnostic decoded little-endian 32-bit words, used the pinned source-derived framing rules for the five observed opcodes, bounded every record against the file, and advanced once per declared operation.
+
+**Observed result**
+- Header operation count: 112.
+- Header total byte count: 4,208.
+- Opcode histogram: WRITE (0): 32; BLOCKWRITE (1): 32; MASKWRITE (3): 8; TCT (128 / `0x80`): 8; DDR_PATCH (129 / `0x81`): 32.
+- Total records walked: 112 / 112.
+- Consumed bytes: 4,208 / 4,208.
+- Exact end-of-file boundary: true.
+- No unknown opcode, truncation, invalid BLOCKWRITE size, fixed-record size mismatch, or out-of-bounds record was reported by the diagnostic.
+
+**Framing rules exercised**
+- WRITE: 6 words, operation-size field at word 5.
+- BLOCKWRITE: 4-word header plus payload; total byte size from word 3, at least 16 and divisible by 4.
+- MASKWRITE: 7 words, operation-size field at word 6.
+- TCT: 4 words, operation-size field at word 1.
+- DDR_PATCH: 12 words, operation-size field at word 1.
+
+These record extents and size-field positions are directly grounded in the pinned MLIR-AIE `TxnEncoding.h` append routines. The diagnostic's opcode dispatch used the low byte of the first word. The complete opcode words, all reserved fields, tile-coordinate semantics, register addresses, payload contents, DDR patch action/arguments, and firmware-side effects were **not** comprehensively validated by that diagnostic. In particular, the script was a one-off host-side Python inspection, not ZERO production code and not an independent Rust parser.
+
+**Interpretation**
+This upgrades the fixture evidence from matching header and two leading records to a **complete source-framed walk of all 112 declared records to the exact file boundary**. The opcode histogram is internally consistent with the declared operation count. It is strong evidence that this compiler-produced NPU1 instruction artifact uses the pinned TXN record encodings for the observed opcode set.
+
+It does not establish that the file is universal ERT ctrlcode, that every field is semantically valid for every firmware revision, or that Phoenix firmware accepted or executed it. The producer/consumer contract remains the pinned third-party project's IRON-to-XRT instruction-buffer path. No ZERO Rust parser, writer, firmware loader, BO/HWCTX/EXEC_CMD, dispatch or inference was exercised.
+
+**Next implementation boundary**
+A Rust-only read-only decoder may now be designed for this explicitly supported subset (WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH), with:
+- strict bounds/overflow checks and exact header size/count validation;
+- exact opcode-word and reserved-field checks where pinned source semantics justify them;
+- explicit per-opcode parsed records, with BLOCKWRITE payload retained as opaque bytes;
+- fail-closed behavior for every unsupported opcode, TXN version or ambiguous field;
+- synthetic unit tests labelled as synthetic, plus a real-fixture test when the owner supplies the binary bytes to the local build environment.
+
+Do not add unverified opcodes or infer firmware acceptance. Keep hardware submission blocked.
+
+Sources:
+- Pinned standalone encoder: https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/include/aie/Runtime/TxnEncoding.h
+- Pinned matching XAie opcode definitions: https://github.com/Xilinx/aie-codegen/blob/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf/src/common/xaie_txn.h
+- Byte fixture: https://github.com/MirakSalama/phoenix-xdna1-runtime/blob/bf71e2bf237920f4c17167c4478fbb56c73f65f7/runtime/programs/bonsai-q1-3072x5120.bin
