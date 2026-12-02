@@ -60,7 +60,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (index, section) in elf.sections().iter().enumerate() {
         if section.section_type == 2 || section.section_type == 11 {
             let symbols = elf.symbols(index)?;
-            println!("symbol table section[{index}] {}: {} entries", section.name, symbols.len());
+            println!(
+                "symbol table section[{index}] {}: {} entries",
+                section.name,
+                symbols.len()
+            );
             for (symbol_index, symbol) in symbols.iter().enumerate() {
                 println!(
                     "  symbol[{symbol_index}] name={:?} value={:#010x} size={:#x} bind={} type={} other={:#x} shndx={:#06x}",
