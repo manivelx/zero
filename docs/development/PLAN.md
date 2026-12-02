@@ -487,4 +487,4 @@ Important correction: Peano is the default main-core compiler, but Chess is the 
 
 Candidate first output route: IREE AMD-AIE backend + explicit `npu1_4col` + Peano + `amdxdna` HAL, then stop after compiler artifact generation and read-only hashing. Do not run the runtime/test runner. The exact PDI dump path must be discovered from compiler logs, not guessed.
 
-Research report: `docs/research/PHOENIX-NPU1-CROSS-COMPILATION.md`, sections 10–14. Remaining owner gate: run a disposable isolated CPU compiler build and first no-uKernel NPU1 compile, then provide the resulting logs and artifact hashes for review. No firmware, ioctl, BO/HWCTX/CU configuration, command submission, inference, or ZERO production dependency is involved.
+Research report: `docs/research/PHOENIX-NPU1-CROSS-COMPILATION.md`, sections 10–15. Remaining owner gate: run a disposable isolated CPU compiler build and first no-uKernel NPU1 compile, then provide the resulting logs and artifact hashes for review. No firmware, ioctl, BO/HWCTX/CU configuration, command submission, inference, or ZERO production dependency is involved.
