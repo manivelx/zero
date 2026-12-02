@@ -17,14 +17,12 @@
 ---
 
 <h2 align="center">• non-negotiable inference policy •</h2>
-<hr />
 
 All neural-network inference must execute exclusively on the AMD XDNA NPU. ZERO must never silently fall back to CPU, NVIDIA CUDA, another GPU, or another execution provider. CPU execution is permitted for ordinary deterministic work such as audio capture, VAD, DSP, buffering, parameter parsing, routing, and Linux system operations.
 
 If the supported NPU runtime or model is unavailable, inference fails closed with a clear diagnostic.
 
 <h2 align="center">• initial target •</h2>
-<hr />
 
 - CachyOS Linux
 - AMD Ryzen 7 8700F, Phoenix XDNA1 NPU (PCI ID 1022:1502)
@@ -37,7 +35,6 @@ If the supported NPU runtime or model is unavailable, inference fails closed wit
 The initial hardware diagnostic confirmed the NPU PCI device, loaded amdxdna module, and accelerator node. It did not find xrt-smi or XRT libraries; actual NPU inference is not yet proven.
 
 <h2 align="center">• v1 voice scope •</h2>
-<hr />
 
 - Indian English command recognition
 - Direct command classification; no transcript requirement
@@ -47,7 +44,6 @@ The initial hardware diagnostic confirmed the NPU PCI device, loaded amdxdna mod
 - Allowlisted operations, explicit confirmation for destructive/power actions, and OS-managed administrator authentication
 
 <h2 align="center">• architecture direction •</h2>
-<hr />
 
 - Rust for ZERO Core and system integration
 - An isolated NPU worker process for the experimental AMD Python toolchain
@@ -56,7 +52,6 @@ The initial hardware diagnostic confirmed the NPU PCI device, loaded amdxdna mod
 - No LLM dependency in v1
 
 <h2 align="center">• development status •</h2>
-<hr />
 
 P0 — NPU feasibility is in progress. The repository is being established around reproducible diagnostics, documented hardware/runtime compatibility, and a minimal NPU inference proof. No system-level driver, firmware, kernel, bootloader, or desktop changes are authorized by this project stage.
 
