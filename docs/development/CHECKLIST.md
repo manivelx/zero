@@ -503,3 +503,14 @@ Structural fixture and symbol-table verification are complete locally: 22 worksp
 - Confirmed the AIE2 CU-config UAPI carries a device BO handle plus CU function; kernel resolves the BO, requires `AMDXDNA_BO_DEV`, packs its device address into a firmware `MSG_OP_CONFIG_CU` request, and does not parse PDI bytes in this host path.
 - This narrows the consumer boundary only. PDI byte grammar, firmware validation, signature/authentication and actual acceptance remain unknown. No BO/context/config ioctl or hardware action was performed.
 - Next: trace exact pinned NPU1 BIF/Bootgen producer inputs and locate a byte-available PDI with matching metadata before any parser implementation.
+
+
+## 2026-12-02 — NPU1 PDI producer trace and fixture search
+
+- Pinned IREE NPU1 `XCLBinGen.cpp`: source-traced BIF identity (`id_code 0x14ca8093`, extended ID `0x01`, AIE image ID `0x1c000000`), exact normal CDO input order, control-packet variant, Bootgen `-arch versal` invocation, `design.pdi` output and AIE partition metadata/XCLBIN packaging.
+- Pinned Xilinx Bootgen Versal headers and CDO sources. Header tables are variable/security-capable structures; no fixed-offset generic parser accepted. CDO stream and outer PDI container remain separate formats.
+- Confirmed current Bootgen packaging chain is mixed C/C++, uses OpenSSL/Threads; vendor chain is reference-only and not approved for ZERO's Rust-only production chain.
+- Public Phoenix candidate `midhatn/phoenix-npu-pqc@54db01cd4d9b7eef1673ae2cc9040942f172f408`: tree contains no `.pdi`/`.xclbin`; releases have no binary assets. Hash/size-only PDI reports are explicitly self-reported/unverified and are not fixtures.
+- Excluded `warpfront/hipfire` PDI implementation as wrong target: its `peacemaker-npu` crate is explicitly AIE2P/XDNA2/Strix Halo, not Phoenix NPU1.
+- **Decision:** no PDI parser/writer until actual Phoenix/NPU1 PDI bytes and matching producer/partition provenance are available. No hardware actions performed.
+- **Next owner input/test gate:** acquire a real PDI (or XCLBIN from which exact PDI can be extracted) plus source hash, extracted PDI hash, matching BIF and partition metadata; run read-only SHA-256/size/hex inspection only. Do not configure a CU or submit commands.
