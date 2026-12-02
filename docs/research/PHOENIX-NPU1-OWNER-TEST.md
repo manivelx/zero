@@ -1,7 +1,7 @@
 # Phoenix / NPU1 Owner-Side Compile-Only Test
 
 Date: 2026-12-02
-Status: IREE build tree configured and up to date; Peano tools verified; backend/preflight pending
+Status: COMPILE_OK — pinned CPU-only Phoenix NPU1 compile-only run passed; PDI inspection pending
 Purpose: build the pinned CPU-side compiler and emit one Phoenix/NPU1 PDI fixture without an attached NPU
 
 This is an isolated research experiment, not a ZERO production build. Keep all third-party sources, build trees, Python environments and generated artifacts under `~/Downloads/zero-npu-lab/`, not inside the ZERO repository.
@@ -156,3 +156,15 @@ The owner completed the first compiler-build recovery gate:
 This advances the build setup, but the AMD-AIE backend has not yet been confirmed from the compiler's backend list. The harness has not yet been run, and no NPU1 PDI or other compile artifact has been generated.
 
 **Next owner command gate:** verify `iree-compile --version` and `--iree-hal-list-target-backends`; then run the ZERO harness in `--probe-only` mode using the correct compiler prefix. Do not run a runtime or device command.
+
+## 10. Owner compile-only result — 2026-12-02
+
+The owner ran the committed harness v2 with pins enforced and a 900-second timeout.
+
+- Preflight: `PROBE_OK`; AMD-AIE backend registered; all 16 compiler flags/enumerated values present; Peano version matched.
+- Compile: `status=OK`, exit 0. Generated static BF16 64x64x64 matmul for `npu1_4col` through the AMDXDNA HAL.
+- Peano produced 16 AIE2 core ELF files; compiler emitted four AIE CDO files, `design.bif`, `design.pdi` (43,216 bytes), dispatch PDI (43,216 bytes), instruction-stream text and `phoenix_matmul.vmfb` (50,264 bytes).
+- PDI SHA-256: `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`. VMFB SHA-256: `5eddb8693df522ec77217af3b2128db0fb1c53a856ddae578b8e1fa393a51d31`.
+- Full log and hash manifest are preserved under `~/Downloads/zero-npu-lab/phoenix/output-compile/`.
+
+**Acceptance boundary:** compiler-side generation only. The PDI has not yet been independently structurally inspected; no claim of firmware/driver acceptance or hardware execution. No runtime/device command was invoked. Next: read-only PDI/BIF/CDO/ELF inspection and independent hash verification.
