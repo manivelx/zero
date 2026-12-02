@@ -247,6 +247,8 @@ Append entries; do not replace earlier evidence.
 | 2026-12-01 | Rust ELF32 reader prototype | Added dependency-free `zero-aie-elf` workspace crate with ELF32 LE table parsing, AIE2 identity validation and 5 synthetic tests | CODE ADDED; LOCAL TESTS PENDING | `dd01ead`, `b4fc7da`, `d21fa3c`, `2097b98` | No ELF writer, symbols/relocations, real Phoenix fixture test or firmware-loader claim |
 | 2026-12-01 | Phase 3 pinned kernel-handler review | Fetched and inspected exact `gregkh/linux@v6.18.65` UAPI, context, GEM, AIE2 context/message, ERT and NPU1 descriptor sources; inspected AMD XDNA SHIM `2.21.75` host path; report: `docs/research/DIRECT-RUST-IOCTL-FEASIBILITY.md` | CONDITIONAL GO FOR RESEARCH; HARDWARE SUBMISSION BLOCKED | pending documentation commit | Heap/mmap ordering, 32 KiB BO alignment, PDI BO type, CU config, ERT_START_NPU, 4095 arg limit, syncobj timeline and SHIM ABI mismatch documented; no BO/HWCTX/CU/EXEC_CMD issued |
 
+| 2026-12-02 | Phoenix TXN read-only parser | Added dependency-free `zero-aie-txn` crate, five source-backed record variants, strict bounded framing, ten synthetic positive/negative tests and `inspect` example; added workspace/lock entries | IMPLEMENTED — TESTING PENDING | `f02a970ca5ee42f5136ac14d65d455f22c033507` | No third-party binary committed. CI and owner validation against the hash-verified 4,208-byte fixture remain pending; parser is not a firmware validator and performs no hardware action. |
+
 ## Blockers and decisions
 
 | ID | Status | Blocker / decision | Next action |
@@ -482,5 +484,3 @@ Structural fixture and symbol-table verification are complete locally: 22 worksp
 
 - **Updated next step after owner walk:** implement a bounded Rust-only read-only decoder for only the observed WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH encodings. Reject unsupported opcodes and ambiguous fields; validate exact header count/size, record boundaries, and source-grounded reserved fields. The real 4,208-byte fixture still needs to be available to the Rust test environment before claiming Rust-parser fixture validation. No hardware test is required or authorized for this step.
 
-
-| 2026-12-02 | Phoenix TXN read-only parser | Added dependency-free `zero-aie-txn` crate, five source-backed record variants, strict bounded framing, synthetic positive/negative tests and `inspect` example; added workspace/lock entries | IMPLEMENTED — TESTING PENDING | `f02a970ca5ee42f5136ac14d65d455f22c033507` | No third-party binary committed. CI and owner validation against the hash-verified 4,208-byte fixture remain pending; parser is not a firmware validator and performs no hardware action. |
