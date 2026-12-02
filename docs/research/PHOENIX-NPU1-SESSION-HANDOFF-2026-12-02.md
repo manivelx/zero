@@ -279,3 +279,24 @@ command -v bootgen || true
 find "$LAB" -type f -name bootgen -perm /111 -printf '%p\n' 2>/dev/null
 ``
 If no standalone executable is found, stop there and report that result. Do not try to invoke `iree-compile` with undocumented read flags, modify the pinned source tree, or build an unreviewed helper. The next research step will be to identify a reproducible, isolated way to build the pinned Bootgen CLI from a separate clean source copy, or implement a bounded read-only PDI table inspector from the pinned Bootgen source. No device/runtime action is permitted.
+
+
+## 15. Owner-side Bootgen PDI extraction — 2026-12-02 15:04 UTC
+
+**Status: PASS — pinned Bootgen CLI built and read-only PDI extraction completed.** This is offline host-side format inspection only.
+
+Owner evidence:
+- A standalone Bootgen executable was built in a separate pristine source copy extracted from the exact pinned Bootgen commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c`.
+- The build reused the already-existing isolated OpenSSL headers and static `libssl.a` / `libcrypto.a` under the Phoenix lab. No source was changed in the IREE build tree.
+- Build output produced an x86-64 Linux executable at `~/Downloads/zero-npu-lab/phoenix/bootgen-cli.Lkc94V/bootgen-src/bootgen`. Compiler warnings were emitted, including multiple existing vendor-source allocation/deallocation mismatch warnings in `imageheadertable-versal.cpp`; linking succeeded. This CLI is research tooling, not a ZERO production dependency.
+- Bootgen version reported `v2024.1`. `bootgen -arch versal -read design.pdi` parsed the file successfully.
+- PDI SHA-256 remains `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`; size 43,216 bytes.
+- Bootgen reported **NO BOOT HEADER**, image header table version `0x00040000`, one image `aie_image` with ID `0x1c000000`, `id_code=0x14ca8093`, `extended_id_code=0x01`, `id_string=PPDI`, and exactly one partition `aie_image.0.0` of type CDO.
+- Partition header values: `encrypted_length=0x29e0`, `unencrypted_length=0x29e0`, `total_length=0x29e0`, `partition_offset=0x54`, `section_count=1`, `load_addr=0xffffffff_ffffffff`, attributes `0x02000006`. Bootgen decoded partition type as `cdo`.
+- The Bootgen `-dump <pdi> -dump_dir <dir>` read-only extraction completed and wrote exactly one file: `pdi-partition-dump/aie_image.0.0.bin`, 42,880 bytes, SHA-256 `1d07091ebeac0ad106a3c7c55010d9ecaa279e0bf8ccfc6a748eea302afa5b7f`.
+- Extracted payload begins `04 00 00 00 43 44 4f 00` (little-endian version word 4 followed by ASCII `CDO\0`). This is direct byte evidence of a CDO-framed payload; detailed CDO command decoding and semantic validation have not been performed.
+- The header's `total_length=0x29e0` equals 10,720; the extracted partition file is 42,880 bytes, exactly four times that value. Treat the displayed header field as a Bootgen-defined encoded length value pending source-level confirmation of its units; do not call this a discrepancy or assume bytes without confirming the Bootgen implementation.
+- The four BIF input CDO files previously summed to 46,032 bytes. The extracted partition is 42,880 bytes, leaving a 3,152-byte difference. The precise reason for this difference is still unresolved; do not infer stripping, alignment, compression, padding or omission without tracing Bootgen's `ImportAieEngineElfCdo` / CDO merge implementation and comparing source/output byte ranges.
+- All commands were offline host-side operations. No PDI load, NPU query, device open/ioctl, BO/HWCTX, firmware load, CU configuration, command submission or inference was performed.
+
+**Next research gate:** inspect the pinned Bootgen implementation that imports and merges the four AIE CDO inputs, determine the units of the Versal partition length fields, and compare the four source CDOs against the extracted 42,880-byte payload using read-only hashes/offsets. Then inspect CDO v4 command framing from pinned source. Do not implement a Rust CDO parser until framing and record semantics are grounded. No generated PDI/CDO/ELF binary is to be committed to ZERO.
