@@ -6,7 +6,7 @@ fn main() {
     let path = match env::args_os().nth(1) {
         Some(path) => path,
         None => {
-            eprintln!("usage: cargo run -p zero-aie-txn --example inspect -- <txn-file>");
+            eprintln!("usage: cargo run -p zero-aie-txn --example inspect-txn -- <txn-file>");
             process::exit(2);
         }
     };
