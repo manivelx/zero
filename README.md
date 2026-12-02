@@ -1,4 +1,14 @@
-# ZERO — Personal Linux Assistant
+<p align="center">
+  <img src="https://capsule-render.vercel.app/api?type=rect&color=0:101010,100:351010&height=170&section=header&text=ZERO%20%C2%B7%20Personal%20Linux%20Assistant&fontSize=40&fontColor=ffffff&fontAlignY=42&desc=RUST%20%C2%B7%20LOCAL-FIRST%20VOICE%20ASSISTANT%20%C2%B7%20AMD%20XDNA&descAlignY=70&descSize=14" alt="ZERO · Personal Linux Assistant — RUST · LOCAL-FIRST VOICE ASSISTANT · AMD XDNA" width="100%" />
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/BUILT%20BY-MANIVELX-E53935?style=for-the-badge&labelColor=171717" alt="Built by manivelx" />
+  <a href="https://github.com/manivelx"><img src="https://img.shields.io/badge/GITHUB-%40manivelx-ffffff?style=for-the-badge&logo=github&logoColor=white&labelColor=171717" alt="GitHub profile" /></a>
+  <a href="https://manivelx.github.io"><img src="https://img.shields.io/badge/PORTFOLIO-VISIT-E53935?style=for-the-badge&labelColor=171717" alt="Portfolio" /></a>
+</p>
+
+---
 
 ZERO is a local-first, modular voice assistant. The first release is a direct voice-command assistant for Linux, not a conversational AI.
 
