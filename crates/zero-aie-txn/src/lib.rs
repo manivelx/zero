@@ -69,12 +69,10 @@ impl fmt::Display for TxnError {
             Self::UnsupportedVersion { major, minor, device_generation } => write!(
                 f,
                 "unsupported TXN target/version: devGen={device_generation}, version={major}.{minor}"
-
             ),
             Self::UnsupportedOpcode { record_index, offset, opcode_word } => write!(
                 f,
                 "unsupported TXN opcode word {opcode_word:#010x} at record {record_index}, offset {offset:#x}"
-
             ),
             Self::InvalidRecord { record_index, field, value } => write!(
                 f,
