@@ -1,14 +1,15 @@
 <p align="center">
-  <img src="./logo.svg" width="72" height="72" alt="ZERO local voice signal" />
+  <img src="./logo.svg" width="96" height="96" alt="ZERO local voice signal" />
 </p>
 <h1 align="center">ZERO</h1>
 <p align="center"><strong>A voice command in. A local action out.</strong></p>
 <p align="center">
-  <img src="https://img.shields.io/badge/Rust-DEA584?style=flat-square&labelColor=20232a&logo=rust&logoColor=white" alt="Rust" />
-  <img src="https://img.shields.io/badge/Linux-FCC624?style=flat-square&labelColor=20232a&logo=linux&logoColor=white" alt="Linux" />
-  <img src="https://img.shields.io/badge/PipeWire-8A5CF6?style=flat-square&labelColor=20232a" alt="PipeWire" />
-  <img src="https://img.shields.io/badge/AMD_XDNA1_%C2%B7_Research-0F9D8A?style=flat-square&labelColor=20232a" alt="AMD XDNA1 · Research" />
+  <img src="https://img.shields.io/badge/Rust-DEA584?style=for-the-badge&labelColor=20232a&logo=rust&logoColor=white" alt="Rust" />
+  <img src="https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&labelColor=20232a&logo=linux&logoColor=white" alt="Linux" />
+  <img src="https://img.shields.io/badge/PipeWire-8A5CF6?style=for-the-badge&labelColor=20232a" alt="PipeWire" />
+  <img src="https://img.shields.io/badge/AMD_XDNA1_%C2%B7_Research-0F9D8A?style=for-the-badge&labelColor=20232a" alt="AMD XDNA1 · Research" />
 </p>
+
 
 ZERO is a local-first Linux voice assistant built around direct command recognition. Version 1 routes recognised intents to approved skills and returns audio confirmation; it is deliberately not a conversational AI.
 ## Product boundary
