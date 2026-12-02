@@ -470,3 +470,10 @@ The exact historical pinned build dependency matrix has not yet been closed. The
 **Policy:** any such toolchain is isolated research-only and is not a ZERO production dependency. The strict Rust-only compiler rule remains unchanged. No physical NPU, XRT runtime, signing, firmware installation, BO/HWCTX/CU configuration, command submission or inference is required or authorized for compile-only research.
 
 **Next gate:** resolve the exact pinned dependency matrix and statically audit the compile path for device access before asking the owner to run a compile-only experiment. Generated PDI/XCLBIN bytes, BIF, ordered CDO inputs, partition metadata and complete provenance must be retained outside the repository and hashed before they can serve as parser fixtures.
+
+
+### Cross-compilation source refinement
+
+Pinned `XCLBinGen.cpp` inspection confirms a Peano compilation branch and a separate Chess/Vitis branch. The pinned source can therefore avoid Vitis/Chess when configured for Peano; the old Vitis 2023.2 guide is not a universal requirement. The same source shows that the AMDXDNA HAL path outputs raw PDI, while the XRT HAL path adds partition/kernel/memory metadata and invokes `iree-aie-xclbinutil` to create XCLBIN. The build still uses C++ compiler code and C/C++ Bootgen/AIE runtime components, so it remains research-only.
+
+The pinned `.gitmodules` inventory is now recorded (XRT, mlir-air, aie-rt, Bootgen, OpenSSL helper, IREE), but the exact gitlink commit IDs and complete tool-version matrix remain open. See section 8 of the cross-compilation report. Do not request an owner build until this dependency and no-device-access audit is complete.
