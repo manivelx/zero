@@ -1,6 +1,3 @@
-<p align="center">
-  <img src="./logo.svg" width="100%" alt="ZERO project banner" />
-</p>
 <h1 align="center">ZERO</h1>
 <p align="center"><strong>A voice command in. A local action out.</strong></p>
 <p align="center">
