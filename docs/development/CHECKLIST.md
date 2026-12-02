@@ -1,6 +1,6 @@
 # ZERO Development Checklist
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 Target branch: `development`
 Status convention: unchecked until verified; never infer completion from intent or third-party claims.
 
@@ -99,8 +99,8 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P4.7 Reject artifacts for the wrong NPU generation, precision, shape or feature configuration.
 - [x] P4.8 **ARTIFACT CONTRACT RESEARCHED 2026-12-01:** AMD Linux NPU documentation establishes two outputs: XDNA array overlay (stream-switch config + compute-tile ELF) and ERT ctrlcode (`XAie_TxnOpcode` sequence). Phoenix topology reconciled as 5 columns × 4 compute rows + 1 memory row + 1 shim row. See `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`.
 - [x] P4.9 Specify the versioned ZERO workload-package manifest contract covering target identity, tile/partition allocation, per-tile ELF, overlay/configuration, ctrlcode/TXN, PDI/package, runtime ABI, tensor ABI, classification placement, integrity and provenance. **SPECIFIED 2026-12-01:** `docs/specs/ARTIFACT-MANIFEST-v0.1.md`; draft contract only, not parser or hardware validation.
-- [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures. **PARTIAL 2026-12-01:** pinned LLVM-AIE ELF identifiers and MLIR-AIE/aie-codegen Phoenix TXN v0.1 source located; retrieved and inspected Phoenix/NPU1 `core_0_2.elf` (Git blob SHA `71a94363e86a26b7aaf26bba96ce4ad9999a47af`, 7,568 bytes), confirming ELF32 LE / ET_EXEC / EM_AIE / AIE2 flags and 8 program + 13 section headers. CDO/PDI binary schemas and firmware-accepted golden bytes remain open.
-- [ ] P4.11 **PARTIAL — READER + INSPECTOR VERIFIED IN CI:** dependency-free `crates/zero-aie-elf` parses ELF32 little-endian headers, program/section tables and section-name strings, with AIE2 identity checks, five synthetic tests and `examples/inspect.rs` for real files. GitHub Actions run #137 passed the configured workspace checks (13/13 tests recorded in the handoff); the real Phoenix fixture still requires a local parser run. The actual Phoenix fixture has been independently inspected, but the Rust CLI has not yet been run against it. No writer or symbol/relocation parser.
+- [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures. **PARTIAL 2026-12-02:** ELF32/AIE2 identifiers and Phoenix TXN v0.1 references are pinned; the exact Phoenix `core_0_2.elf` fixture was downloaded and parsed by ZERO locally (7,568 bytes; SHA-256 `e3fbef981102068a4f2af43ffb5e984abda9350bc4d023c3b6fd7192203e8e66`; 8 program headers, 13 section headers). Vendor section names/types are inventoried, but most vendor schemas and all vendor program-header semantics remain unresolved. CDO/PDI schemas and firmware-accepted golden bytes remain open.
+- [x] P4.11 **STRUCTURAL ELF READER VERIFIED 2026-12-02:** dependency-free `crates/zero-aie-elf` parses ELF32 little-endian headers, program/section tables and section-name strings, preserves unknown vendor types, and validates AIE2 identity. Owner ran the inspector against the exact pinned Phoenix `core_0_2.elf` fixture; structural checks PASS. Owner-local checks: 16 unit tests passed; fmt, Clippy (`-D warnings`), Rust-only policy and shell syntax checks passed. CI run #139 passed configured checks on parent commit `93879976fe45671755897873bae80254ab584349`; current follow-up commit is documentation-only. Symbol/relocation decoding, writer, CDO/PDI/TXN parser and firmware acceptance are not included.
 - [ ] P4.12 Implement offline Rust overlay/ctrlcode artifact parsing and validation; do not emit unverified hardware artifacts.
 
 **Phase 4 gate:** BLOCKED until a fully Rust-only compiler/emitter produces a valid minimal NPU artifact. No C++/Python compiler shortcut is permitted.
@@ -300,3 +300,22 @@ Local verification required: run formatting, workspace tests, Clippy, Rust-only 
 
 
 **Formatting follow-up:** CI run #138 caught rustfmt-only differences in the inspector and new tests; these were corrected in commit `93879976fe45671755897873bae80254ab584349`. The follow-up CI result is pending.
+
+
+## 2026-12-02 Phase 4 local fixture verification and vendor metadata research
+
+**Owner-confirmed local verification**
+- Branch: `development`; HEAD at verification: `f1124838f71b8a3983f926727ea98463c2d4e146`; working tree reported clean.
+- Pinned fixture downloaded to `~/Downloads/zero-npu-lab/core_0_2.elf`; file size 7,568 bytes.
+- SHA-256: `e3fbef981102068a4f2af43ffb5e984abda9350bc4d023c3b6fd7192203e8e66`.
+- Inspector command: `cargo run -p zero-aie-elf --example inspect -- ~/Downloads/zero-npu-lab/core_0_2.elf`.
+- Result: structural ELF32/AIE2 checks PASS; 8 program headers and 13 section headers parsed; firmware-loader acceptance explicitly NOT TESTED.
+- Local `cargo fmt --all -- --check`, `cargo test --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `bash scripts/check-rust-only-policy.sh` and all `bash -n scripts/*.sh` checks passed; 16 unit tests passed, 0 failed.
+- CI run #139 passed configured checks for code commit `93879976fe45671755897873bae80254ab584349`. The verification HEAD `f1124838f71b8a3983f926727ea98463c2d4e146` adds only a documentation note after that tested code commit.
+
+**Phase 4.10 research update**
+- Vendor sections are inventoried in `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md`. Upstream MLIR-AIE and Vitis sources provide partial context for TCT memory tables and Chess-oriented metadata, but do not define all Phoenix section schemas or vendor program-header types.
+- ELF32 symbol-table layout is source-defined by the generic ELF ABI; actual Phoenix symbol entries have not yet been decoded by ZERO.
+- No writer, relocation applier, CDO/PDI/TXN parser, firmware-loader acceptance or NPU execution is claimed.
+
+**Next exact action:** extend `zero-aie-elf` to expose complete section-header metadata and implement bounded, read-only ELF32 symbol-table inspection. Keep custom vendor sections/program headers opaque until a pinned producer/consumer schema and golden bytes are found.
