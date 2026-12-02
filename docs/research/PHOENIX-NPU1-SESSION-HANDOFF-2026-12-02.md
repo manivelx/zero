@@ -11,7 +11,7 @@
 
 **The pinned Phoenix/NPU1 compiler has not yet completed a successful build or generated a PDI.** The work is still CPU-only compiler/artifact research. No NPU device operation, firmware interaction, BO/HWCTX creation, command submission, inference, or hardware test has been performed or authorised.
 
-The last known direct IREE build reached approximately 2,638/3,691 Ninja actions before failing in optional Python runtime binding compilation. The reported diagnostics involved CPython 3.11 `pyconfig.h` redefining `_POSIX_C_SOURCE` and `_XOPEN_SOURCE` against the newer CachyOS/glibc headers, with warnings promoted to errors. This is a host-header / optional Python-binding build issue, not evidence of an AMD-AIE target compiler failure. Do not patch system headers or alter the pinned CPython headers to hide it.
+The captured IREE build log shows progress through at least 3,405/3,691 Ninja actions; the failing compilation area was optional Python runtime bindings. The exact final completed-action count is not treated as established. The reported diagnostics involved CPython 3.11 `pyconfig.h` redefining `_POSIX_C_SOURCE` and `_XOPEN_SOURCE` against the newer CachyOS/glibc headers, with warnings promoted to errors. This is a host-header / optional Python-binding build issue, not evidence of an AMD-AIE target compiler failure. Do not patch system headers or alter the pinned CPython headers to hide it.
 
 The attempted workaround used the CMake option `IREE_BUILD_PYTHON_BINDINGS=OFF`, but the command was run with the wrong source directory:
 ```text
