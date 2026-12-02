@@ -208,3 +208,31 @@ Verified from the owner's terminal output:
 **Not established:** PDI format conformance, firmware acceptance, driver acceptance, execution, inference, or hardware compatibility. Do not label this a validated firmware-ready PDI. The next gate is read-only artifact inspection: identify the PDI header/container and BIF/CDO relationship, inspect ELF headers/architecture and validate the manifest. No NPU hardware interaction is part of that gate.
 
 Safety and architecture remain unchanged: ZERO production remains Rust-only; this IREE/Peano stack is isolated external research tooling. No device open/ioctl, BO/HWCTX, firmware load, command submission or inference was performed.
+
+
+## 12. Owner-side read-only PDI / CDO / ELF inspection — 2026-12-02 14:47 UTC
+
+**Status: PDI files and producer inputs identified; format interpretation is source-correlated, not firmware validation.**
+
+Owner inspection of `~/Downloads/zero-npu-lab/phoenix/output-compile/` established:
+
+- Exactly two `.pdi` files were found:
+  - `dumped-executables/design.pdi`, 43,216 bytes.
+  - `dumped-executables/matmul_64x64_64xbf16__dispatch_0_matmul_64_0.pdi`, 43,216 bytes.
+- Both files have the same SHA-256, `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`, and identical first 256 bytes / embedded strings. This proves the two emitted paths currently contain identical bytes; it does not prove a separate dispatch-specific image was generated.
+- The PDI header dump contains byte sequence `93 80 ca 14` at offset `0x28`, little-endian `0x14ca8093`, matching `id_code = 0x14ca8093` in the generated BIF. At offset `0x38`, bytes are `49 44 50 50` (ASCII `IDPP`, the little-endian representation of `PPDI`). AMD Bootgen documentation identifies `PPDI` as the partial/subsystem PDI identification string. This is strong structural evidence that the compiler emitted a Versal partial/subsystem PDI, rather than a VMFB or IREE `.pdir`; a complete header/table/partition parse has not yet been performed.
+- The BIF contains one image named `aie_image`, image ID `0x1c000000`, with four ordered CDO inputs: `aie_cdo_elfs.bin`, `aie_cdo_init.bin`, `aie_cdo_switches.bin`, `aie_cdo_enable.bin`.
+- CDO file sizes and SHA-256:
+  - `aie_cdo_elfs.bin`: 23,568 bytes; `05ddd3fd8307bcabcc73bbdee11c6d2dbd227a7cd12dadc40cf939f5b750c0c4`.
+  - `aie_cdo_init.bin`: 16,480 bytes; `e91841ae7ae834784f112b0c8916fba44ce6238e64c4acd6de8b979eb20372c5`.
+  - `aie_cdo_switches.bin`: 5,640 bytes; `d2721d0c6d8d72d4d6d7f3f5c5f6d6764827154f0cd152708465698ff247c403`.
+  - `aie_cdo_enable.bin`: 344 bytes; `31e218bbfeb2a1943db68b7919ea3b82082e919a3be369703b97f8c0ac02290d`.
+- All 16 generated core files are ELF32, little-endian, ET_EXEC, machine `AMD/Xilinx AIEngine architecture`, flags `0x2`. This confirms AIE-target ELF outputs at the ELF header level; it does not prove that every segment is valid for the target firmware.
+- The instruction-stream text dump is 3,383 bytes and consists of 32-bit hexadecimal words. It is a compiler-emitted instruction-stream representation, not yet classified as the generic Phoenix TXN fixture format or as firmware-accepted ctrlcode.
+- The output inventory shows `design.pdi` and the dispatch PDI are identical; `phoenix_matmul.vmfb` remains a separate 50,264-byte IREE VMFB.
+
+**Important open question:** the four CDO input sizes sum to 46,032 bytes, greater than the 43,216-byte PDI file. This needs an offline Bootgen/header/partition accounting check; do not infer compression, omission or corruption without inspecting the partition table and Bootgen behavior.
+
+**Next gate:** use the pinned Bootgen's read/inspect mode or a source-grounded read-only PDI table decoder to report header, image and partition offsets/sizes and reconcile all four BIF inputs. Keep this CPU-only and offline. No PDI load, NPU query, driver operation, runtime, BO/HWCTX, CU configuration, command submission or inference. No binary fixture is to be committed to ZERO.
+
+AMD reference: Bootgen User Guide UG1283, Versal Image Header Table / identification string; AMD Versal System Software Developers Guide UG1304, PDI composition and CDO partitions. These describe the PDI format and role of CDOs, not acceptance of this generated image by Phoenix firmware.
