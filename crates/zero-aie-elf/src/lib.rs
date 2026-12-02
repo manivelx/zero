@@ -639,15 +639,15 @@ mod tests {
     }
 
     fn symbol_fixture() -> Vec<u8> {
-        let names = b"\\0.text\\0.symtab\\0.strtab\\0.shstrtab\\0";
-        let symbol_strings = b"\\0entry\\0";
+        let names = b"\0.text\0.symtab\0.strtab\0.shstrtab\0";
+        let symbol_strings = b"\0entry\0";
         let text_offset = ELF32_HEADER_SIZE;
         let symtab_offset = text_offset + 4;
         let strtab_offset = symtab_offset + 2 * ELF32_SYMBOL_SIZE;
         let names_offset = strtab_offset + symbol_strings.len();
         let shoff = (names_offset + names.len() + 3) & !3;
         let mut bytes = vec![0u8; shoff + 5 * ELF32_SECTION_HEADER_SIZE];
-        bytes[..4].copy_from_slice(b"\\x7fELF");
+        bytes[..4].copy_from_slice(b"\x7fELF");
         bytes[4] = 1;
         bytes[5] = 1;
         bytes[6] = 1;
