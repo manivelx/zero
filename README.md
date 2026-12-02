@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./logo.svg" width="96" height="96" alt="ZERO local voice signal" />
+  <img src="./logo.svg" width="100%" alt="ZERO project banner" />
 </p>
 <h1 align="center">ZERO</h1>
 <p align="center"><strong>A voice command in. A local action out.</strong></p>
