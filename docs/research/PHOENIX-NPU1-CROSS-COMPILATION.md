@@ -130,3 +130,15 @@ Findings:
 6. The pinned `.gitmodules` lists XRT, mlir-air, aie-rt, Bootgen, OpenSSL helper and IREE. The exact gitlink commit IDs have not yet been recorded.
 
 The source path inspected here is a compiler/packaging path and contains no NPU dispatch operation in the examined functions. A full call-graph and invoked-tool audit is still required before an owner compile-only test. No claim is made that firmware accepts the generated PDI or XCLBIN.
+
+
+## 9. Source references
+
+- Pinned IREE AMD-AIE Phoenix/NPU1 producer: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/XCLBinGen.cpp
+- Pinned IREE AMD-AIE submodule inventory: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/.gitmodules
+- Pinned IREE AMD-AIE CDO/AIE runtime build integration: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/cmake/iree_aie_rt.cmake
+- Current MLIR-AIE cross-compilation documentation: https://github.com/Xilinx/mlir-aie/blob/main/programming_guide/iron_configuration.md
+- Current MLIR-AIE `aiecc` artifact output documentation: https://xilinx.github.io/mlir-aie/dev/aiecc/
+- Historical IREE AMD-AIE Getting Started guide (2024-03-19): https://github.com/nod-ai/iree-amd-aie/wiki/Getting-Started
+
+Moving documentation and the 2024 guide are references, not substitutes for the immutable source pins and dependency lock required for the eventual experiment.
