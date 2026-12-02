@@ -758,3 +758,62 @@ The source calls the file an IRON compiler-returned `instructions` artifact. It 
 - Third-party README claims about successful hardware execution and timings are not independently reproduced and are not treated as ZERO test results.
 
 **Next action:** download the file to `~/Downloads/zero-npu-lab/bonsai-q1-3072x5120.bin`, verify the recorded SHA-256, then inspect it offline only. No NPU hardware command is needed or authorized for this check.
+
+
+### 10.15 Owner byte inspection of the pinned Phoenix NPU1 instruction stream — 2026-12-02
+
+The owner downloaded the exact binary identified in section 10.14 and supplied its local integrity and initial byte inspection output.
+
+**Artifact identity**
+- Repository: `MirakSalama/phoenix-xdna1-runtime`
+- Immutable source commit: `bf71e2bf237920f4c17167c4478fbb56c73f65f7`
+- Path: `runtime/programs/bonsai-q1-3072x5120.bin`
+- Size: 4,208 bytes
+- SHA-256: `86408450a3c80307a73a690f89a048eeab20761e7e6217df6f0839d4edfc1925`
+- Git blob SHA-1: `7226dcb19fd67b723780a17b7acb6d1730d3872f`
+- Both hashes and the size match the immutable upstream artifact/provenance exactly.
+- `file(1)` heuristically labels it as Targa image data. This is a magic/signature heuristic only; it does not override the source provenance or the structured word-level evidence below.
+
+**Byte-observed header**
+
+The first four little-endian 32-bit words are:
+```text
+0x06030100
+0x00000104
+0x00000070
+0x00001070
+```
+
+They decode exactly according to the pinned MLIR-AIE `TxnEncoding.h` four-word header builder:
+- word 0: 6 rows, device generation 3 (Phoenix/Hawk Point), minor 1, major 0;
+- word 1: 1 memory-tile row and 4 columns;
+- word 2: 112 operations;
+- word 3: 4,208 total bytes.
+
+The operation count and total byte length agree with the file's independently checked size. The first word matches the pinned Phoenix generation/version encoding. The second word is **four columns**, not the five-column default in `TxnDeviceInfo`; the source explicitly allows target-model values to override defaults. Interpret this as the encoded target/partition geometry of this artifact, not proof of the complete physical NPU topology.
+
+**First two byte-observed operations**
+
+The bytes at offsets `0x10` and `0x40` match two record builders in the same pinned `TxnEncoding.h`:
+
+| File offset | Opcode word | Source opcode | Record size | Byte-level observation |
+|---:|---:|---|---:|---|
+| `0x10` | `0x00000001` | BLOCKWRITE | `0x30` = 48 bytes | word 1 is zero tile-coordinate pair; word 2 is address `0x0001d000`; word 3 is 48-byte record size; 8 payload words follow the 4-word header |
+| `0x40` | `0x00000081` | DDR_PATCH | `0x30` = 48 bytes | word 1 is 48-byte custom-op size; 12-word record matches the source builder's fixed DDR_PATCH extent |
+
+The first BLOCKWRITE occupies `[0x10, 0x40)`; the following DDR_PATCH begins exactly at `0x40`. These opcode values, size fields and first-record fields agree with the pinned standalone encoder's explicit append routines. This is materially stronger than header-only matching: the downloaded bytes contain actual records matching the source-derived encoding.
+
+**Evidence boundary**
+- The full file identity and four-word header are owner-verified.
+- The first BLOCKWRITE and DDR_PATCH records are directly inspectable from the supplied 128-byte dump and match the pinned source builders.
+- The remaining 110 operations have **not** yet been walked and validated by a parser. Do not report the complete stream as fully parsed or all record boundaries as verified.
+- The artifact's producer path returns compiler-generated `instructions` bytes from an IRON `NPU1()` program; the pinned runtime consumer passes the byte buffer and its length to XRT. This supports classifying it as a real NPU1 compiler-produced instruction stream and now as a **byte-confirmed Phoenix/AIE2 TXN-format fixture candidate**. The repository does not independently call it generic ERT ctrlcode, and the exact firmware acceptance contract remains unproven.
+- No binary was copied into ZERO, no production code changed in this owner verification, and no NPU BO/HWCTX/EXEC_CMD, firmware load, dispatch or inference was performed.
+
+**Decision update:** promote this artifact from an uninspected instruction-stream candidate to a byte-confirmed TXN-format fixture candidate for offline research. Do not call it a complete firmware-accepted ctrlcode golden fixture. The next offline step is a bounded Rust-only read-only walker for the observed, source-backed record encodings, with unknown opcodes failing closed and tests against owner-supplied complete bytes. Before implementing broader framing, obtain the full record walk or complete binary bytes and reconcile every operation boundary against the pinned producer/consumer. Keep hardware submission blocked.
+
+Sources:
+- Immutable artifact: https://github.com/MirakSalama/phoenix-xdna1-runtime/blob/bf71e2bf237920f4c17167c4478fbb56c73f65f7/runtime/programs/bonsai-q1-3072x5120.bin
+- Pinned encoder: https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/include/aie/Runtime/TxnEncoding.h
+- Pinned matching opcode/structure definitions: https://github.com/Xilinx/aie-codegen/blob/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf/src/common/xaie_txn.h
+- Producer and runtime consumer provenance: https://github.com/MirakSalama/phoenix-xdna1-runtime/tree/bf71e2bf237920f4c17167c4478fbb56c73f65f7/runtime/programs
