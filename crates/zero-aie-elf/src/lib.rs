@@ -857,7 +857,9 @@ mod tests {
         let elf = Elf32File::parse(&extended).unwrap();
         assert!(matches!(
             elf.symbols(2),
-            Err(ElfError::Invalid("SHN_XINDEX requires extended symbol indices"))
+            Err(ElfError::Invalid(
+                "SHN_XINDEX requires extended symbol indices"
+            ))
         ));
     }
 
