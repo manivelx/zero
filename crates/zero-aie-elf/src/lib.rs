@@ -8,6 +8,7 @@ use std::{error::Error, fmt, ops::Range};
 pub const ELF32_HEADER_SIZE: usize = 52;
 pub const ELF32_PROGRAM_HEADER_SIZE: usize = 32;
 pub const ELF32_SECTION_HEADER_SIZE: usize = 40;
+pub const ELF32_SYMBOL_SIZE: usize = 16;
 pub const EM_AIE: u16 = 264;
 pub const EF_AIE_AIE2: u32 = 0x2;
 pub const EF_AIE_ARCH_MASK: u32 = 0x7;
@@ -21,6 +22,8 @@ const SHT_RELA: u32 = 4;
 const SHT_NOBITS: u32 = 8;
 const SHT_REL: u32 = 9;
 const SHT_DYNSYM: u32 = 11;
+const SHN_LORESERVE: u16 = 0xff00;
+const SHN_XINDEX: u16 = 0xffff;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ElfError {
@@ -126,6 +129,29 @@ pub struct SectionHeader {
     pub info: u32,
     pub alignment: u32,
     pub entry_size: u32,
+}
+
+/// Standard ELF32 symbol entry. The raw name bytes are retained because ELF
+/// string tables are byte strings and are not required to contain UTF-8.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Elf32Symbol {
+    pub name: Vec<u8>,
+    pub name_offset: u32,
+    pub value: u32,
+    pub size: u32,
+    pub info: u8,
+    pub other: u8,
+    pub section_index: u16,
+}
+
+impl Elf32Symbol {
+    pub fn binding(&self) -> u8 {
+        self.info >> 4
+    }
+
+    pub fn symbol_type(&self) -> u8 {
+        self.info & 0x0f
+    }
 }
 
 #[derive(Debug)]
@@ -251,6 +277,91 @@ impl<'a> Elf32File<'a> {
             "section payload",
         )?;
         Ok(&self.bytes[range])
+    }
+
+    /// Decode a standard ELF32 symbol table without applying relocations or
+    /// assigning loader semantics. Unknown symbol bindings/types are retained.
+    pub fn symbols(&self, index: usize) -> Result<Vec<Elf32Symbol>, ElfError> {
+        let section = self
+            .sections
+            .get(index)
+            .ok_or(ElfError::Invalid("symbol table section index"))?;
+        if section.section_type != SHT_SYMTAB && section.section_type != SHT_DYNSYM {
+            return Err(ElfError::Invalid("section is not a symbol table"));
+        }
+        if section.entry_size as usize != ELF32_SYMBOL_SIZE {
+            return Err(ElfError::Invalid("ELF32 symbol entry size"));
+        }
+        if section.size % section.entry_size != 0 {
+            return Err(ElfError::Invalid("symbol table size divisibility"));
+        }
+        let count = (section.size / section.entry_size) as usize;
+        if count == 0 {
+            return Err(ElfError::Invalid("empty symbol table"));
+        }
+        if section.info as usize > count {
+            return Err(ElfError::Invalid("symbol table sh_info"));
+        }
+
+        let strings_index = section.link as usize;
+        let strings_section = self
+            .sections
+            .get(strings_index)
+            .ok_or(ElfError::Invalid("symbol table string-table index"))?;
+        if strings_section.section_type != SHT_STRTAB {
+            return Err(ElfError::Invalid("symbol table string-table type"));
+        }
+        let strings = self.section_data(strings_index)?;
+        if strings.first() != Some(&0) {
+            return Err(ElfError::Invalid("symbol string table leading NUL"));
+        }
+        let table = self.section_data(index)?;
+        let mut symbols = Vec::with_capacity(count);
+        for (symbol_index, entry) in table.chunks_exact(ELF32_SYMBOL_SIZE).enumerate() {
+            let name_offset = u32_at(entry, 0)?;
+            let value = u32_at(entry, 4)?;
+            let size = u32_at(entry, 8)?;
+            let info = entry[12];
+            let other = entry[13];
+            let section_index = u16_at(entry, 14)?;
+
+            if symbol_index == 0
+                && (name_offset != 0
+                    || value != 0
+                    || size != 0
+                    || info != 0
+                    || other != 0
+                    || section_index != 0)
+            {
+                return Err(ElfError::Invalid("null symbol entry"));
+            }
+            if section_index == SHN_XINDEX {
+                return Err(ElfError::Invalid("SHN_XINDEX requires extended symbol indices"));
+            }
+            if section_index > 0
+                && section_index < SHN_LORESERVE
+                && section_index as usize >= self.sections.len()
+            {
+                return Err(ElfError::Invalid("symbol section index"));
+            }
+            let binding = info >> 4;
+            if (symbol_index < section.info as usize && binding != 0)
+                || (symbol_index >= section.info as usize && binding == 0)
+            {
+                return Err(ElfError::Invalid("symbol local/global ordering"));
+            }
+            let name = read_c_string_bytes(strings, name_offset)?;
+            symbols.push(Elf32Symbol {
+                name,
+                name_offset,
+                value,
+                size,
+                info,
+                other,
+                section_index,
+            });
+        }
+        Ok(symbols)
     }
 }
 
@@ -411,17 +522,22 @@ fn parse_programs(
     Ok(result)
 }
 
-fn read_c_string(table: &[u8], offset: u32) -> Result<String, ElfError> {
+fn read_c_string_bytes(table: &[u8], offset: u32) -> Result<Vec<u8>, ElfError> {
     let start = usize::try_from(offset).map_err(|_| ElfError::Invalid("string offset overflow"))?;
     if start >= table.len() {
-        return Err(ElfError::Invalid("section-name offset"));
+        return Err(ElfError::Invalid("string offset"));
     }
     let tail = &table[start..];
     let end = tail
         .iter()
         .position(|byte| *byte == 0)
-        .ok_or(ElfError::Invalid("unterminated section name"))?;
-    String::from_utf8(tail[..end].to_vec()).map_err(|_| ElfError::Invalid("non-UTF8 section name"))
+        .ok_or(ElfError::Invalid("unterminated string"))?;
+    Ok(tail[..end].to_vec())
+}
+
+fn read_c_string(table: &[u8], offset: u32) -> Result<String, ElfError> {
+    String::from_utf8(read_c_string_bytes(table, offset)?)
+        .map_err(|_| ElfError::Invalid("non-UTF8 section name"))
 }
 
 fn checked_range(
@@ -522,6 +638,75 @@ mod tests {
         bytes
     }
 
+    fn symbol_fixture() -> Vec<u8> {
+        let names = b"\\0.text\\0.symtab\\0.strtab\\0.shstrtab\\0";
+        let symbol_strings = b"\\0entry\\0";
+        let text_offset = ELF32_HEADER_SIZE;
+        let symtab_offset = text_offset + 4;
+        let strtab_offset = symtab_offset + 2 * ELF32_SYMBOL_SIZE;
+        let names_offset = strtab_offset + symbol_strings.len();
+        let shoff = (names_offset + names.len() + 3) & !3;
+        let mut bytes = vec![0u8; shoff + 5 * ELF32_SECTION_HEADER_SIZE];
+        bytes[..4].copy_from_slice(b"\\x7fELF");
+        bytes[4] = 1;
+        bytes[5] = 1;
+        bytes[6] = 1;
+        put16(&mut bytes, 16, 2);
+        put16(&mut bytes, 18, EM_AIE);
+        put32(&mut bytes, 20, 1);
+        put32(&mut bytes, 32, shoff as u32);
+        put32(&mut bytes, 36, EF_AIE_AIE2);
+        put16(&mut bytes, 40, ELF32_HEADER_SIZE as u16);
+        put16(&mut bytes, 46, ELF32_SECTION_HEADER_SIZE as u16);
+        put16(&mut bytes, 48, 5);
+        put16(&mut bytes, 50, 4);
+        bytes[text_offset..text_offset + 4].copy_from_slice(&[0x11, 0x22, 0x33, 0x44]);
+        bytes[strtab_offset..strtab_offset + symbol_strings.len()]
+            .copy_from_slice(symbol_strings);
+        bytes[names_offset..names_offset + names.len()].copy_from_slice(names);
+
+        let symbol = symtab_offset + ELF32_SYMBOL_SIZE;
+        put32(&mut bytes, symbol, 1); // "entry"
+        put32(&mut bytes, symbol + 4, 0x100);
+        put32(&mut bytes, symbol + 8, 4);
+        bytes[symbol + 12] = 0x12; // STB_GLOBAL | STT_FUNC
+        put16(&mut bytes, symbol + 14, 1); // .text
+
+        let table = shoff;
+        let text = table + ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bytes, text, 1);
+        put32(&mut bytes, text + 4, 1);
+        put32(&mut bytes, text + 8, 6);
+        put32(&mut bytes, text + 16, text_offset as u32);
+        put32(&mut bytes, text + 20, 4);
+        put32(&mut bytes, text + 32, 4);
+
+        let sym = table + 2 * ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bytes, sym, 7);
+        put32(&mut bytes, sym + 4, SHT_SYMTAB);
+        put32(&mut bytes, sym + 16, symtab_offset as u32);
+        put32(&mut bytes, sym + 20, (2 * ELF32_SYMBOL_SIZE) as u32);
+        put32(&mut bytes, sym + 24, 3);
+        put32(&mut bytes, sym + 28, 1);
+        put32(&mut bytes, sym + 32, 4);
+        put32(&mut bytes, sym + 36, ELF32_SYMBOL_SIZE as u32);
+
+        let strtab = table + 3 * ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bytes, strtab, 15);
+        put32(&mut bytes, strtab + 4, SHT_STRTAB);
+        put32(&mut bytes, strtab + 16, strtab_offset as u32);
+        put32(&mut bytes, strtab + 20, symbol_strings.len() as u32);
+        put32(&mut bytes, strtab + 32, 1);
+
+        let shstrtab = table + 4 * ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bytes, shstrtab, 23);
+        put32(&mut bytes, shstrtab + 4, SHT_STRTAB);
+        put32(&mut bytes, shstrtab + 16, names_offset as u32);
+        put32(&mut bytes, shstrtab + 20, names.len() as u32);
+        put32(&mut bytes, shstrtab + 32, 1);
+        bytes
+    }
+
     #[test]
     fn parses_aie2_elf32_and_reads_text() {
         let bytes = fixture();
@@ -608,6 +793,65 @@ mod tests {
             Err(ElfError::Invalid("symbol table sh_link target"))
         ));
     }
+    #[test]
+    fn decodes_standard_elf32_symbols() {
+        let bytes = symbol_fixture();
+        let elf = Elf32File::parse(&bytes).unwrap();
+        let symbols = elf.symbols(2).unwrap();
+        assert_eq!(symbols.len(), 2);
+        assert!(symbols[0].name.is_empty());
+        assert_eq!(symbols[1].name, b"entry");
+        assert_eq!(symbols[1].value, 0x100);
+        assert_eq!(symbols[1].size, 4);
+        assert_eq!(symbols[1].binding(), 1);
+        assert_eq!(symbols[1].symbol_type(), 2);
+        assert_eq!(symbols[1].section_index, 1);
+    }
+
+    #[test]
+    fn rejects_invalid_symbol_entry_size_and_name_offset() {
+        let mut bad_size = symbol_fixture();
+        let shoff = u32_at(&bad_size, 32).unwrap() as usize;
+        let sym = shoff + 2 * ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bad_size, sym + 36, 8);
+        let elf = Elf32File::parse(&bad_size).unwrap();
+        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("ELF32 symbol entry size"))));
+
+        let mut bad_name = symbol_fixture();
+        let shoff = u32_at(&bad_name, 32).unwrap() as usize;
+        let symtab = u32_at(&bad_name, shoff + 2 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
+        put32(&mut bad_name, symtab + ELF32_SYMBOL_SIZE, u32::MAX);
+        let elf = Elf32File::parse(&bad_name).unwrap();
+        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("string offset"))));
+    }
+
+    #[test]
+    fn rejects_invalid_symbol_section_indices_and_extended_indices() {
+        let mut bad_index = symbol_fixture();
+        let shoff = u32_at(&bad_index, 32).unwrap() as usize;
+        let symtab = u32_at(&bad_index, shoff + 2 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
+        put16(&mut bad_index, symtab + ELF32_SYMBOL_SIZE + 14, 9);
+        let elf = Elf32File::parse(&bad_index).unwrap();
+        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("symbol section index"))));
+
+        let mut extended = symbol_fixture();
+        let shoff = u32_at(&extended, 32).unwrap() as usize;
+        let symtab = u32_at(&extended, shoff + 2 * ELF32_SECTION_HEADER_SIZE + 16).unwrap() as usize;
+        put16(&mut extended, symtab + ELF32_SYMBOL_SIZE + 14, SHN_XINDEX);
+        let elf = Elf32File::parse(&extended).unwrap();
+        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("SHN_XINDEX requires extended symbol indices"))));
+    }
+
+    #[test]
+    fn rejects_symbol_local_global_boundary_errors() {
+        let mut bytes = symbol_fixture();
+        let shoff = u32_at(&bytes, 32).unwrap() as usize;
+        let sym = shoff + 2 * ELF32_SECTION_HEADER_SIZE;
+        put32(&mut bytes, sym + 28, 2); // Both entries claimed local.
+        let elf = Elf32File::parse(&bytes).unwrap();
+        assert!(matches!(elf.symbols(2), Err(ElfError::Invalid("symbol local/global ordering"))));
+    }
+
     #[test]
     fn rejects_extended_numbering_instead_of_guessing() {
         let mut bytes = fixture();
