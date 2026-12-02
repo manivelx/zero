@@ -339,7 +339,9 @@ impl<'a> Elf32File<'a> {
                 return Err(ElfError::Invalid("null symbol entry"));
             }
             if section_index == SHN_XINDEX {
-                return Err(ElfError::Invalid("SHN_XINDEX requires extended symbol indices"));
+                return Err(ElfError::Invalid(
+                    "SHN_XINDEX requires extended symbol indices",
+                ));
             }
             if section_index > 0
                 && section_index < SHN_LORESERVE
@@ -664,8 +666,7 @@ mod tests {
         put16(&mut bytes, 48, 5);
         put16(&mut bytes, 50, 4);
         bytes[text_offset..text_offset + 4].copy_from_slice(&[0x11, 0x22, 0x33, 0x44]);
-        bytes[strtab_offset..strtab_offset + symbol_strings.len()]
-            .copy_from_slice(symbol_strings);
+        bytes[strtab_offset..strtab_offset + symbol_strings.len()].copy_from_slice(symbol_strings);
         bytes[names_offset..names_offset + names.len()].copy_from_slice(names);
 
         let symbol = symtab_offset + ELF32_SYMBOL_SIZE;
