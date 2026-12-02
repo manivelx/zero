@@ -50,9 +50,30 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     for (index, section) in elf.sections().iter().enumerate() {
         println!(
-            "section[{index}] {:<24} type={:#010x} offset={:#010x} size={:#010x} flags={:#010x}",
-            section.name, section.section_type, section.offset, section.size, section.flags
+            "section[{index}] {:<24} type={:#010x} addr={:#010x} offset={:#010x} size={:#010x} flags={:#010x} link={} info={} align={:#x} entsize={:#x}",
+            section.name, section.section_type, section.address, section.offset,
+            section.size, section.flags, section.link, section.info,
+            section.alignment, section.entry_size
         );
+    }
+
+    for (index, section) in elf.sections().iter().enumerate() {
+        if section.section_type == 2 || section.section_type == 11 {
+            let symbols = elf.symbols(index)?;
+            println!("symbol table section[{index}] {}: {} entries", section.name, symbols.len());
+            for (symbol_index, symbol) in symbols.iter().enumerate() {
+                println!(
+                    "  symbol[{symbol_index}] name={:?} value={:#010x} size={:#x} bind={} type={} other={:#x} shndx={:#06x}",
+                    String::from_utf8_lossy(&symbol.name),
+                    symbol.value,
+                    symbol.size,
+                    symbol.binding(),
+                    symbol.symbol_type(),
+                    symbol.other,
+                    symbol.section_index
+                );
+            }
+        }
     }
 
     println!("Structural ELF32/AIE2 checks: PASS");
