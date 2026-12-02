@@ -536,3 +536,15 @@ Not yet verified:
 - Successful NPU1 compile-only output or raw PDI generation.
 
 Next action: verify the native compiler version and backend list, resolve the harness's expected IREE prefix, then run `--probe-only`. This external C/C++/Python toolchain remains isolated research-only and is not approved for ZERO production. No device or firmware operation is authorized by this progress update.
+
+## Phoenix NPU1 external compiler research — 2026-12-02
+
+- [x] Native IREE compiler installed in isolated lab; `--version` executed successfully and backend list includes `amd-aie`. **Owner evidence:** compiler reports LLVM 23.0.0git; IREE version string is unknown.
+- [x] Peano toolchain and metadata verified: `19.0.0.2025052701+31d2aa6e`.
+- [x] ZERO Phoenix harness v2 preflight passed with enforced pins; all 16 compiler flags/enumerated values present.
+- [x] CPU-only Phoenix NPU1 compile-only experiment passed: static BF16 64x64x64, target `npu1_4col`, AMDXDNA HAL, Peano, Chess/uKernels disabled; `iree-compile` exit 0.
+- [x] Compiler emitted 16 AIE2 core ELF files, CDO data, BIF, PDI and VMFB; output bundle and SHA-256 manifest retained under `~/Downloads/zero-npu-lab/phoenix/output-compile/`.
+- [ ] **PDI artifact inspection pending:** independently inspect PDI/BIF/CDO relationship, ELF headers/architecture, hashes and artifact classification.
+- [ ] Firmware/driver acceptance and hardware execution remain untested and are not implied by compilation.
+
+**Evidence boundary:** no runtime/device command, ioctl, BO/HWCTX, firmware load, command submission or inference was invoked. Third-party compiler stack remains research-only; ZERO production remains Rust-only.
