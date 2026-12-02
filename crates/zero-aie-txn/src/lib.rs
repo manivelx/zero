@@ -411,34 +411,57 @@ mod tests {
         let parsed = TxnStream::parse(&bytes).expect("synthetic TXN subset should parse");
         assert_eq!(parsed.header.operation_count, 5);
         assert_eq!(parsed.operations.len(), 5);
-        assert_eq!(parsed.operations[0], TxnOperation::Write { address: 0x1000, value: 0xfeed_beef });
-        assert_eq!(parsed.operations[1], TxnOperation::BlockWrite {
-            tile_coordinates: 0x0000_0201,
-            address: 0x1d000,
-            payload: &[0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55],
-        });
-        assert_eq!(parsed.operations[2], TxnOperation::MaskWrite {
-            address: 0x2000,
-            value: 0xa5a5_5a5a,
-            mask: 0xffff_0000,
-        });
-        assert_eq!(parsed.operations[3], TxnOperation::Tct {
-            coordinates: 0x0002_0100,
-            route: 0x0304_0500,
-        });
-        assert_eq!(parsed.operations[4], TxnOperation::DdrPatch {
-            action: 0,
-            register_address: 0x3000,
-            argument_index: 7,
-            argument_plus: 0x0123_4567_89ab_cdef,
-        });
+        assert_eq!(
+            parsed.operations[0],
+            TxnOperation::Write {
+                address: 0x1000,
+                value: 0xfeed_beef
+            }
+        );
+        assert_eq!(
+            parsed.operations[1],
+            TxnOperation::BlockWrite {
+                tile_coordinates: 0x0000_0201,
+                address: 0x1d000,
+                payload: &[0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55],
+            }
+        );
+        assert_eq!(
+            parsed.operations[2],
+            TxnOperation::MaskWrite {
+                address: 0x2000,
+                value: 0xa5a5_5a5a,
+                mask: 0xffff_0000,
+            }
+        );
+        assert_eq!(
+            parsed.operations[3],
+            TxnOperation::Tct {
+                coordinates: 0x0002_0100,
+                route: 0x0304_0500,
+            }
+        );
+        assert_eq!(
+            parsed.operations[4],
+            TxnOperation::DdrPatch {
+                action: 0,
+                register_address: 0x3000,
+                argument_index: 7,
+                argument_plus: 0x0123_4567_89ab_cdef,
+            }
+        );
     }
 
     #[test]
     fn rejects_unknown_opcode_even_when_low_byte_is_known() {
-        let mut bytes = header(1, 20);
-        push_word(&mut bytes, 0x0001_0000);
-        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::UnsupportedOpcode { .. })));
+        let mut bytes = header(1, 32);
+        for word in [0x0001_0000, 0, 0, 0] {
+            push_word(&mut bytes, word);
+        }
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::UnsupportedOpcode { .. })
+        ));
     }
 
     #[test]
@@ -453,28 +476,40 @@ mod tests {
         let mut bytes = fixture_subset();
         let declared_size = (bytes.len() as u32) - 1;
         bytes[12..16].copy_from_slice(&declared_size.to_le_bytes());
-        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidHeader("declared total size"))));
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::InvalidHeader("declared total size"))
+        ));
     }
 
     #[test]
     fn rejects_count_mismatch_and_trailing_bytes() {
         let mut bytes = fixture_subset();
         bytes[8..12].copy_from_slice(&4u32.to_le_bytes());
-        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::TrailingBytes { .. })));
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::TrailingBytes { .. })
+        ));
     }
 
     #[test]
     fn rejects_fixed_record_size_mismatch() {
         let mut bytes = fixture_subset();
         bytes[16 + 20..16 + 24].copy_from_slice(&20u32.to_le_bytes());
-        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidRecordSize { .. })));
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::InvalidRecordSize { .. })
+        ));
     }
 
     #[test]
     fn rejects_nonzero_source_reserved_fields() {
         let mut bytes = fixture_subset();
         bytes[16 + 4..16 + 8].copy_from_slice(&1u32.to_le_bytes());
-        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidRecord { .. })));
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::InvalidRecord { .. })
+        ));
     }
 
     #[test]
