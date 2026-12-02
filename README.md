@@ -61,18 +61,18 @@ The default mode reads PCI sysfs and performs no ioctl. To query AIE metadata:
 cargo run -p zero-npu-probe -- --allow-transient-npu-resume
 ```
 
-The opt-in query may temporarily resume the NPU through the kernel power-management path. It does not create buffers or hardware contexts, submit commands, change power policy, or prove inference. The probe has not yet been compiled or run on the target machine.
+The opt-in query may temporarily resume the NPU through the kernel power-management path. It does not create buffers or hardware contexts, submit commands, change power policy, or prove inference. The Rust probe was compiled and run on the target machine (2026-12-01). Its sysfs-only mode passed, and the explicitly opted-in AIE metadata GET_INFO query returned NPU1 metadata. This query may transiently resume the NPU; it did not create buffers or contexts, submit commands, or prove inference.
 
 ## Development status
 
-P0 — Rust/XDNA feasibility is in progress. The current XRT C API is not sufficient for the inspected MLIR_AIE overlay flow; direct Rust ioctl feasibility is now the next source-research task. No NPU inference has been demonstrated on the target machine. Driver binding, device-node presence and runtime enumeration are not acceptance proof.
+P0 — Rust/XDNA feasibility remains in progress. Direct Rust ioctl source research is structurally plausible, but no NPU command execution or inference has been demonstrated. Phoenix CDO/PDI research has identified Bootgen's decode/re-encode merge path and an unresolved 773-word payload reduction; see the dedicated research report. Driver binding, device-node presence, metadata query and compile-only PDI generation are not acceptance proof.
 
 The active engineering branch is `development`.
 
 - [Development plan](docs/development/PLAN.md)
 - [Live development checklist](docs/development/CHECKLIST.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [NPU research ledger](docs/NPU-RESEARCH.md)
+- [NPU research ledger](docs/NPU-RESEARCH.md)\n- [Phoenix CDO/PDI/Bootgen investigation](docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
 - [XRT C API feasibility report](docs/research/RUST-XRT-C-API-FEASIBILITY.md)
 - [amdxdna 6.18.65 ABI map](docs/research/AMDXDNA-6.18.65-ABI-MAP.md)
 - [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
