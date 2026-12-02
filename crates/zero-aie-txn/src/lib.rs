@@ -1,0 +1,507 @@
+#![forbid(unsafe_code)]
+
+//! Bounded, read-only decoding of the Phoenix AIE2 TXN v0.1 subset for which
+//! record layouts are grounded in the pinned MLIR-AIE TxnEncoding.h builders.
+//!
+//! This parser is deliberately not a firmware validator, transaction writer,
+//! command submitter, or generic ERT ctrlcode parser. Unknown opcodes and
+//! unsupported versions fail closed. Opaque payloads remain borrowed bytes.
+
+use std::{error::Error, fmt};
+
+pub const TXN_HEADER_SIZE: usize = 16;
+pub const TXN_MAJOR: u8 = 0;
+pub const TXN_MINOR: u8 = 1;
+pub const TXN_DEVICE_GENERATION: u8 = 3;
+
+const OP_WRITE: u32 = 0;
+const OP_BLOCKWRITE: u32 = 1;
+const OP_MASKWRITE: u32 = 3;
+const OP_TCT: u32 = 128;
+const OP_DDR_PATCH: u32 = 129;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TxnError {
+    Truncated {
+        record_index: Option<usize>,
+        offset: usize,
+        needed: usize,
+        file_size: usize,
+    },
+    InvalidHeader(&'static str),
+    UnsupportedVersion {
+        major: u8,
+        minor: u8,
+        device_generation: u8,
+    },
+    UnsupportedOpcode {
+        record_index: usize,
+        offset: usize,
+        opcode_word: u32,
+    },
+    InvalidRecord {
+        record_index: usize,
+        field: &'static str,
+        value: u32,
+    },
+    InvalidRecordSize {
+        record_index: usize,
+        expected: usize,
+        actual: u32,
+    },
+    TrailingBytes {
+        offset: usize,
+        file_size: usize,
+    },
+}
+
+impl fmt::Display for TxnError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Truncated { record_index, offset, needed, file_size } => {
+                if let Some(index) = record_index {
+                    write!(f, "truncated TXN record {index}: {offset}+{needed} exceeds {file_size}")
+                } else {
+                    write!(f, "truncated TXN header: {offset}+{needed} exceeds {file_size}")
+                }
+            }
+            Self::InvalidHeader(field) => write!(f, "invalid TXN header {field}"),
+            Self::UnsupportedVersion { major, minor, device_generation } => write!(
+                f,
+                "unsupported TXN target/version: devGen={device_generation}, version={major}.{minor}"
+            ),
+            Self::UnsupportedOpcode { record_index, offset, opcode_word } => write!(
+                f,
+                "unsupported TXN opcode word {opcode_word:#010x} at record {record_index}, offset {offset:#x}"
+            ),
+            Self::InvalidRecord { record_index, field, value } => write!(
+                f,
+                "invalid TXN record {record_index} field {field}: {value:#010x}"
+            ),
+            Self::InvalidRecordSize { record_index, expected, actual } => write!(
+                f,
+                "invalid TXN record {record_index} size: expected {expected} bytes, got {actual}"
+            ),
+            Self::TrailingBytes { offset, file_size } => write!(
+                f,
+                "TXN stream ended at {offset}, but file size is {file_size}"
+            ),
+        }
+    }
+}
+impl Error for TxnError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TxnHeader {
+    pub rows: u8,
+    pub device_generation: u8,
+    pub minor: u8,
+    pub major: u8,
+    pub memory_tile_rows: u8,
+    pub columns: u8,
+    pub operation_count: u32,
+    pub total_size: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TxnOperation<'a> {
+    /// Source-defined 24-byte WRITE32 record.
+    Write { address: u32, value: u32 },
+    /// BLOCKWRITE payload is retained verbatim; tile/address semantics are not inferred.
+    BlockWrite { tile_coordinates: u32, address: u32, payload: &'a [u8] },
+    /// Source-defined 28-byte MASKWRITE32 record.
+    MaskWrite { address: u32, value: u32, mask: u32 },
+    /// Packed TCT fields are retained raw pending an independently sourced semantic decoder.
+    Tct { coordinates: u32, route: u32 },
+    /// DDR patch action and arguments are retained; firmware effects are not interpreted.
+    DdrPatch {
+        action: u32,
+        register_address: u32,
+        argument_index: u32,
+        argument_plus: u64,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TxnStream<'a> {
+    pub header: TxnHeader,
+    pub operations: Vec<TxnOperation<'a>>,
+}
+
+impl<'a> TxnStream<'a> {
+    /// Parse exactly the supported Phoenix TXN v0.1 record subset.
+    ///
+    /// The header's declared byte size and operation count must match the
+    /// supplied slice exactly. Unsupported opcodes/versions are rejected.
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, TxnError> {
+        if bytes.len() < TXN_HEADER_SIZE {
+            return Err(TxnError::Truncated {
+                record_index: None,
+                offset: 0,
+                needed: TXN_HEADER_SIZE,
+                file_size: bytes.len(),
+            });
+        }
+
+        let word0 = read_word(bytes, 0, None)?;
+        let word1 = read_word(bytes, 4, None)?;
+        let operation_count = read_word(bytes, 8, None)?;
+        let total_size = read_word(bytes, 12, None)?;
+
+        let header = TxnHeader {
+            rows: (word0 >> 24) as u8,
+            device_generation: (word0 >> 16) as u8,
+            minor: (word0 >> 8) as u8,
+            major: word0 as u8,
+            memory_tile_rows: (word1 >> 8) as u8,
+            columns: word1 as u8,
+            operation_count,
+            total_size,
+        };
+
+        if header.major != TXN_MAJOR
+            || header.minor != TXN_MINOR
+            || header.device_generation != TXN_DEVICE_GENERATION
+        {
+            return Err(TxnError::UnsupportedVersion {
+                major: header.major,
+                minor: header.minor,
+                device_generation: header.device_generation,
+            });
+        }
+        if word1 & 0xffff_0000 != 0 {
+            return Err(TxnError::InvalidHeader("reserved geometry bits"));
+        }
+        if header.rows == 0 || header.columns == 0 || header.memory_tile_rows > header.rows {
+            return Err(TxnError::InvalidHeader("geometry"));
+        }
+        if usize::try_from(total_size).ok() != Some(bytes.len()) {
+            return Err(TxnError::InvalidHeader("declared total size"));
+        }
+
+        let remaining = bytes.len() - TXN_HEADER_SIZE;
+        let maximum_records = remaining / 16;
+        let count = usize::try_from(operation_count)
+            .map_err(|_| TxnError::InvalidHeader("operation count"))?;
+        if count > maximum_records {
+            return Err(TxnError::InvalidHeader("operation count exceeds minimum record capacity"));
+        }
+
+        let mut operations = Vec::with_capacity(count);
+        let mut offset = TXN_HEADER_SIZE;
+
+        for record_index in 0..count {
+            let opcode_word = read_word(bytes, offset, Some(record_index))?;
+            let operation = match opcode_word {
+                OP_WRITE => {
+                    require_record(bytes, offset, 24, record_index)?;
+                    expect_zero(bytes, offset + 4, record_index, "WRITE reserved word 1")?;
+                    expect_zero(bytes, offset + 12, record_index, "WRITE reserved word 3")?;
+                    let size = read_word(bytes, offset + 20, Some(record_index))?;
+                    check_fixed_size(record_index, 24, size)?;
+                    let value = TxnOperation::Write {
+                        address: read_word(bytes, offset + 8, Some(record_index))?,
+                        value: read_word(bytes, offset + 16, Some(record_index))?,
+                    };
+                    offset += 24;
+                    value
+                }
+                OP_BLOCKWRITE => {
+                    require_record(bytes, offset, 16, record_index)?;
+                    let size = read_word(bytes, offset + 12, Some(record_index))?;
+                    if size < 16 || size % 4 != 0 {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "BLOCKWRITE size (must be >=16 and divisible by 4)",
+                            value: size,
+                        });
+                    }
+                    let record_size = usize::try_from(size)
+                        .map_err(|_| TxnError::InvalidRecord {
+                            record_index,
+                            field: "BLOCKWRITE size conversion",
+                            value: size,
+                        })?;
+                    require_record(bytes, offset, record_size, record_index)?;
+                    let payload_start = offset + 16;
+                    let payload_end = offset + record_size;
+                    let value = TxnOperation::BlockWrite {
+                        tile_coordinates: read_word(bytes, offset + 4, Some(record_index))?,
+                        address: read_word(bytes, offset + 8, Some(record_index))?,
+                        payload: &bytes[payload_start..payload_end],
+                    };
+                    offset = payload_end;
+                    value
+                }
+                OP_MASKWRITE => {
+                    require_record(bytes, offset, 28, record_index)?;
+                    expect_zero(bytes, offset + 4, record_index, "MASKWRITE reserved word 1")?;
+                    expect_zero(bytes, offset + 12, record_index, "MASKWRITE reserved word 3")?;
+                    let size = read_word(bytes, offset + 24, Some(record_index))?;
+                    check_fixed_size(record_index, 28, size)?;
+                    let value = TxnOperation::MaskWrite {
+                        address: read_word(bytes, offset + 8, Some(record_index))?,
+                        value: read_word(bytes, offset + 16, Some(record_index))?,
+                        mask: read_word(bytes, offset + 20, Some(record_index))?,
+                    };
+                    offset += 28;
+                    value
+                }
+                OP_TCT => {
+                    require_record(bytes, offset, 16, record_index)?;
+                    let size = read_word(bytes, offset + 4, Some(record_index))?;
+                    check_fixed_size(record_index, 16, size)?;
+                    let route = read_word(bytes, offset + 12, Some(record_index))?;
+                    if route & 0xff != 0 {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "TCT route reserved low byte",
+                            value: route,
+                        });
+                    }
+                    let value = TxnOperation::Tct {
+                        coordinates: read_word(bytes, offset + 8, Some(record_index))?,
+                        route,
+                    };
+                    offset += 16;
+                    value
+                }
+                OP_DDR_PATCH => {
+                    require_record(bytes, offset, 48, record_index)?;
+                    let size = read_word(bytes, offset + 4, Some(record_index))?;
+                    check_fixed_size(record_index, 48, size)?;
+                    for (word_index, field) in [
+                        (2usize, "DDR_PATCH reserved word 2"),
+                        (3, "DDR_PATCH reserved word 3"),
+                        (4, "DDR_PATCH reserved word 4"),
+                        (7, "DDR_PATCH reserved word 7"),
+                        (9, "DDR_PATCH reserved word 9"),
+                    ] {
+                        expect_zero(bytes, offset + word_index * 4, record_index, field)?;
+                    }
+                    let low = read_word(bytes, offset + 40, Some(record_index))? as u64;
+                    let high = read_word(bytes, offset + 44, Some(record_index))? as u64;
+                    let value = TxnOperation::DdrPatch {
+                        action: read_word(bytes, offset + 20, Some(record_index))?,
+                        register_address: read_word(bytes, offset + 24, Some(record_index))?,
+                        argument_index: read_word(bytes, offset + 32, Some(record_index))?,
+                        argument_plus: low | (high << 32),
+                    };
+                    offset += 48;
+                    value
+                }
+                _ => {
+                    return Err(TxnError::UnsupportedOpcode {
+                        record_index,
+                        offset,
+                        opcode_word,
+                    });
+                }
+            };
+            operations.push(operation);
+        }
+
+        if offset != bytes.len() {
+            return Err(TxnError::TrailingBytes {
+                offset,
+                file_size: bytes.len(),
+            });
+        }
+
+        Ok(Self { header, operations })
+    }
+}
+
+fn read_word(bytes: &[u8], offset: usize, record_index: Option<usize>) -> Result<u32, TxnError> {
+    let end = offset.checked_add(4).ok_or(TxnError::Truncated {
+        record_index,
+        offset,
+        needed: 4,
+        file_size: bytes.len(),
+    })?;
+    let slice = bytes.get(offset..end).ok_or(TxnError::Truncated {
+        record_index,
+        offset,
+        needed: 4,
+        file_size: bytes.len(),
+    })?;
+    Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+fn require_record(bytes: &[u8], offset: usize, size: usize, record_index: usize) -> Result<(), TxnError> {
+    let end = offset.checked_add(size).ok_or(TxnError::Truncated {
+        record_index: Some(record_index),
+        offset,
+        needed: size,
+        file_size: bytes.len(),
+    })?;
+    if end > bytes.len() {
+        return Err(TxnError::Truncated {
+            record_index: Some(record_index),
+            offset,
+            needed: size,
+            file_size: bytes.len(),
+        });
+    }
+    Ok(())
+}
+
+fn expect_zero(bytes: &[u8], offset: usize, record_index: usize, field: &'static str) -> Result<(), TxnError> {
+    let value = read_word(bytes, offset, Some(record_index))?;
+    if value != 0 {
+        return Err(TxnError::InvalidRecord { record_index, field, value });
+    }
+    Ok(())
+}
+
+fn check_fixed_size(record_index: usize, expected: usize, actual: u32) -> Result<(), TxnError> {
+    if actual as u64 != expected as u64 {
+        return Err(TxnError::InvalidRecordSize { record_index, expected, actual });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn push_word(bytes: &mut Vec<u8>, word: u32) {
+        bytes.extend_from_slice(&word.to_le_bytes());
+    }
+
+    fn header(operation_count: u32, total_size: usize) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        // rows=6, devGen=3, minor=1, major=0; memtile rows=1, columns=4.
+        push_word(&mut bytes, 0x0603_0100);
+        push_word(&mut bytes, 0x0000_0104);
+        push_word(&mut bytes, operation_count);
+        push_word(&mut bytes, total_size as u32);
+        bytes
+    }
+
+    fn fixture_subset() -> Vec<u8> {
+        let mut bytes = header(5, 16 + 24 + 24 + 28 + 16 + 48);
+
+        // WRITE32
+        for word in [0, 0, 0x1000, 0, 0xfeed_beef, 24] {
+            push_word(&mut bytes, word);
+        }
+        // BLOCKWRITE: four-word header plus two opaque payload words.
+        for word in [1, 0x0000_0201, 0x1d000, 24, 0x1122_3344, 0x5566_7788] {
+            push_word(&mut bytes, word);
+        }
+        // MASKWRITE32
+        for word in [3, 0, 0x2000, 0, 0xa5a5_5a5a, 0xffff_0000, 28] {
+            push_word(&mut bytes, word);
+        }
+        // TCT sync; packed fields remain opaque.
+        for word in [128, 16, 0x0002_0100, 0x0304_0500] {
+            push_word(&mut bytes, word);
+        }
+        // DDR_PATCH (action is data, not a reserved field).
+        for word in [129, 48, 0, 0, 0, 0, 0x3000, 0, 7, 0, 0x89ab_cdef, 0x0123_4567] {
+            push_word(&mut bytes, word);
+        }
+        bytes
+    }
+
+    #[test]
+    fn parses_all_five_source_backed_record_encodings() {
+        let bytes = fixture_subset();
+        let parsed = TxnStream::parse(&bytes).expect("synthetic TXN subset should parse");
+        assert_eq!(parsed.header.operation_count, 5);
+        assert_eq!(parsed.operations.len(), 5);
+        assert_eq!(parsed.operations[0], TxnOperation::Write { address: 0x1000, value: 0xfeed_beef });
+        assert_eq!(parsed.operations[1], TxnOperation::BlockWrite {
+            tile_coordinates: 0x0000_0201,
+            address: 0x1d000,
+            payload: &[0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55],
+        });
+        assert_eq!(parsed.operations[2], TxnOperation::MaskWrite {
+            address: 0x2000,
+            value: 0xa5a5_5a5a,
+            mask: 0xffff_0000,
+        });
+        assert_eq!(parsed.operations[3], TxnOperation::Tct {
+            coordinates: 0x0002_0100,
+            route: 0x0304_0500,
+        });
+        assert_eq!(parsed.operations[4], TxnOperation::DdrPatch {
+            action: 0,
+            register_address: 0x3000,
+            argument_index: 7,
+            argument_plus: 0x0123_4567_89ab_cdef,
+        });
+    }
+
+    #[test]
+    fn rejects_unknown_opcode_even_when_low_byte_is_known() {
+        let mut bytes = header(1, 20);
+        push_word(&mut bytes, 0x0001_0000);
+        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::UnsupportedOpcode { .. })));
+    }
+
+    #[test]
+    fn rejects_unsupported_version_and_generation() {
+        let mut bytes = fixture_subset();
+        bytes[2] = 4;
+        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::UnsupportedVersion { .. })));
+    }
+
+    #[test]
+    fn rejects_declared_size_mismatch() {
+        let mut bytes = fixture_subset();
+        bytes[12..16].copy_from_slice(&((bytes.len() as u32) - 1).to_le_bytes());
+        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidHeader("declared total size"))));
+    }
+
+    #[test]
+    fn rejects_count_mismatch_and_trailing_bytes() {
+        let mut bytes = fixture_subset();
+        bytes[8..12].copy_from_slice(&4u32.to_le_bytes());
+        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::TrailingBytes { .. })));
+    }
+
+    #[test]
+    fn rejects_fixed_record_size_mismatch() {
+        let mut bytes = fixture_subset();
+        bytes[16 + 20..16 + 24].copy_from_slice(&20u32.to_le_bytes());
+        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidRecordSize { .. })));
+    }
+
+    #[test]
+    fn rejects_nonzero_source_reserved_fields() {
+        let mut bytes = fixture_subset();
+        bytes[16 + 4..16 + 8].copy_from_slice(&1u32.to_le_bytes());
+        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidRecord { .. })));
+    }
+
+    #[test]
+    fn rejects_truncated_blockwrite_payload() {
+        let mut bytes = header(1, 20);
+        for word in [1, 0, 0x1d000, 24] {
+            push_word(&mut bytes, word);
+        }
+        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::Truncated { .. })));
+    }
+
+    #[test]
+    fn rejects_misaligned_or_short_blockwrite_size() {
+        for size in [12u32, 18u32] {
+            let mut bytes = header(1, 16 + 16);
+            for word in [1, 0, 0x1d000, size] {
+                push_word(&mut bytes, word);
+            }
+            assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidRecord { .. })));
+        }
+    }
+
+    #[test]
+    fn rejects_nonzero_tct_reserved_low_byte() {
+        let mut bytes = header(1, 32);
+        for word in [128, 16, 0, 1] {
+            push_word(&mut bytes, word);
+        }
+        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidRecord { .. })));
+    }
+}
