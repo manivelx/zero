@@ -484,3 +484,14 @@ Structural fixture and symbol-table verification are complete locally: 22 worksp
 
 - **Updated next step after owner walk:** implement a bounded Rust-only read-only decoder for only the observed WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH encodings. Reject unsupported opcodes and ambiguous fields; validate exact header count/size, record boundaries, and source-grounded reserved fields. The real 4,208-byte fixture still needs to be available to the Rust test environment before claiming Rust-parser fixture validation. No hardware test is required or authorized for this step.
 
+
+
+## 2026-12-02 — Phoenix TXN reader verification closed
+
+- **Branch / code under test:** `development`, TXN reader at `668119e03159f9f3e792a5ee30c10fba0814c504`; owner pulled the commit successfully.
+- **Formatting:** `cargo fmt --all -- --check` PASS.
+- **Real fixture:** `cargo run -p zero-aie-txn --example inspect-txn -- ~/Downloads/zero-npu-lab/bonsai-q1-3072x5120.bin` PASS; 112/112 operations, exact 4,208/4,208-byte EOF, histogram WRITE 32 / BLOCKWRITE 32 / MASKWRITE 8 / TCT 8 / DDR_PATCH 32.
+- **Earlier owner suite:** workspace tests 32/32, Clippy (`-D warnings`), Rust-only policy and all shell `bash -n` checks PASS.
+- **Evidence boundary:** structural subset only; no semantic/firmware acceptance, hardware command, BO/HWCTX, firmware load, dispatch or inference.
+- **CI:** GitHub combined status query for `668119e` returned no status entries; CI remains unconfirmed.
+- **Stage:** bounded read-only TXN v0.1 parser closed. Next research task is the unresolved NPU1 overlay CDO/PDI/container producer-to-kernel-consumer contract and byte-fixture discovery. No parser implementation until immutable byte fixtures and source-grounded schemas are available.
