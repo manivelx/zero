@@ -512,7 +512,7 @@ For the six processor-specific entries, `p_vaddr=p_paddr=p_memsz=p_flags=p_align
 1. The six custom segment type values are not an accidental property of one test artifact; they recur unchanged in an independently pinned IREE AMD-AIE AIE2/NPU1 fixture.
 2. The seven vendor section records (including both `.tctmemtab` variants) and the six custom program-header records are stable structural features across two independent compiler/runtime fixture sources, while payload sizes and bytes vary.
 3. The IREE host test passes this second ELF through `XAie_LoadElf` and checks the generated CDO output. This is stronger consumer context than a standalone disassembly listing, but it remains host-side test behavior.
-4. The first fixture's pinned aie-codegen loader source documents handling of `PT_LOAD`, `PT_FILLSEGMENTS` and generic skip behavior. The IREE fixture's call site is confirmed, but the exact linked XAie loader revision for this separate IREE build was not independently proven here; do not automatically transfer every implementation detail across versions.
+4. The first fixture's pinned aie-codegen loader handles `PT_LOAD`, `PT_FILLSEGMENTS` and generic skip behavior. The IREE repository's exact `third_party/aie-rt` submodule commit is also pinned and its loader source is inspected separately: that implementation processes only `PT_LOAD` program headers. Do not conflate the two implementations; their behavior differs for `PT_FILLSEGMENTS`.
 
 **Evidence boundary and decision**
 
@@ -528,3 +528,54 @@ Sources:
 - Original MLIR-AIE fixture: https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts_elfs/core_0_2.elf
 
 **Next step:** run ZERO's existing `zero-aie-elf` inspector against the second fixture locally, compare all 13 section headers and 8 program headers against the raw-byte inventory above, then retain the two files as external pinned fixtures (do not copy third-party binaries into ZERO without a separate licence/provenance decision). Further research should focus on the firmware/driver consumer and CDO/PDI/TXN payload schemas, not searching for another per-core ELF.
+
+
+### 10.11 Exact IREE-pinned aie-rt loader for the second fixture — 2026-12-02
+
+The second fixture's loader dependency is now pinned rather than inferred from the generic `XAie_LoadElf` symbol.
+
+**Submodule provenance**
+
+- Parent repository: `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`.
+- Parent `.gitmodules` declares `third_party/aie-rt` as the Xilinx aie-rt dependency.
+- The parent commit's Git tree records the submodule gitlink at `third_party/aie-rt` as commit `a6196ebd905ceaf92cabc2e594017fa11b9e4323`.
+- Loader source: `Xilinx/aie-rt@a6196ebd905ceaf92cabc2e594017fa11b9e4323/driver/src/core/xaie_elfloader.c`, blob SHA `f680dfe48a999aa2853a33bfc9ad7d091696c638`.
+- Loader header: `driver/src/core/xaie_elfloader.h`, blob SHA `b8d7f39510fb8a078b1629f0dd0f8a0bdd71c0be`.
+
+**Observed loader behavior**
+
+The pinned `_XAie_LoadElfFromMem` iterates `e_phnum` program headers. Its only program-header dispatch branch is:
+
+- If `p_type == PT_LOAD`, it selects the segment bytes at `p_offset` and passes the record to `_XAie_WriteProgramSection`.
+- There is no `else` branch that processes the other program-header types. All non-`PT_LOAD` entries are ignored by this iteration.
+- This revision does not define or handle the `PT_FILLSEGMENTS = 0x70123463` extension found in the separately pinned aie-codegen loader implementation.
+
+The public `XAie_LoadElf` entry point calls `XAie_LoadElfPartial`, which reads the ELF file and passes the complete buffer into `_XAie_LoadElfFromMem`. The IREE host test's `XAie_LoadElf(&deviceModel.devInst, tile02, elfPath.c_str(), false)` call therefore reaches this exact loader path in the IREE dependency graph.
+
+For the second `pi.elf` fixture, the two `PT_LOAD` records are processed by this loader. Its six processor-specific records (`0x70123457`, `0x70123456`, `0x70123458`, `0x70123459`, `0x70123461`, `0x70123466`) do not enter the only handled branch and are not written to tile program/data memory by this implementation. The loader walks program headers; it does not separately decode the corresponding vendor section payloads.
+
+**Comparison of the two pinned host-loader implementations**
+
+| Consumer implementation | Exact source pin | Program-header behavior |
+|---|---|---|
+| aie-codegen loader used by pinned MLIR-AIE | `Xilinx/aie-codegen@3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf` | Handles `PT_LOAD` and `PT_FILLSEGMENTS=0x70123463`; generic skip for other types |
+| aie-rt loader pinned by IREE AMD-AIE | `Xilinx/aie-rt@a6196ebd905ceaf92cabc2e594017fa11b9e4323` | Handles `PT_LOAD` only; other program-header types are not processed |
+
+This independent consumer trace corroborates that the six custom program-header entries in both Phoenix fixtures are metadata records rather than tile-memory load segments for these two host-side XAie loader implementations. It still does not establish that all metadata is globally unused: the IREE linker script deliberately retains output sections for several TCT/Chess metadata names, and another compiler, host tool, packaging step or firmware component may consume them outside this ELF-to-tile-memory loader loop.
+
+**Evidence boundary**
+
+- The second fixture's IREE host test and exact aie-rt submodule revision are both pinned.
+- The loader's `PT_LOAD`-only dispatch is source-inspected, not inferred from output.
+- The result is specific to this aie-rt revision and this host-side loader.
+- Phoenix NPU firmware, Linux `amdxdna`, firmware 1.5.2.380 and any other metadata consumers remain unproven.
+- No NPU hardware execution or firmware acceptance test was run.
+
+Sources:
+- IREE parent submodule declaration: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/.gitmodules
+- IREE pinned aie-rt gitlink: https://github.com/nod-ai/iree-amd-aie/tree/fddfec1be6ceefbdb890079d957947dfa1fe0848/third_party/aie-rt
+- Exact pinned aie-rt loader: https://github.com/Xilinx/aie-rt/blob/a6196ebd905ceaf92cabc2e594017fa11b9e4323/driver/src/core/xaie_elfloader.c
+- Exact pinned loader header: https://github.com/Xilinx/aie-rt/blob/a6196ebd905ceaf92cabc2e594017fa11b9e4323/driver/src/core/xaie_elfloader.h
+- IREE test call site: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/aie_runtime/test/utest.cc
+
+**Updated decision:** preserve all six vendor program-header records and all vendor section payloads in ZERO's parser. The two host-side loader traces establish a bounded non-load role for the custom program-header entries in those implementations; they do not justify dropping the associated sections or claiming firmware-level semantics.
