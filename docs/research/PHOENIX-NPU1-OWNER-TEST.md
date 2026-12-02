@@ -168,3 +168,17 @@ The owner ran the committed harness v2 with pins enforced and a 900-second timeo
 - Full log and hash manifest are preserved under `~/Downloads/zero-npu-lab/phoenix/output-compile/`.
 
 **Acceptance boundary:** compiler-side generation only. The PDI has not yet been independently structurally inspected; no claim of firmware/driver acceptance or hardware execution. No runtime/device command was invoked. Next: read-only PDI/BIF/CDO/ELF inspection and independent hash verification.
+
+
+## 11. Owner read-only artifact inspection — 2026-12-02 14:47 UTC
+
+The owner ran the read-only PDI/BIF/CDO/ELF inventory against `output-compile/`. No runtime or device command was invoked.
+
+- Found `design.pdi` and `matmul_64x64_64xbf16__dispatch_0_matmul_64_0.pdi`, each 43,216 bytes. Both SHA-256 values are `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`; the files are byte-identical.
+- PDI header contains the BIF's `id_code=0x14ca8093` at byte offset `0x28`; bytes at offset `0x38` are `IDPP`, corresponding to the documented `PPDI` partial/subsystem PDI marker. This is structural/source-correlated evidence, not a full PDI table parse or firmware-acceptance result.
+- BIF image `aie_image`, ID `0x1c000000`, references four ordered CDO inputs. Their sizes are 23,568 / 16,480 / 5,640 / 344 bytes; hashes are recorded in the session handoff.
+- All 16 core ELF files identify as ELF32, little-endian, ET_EXEC, AMD/Xilinx AIEngine architecture, flags `0x2`.
+- The instruction stream text is a 3,383-byte sequence of 32-bit hexadecimal words. Its relationship to the generic TXN/ERT ctrlcode format remains unverified.
+- The two PDI paths being byte-identical is confirmed. The four CDO input files total 46,032 bytes, larger than the 43,216-byte PDI; partition accounting must be inspected before explaining this difference.
+
+**Next acceptance gate:** read-only Bootgen PDI inspection / partition-table accounting using the pinned toolchain, or a source-grounded parser. No hardware/device/runtime operation. Do not commit the generated binary artifacts to ZERO. A generated PPDI is not proof of Phoenix firmware acceptance, driver acceptance or execution.
