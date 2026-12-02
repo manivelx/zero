@@ -1,5 +1,6 @@
 # ZERO Development Checklist
 
+| 2026-12-02 | Phoenix ELF program-header inventory | Decoded all 8 program headers from the pinned fixture; mapped six processor-specific payload ranges to sections; checked public LLVM-AIE ELF constants and generic ELF PT_LOPROC range | PARTIAL — STRUCTURE MAPPED, SEMANTICS UNRESOLVED | `a94ddc51db6b44a80d510de8b4579191eca7d9f0` | All six custom entries have zero vaddr/paddr/memsz/flags/align and nonzero file payloads; no AIE-specific p_type names found in inspected public header; retain opaque; no loader/hardware claim |
 Last updated: 2026-12-02
 Target branch: `development`
 Status convention: unchecked until verified; never infer completion from intent or third-party claims.
@@ -99,8 +100,8 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [ ] P4.7 Reject artifacts for the wrong NPU generation, precision, shape or feature configuration.
 - [x] P4.8 **ARTIFACT CONTRACT RESEARCHED 2026-12-01:** AMD Linux NPU documentation establishes two outputs: XDNA array overlay (stream-switch config + compute-tile ELF) and ERT ctrlcode (`XAie_TxnOpcode` sequence). Phoenix topology reconciled as 5 columns × 4 compute rows + 1 memory row + 1 shim row. See `docs/research/RUST-ONLY-AIE-ARTIFACT-RESEARCH.md`.
 - [x] P4.9 Specify the versioned ZERO workload-package manifest contract covering target identity, tile/partition allocation, per-tile ELF, overlay/configuration, ctrlcode/TXN, PDI/package, runtime ABI, tensor ABI, classification placement, integrity and provenance. **SPECIFIED 2026-12-01:** `docs/specs/ARTIFACT-MANIFEST-v0.1.md`; draft contract only, not parser or hardware validation.
-- [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures. **PARTIAL 2026-12-02:** ELF32/AIE2 identifiers and Phoenix TXN v0.1 references are pinned; the exact Phoenix `core_0_2.elf` fixture was downloaded and parsed by ZERO locally (7,568 bytes; SHA-256 `e3fbef981102068a4f2af43ffb5e984abda9350bc4d023c3b6fd7192203e8e66`; 8 program headers, 13 section headers). Vendor section names/types are inventoried, but most vendor schemas and all vendor program-header semantics remain unresolved. CDO/PDI schemas and firmware-accepted golden bytes remain open.
-- [x] P4.11 **ELF32 READER + SYMBOL INSPECTOR VERIFIED LOCALLY 2026-12-02:** dependency-free `crates/zero-aie-elf` parses ELF32 little-endian headers, program/section tables, section-name strings and standard symbol tables, while preserving unknown vendor types and validating AIE2 identity. Owner ran the inspector against the pinned Phoenix `core_0_2.elf`; all 38 symbols matched `readelf -sW`, and section metadata matched `readelf -SW`. Owner-local workspace tests: 22 passed (14 ELF, 4 contract, 4 probe); Clippy (`-D warnings`), Rust-only policy and shell syntax checks passed. `cargo fmt --check` initially failed on formatting-only differences; fixes are committed and the fresh format check is pending. CI run #139 applies to the earlier code baseline, not these latest symbol-inspector commits. Relocation decoding, writer, CDO/PDI/TXN parser and firmware acceptance are not included.
+- [ ] P4.10 Identify authoritative, license-safe Phoenix AIE2 ELF, CDO, TXN and ctrlcode format references and collect independently verifiable golden fixtures. **PARTIAL 2026-12-02:** ELF32/AIE2 identifiers and Phoenix TXN v0.1 references are pinned; the exact Phoenix `core_0_2.elf` fixture was parsed locally by ZERO (7,568 bytes; SHA-256 `e3fbef981102068a4f2af43ffb5e984abda9350bc4d023c3b6fd7192203e8e66`; 8 program headers, 13 section headers). Six processor-specific program headers have been mapped by exact payload offset/size to named sections, but their semantics remain opaque; public LLVM-AIE constants inspected do not define these values. Vendor section schemas, CDO/PDI schemas and firmware-accepted golden bytes remain open.
+- [x] P4.11 **ELF32 READER + SYMBOL INSPECTOR VERIFIED LOCALLY 2026-12-02:** dependency-free `crates/zero-aie-elf` parses ELF32 little-endian headers, program/section tables, section-name strings and standard symbol tables, while preserving unknown vendor types and validating AIE2 identity. Owner ran the inspector against the pinned Phoenix `core_0_2.elf`; all 38 symbols matched `readelf -sW`, and section metadata matched `readelf -SW`. Owner-local workspace tests: 22 passed (14 ELF, 4 contract, 4 probe); Clippy (`-D warnings`), Rust-only policy and shell syntax checks passed. `cargo fmt --all -- --check` subsequently passed on HEAD `4a49ec850d13db3e469fd14d4c33f4f3dc4c2766`. CI run #139 applies to an earlier code baseline, not these latest symbol-inspector commits. Relocation decoding, writer, CDO/PDI/TXN parser and firmware acceptance are not included.
 - [ ] P4.12 Implement offline Rust overlay/ctrlcode artifact parsing and validation; do not emit unverified hardware artifacts.
 
 **Phase 4 gate:** BLOCKED until a fully Rust-only compiler/emitter produces a valid minimal NPU artifact. No C++/Python compiler shortcut is permitted.
@@ -345,3 +346,16 @@ Structural fixture and symbol-table verification are complete locally: 22 worksp
 - `readelf -SW` and ZERO agree on all 13 section headers and vendor section types.
 - `readelf -sW` and ZERO agree on all 38 symbol entries.
 - This is structural/parser validation only; no firmware acceptance, NPU command submission or inference is claimed.
+
+
+## 2026-12-02 current handoff — Phase 4
+
+- **Branch:** development
+- **Latest documented code HEAD at owner verification:** `4a49ec850d13db3e469fd14d4c33f4f3dc4c2766`
+- **Owner-confirmed formatting:** `cargo fmt --all -- --check` passed with no output after pulling that commit.
+- **Latest research/documentation commit:** this handoff follows the Phoenix program-header inventory documentation commit; pull latest `development` before further local work.
+- **ELF evidence:** 22 workspace tests, Clippy, Rust-only policy, shell syntax and 38-symbol/readelf comparison were owner-confirmed on the earlier symbol-inspector baseline. The format-only commit was checked with rustfmt; the full test suite was not rerun on that formatting-only commit.
+- **Program headers:** 2 PT_LOAD + 6 processor-specific opaque entries. Payload ranges map to `.tctmemstrtab`, `.tctmemtab`, `.stackinfo`, `.rtstab`, `.eoltab` and `.chesstypeannotationtab`. Numeric semantics and loader consumer remain unknown.
+- **CI:** no confirmed CI result for the latest symbol-inspector commits.
+- **Hardware:** no NPU command submission, inference or firmware-loader acceptance.
+- **Next action:** inspect the pinned producer and any available runtime/loader consumer for these segment types; obtain additional Phoenix ELF fixtures if available. Keep all custom p_type values opaque and do not add loader semantics based only on names.
