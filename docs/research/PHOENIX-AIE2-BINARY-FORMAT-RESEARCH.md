@@ -12,7 +12,7 @@ This pass establishes several source-backed format facts, but does **not** estab
 - The MLIR-AIE build pipeline exposes more files because it contains compiler intermediates and packaging outputs: per-core ELF, CDO init/ELF/enable blobs, partition metadata, BIF, PDI, xclbin and insts. These must not be mistaken for separate equivalent runtime workload binaries.
 - LLVM's AIE target sources define ELF machine `EM_AIE = 264 (0x108)`, and `EF_AIE_AIE2 = 0x02`. The AIE2 ELF target is ELF32 little-endian.
 - The MLIR-AIE repository pins `Xilinx/aie-codegen` at commit `3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf`. Its `xaie_txn.h` and the matching MLIR-AIE `TxnEncoding.h` provide a useful, version-pinned TXN reference. Phoenix header defaults are generation 3, six metadata rows, five columns and one memory-tile row.
-- A public compiler test provides a Phoenix/NPU1 per-core ELF binary fixture: `test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts_elfs/core_0_2.elf`, blob SHA `71a94363e86a26b7aaf26bba96ce4ad9999a47af`, size 7,568 bytes. Its associated MLIR test declares `aie.device(npu1_1col)` and a core at tile (0,2). The GitHub connector cannot retrieve binary bytes, so the fixture is identified but not locally imported or byte-validated.
+- Two independently pinned Phoenix/NPU1 AIE2 per-core ELF fixtures are now identified and byte-inspected: the MLIR-AIE `core_0_2.elf` fixture (7,568 bytes; blob SHA `71a94363e86a26b7aaf26bba96ce4ad9999a47af`) and the IREE AMD-AIE `pi.elf` host-runtime fixture (8,436 bytes; blob SHA `58cd3d10e964f8bc29b0602c50fa01a6932b7652`). Both are ELF32 little-endian ET_EXEC, EM_AIE `0x108`, AIE2 flags `0x02`, with 8 program headers and 13 sections. The IREE test explicitly selects `AMDAIEDevice::npu1_4col` / `XAIE_DEV_GEN_AIE2IPU` and passes `pi.elf` to `XAie_LoadElf`; this is a host-only CDO-generation test, not an NPU execution.
 - No Phoenix-specific CDO/PDI binary fixture with independently confirmed target provenance was imported in this pass. Generic Versal Bootgen documentation is not sufficient to claim the XDNA package format.
 
 **Decision:** GO for an offline Rust ELF32 reader/parser prototype using the generic ELF32 layout plus strict AIE2 identity checks. NO-GO for an ELF writer, CDO/TXN/PDI emitter, or hardware command submission until independent byte fixtures, exact firmware compatibility and all artifact-stage semantics are established.
@@ -456,4 +456,75 @@ Sources:
 
 **Updated conclusion:** more than one compiler/linker path preserves or assigns explicit output-section handling to parts of this vendor metadata family. The pinned XAie host loader separately skips the six custom program-header types in the inspected Phoenix fixture. These facts are compatible: linker retention and runtime tile-memory loading are different questions. ZERO must preserve all unknown vendor section and segment records as opaque bytes. No vendor decoder or dropping policy is justified yet.
 
-**Next research target:** obtain another independently pinned Phoenix/NPU1 core ELF (preferably produced by a different compiler path or containing a different set of core metadata), then compare section types, program-header types, flags, links, alignments and payload hashes. AIE1/Vitis examples and AIE2P/NPU2 issue artifacts are not substitutes for that Phoenix fixture.
+**Next research target:** identify a version-pinned Phoenix firmware or Linux `amdxdna` consumer that defines the vendor metadata contract, and obtain independent CDO/PDI/ctrlcode byte fixtures. The second per-core ELF comparison is now complete; AIE1/Vitis examples and AIE2P/NPU2 artifacts remain unsuitable substitutes for Phoenix evidence.
+
+
+### 10.10 Second independently pinned Phoenix/NPU1 per-core ELF — 2026-12-02
+
+A second byte-level fixture was found in the independent IREE AMD-AIE compiler/runtime repository. Unlike the first MLIR-AIE fixture, this one is directly consumed by a host-only IREE AIE runtime test configured for the NPU1 4-column device.
+
+**Immutable fixture provenance**
+
+- Repository: `nod-ai/iree-amd-aie`
+- Source commit: `fddfec1be6ceefbdb890079d957947dfa1fe0848`
+- Binary path: `runtime/src/iree-amd-aie/aie_runtime/test/pi.elf`
+- Git blob SHA-1: `58cd3d10e964f8bc29b0602c50fa01a6932b7652`
+- File size: 8,436 bytes
+- ELF header: ELF32, little-endian, ET_EXEC, EM_AIE `0x108`, AIE2 flags `0x02`, entry `0`
+- Program headers: 8
+- Section headers: 13
+
+The adjacent `CMakeLists.txt` explains that the test program fetches a float from core tile (0,2) through memory tile (0,1) and shim tile (0,0), with the value produced by `pi.elf`. The lit test in `utest.cc` runs `aie_runtime_utest %S/pi.elf` and checks the resulting host-generated CDO command stream. Its device model is explicitly constructed with `XAIE_DEV_GEN_AIE2IPU`, `AMDAIEDevice::npu1_4col`, a four-column partition starting at column 1, and tile (0,2). The test calls `XAie_LoadElf` with the adjacent `pi.elf`. This is a host-only compiler/runtime test; it is not evidence of a physical NPU run or firmware acceptance.
+
+**Comparison with the MLIR-AIE fixture**
+
+| Property | MLIR-AIE `core_0_2.elf` | IREE AMD-AIE `pi.elf` |
+|---|---:|---:|
+| Immutable source commit | `04e049f3e6e60fb77b9fe3a759e9315bab105610` | `fddfec1be6ceefbdb890079d957947dfa1fe0848` |
+| Git blob SHA-1 | `71a94363e86a26b7aaf26bba96ce4ad9999a47af` | `58cd3d10e964f8bc29b0602c50fa01a6932b7652` |
+| File size | 7,568 | 8,436 |
+| ELF class / endian | ELF32 / little-endian | ELF32 / little-endian |
+| Type / machine / flags | ET_EXEC / EM_AIE / `0x02` | ET_EXEC / EM_AIE / `0x02` |
+| Program headers | 8 | 8 |
+| Section headers | 13 | 13 |
+| Program-header type sequence | `PT_LOAD, PT_LOAD, 0x70123457, 0x70123456, 0x70123458, 0x70123459, 0x70123461, 0x70123466` | Same |
+| Section name/type sequence | Same 13 names and type values | Same |
+
+The two fixtures are not duplicates: their file sizes, text payloads, TCT string-table payloads, EOL table payloads and Chess annotation payloads differ. The two PT_LOAD segments retain the same broad roles (36-byte data segment and executable text segment), while the second text segment is 704 bytes rather than 592 bytes. The six processor-specific program-header type values and the section-name/type inventory are identical across both independently pinned files.
+
+**Second fixture program-header payload inventory**
+
+| Index | `p_type` | `p_offset` | `p_filesz` | Exact matching section by offset + size |
+|---:|---:|---:|---:|---|
+| 0 | `PT_LOAD (0x1)` | `0x134` | 36 | `.data.DM_bankA.4` |
+| 1 | `PT_LOAD (0x1)` | `0x158` | 704 | `.text` |
+| 2 | `0x70123457` | `0x418` | 2,663 | `.tctmemstrtab` |
+| 3 | `0x70123456` | `0xe7f` | 16 | `.tctmemtab` |
+| 4 | `0x70123458` | `0xe8f` | 16 | `.stackinfo` |
+| 5 | `0x70123459` | `0xe9f` | 91 | `.rtstab` |
+| 6 | `0x70123461` | `0xefa` | 1,248 | `.eoltab` |
+| 7 | `0x70123466` | `0x13da` | 1,328 | `.chesstypeannotationtab` |
+
+For the six processor-specific entries, `p_vaddr=p_paddr=p_memsz=p_flags=p_align=0`, matching the first fixture's pattern. Their file payloads again map exactly by offset and size to named metadata sections. The ELF also contains two `.tctmemtab` sections with distinct `sh_type` values (`0x70123456` and `0x70123467`); only the former is covered by the corresponding program-header payload range. Do not conflate program-header and section-header type namespaces.
+
+**What this comparison establishes**
+
+1. The six custom segment type values are not an accidental property of one test artifact; they recur unchanged in an independently pinned IREE AMD-AIE AIE2/NPU1 fixture.
+2. The seven vendor section records (including both `.tctmemtab` variants) and the six custom program-header records are stable structural features across two independent compiler/runtime fixture sources, while payload sizes and bytes vary.
+3. The IREE host test passes this second ELF through `XAie_LoadElf` and checks the generated CDO output. This is stronger consumer context than a standalone disassembly listing, but it remains host-side test behavior.
+4. The first fixture's pinned aie-codegen loader source documents handling of `PT_LOAD`, `PT_FILLSEGMENTS` and generic skip behavior. The IREE fixture's call site is confirmed, but the exact linked XAie loader revision for this separate IREE build was not independently proven here; do not automatically transfer every implementation detail across versions.
+
+**Evidence boundary and decision**
+
+- Two independent, immutable Phoenix/NPU1 AIE2 ELF32 ET_EXEC fixtures are now byte-inspected and structurally compared.
+- Their repeated section and program-header inventories strengthen the requirement that ZERO preserve these vendor records losslessly and treat them as opaque.
+- This does **not** decode any TCT/Chess metadata payload, establish the full vendor ABI, prove Phoenix firmware or `amdxdna` consumption, or validate CDO/PDI/ctrlcode.
+- Neither host-only test is a physical NPU firmware-acceptance test. No hardware command or inference was run.
+
+Sources:
+- IREE AMD-AIE fixture: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/aie_runtime/test/pi.elf
+- IREE host test and NPU1 device configuration: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/aie_runtime/test/utest.cc
+- IREE host test fixture description: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/aie_runtime/test/CMakeLists.txt
+- Original MLIR-AIE fixture: https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts_elfs/core_0_2.elf
+
+**Next step:** run ZERO's existing `zero-aie-elf` inspector against the second fixture locally, compare all 13 section headers and 8 program headers against the raw-byte inventory above, then retain the two files as external pinned fixtures (do not copy third-party binaries into ZERO without a separate licence/provenance decision). Further research should focus on the firmware/driver consumer and CDO/PDI/TXN payload schemas, not searching for another per-core ELF.
