@@ -300,3 +300,54 @@ Owner evidence:
 - All commands were offline host-side operations. No PDI load, NPU query, device open/ioctl, BO/HWCTX, firmware load, CU configuration, command submission or inference was performed.
 
 **Next research gate:** inspect the pinned Bootgen implementation that imports and merges the four AIE CDO inputs, determine the units of the Versal partition length fields, and compare the four source CDOs against the extracted 42,880-byte payload using read-only hashes/offsets. Then inspect CDO v4 command framing from pinned source. Do not implement a Rust CDO parser until framing and record semantics are grounded. No generated PDI/CDO/ELF binary is to be committed to ZERO.
+
+
+## 16. Pinned Bootgen CDO merge and PDI length-field trace — 2026-12-02
+
+**Source-traced result:** the extracted payload is CDO v2.0, and the Versal PDI partition length fields are measured in 32-bit words. The earlier note in section 15 describing the payload as "CDO v4" was incorrect; the leading word `0x00000004` is the CDO header's `remaining_words` field, not a version number.
+
+Exact pinned Bootgen source identities:
+- Repository commit: `92e09bf37ea17d7b1f0e102a2548f27fb768651c`.
+- `imageheadertable-versal.cpp`: blob `664cb736d379c2570491a90853f91a73f8f2eb3e`.
+- `partitionheadertable-versal.cpp`: blob `5ed9bd7163f04fc90b9ca97d09c0fdd7efc66b95`.
+- `partitionheadertable-versal.h`: blob `78c642cf3afad3a6b7acabcf56d67f14bd61a95c`.
+- `cdo-binary.c`: blob `1f5586200dff8527ca9137777ad4e814cd9dde1f`.
+- `cdo-load.c`: blob `707ab4cea0e77e5b7b53732a0e5cb949e6a984e9`.
+- `cdo-npi.c`: blob `d3577245f29f890e39acad03ffd3a6e9b846134e`.
+- `cdo-command.h`: blob `fd5a50a83edefa38d4283879e3423eeb385a9825`.
+
+### Partition length units — resolved
+
+- `VersalPartitionHeader::SetEncryptedPartitionLength`, `SetUnencryptedPartitionLength`, and `SetTotalPartitionLength` divide byte lengths by `sizeof(uint32_t)` before storing them in the PHT.
+- `GetTotalPartitionLength` multiplies the stored word count by `sizeof(uint32_t)`; `ReadData` uses this returned byte count to read/dump the partition.
+- Therefore PHT `total_length=0x29e0` means `0x29e0 * 4 = 42,880 bytes`. This exactly matches the extracted partition size. The PHT length is not a byte count.
+- Extracted CDO header fields at offsets 0x00–0x10 decode as: `remaining_words=4`, identifier `CDO\0`, version `0x00000200` (2.0), body length `0x29db` words, checksum `0xffb08fdd`. The header length plus its five 32-bit header words gives `5 + 0x29db = 0x29e0` total words, or 42,880 bytes.
+
+### Four-input merge path — source traced
+
+For a normal Versal CDO partition, `VersalImageHeader::ImportCdo` calls `ParseCdos` with the ordered BIF file list. The pinned implementation:
+1. Loads each input with `cdoseq_load_cdo`.
+2. Re-serializes its decoded command sequence with `cdoseq_to_binary`.
+3. Calls `cdocmd_post_process_cdo`, which decodes the serialized CDO and re-encodes it with CDO auto-alignment enabled.
+4. Removes each processed CDO's `sizeof(VersalCdoHeader)` header and appends only its command-body bytes to the combined partition buffer.
+5. Writes one replacement CDO v2.0 header at the start of the merged buffer, with a body length in 32-bit words and the complement-sum header checksum.
+
+Thus the four BIF CDO inputs are not byte-concatenated verbatim: Bootgen decodes, re-encodes/post-processes, strips each individual CDO header, concatenates the resulting command bodies in file-list order, and creates one merged header.
+
+### CDO v2 framing — source traced, parser scope still open
+
+- CDO v2 header is five 32-bit words in this implementation: header-word count (4), identifier `0x004f4443` (`CDO`), version, payload word count, and checksum.
+- `decode_cdo_binary` validates the header count/checksum and selects v2 for versions `>=1.50` and `<3.00`.
+- `decode_v2` computes total words as `header_word_count + 1 + payload_word_count`; if the physical input contains more words than the declared total, it limits decoding to the declared total. This is a possible source of input-size reduction, but the owner's four CDO header declarations and physical sizes must be checked before attributing the observed delta.
+- Each v2 command begins with a 32-bit word: low 16 bits are command ID; bits 16–23 encode argument-word count. A count value of 255 means the next word contains the extended argument count. The decoder has command-specific argument validation and nested PROC / block handling; this is not a flat fixed-record format.
+- The post-process path enables `auto_align`; for certain DMA writes, keyhole writes, CFrame reads and PROC blocks, the encoder can insert NOP words to satisfy alignment constraints. This can change serialized size. Command-specific transformations and ignored trailing input words also need to be accounted for.
+
+### Remaining exact size reconciliation
+
+- Four original BIF CDO inputs: 46,032 bytes total (owner's earlier inventory).
+- Extracted merged CDO partition: 42,880 bytes.
+- Difference: 3,152 bytes.
+- Source confirms that input headers are removed and every input is decoded/re-encoded before merging. It does **not** yet establish how much of the 3,152-byte difference comes from ignored trailing words, command re-encoding, marker removal, or other transformations.
+- **Next owner-side evidence:** for each of the four input files, report physical size and the first five little-endian 32-bit header words. Compare physical size with the declared CDO word count `(header_words + 1 + payload_words) * 4`. Do not claim the delta is explained until this comparison and, if needed, per-file post-processed lengths are available.
+
+No ZERO code was changed. No hardware/device/runtime operation occurred. The pinned Bootgen source is a reference for research only; ZERO production remains Rust-only.
