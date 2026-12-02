@@ -477,3 +477,14 @@ The exact historical pinned build dependency matrix has not yet been closed. The
 Pinned `XCLBinGen.cpp` inspection confirms a Peano compilation branch and a separate Chess/Vitis branch. The pinned source can therefore avoid Vitis/Chess when configured for Peano; the old Vitis 2023.2 guide is not a universal requirement. The same source shows that the AMDXDNA HAL path outputs raw PDI, while the XRT HAL path adds partition/kernel/memory metadata and invokes `iree-aie-xclbinutil` to create XCLBIN. The build still uses C++ compiler code and C/C++ Bootgen/AIE runtime components, so it remains research-only.
 
 The pinned `.gitmodules` inventory is now recorded (XRT, mlir-air, aie-rt, Bootgen, OpenSSL helper, IREE), but the exact gitlink commit IDs and complete tool-version matrix remain open. See section 8 of the cross-compilation report. Do not request an owner build until this dependency and no-device-access audit is complete.
+
+
+### 2026-12-02: pinned Phoenix compile toolchain audit
+
+The cross-compilation report now records all six top-level IREE AMD-AIE submodule gitlinks, the pinned IREE LLVM/flatcc gitlinks, the Linux CPU-builder CI dependency set, CMake 3.28.1, Python 3.11, and Peano `19.0.0.2025052701+31d2aa6e`. The pinned CI clearly separates CPU compilation/software CTest from dedicated Phoenix/Strix hardware jobs; its software CTest excludes `/cts/` and `requires-npu` tests.
+
+Important correction: Peano is the default main-core compiler, but Chess is the default microkernel compiler. The pinned revision embeds NPU1 microkernel source under `npu1/chess`, while the Peano microkernel sources listed are NPU4. However, the default enabled microkernel set is `none`, so a first no-uKernel NPU1 compile may avoid Vitis/Chess. The experiment will explicitly disable Chess and microkernels and fail closed if the design unexpectedly requires a missing NPU1 Peano microkernel.
+
+Candidate first output route: IREE AMD-AIE backend + explicit `npu1_4col` + Peano + `amdxdna` HAL, then stop after compiler artifact generation and read-only hashing. Do not run the runtime/test runner. The exact PDI dump path must be discovered from compiler logs, not guessed.
+
+Research report: `docs/research/PHOENIX-NPU1-CROSS-COMPILATION.md`, sections 10–14. Remaining owner gate: run a disposable isolated CPU compiler build and first no-uKernel NPU1 compile, then provide the resulting logs and artifact hashes for review. No firmware, ioctl, BO/HWCTX/CU configuration, command submission, inference, or ZERO production dependency is involved.
