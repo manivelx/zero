@@ -155,3 +155,23 @@ The current runtime research direction is direct Rust `amdxdna` ioctls against t
 - MLIR-AIE non-Ubuntu / in-tree-driver build notes: https://github.com/Xilinx/mlir-aie/blob/main/docs/buildHostLinNonUbuntu.md
 - XDNA1 example using XRT 2.21.75: https://github.com/drakosha/whisper-xdna
 - CachyOS userspace-only build reference (XDNA2): https://github.com/craigchandler/ryzen-ai-arch
+
+
+## Phoenix NPU1 CDO merge and Bootgen re-encoding — 2026-12-02
+
+Detailed evidence ledger: [Phoenix CDO/PDI/Bootgen investigation](research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md).
+
+A read-only investigation of the generated Phoenix AIE partition established:
+
+- BIF input order: `aie_cdo_elfs.bin`, `aie_cdo_init.bin`, `aie_cdo_switches.bin`, `aie_cdo_enable.bin`.
+- Four inputs total 46,032 bytes, with four 20-byte headers and 11,488 payload words.
+- Extracted AIE CDO partition is 42,880 bytes, with one 20-byte CDO v2.0 header and 10,715 payload words.
+- Complete-file size delta: 3,152 bytes. Header consolidation explains 60 bytes; the payload delta is **773 words / 3,092 bytes**.
+- Ordinary Bootgen `ImportCdo -> ParseCdos` decodes the source CDOs into command sequences and re-serializes them before constructing one merged CDO header.
+- The inspected encoder omits comments and has command-specific serializers, including compact/write and specialised command encodings.
+
+**Unresolved:** exact command-level attribution of all 773 payload words and proof that every command's semantics are preserved. Comment omission is confirmed but has not been quantified. Do not claim the delta is explained.
+
+**Call-graph correction:** auto-alignment is enabled in the separate `cdocmd_post_process_cdo()` path. The ordinary AIE `ParseCdos()` path has not been shown to call it. The special SLR/NoC-marker merge path and AIE ELF import path must not be conflated with ordinary `type=cdo` merging.
+
+No PDI firmware acceptance, NPU command execution or inference is implied. This is offline source/artifact analysis only; ZERO production remains Rust-only and vendor Bootgen/IREE/Peano remain research-only.
