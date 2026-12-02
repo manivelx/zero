@@ -1,0 +1,135 @@
+# Phoenix / NPU1 Owner-Side Compile-Only Test
+
+Date: 2026-12-02
+Status: prepared; not executed
+Purpose: build the pinned CPU-side compiler and emit one Phoenix/NPU1 PDI fixture without an attached NPU
+
+This is an isolated research experiment, not a ZERO production build. Keep all third-party sources, build trees, Python environments and generated artifacts under `~/Downloads/zero-npu-lab/`, not inside the ZERO repository.
+
+## 1. Safety boundary
+
+The test:
+- Builds the pinned IREE AMD-AIE compiler and its compiler-side dependencies.
+- Compiles a deterministic BF16 64x64x64 matmul for explicit Phoenix `npu1_4col`.
+- Uses Peano for main AIE core compilation.
+- Explicitly disables Chess and AIE microkernels.
+- Selects the AMDXDNA artifact-generation HAL path.
+- Stops after compiler output and SHA-256 inventory.
+
+It must not run:
+- `iree-e2e-matmul-test`, `iree-run-module`, or any runtime executable.
+- XRT runtime, NPU discovery/query, ioctl, BO/HWCTX/CU configuration.
+- Firmware loading, EXEC_CMD, command submission, inference or hardware tests.
+
+The upstream CPU CI job does run compiler/software CTest, but excludes `/cts/` and `requires-npu` tests. The dedicated Phoenix/Strix hardware jobs are separate. The commands below preserve that separation.
+
+## 2. Prepare pinned source
+
+Run in a user-owned terminal:
+
+```bash
+mkdir -p ~/Downloads/zero-npu-lab/phoenix
+cd ~/Downloads/zero-npu-lab/phoenix
+
+git clone https://github.com/nod-ai/iree-amd-aie.git source
+cd source
+git checkout fddfec1be6ceefbdb890079d957947dfa1fe0848
+
+git -c submodule."third_party/torch-mlir".update=none \
+    -c submodule."third_party/stablehlo".update=none \
+    -c submodule."third_party/XRT".update=none \
+    submodule update --init --recursive --depth 1 --single-branch -j 6
+```
+
+The exact expected gitlink SHAs are recorded in [PHOENIX-NPU1-CROSS-COMPILATION.md](PHOENIX-NPU1-CROSS-COMPILATION.md), section 10. The first-stage PDI route does not require the XRT submodule, StableHLO or torch-mlir.
+
+## 3. Build environment prerequisites
+
+The pinned Linux CI uses:
+- Python 3.11 and a virtual environment.
+- CMake 3.28.1, Ninja, Clang, LLD, ccache.
+- `build-essential`, `libudev-dev`, `uuid-dev`.
+- IREE runtime Python build requirements, plus PyYAML, pybind11 2.13.6 and nanobind 2.9.0.
+
+The upstream CI installs these on an apt-based Linux runner. It does not pin the exact Clang package build or all apt package revisions, so this is a source-pinned reproduction, not a bit-for-bit hermetic toolchain. Do not assume the host CachyOS package names are identical to Ubuntu's. Use a disposable Linux build environment if needed; do not alter the host's boot, driver or NPU configuration for this task.
+
+Create and populate the Python environment from the pinned IREE source:
+
+```bash
+cd ~/Downloads/zero-npu-lab/phoenix/source
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r third_party/iree/runtime/bindings/python/iree/runtime/build_requirements.txt
+python -m pip install pyyaml 'pybind11[global]==2.13.6' 'nanobind==2.9.0'
+```
+
+If the required compiler/build tools or development headers are absent, stop and report the missing names rather than improvising system changes.
+
+## 4. Install the pinned Peano compiler in the lab directory
+
+The source pin is `llvm_aie==19.0.0.2025052701+31d2aa6e`. Install it into a dedicated directory, not the global Python environment:
+
+```bash
+mkdir -p ~/Downloads/zero-npu-lab/phoenix/peano
+cd ~/Downloads/zero-npu-lab/phoenix/peano
+bash ~/Downloads/zero-npu-lab/phoenix/source/build_tools/download_peano.sh
+```
+
+The matching Linux wheel is 136,087,766 bytes. GitHub release metadata did not provide a SHA-256 digest, so compute and preserve the downloaded wheel's SHA-256 before relying on it. The compile harness checks the installed package metadata version and required Peano executables.
+
+## 5. Build LLVM and IREE compiler
+
+Run from the pinned source checkout with the venv active:
+
+```bash
+cd ~/Downloads/zero-npu-lab/phoenix/source
+source .venv/bin/activate
+
+CMAKE_BUILD_PARALLEL_LEVEL=6 bash build_tools/build_llvm.sh ON
+
+CMAKE_BUILD_PARALLEL_LEVEL=6 \
+PEANO_INSTALL_DIR=~/Downloads/zero-npu-lab/phoenix/peano \
+llvm_install_dir="$PWD/llvm-install" \
+ENABLE_AMDXDNA_CTS_TESTS=ON \
+ENABLE_AMDXDNA_AIE_EXECUTABLE_TESTS=ON \
+bash build_tools/build_test_cpp.sh ON
+```
+
+The upstream scripts build and install under this source checkout's `llvm-install/` and `iree-install/` directories. They do not install a kernel driver. The IREE build script runs the software compiler CTest subset; it does not run the copied device test executables. If the build fails, preserve the full log and stop before attempting any runtime test.
+
+## 6. Run the guarded compile-only harness
+
+First update the ZERO checkout so it contains `scripts/research/phoenix-npu1-compile-only.sh`, then run:
+
+```bash
+bash ~/Projects/zero/scripts/research/phoenix-npu1-compile-only.sh \
+  ~/Downloads/zero-npu-lab/phoenix/source \
+  ~/Downloads/zero-npu-lab/phoenix/source/iree-install \
+  ~/Downloads/zero-npu-lab/phoenix/peano \
+  ~/Downloads/zero-npu-lab/phoenix/output
+```
+
+The harness verifies the pinned source and submodule revisions, Peano version, compiler and Peano tools. It generates fixed-shape MLIR and invokes `iree-compile` only. It never invokes a runtime or device command.
+
+## 7. Return evidence for review
+
+Provide:
+- The complete `compile-only.log`.
+- The generated file list and SHA-256 values printed by the harness.
+- Any `.pdi`, `.bin`, `.cdo`, `.elf` candidate paths and sizes.
+- The Peano wheel SHA-256.
+- If compilation fails, the first complete error and surrounding log context.
+
+Do not upload the binary into the ZERO repository. A candidate file is not accepted as a Phoenix PDI fixture until its exact artifact role, BIF/CDO provenance and producer command are confirmed. A successful compile does not establish firmware acceptance.
+
+## 8. Acceptance criteria
+
+The owner-side stage passes only if:
+1. All pinned revision checks pass.
+2. Peano version and required executables match.
+3. The IREE compiler exits successfully for explicit NPU1.
+4. Logs show the Peano path and no Chess invocation.
+5. The generated outputs are preserved and hashed.
+6. No runtime/device command was run.
+
+The PDI parser gate remains separate: inspect the emitted artifact, prove whether it is raw PDI rather than VMFB/XCLBIN/`.pdir`, and validate its provenance before implementing any parser.
