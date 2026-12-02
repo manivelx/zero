@@ -298,7 +298,7 @@ Sources:
 
 ### 10.3 Phoenix ELF symbol-table facts and next parser requirements
 
-The fixture contains `.symtab` (section index 3) and `.strtab` (section index 2). The inspector currently reports the symbol-table section size as `0x260` (608 bytes), but it does not yet print `sh_link`, `sh_info` or `sh_entsize`, nor decode symbol entries. Therefore the actual table entry count and symbol list have not yet been independently verified by ZERO.
+The fixture contains `.symtab` (section index 3) and `.strtab` (section index 2). ZERO now reports `sh_link=2`, `sh_info=20`, `sh_entsize=16`, and decodes 38 entries from the 608-byte (`0x260`) symbol table. The owner's local output was compared against `readelf -SW` and `readelf -sW`; section metadata and all 38 symbol rows matched.
 
 The generic ELF32 ABI defines each `Elf32_Sym` as 16 bytes with fields:
 - `st_name`: byte offset into the linked symbol string table;
@@ -312,13 +312,13 @@ The symbol table's `sh_link` identifies its associated string table; `sh_info` r
 
 Source: https://gabi.xinuos.com/v42/elf/05-symtab.html
 
-Implementation update: items 1 and 2 are now present in `zero-aie-elf` (see §10.5), but have not yet been locally verified. The next actions are to run the new tests, inspect the actual Phoenix symbol table, compare with `readelf -sW` if available, and continue investigating custom program-header types. Keep symbol values descriptive; do not treat them as loader entry points or apply relocations.
+Implementation update: section-header reporting and bounded ELF32 symbol decoding are implemented and have now passed the owner's local fixture run. The decoded Phoenix symbol table matches `readelf -sW` (38 entries). Continue investigating custom program-header types separately. Keep symbol values descriptive; do not treat them as loader entry points or apply relocations.
 
 ### 10.4 Current boundary
 
 - Real Phoenix fixture parsed by ZERO locally: **PASS (structural only)**.
 - Generic ELF32 symbol-table layout: **source-defined**.
-- Actual Phoenix symbol entries decoded by ZERO: **NOT STARTED**.
+- Actual Phoenix symbol entries decoded by ZERO: **PASS — 38 entries match `readelf -sW`**.
 - Vendor section semantic decoding: **NOT STARTED / unresolved**.
 - Vendor program-header semantic decoding: **UNRESOLVED**.
 - CDO/PDI schema and Phoenix firmware acceptance: **UNRESOLVED**.
@@ -338,4 +338,19 @@ A dependency-free, read-only symbol-table decoder has now been added to `zero-ai
 
 Synthetic tests now cover normal symbol decoding and malformed entry size, name offset, section index, extended index, local/global boundary, table-size divisibility, `sh_info` and unterminated string-table cases.
 
-**Verification status:** code and synthetic tests are committed, but these new tests have not yet been run on the owner's machine or confirmed by a CI result. The next local fixture run must show the Phoenix `.symtab` entry count and names, along with `sh_link`, `sh_info` and `sh_entsize`. Compare against `readelf -sW` if available. If the decoder rejects the actual Phoenix symbol table, stop and inspect the exact field that differs; do not weaken validation without a source-backed reason.
+**Verification status (owner run 2026-12-02):** 14 `zero-aie-elf` tests passed; all workspace tests passed (14 ELF + 4 NPU contract + 4 probe = 22 tests). The Phoenix inspector reported 38 symbols, `sh_link=2`, `sh_info=20`, and `sh_entsize=16`. `readelf -SW` confirmed the section metadata and `readelf -sW` confirmed all 38 symbol rows. `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, the Rust-only policy check and shell syntax checks passed. The initial `cargo fmt --all -- --check` failed only on rustfmt differences; formatting-only fixes have since been committed and require a fresh local format check. Firmware-loader acceptance remains untested.
+
+
+### 10.6 Owner local verification record — 2026-12-02
+
+- `cargo test --workspace --locked`: PASS — 22 tests total (14 `zero-aie-elf`, 4 `zero-npu-contract`, 4 `zero-npu-probe`), 0 failures.
+- `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`: PASS.
+- `bash scripts/check-rust-only-policy.sh`: PASS.
+- `bash -n scripts/*.sh`: PASS (loop completed without errors).
+- `cargo fmt --all -- --check`: initially FAIL due to formatting-only differences in the inspector and new tests. These differences have since been corrected in commits `b8b66c52cc99d9491cf499ee3a43d2ea8a391e9a` and `5a720d3f90dca3fe4bb28278b391617b0b528708`; local recheck is still required.
+- Real fixture: 7,568 bytes; ELF32 little-endian ET_EXEC, EM_AIE, AIE2 flags; 8 program headers; 13 section headers.
+- Symbol table: 38 entries; `.symtab` section index 3, `.strtab` index 2, `sh_link=2`, `sh_info=20`, `sh_entsize=16`.
+- Independent comparison: `readelf -SW` agrees on section headers and custom section numeric types; `readelf -sW` agrees on all 38 symbol entries and displayed values, sizes, types, bindings and section indexes.
+- Firmware-loader acceptance, CDO/PDI semantics, vendor program-header meanings and NPU execution remain untested.
+
+This establishes local parser correctness against this pinned ELF fixture and the system ELF utility. It does not establish compatibility with every Phoenix ELF or firmware acceptance.
