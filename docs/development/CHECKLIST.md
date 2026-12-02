@@ -514,3 +514,5 @@ Structural fixture and symbol-table verification are complete locally: 22 worksp
 - Excluded `warpfront/hipfire` PDI implementation as wrong target: its `peacemaker-npu` crate is explicitly AIE2P/XDNA2/Strix Halo, not Phoenix NPU1.
 - **Decision:** no PDI parser/writer until actual Phoenix/NPU1 PDI bytes and matching producer/partition provenance are available. No hardware actions performed.
 - **Next owner input/test gate:** acquire a real PDI (or XCLBIN from which exact PDI can be extracted) plus source hash, extracted PDI hash, matching BIF and partition metadata; run read-only SHA-256/size/hex inspection only. Do not configure a CU or submit commands.
+
+- Additional public PDI candidate checked: `joshmorgan1000/xdna-npu@6483d0a80c11fd0bdde10399f3561b22cd8abd78`, `kernels/dense_bf16_f32/main.pdi` (70,560 bytes, blob `945c93fe213eb3e542044b42ce1fbb2acae248d0`). Its source explicitly targets NPU2/Strix, so excluded as Phoenix fixture. Header confirms generic Versal PDI framing only; no ZERO code copied.
