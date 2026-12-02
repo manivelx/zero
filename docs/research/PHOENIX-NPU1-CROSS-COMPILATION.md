@@ -263,3 +263,16 @@ The pinned external IREE AMD-AIE compiler was successfully installed in the isol
 - Evidence bundle: `~/Downloads/zero-npu-lab/phoenix/output-compile/`.
 
 This proves compiler-side artifact generation only. The PDI/BIF/CDO bundle still requires read-only structural/provenance inspection; firmware acceptance, driver acceptance and execution are untested. No runtime/device operation occurred. The third-party C/C++/Python compiler remains isolated research-only and is not a ZERO production dependency.
+
+
+## 2026-12-02 — Bootgen PDI partition evidence
+
+The owner built standalone Bootgen v2024.1 from the exact pinned source commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c` in a separate pristine lab copy. The build reused the existing isolated OpenSSL headers and static libraries; it did not modify the IREE source/build.
+
+Read-only Bootgen inspection of the 43,216-byte `design.pdi` (SHA-256 `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`) reported:
+- No boot header; Versal image header table version `0x00040000`.
+- One image `aie_image`, ID `0x1c000000`; `id_code=0x14ca8093`, extended ID `0x01`, ID string `PPDI`.
+- One partition `aie_image.0.0`, type CDO; section count 1; partition offset `0x54`; encrypted/unencrypted/total length fields each `0x29e0`.
+- Read-only `-dump` extracted one 42,880-byte partition `aie_image.0.0.bin`, SHA-256 `1d07091ebeac0ad106a3c7c55010d9ecaa279e0bf8ccfc6a748eea302afa5b7f`. Its first eight bytes are `04 00 00 00 43 44 4f 00`, indicating CDO version 4 and `CDO\0` framing.
+
+The length field `0x29e0` multiplied by four equals the extracted 42,880 bytes. Its units still need to be confirmed against pinned Bootgen source. The four BIF CDO inputs total 46,032 bytes, 3,152 bytes more than the extracted partition; no explanation is asserted until the Bootgen merge path is traced. This establishes parser readability and one CDO partition extraction, not firmware/driver acceptance or execution. All work remained offline; no NPU device operation occurred.
