@@ -567,10 +567,32 @@ Next action: verify the native compiler version and backend list, resolve the ha
 
 - [x] Correct CDO classification: extracted payload is CDO v2.0; first word 4 is `remaining_words`, not a version.
 - [x] Confirm Versal PHT length fields are 32-bit word counts; `total_length=0x29e0` corresponds to 42,880 bytes.
-- [x] Trace pinned Bootgen `ImportCdo -> ParseCdos`: decode each BIF input, serialize/post-process with auto-alignment, strip source headers, concatenate command bodies in order, emit one merged CDO v2.0 header.
+- [x] Trace pinned Bootgen `ImportCdo -> ParseCdos`: decode each BIF input into a command sequence, re-serialize it, merge command bodies in BIF order, and emit one merged CDO v2.0 header. **Correction 2026-12-02:** do not attribute `cdocmd_post_process_cdo()` auto-alignment to this ordinary path without a direct caller trace; the auto-align code is in a separate post-processing path.
 - [x] Record CDO v2 command-header framing (16-bit opcode, 8-bit argument count, extended count when 255) and nested command handling.
 - [ ] Reconcile exact 3,152-byte difference between 46,032-byte sum of four source CDOs and 42,880-byte extracted partition using per-file physical sizes and declared header lengths.
 - [ ] Inspect CDO v2 command inventory/semantics for the generated Phoenix overlay before defining any Rust parser scope.
 - [ ] Firmware/driver acceptance and hardware execution remain untested.
 
 **Boundary:** offline host-side source and artifact analysis only. No NPU device operations. ZERO production remains Rust-only; no C/C++/Python production dependency and no generated binary committed.
+
+
+## 2026-12-02 — Phoenix CDO merge / Bootgen re-encoding reconciliation
+
+Research report: [PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md](../research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md).
+
+Current status: **PARTIAL — arithmetic and decode/re-encode stage verified; the 773-word payload delta is still unexplained.**
+
+- [x] Record all four ordered BIF CDO inputs, file sizes, 20-byte headers, payload word counts and SHA-256 values.
+- [x] Verify extracted AIE partition is 42,880 bytes with CDO v2.0 header and 10,715 payload words.
+- [x] Correct the accounting: four inputs = 46,032 bytes / 11,488 payload words; output = 42,880 bytes / 10,715 payload words; complete-file delta = 3,152 bytes; 60 bytes are header consolidation; **773 payload words = 3,092 bytes remain to be explained**.
+- [x] Trace ordinary `ImportCdo -> ParseCdos` decode/re-encode path and single merged header construction.
+- [x] Confirm encoder comment omission and command-specific encoding branches exist.
+- [x] Correct prior overstatement: ordinary `ParseCdos()` has not been proven to call the separate auto-align `cdocmd_post_process_cdo()` path. Keep SLR/NoC-marker special handling separate.
+- [ ] Build byte-accurate per-command inventories for all four inputs and the merged output, including source offsets and output offsets.
+- [ ] Attribute all 773 payload words to proven transformations (comments, compaction, rewrite, alignment/padding, dropped/inserted commands or other causes); total must reconcile exactly.
+- [ ] Verify semantic preservation command-by-command, not merely opcode equality.
+- [ ] Audit malformed-input, overflow, length, checksum and allocation edge cases in the relevant decoder/encoder.
+- [ ] Reverify extracted payload SHA-256 from the retained local fixture before using it as a golden fixture.
+- [ ] Keep all work offline/read-only; no device ioctl, BO/HWCTX/CU configuration, firmware load, command submission or inference.
+
+**Evidence boundary:** generated compile-only artefact and Bootgen source analysis do not prove firmware acceptance or physical NPU execution. ZERO production remains Rust-only; Bootgen/IREE/Peano remain research-only.
