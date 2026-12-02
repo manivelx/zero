@@ -670,3 +670,29 @@ IREE AMD-AIE's pinned `AMDAIEConvertDeviceToControlPackets.cpp` at parent commit
 - Verify PDI IDs/addresses, overlay references, and LOADPDI semantics with version-specific evidence.
 
 **Decision:** record the stable enum and source-derived header/record examples, but do not implement a writer or declare the TXN stream grammar complete. The next useful step is finding a Phoenix-produced TXN/ctrlcode fixture and tracing its exact consumer version. Retain all unknown opcodes/records as opaque when they are safely framed. No production code change, hardware command or inference is implied.
+
+
+
+### 10.14 Pinned host loader constraints and IREE .pdir container boundary — 2026-12-02
+
+**Pinned aie-rt loader source**
+- Parent: IREE AMD-AIE fddfec1be6ceefbdb890079d957947dfa1fe0848.
+- Submodule: Xilinx aie-rt a6196ebd905ceaf92cabc2e594017fa11b9e4323.
+- Source: driver/src/core/xaie_elfloader.c, blob SHA f680dfe48a999aa2853a33bfc9ad7d091696c638.
+- The public XAie_LoadElf calls XAie_LoadElfPartial, reads the file into memory and reaches _XAie_LoadElfFromMem.
+- The loader's program-header loop calculates the header pointer from ElfMem + sizeof(*Ehdr) + phnum * sizeof(*Phdr). It does not consult e_phoff or e_phentsize in this loop. It dispatches only PT_LOAD to _XAie_WriteProgramSection; all other p_types are skipped by this implementation.
+- Both Phoenix fixtures use e_phoff = 0x34, matching the ELF32 header size, and 32-byte program header entries. They therefore match this particular loader assumption. This is not a general ELF requirement and must not constrain ZERO's generic parser. The loader itself is a legacy host-side library implementation and is not the Phoenix firmware.
+
+**IREE .pdir FlatBuffer schema**
+- Parent: IREE AMD-AIE fddfec1be6ceefbdb890079d957947dfa1fe0848.
+- Path: runtime/src/iree-amd-aie/schemas/pdi_executable_def.fbs, blob SHA 6d6b787c0914ba19ffe8c9395d9f72b72672c097, SPDX Apache-2.0 WITH LLVM-exception.
+- The schema declares FlatBuffer identifier PDIR, file extension .pdir, and ExecutableDef.
+- It stores entry point names, PDI strings and indices, LX6 assembly-instruction runlists, device reconfiguration control-packet runlists, and patch runlists.
+- The schema comments define each patch as a flat triple (offset, arg_idx, arg_plus); the AMD XDNA HAL writes a 48-bit shim-DMA address derived from the selected argument, offset and aperture. The comments state that transaction-format knowledge remains in the compiler and the HAL does not parse the instruction stream.
+- Consequently, .pdir is an IREE runtime container. It is not interchangeable with raw PDI, raw ERT ctrlcode/TXN, an XDNA overlay CDO, or an AIE tile ELF.
+
+**Golden artifact search status**
+A separate Phoenix npu1 compile-only log in public repository midhatn/phoenix-npu-pqc@54db01cd4d9b7eef1673ae2cc9040942f172f408 records CDO and PDI file paths, sizes and SHA-256 hashes. The corresponding generated binary files are absent from that pinned Git tree. The evidence log is not substituted for a downloadable byte fixture, and its own project README claims are not treated as validation. A public manifest is only identity metadata; it is not the artifact itself.
+
+**ZERO implementation decision**
+Keep the following as separate artifact types with independent provenance and parsers: tile ELF, XDNA array-overlay CDO, raw ERT ctrlcode/TXN, PDI, XCLBIN and IREE .pdir. Continue source tracing and byte-fixture search. No parser/writer is implemented from header definitions alone. Unknown metadata remains opaque. No hardware command, firmware loading or NPU dispatch was attempted.
