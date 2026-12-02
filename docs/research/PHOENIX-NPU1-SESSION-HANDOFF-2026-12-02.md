@@ -236,3 +236,27 @@ Owner inspection of `~/Downloads/zero-npu-lab/phoenix/output-compile/` establish
 **Next gate:** use the pinned Bootgen's read/inspect mode or a source-grounded read-only PDI table decoder to report header, image and partition offsets/sizes and reconcile all four BIF inputs. Keep this CPU-only and offline. No PDI load, NPU query, driver operation, runtime, BO/HWCTX, CU configuration, command submission or inference. No binary fixture is to be committed to ZERO.
 
 AMD reference: Bootgen User Guide UG1283, Versal Image Header Table / identification string; AMD Versal System Software Developers Guide UG1304, PDI composition and CDO partitions. These describe the PDI format and role of CDOs, not acceptance of this generated image by Phoenix firmware.
+
+
+## 13. Next owner-side command — Bootgen read-only table inspection
+
+AMD UG1283 documents `bootgen -arch versal -read <pdi>` as the read-only operation for displaying the boot header, image header table and partition headers. Use the exact Bootgen executable that the compile log invoked; do not select a different host/system version by guess.
+
+From the lab:
+```bash
+LAB="$HOME/Downloads/zero-npu-lab/phoenix"
+OUT="$LAB/output-compile"
+cd "$OUT"
+
+grep -E 'Running command .*bootgen|Bootgen v' compile-only.log
+
+BOOTGEN="$(sed -n 's/^Running command : \(.*\/bootgen\) -arch versal .*/\1/p' compile-only.log | tail -1)"
+PDI="$OUT/dumped-executables/design.pdi"
+
+test -x "$BOOTGEN" || { echo "Could not recover executable Bootgen path from compile log"; exit 1; }
+test -s "$PDI" || { echo "PDI missing"; exit 1; }
+
+"$BOOTGEN" -arch versal -read "$PDI"
+```
+
+This reads the existing PDI and prints metadata; do not add `-dump`, `-verify`, or any runtime/device operation. Return the complete output, especially image and partition headers, sizes, offsets and IDs. Use that evidence to reconcile the four CDO source sizes against the PDI partition layout. The source artifact must remain unchanged.
