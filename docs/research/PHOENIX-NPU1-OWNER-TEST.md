@@ -182,3 +182,15 @@ The owner ran the read-only PDI/BIF/CDO/ELF inventory against `output-compile/`.
 - The two PDI paths being byte-identical is confirmed. The four CDO input files total 46,032 bytes, larger than the 43,216-byte PDI; partition accounting must be inspected before explaining this difference.
 
 **Next acceptance gate:** read-only Bootgen PDI inspection / partition-table accounting using the pinned toolchain, or a source-grounded parser. No hardware/device/runtime operation. Do not commit the generated binary artifacts to ZERO. A generated PPDI is not proof of Phoenix firmware acceptance, driver acceptance or execution.
+
+
+### Correction to the Bootgen inspection attempt — 2026-12-02
+
+The suggested `sed` extraction of a Bootgen executable from `compile-only.log` returned no path. This is expected and is not a compile failure. In the pinned producer, Bootgen is embedded into `iree-compile`: `iree_aie_bootgen.cmake` renames Bootgen's main entry point and builds a static library; `XCLBinGen.cpp` calls `iree_aie_bootgen_main()` directly with `-arch versal -image design.bif -o design.pdi -w`. Thus the log contains no external Bootgen process line.
+
+Pinned source references:
+- `cmake/iree_aie_bootgen.cmake`, blob `244a4be18a9aa057176e9d153791d605d0e37295`.
+- `compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/XCLBinGen.cpp`, blob `5bea25e0ec8562d100e190c603784ed822dd41b6`.
+- Repository commit: `fddfec1be6ceefbdb890079d957947dfa1fe0848`.
+
+Safe next check: `command -v bootgen` and a read-only search for executable files named `bootgen` inside the isolated Phoenix lab. If no standalone CLI exists, stop and report; do not assume a path or pass undocumented flags to `iree-compile`. A separate pinned Bootgen CLI build or a source-grounded read-only PDI inspector must be reviewed before use.
