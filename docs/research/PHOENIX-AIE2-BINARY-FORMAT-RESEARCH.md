@@ -942,3 +942,52 @@ Sources:
 - https://github.com/CachyOS/linux/blob/cachyos-6.18.66-1/drivers/accel/amdxdna/aie2_message.c
 - https://xilinx.github.io/mlir-aie/1.4.5/programming_guide/compilation_stages/
 - https://docs.amd.com/r/2024.1-English/ug1642-aie-sw-driver-ref/XRT-and-AI-Engine-Driver
+
+
+### 10.21 NPU1 PDI producer and Bootgen packaging trace — 2026-12-02
+
+This pass traced the pinned NPU1 compiler-side packaging path and checked candidate public repositories for actual Phoenix PDI bytes. It closes the source-tracing portion of the current research task, but does not establish a byte-complete PDI parser contract.
+
+**Pinned IREE NPU1 producer path**
+- Source: `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`, `compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/XCLBinGen.cpp`, blob `5bea25e0ec8562d100e190c603784ed822dd41b6`.
+- NPU1 target selection in this file maps `npu1` to `target_aie_ml` and AIE architecture version `20`; NPU4 uses a distinct target path.
+- The producer writes `design.bif` with `id_code = 0x14ca8093`, `extended_id_code = 0x01`, image name `aie_image`, image ID `0x1c000000`, and a `type=cdo` group.
+- Normal mode lists the CDO inputs in this exact order: `aie_cdo_elfs.bin`, `aie_cdo_init.bin`, `aie_cdo_switches.bin`, `aie_cdo_enable.bin`. The source explicitly warns that order is critical.
+- Control-packet mode includes only `aie_cdo_switches.bin`; the producer comments that the other CDO blobs are skipped because reconfiguration is carried as control packets. This is a different packaging mode, not a truncated version of normal mode.
+- PDI generation calls the in-process `iree_aie_bootgen_main` entry point with `-arch versal -image design.bif -o design.pdi -w`.
+- The generated `aie_partition.json` records a PDI UUID, `file_name: ./design.pdi`, and a CDO group with `name: DPU`, `type: PRIMARY`, `pdi_id: 0x01`, the kernel ID and pre-CDO group `0xC1`. The same producer writes kernel and memory-topology metadata, then invokes `iree-aie-xclbinutil` to package the PDI and metadata into the final XCLBIN.
+- Therefore `design.bif` is a Bootgen packaging description, the four CDO files are packaging inputs, `design.pdi` is the resulting Versal PDI, and the XCLBIN is a higher-level container carrying PDI plus AIE partition/kernel/memory metadata. None of these are interchangeable with tile ELF or TXN instruction bytes.
+
+**Independent current MLIR-AIE documentation cross-check**
+- Pinned `Xilinx/mlir-aie@d2b60ceda08fbb59adbda606c55d6792d3b1f594` documents `.pdi` as the Bootgen-packed configuration image, alongside per-runtime-sequence instruction binaries and optional XCLBIN output.
+- The same docs distinguish the host runtime paths: XRT/HRX consume `final.xclbin + insts.bin`; HSA consumes `main.pdi + insts.bin`. This confirms that PDI is a configuration artifact and that the exact runtime package differs by backend. It does not prove that every backend uses the direct `amdxdna` CU-config ioctl path.
+- The `aiecc` driver documents `--get-pdi` as a separate output option. This provides a route to request the raw PDI from a build, but the documented compiler route itself uses the vendor MLIR-AIE/Peano toolchain.
+
+**Bootgen format source and Rust-only constraint**
+- Pinned `Xilinx/bootgen@e28e05fa04b270873afb43f98c63f7d1406f6dbc` provides the Versal image-header-table and partition-header definitions: `versal/include/imageheadertable-versal.h` blob `ec50bf60aefb97c03c1bdbe55f5b7cc465709bb8`; `versal/include/partitionheadertable-versal.h` blob `c97814f26d11baea1a9c63814326ee205d158418`.
+- The official header defines a 32-word image header table and 16-word image header; the partition header table is 32 words. Fields include offsets/counts, image and partition IDs, section counts, data lengths, load/exec addresses, security attributes, optional authentication/encryption metadata, reserved words and checksums. These definitions show why a fixed-offset single-partition sketch is not a safe generic parser.
+- The same Bootgen revision's `cdo-driver/cdo_driver.c` blob `08b1c7bd763780f12af65b3beff91eb69c6df5a4` and `utils/src/cdo-binary.c` blob `94ded60b6d82c09eaa1d6c15454c1fe64ed89ebf` define CDO framing/commands. The CDO command language is separate from the outer Versal PDI container.
+- The pinned IREE build's `cmake/iree_aie_rt.cmake` builds Bootgen's C implementation `cdo_driver.c` as a static library; the current MLIR-AIE Bootgen CMake target builds mixed C/C++ sources, OpenSSL and Threads. Those vendor compiler/packager dependencies are not approved in ZERO's Rust-only production chain. They remain source references only; no binary or dependency was imported.
+
+**Public Phoenix fixture search result**
+- The pinned `midhatn/phoenix-npu-pqc@54db01cd4d9b7eef1673ae2cc9040942f172f408` tree has 692 entries and contains no `.pdi` or `.xclbin` file. Its GitHub releases have no uploaded binary assets. Some documentation reports PDI sizes, UUIDs and hashes, but those claims are explicitly self-reported/unverified in that repository and do not provide the bytes; they are not accepted as a golden fixture.
+- The repository's actual tracked binary inventory includes only a small evidence `.bin`, not the reported PDI/XCLBIN. A hash or byte-count record is not a substitute for a downloadable artifact.
+- A separate public Rust project `warpfront/hipfire@c1061ff001f24d0fd42f575525bee5adc14256c9` has a Bootgen PDI builder/parser, but its crate metadata explicitly targets AIE2P / XDNA2 / Strix Halo. It is not a Phoenix/NPU1 implementation and is excluded from ZERO's target evidence. No code was copied.
+
+**Current decision**
+- Producer-to-package structure is now source-traced, but the exact PDI bytes and firmware-facing accepted variant remain unverified.
+- Do not implement a PDI parser or writer from the AIE2P third-party implementation, a fixed-offset sketch, or hash-only Phoenix claims.
+- The remaining prerequisite is an actual Phoenix/NPU1 PDI byte fixture with immutable producer revision, matching BIF, four input CDO artifacts (or equivalent build provenance), partition metadata and SHA-256. If the raw PDI is extracted from an XCLBIN, record both source XCLBIN hash and exact extracted PDI hash.
+- The next owner-side test gate is only artifact acquisition and read-only hashing/inspection; no BO, context, CU config, firmware load, command submission or inference is needed or authorized.
+
+Sources:
+- https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/XCLBinGen.cpp
+- https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/cmake/iree_aie_rt.cmake
+- https://github.com/Xilinx/mlir-aie/blob/d2b60ceda08fbb59adbda606c55d6792d3b1f594/programming_guide/compilation_stages.md
+- https://github.com/Xilinx/mlir-aie/blob/d2b60ceda08fbb59adbda606c55d6792d3b1f594/tools/aiecc/README.md
+- https://github.com/Xilinx/bootgen/blob/e28e05fa04b270873afb43f98c63f7d1406f6dbc/versal/include/imageheadertable-versal.h
+- https://github.com/Xilinx/bootgen/blob/e28e05fa04b270873afb43f98c63f7d1406f6dbc/versal/include/partitionheadertable-versal.h
+- https://github.com/Xilinx/bootgen/blob/e28e05fa04b270873afb43f98c63f7d1406f6dbc/cdo-driver/cdo_driver.c
+- https://github.com/Xilinx/bootgen/blob/e28e05fa04b270873afb43f98c63f7d1406f6dbc/utils/src/cdo-binary.c
+- https://github.com/midhatn/phoenix-npu-pqc/tree/54db01cd4d9b7eef1673ae2cc9040942f172f408
+- https://github.com/warpfront/hipfire/tree/c1061ff001f24d0fd42f575525bee5adc14256c9/crates/peacemaker-npu
