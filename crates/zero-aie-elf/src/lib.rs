@@ -333,13 +333,17 @@ fn validate_known_section_links(sections: &[SectionHeader]) -> Result<(), ElfErr
         let link = section.link as usize;
         match section.section_type {
             SHT_SYMTAB | SHT_DYNSYM => {
-                let target = sections.get(link).ok_or(ElfError::Invalid("symbol table sh_link"))?;
+                let target = sections
+                    .get(link)
+                    .ok_or(ElfError::Invalid("symbol table sh_link"))?;
                 if target.section_type != SHT_STRTAB {
                     return Err(ElfError::Invalid("symbol table sh_link target"));
                 }
             }
             SHT_REL | SHT_RELA => {
-                let target = sections.get(link).ok_or(ElfError::Invalid("relocation sh_link"))?;
+                let target = sections
+                    .get(link)
+                    .ok_or(ElfError::Invalid("relocation sh_link"))?;
                 if target.section_type != SHT_SYMTAB && target.section_type != SHT_DYNSYM {
                     return Err(ElfError::Invalid("relocation sh_link target"));
                 }
@@ -574,7 +578,10 @@ mod tests {
         put16(&mut bytes, 16, 1); // ET_REL remains structurally parseable.
         let elf = Elf32File::parse(&bytes).unwrap();
         elf.validate_aie2().unwrap();
-        assert!(matches!(elf.validate_aie2_executable(), Err(ElfError::UnexpectedObjectType(1))));
+        assert!(matches!(
+            elf.validate_aie2_executable(),
+            Err(ElfError::UnexpectedObjectType(1))
+        ));
     }
 
     #[test]
@@ -596,7 +603,10 @@ mod tests {
         let text = shoff + ELF32_SECTION_HEADER_SIZE;
         put32(&mut bytes, text + 4, SHT_SYMTAB);
         put32(&mut bytes, text + 24, 1);
-        assert!(matches!(Elf32File::parse(&bytes), Err(ElfError::Invalid("symbol table sh_link target"))));
+        assert!(matches!(
+            Elf32File::parse(&bytes),
+            Err(ElfError::Invalid("symbol table sh_link target"))
+        ));
     }
     #[test]
     fn rejects_extended_numbering_instead_of_guessing() {

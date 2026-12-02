@@ -30,8 +30,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("Section headers: {}", header.section_header_count);
     println!("Section-name table: {}", header.section_name_table_index);
 
-    println!("Program-header offset: {:#010x}", header.program_header_offset);
-    println!("Section-header offset: {:#010x}", header.section_header_offset);
+    println!(
+        "Program-header offset: {:#010x}",
+        header.program_header_offset
+    );
+    println!(
+        "Section-header offset: {:#010x}",
+        header.section_header_offset
+    );
 
     for (index, segment) in elf.program_headers().iter().enumerate() {
         println!(
