@@ -579,3 +579,24 @@ Sources:
 - IREE test call site: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/aie_runtime/test/utest.cc
 
 **Updated decision:** preserve all six vendor program-header records and all vendor section payloads in ZERO's parser. The two host-side loader traces establish a bounded non-load role for the custom program-header entries in those implementations; they do not justify dropping the associated sections or claiming firmware-level semantics.
+
+
+### 10.12 Owner-local ZERO inspector verification of both pinned ELF fixtures — 2026-12-02
+
+The owner supplied terminal output after pulling the latest documentation and downloading the second pinned fixture.
+
+**Second fixture identity check**
+- `stat -c '%s bytes' ~/Downloads/zero-npu-lab/pi.elf`: `8436 bytes`.
+- `git hash-object ~/Downloads/zero-npu-lab/pi.elf`: `58cd3d10e964f8bc29b0602c50fa01a6932b7652`, matching the pinned IREE Git blob.
+
+**ZERO inspector results**
+- `core_0_2.elf`: ELF32 little-endian, ET_EXEC, EM_AIE `0x0108`, AIE2 flags `0x00000002`, 8 program headers, 13 sections, 38 symbol entries; `Structural ELF32/AIE2 checks: PASS`.
+- `pi.elf`: same ELF class/encoding/type/machine/architecture identity, 8 program headers, 13 sections and 42 symbol entries; `Structural ELF32/AIE2 checks: PASS`.
+- The second fixture's program-header offsets/types/sizes and all section names/types shown by ZERO agree with the independently decoded inventory in section 10.10. Vendor types remain preserved as numeric opaque values; the parser does not assign undocumented semantics.
+
+**Interpretation**
+- The second pinned IREE ELF is no longer awaiting the local ZERO inspector run. Both real independent fixtures have now passed the existing structural reader.
+- This is structural parsing and identity evidence only. Both outputs explicitly state `Firmware-loader acceptance: NOT TESTED`. No firmware load, device command, NPU inference, CDO/PDI/TXN validation or custom vendor payload decoding was performed.
+- No third-party binary was copied into the ZERO repository and no ZERO production code changed in this verification.
+
+**Next research direction:** stop searching for another equivalent ELF fixture. Continue with immutable Phoenix CDO/TXN/PDI producers and consumers, exact schema tracing and independent byte fixtures. Keep the six custom program-header records and vendor sections opaque until their producer/consumer formats are established.

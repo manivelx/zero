@@ -395,3 +395,19 @@ Structural fixture and symbol-table verification are complete locally: 22 worksp
 - **Research conclusion:** both independent Phoenix AIE2 fixtures and two pinned host-side XAie loader implementations now agree on the non-load treatment of the six custom program-header types. This does not prove Phoenix firmware behavior or that other consumers ignore vendor sections.
 - **Code changes / tests:** no ZERO code changed; no local Rust test run yet against the second fixture. No hardware commands or inference.
 - **Next exact action:** owner runs the existing Rust ELF inspector against both pinned fixture files and compares the 8 program headers / 13 section headers with the research report. Further source research should target firmware/driver consumers and CDO/PDI/TXN schemas.
+
+
+## 2026-12-02 owner verification — second Phoenix ELF inspector
+
+- **Branch / verified base HEAD:** `development` at `dbf040b60700d00f2a77e149f73d685d09fb533d`; user supplied a successful fast-forward pull and an empty pre-pull `git status --short`.
+- **Working tree:** pre-pull status was clean; post-update status has not been re-read from the user's machine.
+- **CI:** GitHub Actions runs #165, #166, #167 and #168 all completed successfully; run #168 tested documentation commit `dbf040b60700d00f2a77e149f73d685d09fb533d`.
+- **Second fixture identity:** downloaded from the pinned IREE AMD-AIE source commit; `stat` returned 8,436 bytes and `git hash-object` returned the expected blob SHA `58cd3d10e964f8bc29b0602c50fa01a6932b7652`.
+- **Inspector commands:** owner ran `cargo run -p zero-aie-elf --example inspect -- ~/Downloads/zero-npu-lab/core_0_2.elf` and the equivalent command for `pi.elf`.
+- **First fixture result:** ELF32 little-endian, ET_EXEC, EM_AIE `0x0108`, AIE2 flags `0x00000002`, 8 program headers, 13 sections, 38 symbols; structural checks PASS.
+- **Second fixture result:** same ELF identity and structural counts; 42 symbols; structural checks PASS. The output agrees with the independently decoded 8-header / 13-section inventory in the Phoenix research report.
+- **Resulting confidence:** ZERO's existing inspector successfully parses both independent real Phoenix/NPU1 per-core fixtures and retains the custom program-header types/vendor section records as opaque metadata.
+- **Evidence boundary:** both inspector outputs explicitly say `Firmware-loader acceptance: NOT TESTED`. This proves neither Phoenix firmware acceptance nor CDO/PDI/TXN/ctrlcode validity, command submission or inference.
+- **Code changed:** none in this verification step. This is an owner-run structural fixture test.
+- **Blockers:** complete strict Rust-only AIE2 compiler/emitter remains unavailable; vendor payload schemas and Phoenix firmware/driver consumer behavior remain unresolved.
+- **Next exact action:** continue a source-pinned offline CDO/TXN/PDI format investigation, with byte fixtures and consumer tracing. Keep custom ELF metadata opaque; no NPU command operation is authorized by this verification.
