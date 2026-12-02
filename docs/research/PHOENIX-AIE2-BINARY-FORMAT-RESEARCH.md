@@ -600,3 +600,73 @@ The owner supplied terminal output after pulling the latest documentation and do
 - No third-party binary was copied into the ZERO repository and no ZERO production code changed in this verification.
 
 **Next research direction:** stop searching for another equivalent ELF fixture. Continue with immutable Phoenix CDO/TXN/PDI producers and consumers, exact schema tracing and independent byte fixtures. Keep the six custom program-header records and vendor sections opaque until their producer/consumer formats are established.
+
+
+### 10.13 Pinned Phoenix TXN opcode and header reference — 2026-12-02
+
+**Authority and immutable pins**
+- The Linux `amdxdna` application-binary documentation at kernel commit `693c2e04e3f1d4c59af236e1211b7b8cb165a790` states that the NPU workload uses two distinct binaries: the XDNA array overlay (stream-switch configuration plus compute-tile ELF) and ERT `ctrlcode` (a sequence of `XAie_TxnOpcode` operations). It describes ctrlcode execution by ERT on the microcontroller, but does not fully specify the opcode binary ABI.
+- MLIR-AIE commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` contains `include/aie/Runtime/TxnEncoding.h`, blob SHA `81666e46aa78dc983409535a6ba38cb7301bc84f`, SPDX `Apache-2.0 WITH LLVM-exception`. The header says its enum matches the pinned aie-codegen header.
+- MLIR-AIE's `third_party/aie-codegen` is pinned at `3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf`; `src/common/xaie_txn.h` blob SHA `d4fc29a887576ab3eb9245bd8e4a5e65114d8914`, SPDX `MIT`.
+
+**Opcode namespace**
+The two exact pins agree:
+| Opcode | Value |
+|---|---:|
+| WRITE | 0 |
+| BLOCKWRITE | 1 |
+| BLOCKSET | 2 |
+| MASKWRITE | 3 |
+| MASKPOLL | 4 |
+| NOOP | 5 |
+| PREEMPT | 6 |
+| MASKPOLL_BUSY | 7 |
+| LOADPDI | 8 |
+| LOAD_PM_START | 9 |
+| CREATE_SCRATCHPAD | 10 |
+| UPDATE_STATE_TABLE | 11 |
+| UPDATE_REG | 12 |
+| UPDATE_SCRATCH | 13 |
+| CONFIG_SHIMDMA_BD | 14 |
+| CONFIG_SHIMDMA_DMABUF_BD | 15 |
+| TCT (custom-op base) | 128 |
+| DDR_PATCH | 129 |
+| READ_REGS | 130 |
+| RECORD_TIMER | 131 |
+| MERGE_SYNC | 132 |
+| CUSTOM_OP_NEXT | 133 |
+| LOAD_PM_END_INTERNAL | 200 |
+| CUSTOM_OP_MAX | 255 |
+
+**Phoenix TXN header derivation**
+The pinned standalone encoding header defines defaults major 0, minor 1, devGen 3 (commented as Phoenix/Hawk Point), numRows 6, numCols 5, and numMemTileRows 1. It emits four little-endian 32-bit words:
+1. `(numRows << 24) | (devGen << 16) | (minor << 8) | major`
+2. `(numMemTileRows << 8) | numCols`
+3. operation count
+4. total transaction byte length
+
+Under those exact defaults, word 0 is `0x06030100` and word 1 is `0x00000105`. This is a derivation from a compiler-side reference, not a byte-observed Phoenix ctrlcode sample and not proof of firmware acceptance.
+
+**Source-derived record layouts**
+The same header provides builders/layout comments for a subset:
+- WRITE32: 6 32-bit words (24 bytes): opcode, reserved, address, register-offset extension, value, record size.
+- MASKWRITE32 / MASKPOLL32: 7 words (28 bytes).
+- TCT sync: 4 words (16 bytes).
+- BLOCKWRITE: 4-word header plus variable 32-bit payload, with record byte size in the header.
+- DDR_PATCH: 12 words (48 bytes), custom payload.
+- LOADPDI: 4 words (16 bytes).
+- PREEMPT: a single word.
+These are implementation-specific source layouts. The generic `XAie_TxnCmd` structure is not the serialized record schema; serialized structures in the pinned header and encoder must be used instead.
+
+**Independent narrow consumer**
+IREE AMD-AIE's pinned `AMDAIEConvertDeviceToControlPackets.cpp` at parent commit `fddfec1be6ceefbdb890079d957947dfa1fe0848` (blob SHA `a678710ce386e1847aa16a9640e284ee24961143`) obtains an aie-rt transaction and then converts only WRITE, BLOCKWRITE and MASKWRITE records into its selected control-packet form; the default branch rejects other opcodes. This proves only what that specific pass supports. It is not an exhaustive firmware TXN parser and must not be used to claim other opcodes are invalid to firmware.
+
+**Open questions before ZERO parser implementation**
+- Confirm the complete framing/size contract and whether operation sizes are byte counts, alignment rules and termination invariants for each opcode family.
+- Confirm how the 3-byte tile coordinate prefix in `XAie_OpHdr` interacts with op-specific structures, and distinguish that from optimized format variants.
+- Establish which opcodes/records occur in Phoenix `npu1` overlays and ctrlcode for the runtime/firmware generation actually targeted by ZERO.
+- Locate at least one independently pinned Phoenix ctrlcode byte fixture and compare its header/opcode framing against the exact producer and consumer source pins.
+- Establish the endianness and any host ABI/packing assumptions without relying solely on native C struct casts.
+- Verify PDI IDs/addresses, overlay references, and LOADPDI semantics with version-specific evidence.
+
+**Decision:** record the stable enum and source-derived header/record examples, but do not implement a writer or declare the TXN stream grammar complete. The next useful step is finding a Phoenix-produced TXN/ctrlcode fixture and tracing its exact consumer version. Retain all unknown opcodes/records as opaque when they are safely framed. No production code change, hardware command or inference is implied.
