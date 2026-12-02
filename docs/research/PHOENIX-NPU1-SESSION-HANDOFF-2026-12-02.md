@@ -148,8 +148,6 @@ Inspect the compiler logs and dumped files to identify whether a raw PDI was act
 
 ## 7. Safety and project policy
 
-## 7. Safety and project policy
-
 - ZERO production remains strict Rust-only. IREE/MLIR-AIE, Peano/LLVM-AIE, Bootgen and Python/C/C++ build tooling are isolated research-only, not ZERO production dependencies.
 - No kernel, driver, firmware, boot, desktop, or system configuration changes.
 - No NPU device open/ioctl, BO/HWCTX, firmware load, EXEC_CMD, command submission, inference or hardware tests without explicit user approval and the relevant safety gates.
@@ -181,3 +179,8 @@ Immediate task: verify native iree-compile --version and --iree-hal-list-target-
 
 Do not repeat completed build recovery. Keep all compiler work isolated and CPU-only. Do not perform NPU hardware/device/firmware/runtime operations. ZERO production remains Rust-only. Continue autonomously and stop only when owner-side testing or approval is required.
 ```
+
+
+## 10. Owner-side build verification record — 2026-12-02
+
+The IREE build-tree and Peano checks are recorded in section 1 above. The native compiler backend query and ZERO harness preflight remain pending; no NPU1 PDI has been generated. This section is a compact evidence pointer, not a claim of backend or artifact success.
