@@ -260,3 +260,22 @@ test -s "$PDI" || { echo "PDI missing"; exit 1; }
 ```
 
 This reads the existing PDI and prints metadata; do not add `-dump`, `-verify`, or any runtime/device operation. Return the complete output, especially image and partition headers, sizes, offsets and IDs. Use that evidence to reconcile the four CDO source sizes against the PDI partition layout. The source artifact must remain unchanged.
+
+
+## 14. Correction — Bootgen is embedded in iree-compile (2026-12-02)
+
+The attempted extraction of an external `bootgen` executable from `compile-only.log` returned no path. This is expected for the pinned IREE AMD-AIE implementation; the previous section 13 command assumed an external Bootgen process and must not be retried.
+
+Pinned source evidence:
+- `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`, `cmake/iree_aie_bootgen.cmake`, blob `244a4be18a9aa057176e9d153791d605d0e37295`: modifies Bootgen's `main.cpp` entry point to `iree_aie_bootgen_main`, compiles the Bootgen C/C++ sources into static library target `iree-aie-bootgen`, and links it into the compiler plugin.
+- Same pinned source, `compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/XCLBinGen.cpp`, blob `5bea25e0ec8562d100e190c603784ed822dd41b6`: declares `extern int iree_aie_bootgen_main(...)`; `generatePDI()` constructs argv equivalent to `-arch versal -image <design.bif> -o <design.pdi> -w` and calls the embedded function directly.
+- The compile log therefore records the IREE compiler invocation, not a separate Bootgen executable invocation. PDI generation is performed in-process by the statically linked Bootgen code.
+
+**Corrected next step:** check whether a separate standalone Bootgen executable is already available without assuming its path:
+```bash
+LAB="$HOME/Downloads/zero-npu-lab/phoenix"
+printf 'PATH bootgen: '
+command -v bootgen || true
+find "$LAB" -type f -name bootgen -perm /111 -printf '%p\n' 2>/dev/null
+``
+If no standalone executable is found, stop there and report that result. Do not try to invoke `iree-compile` with undocumented read flags, modify the pinned source tree, or build an unreviewed helper. The next research step will be to identify a reproducible, isolated way to build the pinned Bootgen CLI from a separate clean source copy, or implement a bounded read-only PDI table inspector from the pinned Bootgen source. No device/runtime action is permitted.
