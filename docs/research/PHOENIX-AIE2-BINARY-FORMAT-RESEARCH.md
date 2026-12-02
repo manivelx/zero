@@ -883,7 +883,22 @@ ZERO now has a separate dependency-free crate, `crates/zero-aie-txn`, for offlin
 **Tests and evidence status**
 - Ten synthetic unit tests cover all five supported record layouts, opaque BLOCKWRITE payload preservation, unsupported opcode/version rejection, header-size/count mismatch, fixed-size mismatch, source-grounded reserved fields, truncated BLOCKWRITE payloads, invalid BLOCKWRITE lengths and TCT reserved-byte handling.
 - These are synthetic parser tests, not a substitute for the owner-supplied 4,208-byte artifact. The binary is deliberately not checked into ZERO.
-- **Owner fixture validation 2026-12-02:** the Rust example accepted the hash-verified 4,208-byte fixture, walked all 112 operations, and ended at exactly 4,208/4,208 bytes. Histogram: WRITE 32, BLOCKWRITE 32, MASKWRITE 8, TCT 8, DDR_PATCH 32. Workspace tests passed 32/32 (14 ELF, 10 TXN, 4 contract, 4 probe); Clippy, Rust-only policy and shell syntax checks passed. The initial `cargo fmt --all -- --check` found style differences, which have since been corrected in source; a clean format-check rerun remains pending. The example was renamed to `inspect-txn` to avoid a Cargo target filename collision with the ELF inspector. CI has not yet been confirmed.
+- **Owner fixture validation 2026-12-02:** the Rust example accepted the hash-verified 4,208-byte fixture, walked all 112 operations, and ended at exactly 4,208/4,208 bytes. Histogram: WRITE 32, BLOCKWRITE 32, MASKWRITE 8, TCT 8, DDR_PATCH 32. Workspace tests passed 32/32 (14 ELF, 10 TXN, 4 contract, 4 probe); Clippy, Rust-only policy and shell syntax checks passed. The initial `cargo fmt --all -- --check` found style differences, which were corrected. Owner rerun on 2026-12-02 passed `cargo fmt --all -- --check`; the renamed `inspect-txn` example also passed against the real fixture. GitHub combined status returned no status checks for commit `668119e03159f9f3e792a5ee30c10fba0814c504`; CI remains unconfirmed.
 - This parser is not a general ERT ctrlcode reader, a TXN writer, a firmware validator or proof of Phoenix firmware acceptance. It does not submit any command, create BO/HWCTX, load firmware or invoke the NPU.
 
-**Next exact action:** run workspace formatting/tests/Clippy/policy checks on the owner's CachyOS checkout, then run the example against `~/Downloads/zero-npu-lab/bonsai-q1-3072x5120.bin`. If any real-fixture record fails a source-grounded reserved-field check, stop and reconcile it against the pinned encoder before relaxing the parser.
+**Verification closure:** owner reran `cargo fmt --all -- --check` and `cargo run -p zero-aie-txn --example inspect-txn -- ~/Downloads/zero-npu-lab/bonsai-q1-3072x5120.bin`; both passed. The example reported 112 operations, exact 4,208/4,208-byte consumption, and the histogram above. Workspace tests (32/32), Clippy, Rust-only policy and shell syntax had already passed in the owner's preceding run. This closes the read-only TXN v0.1 parser stage; semantic validation and firmware acceptance remain untested.
+
+
+### 10.19 Owner final TXN parser verification — 2026-12-02
+
+The owner pulled commit `668119e03159f9f3e792a5ee30c10fba0814c504` into the CachyOS checkout and reran the two outstanding checks:
+
+- `cargo fmt --all -- --check`: PASS.
+- `cargo run -p zero-aie-txn --example inspect-txn -- ~/Downloads/zero-npu-lab/bonsai-q1-3072x5120.bin`: PASS.
+- Real fixture: 4,208 bytes; devGen 3; six encoded rows; four encoded columns; one memory-tile row; TXN 0.1; 112 operations; exact consumption 4,208/4,208 bytes.
+- Histogram: WRITE 32, BLOCKWRITE 32, MASKWRITE 8, TCT 8, DDR_PATCH 32.
+- Output explicitly reports `Structural TXN subset checks: PASS` and `Semantic/firmware acceptance: NOT TESTED`.
+
+The earlier owner run passed `cargo test --workspace --locked` (32/32), Clippy with warnings denied, the Rust-only policy script and `bash -n` for all shell scripts. No hardware command, BO/HWCTX creation, firmware load, dispatch or inference was performed. The binary remains outside the ZERO repository. GitHub combined status for the code commit returned an empty status list; CI is unconfirmed.
+
+**Stage decision:** close the bounded, read-only Phoenix TXN v0.1 parser implementation and owner verification. Do not describe it as a generic ctrlcode implementation or firmware-accepted artifact. Next artifact-format work returns to the unresolved overlay path: trace and classify the raw CDO/PDI/container boundary from pinned NPU1 producer and kernel-consumer sources, and seek immutable byte fixtures before writing any parser. No hardware testing is required for this research.
