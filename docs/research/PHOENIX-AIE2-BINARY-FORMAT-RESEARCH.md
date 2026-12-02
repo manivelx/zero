@@ -246,3 +246,85 @@ The zero-aie-elf reader review keeps parsing and target acceptance deliberately 
 - The inspector prints all program-header metadata so the owner can compare parser output with the independently recorded fixture inspection.
 
 This review does not change the binary-format evidence: the Phoenix fixture still needs to be downloaded locally, SHA-256 checked, and parsed by the ZERO executable. No firmware acceptance or NPU execution is implied.
+
+
+## 10. 2026-12-02 Phoenix fixture: vendor-section and symbol-table follow-up
+
+### 10.1 Real fixture integrity and parser execution
+
+The owner downloaded the pinned MLIR-AIE fixture and ran the ZERO inspector locally.
+
+- Upstream repository: `Xilinx/mlir-aie`
+- Immutable source commit: `04e049f3e6e60fb77b9fe3a759e9315bab105610`
+- Path: `test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts_elfs/core_0_2.elf`
+- Upstream Git blob SHA-1: `71a94363e86a26b7aaf26bba96ce4ad9999a47af`
+- Local file size: 7,568 bytes
+- Owner-calculated SHA-256: `e3fbef981102068a4f2af43ffb5e984abda9350bc4d023c3b6fd7192203e8e66`
+- ZERO inspector: `cargo run -p zero-aie-elf --example inspect -- ~/Downloads/zero-npu-lab/core_0_2.elf`
+- Result: structural ELF32/AIE2 checks PASS; 8 program headers and 13 section headers parsed; firmware-loader acceptance NOT TESTED.
+
+The owner also ran formatting, locked workspace tests, Clippy with warnings denied, the Rust-only policy script and shell syntax checks. The workspace reported 16 unit tests passed, 0 failed. This is local host evidence, not hardware-loader evidence.
+
+### 10.2 Vendor section inventory and evidence strength
+
+The Phoenix fixture inspector reports these processor-specific section types:
+
+| Section name | `sh_type` | Fixture `sh_flags` | Evidence / interpretation |
+|---|---:|---:|---|
+| `.tctmemstrtab` | `SHT_STRTAB (3)` | `0` | String table associated by name with TCT memory metadata; exact record schema not established |
+| `.tctmemtab` | `0x70123456` | `0` | Name/type pair appears in AMD/Xilinx AIE section listings; a later MLIR-AIE linker source groups it with Peano memory tables and comments that these tables are not loaded. Corroborating compiler evidence only, not proof of Phoenix firmware semantics |
+| `.tctmemtab` | `0x70123467` | `0` | Second vendor type using the same name; distinct schema/role unresolved |
+| `.stackinfo` | `0x70123458` | `0` | Name is suggestive only; binary schema and consumer unresolved |
+| `.rtstab` | `0x70123469` | `0` | Present in AIE/Chess-oriented ELF examples and issue reports; exact schema and consumer unresolved |
+| `.eoltab` | `0x70123470` | `0` | Present in AIE/Chess-oriented ELF examples and issue reports; exact schema and consumer unresolved |
+| `.chesstypeannotationtab` | `0x70123468` | `0` | Name and public issue discussion associate it with Chess-generated metadata; exact schema and consumer unresolved |
+
+Important distinctions:
+
+- These numeric values are in the ELF processor-specific section-type range. Their exact meanings are vendor-defined; the generic ELF ABI does not define them.
+- The fixture's listed custom sections all have `SHF_ALLOC` clear (`sh_flags = 0`). Under the generic ELF ABI, they are not marked as occupying the runtime memory image. This does not prove that a compiler or firmware never reads them as offline metadata.
+- A later MLIR-AIE source snapshot (`483426acc771992a9c6a5b5140143a91bfbc3130`) contains an explicit linker-script comment: `.tctmemstrtab`, `.tctmemtabl` and `.tctmemtab` are memory tables Peano emits into core objects and are not loaded. This snapshot is later than the pinned fixture source commit and is corroborating documentation only; it is not silently substituted for the pinned fixture's toolchain.
+- A Vitis Tutorials AIE simulation guide shows `.tctmemstrtab`, `.tctmemtab`, `.stackinfo`, `.rtstab`, `.eoltab` and `.chesstypeannotationtab` in an example ELF listing. It explains that `WA` and `AX` flags indicate sections loaded into tile memory. This is an AIE example, not a Phoenix-specific binary-format specification.
+- A public MLIR-AIE issue describes `.tctmemtab`, `.rtstab`, `.eoltab` and `.chesstypeannotationtab` as proprietary Chess sections. Treat this as supporting context, not an authoritative byte schema.
+
+Sources:
+- Pinned fixture source test: https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/test/Conversion/AIEToConfiguration/convert_aie_to_ctrl_pkts.mlir
+- Later MLIR-AIE linker script: https://github.com/Xilinx/mlir-aie/blob/483426acc771992a9c6a5b5140143a91bfbc3130/lib/Targets/AIETargetLdScript.cpp
+- AIE section-listing example: https://github.com/Xilinx/Vitis-Tutorials/blob/e887412cc0e65421f1930ba5ee0cc2933ebdc74f/AI_Engine_Development/AIE/Feature_Tutorials/09-debug-walkthrough/AIE_Simulation/README.md
+- Chess metadata issue: https://github.com/Xilinx/mlir-aie/issues/3690
+- ELF section flags: https://gabi.xinuos.com/v42/elf/03-sheader.html
+
+**Parser decision:** keep every unrecognized vendor section opaque. Do not infer that these sections can be dropped, emitted, relocated, loaded or interpreted from their names alone. Do not assign semantic enums until a version-pinned producer/consumer definition and byte-level fixture agree.
+
+### 10.3 Phoenix ELF symbol-table facts and next parser requirements
+
+The fixture contains `.symtab` (section index 3) and `.strtab` (section index 2). The inspector currently reports the symbol-table section size as `0x260` (608 bytes), but it does not yet print `sh_link`, `sh_info` or `sh_entsize`, nor decode symbol entries. Therefore the actual table entry count and symbol list have not yet been independently verified by ZERO.
+
+The generic ELF32 ABI defines each `Elf32_Sym` as 16 bytes with fields:
+- `st_name`: byte offset into the linked symbol string table;
+- `st_value`: symbol value (for ET_EXEC, normally a virtual address);
+- `st_size`: symbol size;
+- `st_info`: binding in the high nibble and type in the low nibble;
+- `st_other`: visibility/other attributes;
+- `st_shndx`: defining section index or special index.
+
+The symbol table's `sh_link` identifies its associated string table; `sh_info` records the index of the first non-local symbol. These are standard ELF semantics, not Phoenix-specific extensions.
+
+Source: https://gabi.xinuos.com/v42/elf/05-symtab.html
+
+Next safe implementation slice:
+1. Extend the inspector to print complete section-header fields (`sh_link`, `sh_info`, `sh_addralign`, `sh_entsize`).
+2. Add bounded, read-only ELF32 `.symtab` decoding only after validating `sh_entsize = 16`, table-size divisibility, linked `SHT_STRTAB`, string offsets and NUL termination, and section-index bounds/special values.
+3. Keep symbol values descriptive; do not treat them as loader entry points or apply relocations.
+4. Run the updated inspector on this exact Phoenix fixture and compare its output with `readelf -sW` (if available) as an independent tooling cross-check.
+5. Continue investigating custom program-header types separately. Their meanings remain unresolved; preserve raw numeric types and payload ranges.
+
+### 10.4 Current boundary
+
+- Real Phoenix fixture parsed by ZERO locally: **PASS (structural only)**.
+- Generic ELF32 symbol-table layout: **source-defined**.
+- Actual Phoenix symbol entries decoded by ZERO: **NOT STARTED**.
+- Vendor section semantic decoding: **NOT STARTED / unresolved**.
+- Vendor program-header semantic decoding: **UNRESOLVED**.
+- CDO/PDI schema and Phoenix firmware acceptance: **UNRESOLVED**.
+- NPU command submission and inference: **NOT AUTHORIZED / NOT TESTED**.
