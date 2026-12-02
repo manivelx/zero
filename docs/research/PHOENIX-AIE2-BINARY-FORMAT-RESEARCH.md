@@ -385,3 +385,38 @@ Sources:
 - Later MLIR-AIE linker-script comment: https://github.com/Xilinx/mlir-aie/blob/483426acc771992a9c6a5b5140143a91bfbc3130/lib/Targets/AIETargetLdScript.cpp
 
 **Decision:** retain all six program-header types and payload ranges as opaque metadata. Do not name them, discard them, treat them as loadable segments, or implement a loader for them until a version-pinned producer and consumer definition plus additional byte-level fixtures establish the contract.
+
+
+### 10.8 Pinned XAie ELF-loader consumer behavior — 2026-12-02
+
+A consumer implementation is now identified in the exact aie-codegen submodule revision pinned by the MLIR-AIE source used for the fixture:
+
+- MLIR-AIE source pin: `Xilinx/mlir-aie@04e049f3e6e60fb77b9fe3a759e9315bab105610`.
+- Its aie-codegen submodule pin: `Xilinx/aie-codegen@3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf`.
+- Loader source: `src/core/xaie_elfloader.c`, blob SHA `e4fd6506b3eb75e3f67a87cfec2b0ea44eb4cc56`.
+- Loader header: `src/core/xaie_elfloader.h`, blob SHA `6efc74feec30e616c8176d6631ef0216675ed0a1`.
+
+The pinned loader's `_XAie_LoadElfFromMem` iterates the ELF program-header table and implements these branches:
+1. `PT_LOAD` — passes the segment payload to `_XAie_WriteProgramSection`, which selects program-memory or data-memory handling from `p_paddr`, and uses `p_filesz`/`p_memsz` for the file and memory extents.
+2. `PT_FILLSEGMENTS` — numeric value `0x70123463`; parses a fill directive and writes the requested data-memory fill.
+3. Every other `p_type` — logs `Skipping program segment type 0x%x` and continues.
+
+The same source defines `PT_FILLSEGMENTS = 0x70123463`; the six custom program-header values in the pinned Phoenix fixture are not equal to this fill-segment type. In this loader implementation, all six therefore take the generic skip branch. The fixture itself has no `PT_FILLSEGMENTS` entry.
+
+The pinned MLIR-AIE runtime source `lib/Targets/AIERT.cpp` calls `XAie_LoadElf` from `AIERTControl::addAieElf` (line 1283 in the inspected snapshot). The generated XAIE V2 target source also emits `XAie_LoadElf` calls for core ELF files. This ties the loader API to an MLIR-AIE runtime integration path, rather than being an unrelated generic ELF example.
+
+**Evidence boundary:** this establishes behavior of the pinned XAie loader implementation and its MLIR-AIE call sites. It does not prove that the Phoenix NPU firmware loader, the Linux `amdxdna` driver, or firmware 1.5.2.380 uses this exact host-side loader path. The fixture's six custom program-header payloads are skipped by this XAie loader; whether another consumer separately reads the corresponding sections remains unresolved. Do not infer that these metadata are globally disposable.
+
+For the exact fixture, the two `PT_LOAD` records are:
+- `p_offset=0x134`, `p_paddr=0x70800`, `p_filesz=p_memsz=36`, `p_flags=0x6`, `p_align=1`;
+- `p_offset=0x158`, `p_paddr=0x0`, `p_filesz=p_memsz=592`, `p_flags=0x5`, `p_align=1`.
+
+The six custom records retain the previously recorded offsets and file sizes, with `p_vaddr=p_paddr=p_memsz=p_flags=p_align=0`. In this loader, the custom records are not written to tile program/data memory because they do not enter either handled branch.
+
+Sources:
+- Pinned aie-codegen loader: https://github.com/Xilinx/aie-codegen/blob/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf/src/core/xaie_elfloader.c#L48-L48 and https://github.com/Xilinx/aie-codegen/blob/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf/src/core/xaie_elfloader.c#L550-L593
+- Pinned loader API: https://github.com/Xilinx/aie-codegen/blob/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf/src/core/xaie_elfloader.h
+- MLIR-AIE runtime call site: https://github.com/Xilinx/mlir-aie/blob/483426acc771992a9c6a5b5140143a91bfbc3130/lib/Targets/AIERT.cpp#L1278-L1289
+- Generated XAIE V2 call site: https://github.com/Xilinx/mlir-aie/blob/483426acc771992a9c6a5b5140143a91bfbc3130/lib/Targets/AIETargetXAIEV2.cpp#L505-L548
+
+**Decision update:** the XAie loader behavior is now source-backed: custom segment types outside `PT_LOAD` and `PT_FILLSEGMENTS` are ignored by this implementation. Keep the ZERO parser's representation opaque and preserve every segment. No loader, writer or firmware-compatibility behavior should be implemented from this single consumer.
