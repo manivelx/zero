@@ -297,3 +297,6 @@ The source review identified and addressed these parser-scope issues:
 Extended ELF numbering remains explicitly unsupported and must be reported as such; it is not silently parsed. No symbol/relocation interpretation, writer, CDO/PDI/TXN parser, firmware acceptance, or hardware execution is claimed.
 
 Local verification required: run formatting, workspace tests, Clippy, Rust-only policy and the pinned Phoenix fixture inspector after pulling this commit. Do not mark P4.11 real-fixture validation complete until the owner supplies the command output and fixture SHA-256 matches the pinned source bytes.
+
+
+**Formatting follow-up:** CI run #138 caught rustfmt-only differences in the inspector and new tests; these were corrected in commit `93879976fe45671755897873bae80254ab584349`. The follow-up CI result is pending.
