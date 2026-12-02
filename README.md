@@ -1,5 +1,7 @@
-# ∿ ZERO
-### A local voice-command assistant for Linux
+<p align="center"><img src="./logo.svg" width="76" alt="ZERO voice and signal mark" /></p>
+
+<h1 align="center">ZERO</h1>
+<p align="center"><strong>A local voice-command assistant for Linux.</strong></p>
 
 ZERO is a local-first personal assistant built around direct voice-command recognition. Version 1 is deliberately **not a conversational AI**: it should recognise an intent, route it to an approved Linux skill, perform the action and provide an audio confirmation.
 
@@ -31,13 +33,13 @@ The hardware diagnostic confirmed the PCI device, loaded driver and accelerator 
 - Desktop and distribution adapters behind stable interfaces.
 - PipeWire for audio integration.
 
-## Current milestone
+## Current milestone: P0 — NPU feasibility
 
-P0 is NPU feasibility: reproducible diagnostics, runtime compatibility research and a minimal inference proof. No driver, firmware, kernel, bootloader or desktop-system changes are authorised by this project stage.
+The immediate work is reproducible diagnostics, runtime compatibility research and a minimal inference proof. No driver, firmware, kernel, bootloader or desktop-system changes are authorised by this project stage.
 
 Development is tracked on the [development branch](https://github.com/manivelx/zero/tree/development).
 
-Key engineering documents:
+## Engineering documents
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [NPU research ledger](docs/NPU-RESEARCH.md)
