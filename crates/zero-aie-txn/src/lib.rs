@@ -108,7 +108,11 @@ pub enum TxnOperation<'a> {
     /// Source-defined 24-byte WRITE32 record.
     Write { address: u32, value: u32 },
     /// BLOCKWRITE payload is retained verbatim; tile/address semantics are not inferred.
-    BlockWrite { tile_coordinates: u32, address: u32, payload: &'a [u8] },
+    BlockWrite {
+        tile_coordinates: u32,
+        address: u32,
+        payload: &'a [u8],
+    },
     /// Source-defined 28-byte MASKWRITE32 record.
     MaskWrite { address: u32, value: u32, mask: u32 },
     /// Packed TCT fields are retained raw pending an independently sourced semantic decoder.
@@ -184,7 +188,9 @@ impl<'a> TxnStream<'a> {
         let count = usize::try_from(operation_count)
             .map_err(|_| TxnError::InvalidHeader("operation count"))?;
         if count > maximum_records {
-            return Err(TxnError::InvalidHeader("operation count exceeds minimum record capacity"));
+            return Err(TxnError::InvalidHeader(
+                "operation count exceeds minimum record capacity",
+            ));
         }
 
         let mut operations = Vec::with_capacity(count);
@@ -216,8 +222,8 @@ impl<'a> TxnStream<'a> {
                             value: size,
                         });
                     }
-                    let record_size = usize::try_from(size)
-                        .map_err(|_| TxnError::InvalidRecord {
+                    let record_size =
+                        usize::try_from(size).map_err(|_| TxnError::InvalidRecord {
                             record_index,
                             field: "BLOCKWRITE size conversion",
                             value: size,
@@ -236,7 +242,12 @@ impl<'a> TxnStream<'a> {
                 OP_MASKWRITE => {
                     require_record(bytes, offset, 28, record_index)?;
                     expect_zero(bytes, offset + 4, record_index, "MASKWRITE reserved word 1")?;
-                    expect_zero(bytes, offset + 12, record_index, "MASKWRITE reserved word 3")?;
+                    expect_zero(
+                        bytes,
+                        offset + 12,
+                        record_index,
+                        "MASKWRITE reserved word 3",
+                    )?;
                     let size = read_word(bytes, offset + 24, Some(record_index))?;
                     check_fixed_size(record_index, 28, size)?;
                     let value = TxnOperation::MaskWrite {
@@ -359,14 +370,22 @@ fn expect_zero(
 ) -> Result<(), TxnError> {
     let value = read_word(bytes, offset, Some(record_index))?;
     if value != 0 {
-        return Err(TxnError::InvalidRecord { record_index, field, value });
+        return Err(TxnError::InvalidRecord {
+            record_index,
+            field,
+            value,
+        });
     }
     Ok(())
 }
 
 fn check_fixed_size(record_index: usize, expected: usize, actual: u32) -> Result<(), TxnError> {
     if actual as u64 != expected as u64 {
-        return Err(TxnError::InvalidRecordSize { record_index, expected, actual });
+        return Err(TxnError::InvalidRecordSize {
+            record_index,
+            expected,
+            actual,
+        });
     }
     Ok(())
 }
@@ -409,7 +428,20 @@ mod tests {
             push_word(&mut bytes, word);
         }
         // DDR_PATCH (action is data, not a reserved field).
-        for word in [129, 48, 0, 0, 0, 0, 0x3000, 0, 7, 0, 0x89ab_cdef, 0x0123_4567] {
+        for word in [
+            129,
+            48,
+            0,
+            0,
+            0,
+            0,
+            0x3000,
+            0,
+            7,
+            0,
+            0x89ab_cdef,
+            0x0123_4567,
+        ] {
             push_word(&mut bytes, word);
         }
         bytes
@@ -478,7 +510,10 @@ mod tests {
     fn rejects_unsupported_version_and_generation() {
         let mut bytes = fixture_subset();
         bytes[2] = 4;
-        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::UnsupportedVersion { .. })));
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::UnsupportedVersion { .. })
+        ));
     }
 
     #[test]
@@ -528,7 +563,10 @@ mod tests {
         for word in [1, 0, 0x1d000, 24] {
             push_word(&mut bytes, word);
         }
-        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::Truncated { .. })));
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::Truncated { .. })
+        ));
     }
 
     #[test]
@@ -538,7 +576,10 @@ mod tests {
             for word in [1, 0, 0x1d000, size] {
                 push_word(&mut bytes, word);
             }
-            assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidRecord { .. })));
+            assert!(matches!(
+                TxnStream::parse(&bytes),
+                Err(TxnError::InvalidRecord { .. })
+            ));
         }
     }
 
@@ -548,6 +589,9 @@ mod tests {
         for word in [128, 16, 0, 1] {
             push_word(&mut bytes, word);
         }
-        assert!(matches!(TxnStream::parse(&bytes), Err(TxnError::InvalidRecord { .. })));
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::InvalidRecord { .. })
+        ));
     }
 }
