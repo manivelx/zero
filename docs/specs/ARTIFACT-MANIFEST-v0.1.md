@@ -179,7 +179,7 @@ The workload model is that ERT ctrlcode orchestrates overlay loading/execution t
 
 ### 7.4 PDI/package
 
-The overlay-package metadata MUST identify the exact container accepted by the kernel/firmware CU configuration path, its version, constituent overlay/CDO artifacts, offsets, lengths and integrity digests. The current direct amdxdna research path configures the CU using PDI bytes in a device BO; the standard MLIR-AIE/XRT path packages PDI into xclbin and pairs that with ctrlcode/insts. These are distinct host-loading routes over the workload's overlay + ctrlcode concepts. ZERO's exact PDI/container contract is not established. The overlay-package remains a required unresolved product, not an optional peer binary.
+The overlay-package metadata MUST identify the exact container accepted by the kernel/firmware CU configuration path, its version, constituent overlay/CDO artifacts, offsets, lengths and integrity digests. The current direct amdxdna research path configures the CU using PDI bytes in a device BO; the standard MLIR-AIE/XRT path packages PDI into XCLBIN and pairs that with ctrlcode/insts, while the documented HSA path consumes PDI + insts directly. These are distinct host-loading routes over the workload's overlay + ctrlcode concepts. The pinned IREE NPU1 producer builds a Versal `type=cdo` BIF from ordered CDO inputs, runs Bootgen to produce `design.pdi`, then packages that PDI with AIE partition/kernel/memory metadata into XCLBIN. The direct kernel CU-config path treats the PDI BO contents as opaque and passes its device address to firmware; it does not provide a PDI parser contract. ZERO's exact firmware-accepted PDI/container contract remains unproven. No byte-available Phoenix/NPU1 PDI golden fixture has been found in the checked public repositories. The overlay-package remains a required unresolved product, not an optional peer binary.
 
 ## 8. Runtime and buffer ABI
 
@@ -245,7 +245,7 @@ This specification does not authorize BO creation, HW context creation, CU confi
 - Phoenix partition solver and reserved-column/resource constraints.
 - Overlay/CDO format and stream-switch/DMA/lock semantics.
 - XAie_TxnOpcode definitions, ctrlcode container and validation rules.
-- PDI/container format accepted by the exact 6.18.66 kernel/firmware path.
+- PDI/container format accepted by the exact 6.18.66 kernel/firmware path; Bootgen producer path is source-traced, but no Phoenix/NPU1 PDI bytes are available for independent parser validation.
 - Exact instruction-buffer and runtime argument ABI for target KMQ.
 - Stable amdxdna UAPI fingerprint and compatibility range.
 - Tensor dtype/layout/stride support and validated precision/operator set.
