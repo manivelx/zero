@@ -114,47 +114,39 @@ Do not run the compile-only harness until the IREE compiler and all required Pea
 
 ## 6. Next steps — resume in this order
 
-### Step 1: Apply the Python-binding option using the cached source directory
+### Step 1: Verify the native IREE compiler
+
+The correct CMake source has already been recovered and configured. Python bindings are OFF, IREE compiler is ON, and the existing build tree reports no pending Ninja actions. Do not repeat the configure/build steps unless a later check reveals a real issue.
 
 Run:
 ```bash
 LAB="$HOME/Downloads/zero-npu-lab/phoenix"
 BUILD="$LAB/source/iree-build"
-SRC="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$BUILD/CMakeCache.txt")"
+COMPILER="$BUILD/tools/iree-compile"
 
-printf 'Cached CMake source: %s\\n' "$SRC"
-test -f "$SRC/CMakeLists.txt" || {
-  echo "ERROR: cached source directory has no CMakeLists.txt; stop and inspect CMakeCache.txt"
-  exit 1
-}
-
-cmake -S "$SRC" -B "$BUILD" -DIREE_BUILD_PYTHON_BINDINGS=OFF
-grep '^IREE_BUILD_PYTHON_BINDINGS:' "$BUILD/CMakeCache.txt"
+test -x "$COMPILER" || { echo "Missing native iree-compile"; exit 1; }
+"$COMPILER" --version
+echo
+"$COMPILER" --iree-hal-list-target-backends
 ```
-Only proceed if CMake succeeds and the cache reports `OFF`. Preserve the existing build directory and all completed object files.
 
-### Step 2: Resume the existing build
+Confirm `amd-aie` appears in the backend list. Do not use the Python bindings copy under `compiler/bindings/python/...` as the selected compiler.
 
-```bash
-cmake --build "$BUILD" --parallel 6
-```
-Capture the complete output to a new timestamped log. Do not run CTest or hardware tests as part of this step.
+### Step 2: Resolve harness prefix and run preflight only
 
-### Step 3: Verify compiler install
+The committed harness expects an IREE prefix containing `bin/iree-compile`. The currently verified executable is in the build tree at `tools/iree-compile`, so inspect the script's path handling and the build's install configuration before choosing a prefix. Do not invent an install path or copy/rename the executable merely to satisfy the harness.
 
-After a successful build, locate the configured install prefix from CMakeCache/build configuration and install only the compiler artifacts needed by the compile-only harness. Verify:
-- `iree-compile --version`
-- `iree-compile --iree-hal-list-target-backends` includes `amd-aie`
-- Peano tool executables and exact version metadata
-- pinned generator script and its required Python module
+Run the committed harness with `--probe-only` only after its expected IREE prefix is resolved. Verify source pins, Peano metadata/tools, backend and generator prerequisites.
 
-### Step 4: Run harness preflight only
+### Step 3: Compile-only NPU1 artifact experiment
 
-Use the repository harness with `--probe-only`. Check every pin, tool and flag report. Do not generate/compile until the probe passes without pin mismatches.
+Only after the preflight passes, run the reviewed no-uKernel NPU1 compile-only path: explicit `npu1_4col`, AMDXDNA HAL, Peano main-core compilation, Chess disabled for core and uKernel compilation, and `--iree-amdaie-enable-ukernels=none`. Preserve full logs/intermediates and SHA-256 manifests. Do not run runtime/device commands.
 
-### Step 5: Compile-only artifact experiment
+### Step 4: Review artifacts and update evidence
 
-Run the already-reviewed no-uKernel NPU1 compile-only path. Keep the exact NPU1 target, AMDXDNA raw-PDI route, Chess disabled and uKernels set to none. Preserve all logs/intermediates and SHA-256 manifests. Do not execute the resulting module.
+Inspect the compiler logs and dumped files to identify whether a raw PDI was actually emitted. Distinguish VMFB, `.pdir`, tile ELF, CDO, raw PDI, TXN/ERT ctrlcode and XCLBIN. Record producer provenance, sizes and hashes. Do not claim firmware acceptance or runtime success.
+
+## 7. Safety and project policy
 
 ## 7. Safety and project policy
 
@@ -180,33 +172,12 @@ The Rust crate `crates/zero-aie-txn/` was committed and its owner-side structura
 Paste this into a new chat:
 
 ```text
-Continue the ZERO Phoenix/NPU1 compiler research from the repository handoff:
+Continue the ZERO Phoenix/NPU1 compiler research from:
 docs/research/PHOENIX-NPU1-SESSION-HANDOFF-2026-12-02.md
 
-First read that handoff, then inspect the current development branch and the existing docs/scripts before giving commands. Do not repeat completed research. Current immediate task: recover CMAKE_HOME_DIRECTORY from $HOME/Downloads/zero-npu-lab/phoenix/source/iree-build/CMakeCache.txt, verify the real CMakeLists.txt path, and apply IREE_BUILD_PYTHON_BINDINGS=OFF to the existing build directory. The previous command failed because it incorrectly used $LAB/source as the CMake source. Preserve the build cache and resume the existing build. Keep all compiler work CPU-only and isolated. Do not perform any NPU hardware/device/firmware/runtime operations. ZERO production stays Rust-only. Continue autonomously and stop only when owner-side testing or approval is required.
+Read the handoff, current development checklist, cross-compilation report and owner-test document before proceeding. The IREE CMake source path has already been recovered and configured successfully with IREE_BUILD_PYTHON_BINDINGS=OFF; the existing build directory is preserved and Ninja reports no work to do. The native executable exists at ~/Downloads/zero-npu-lab/phoenix/source/iree-build/tools/iree-compile. Peano opt, llc, clang and llvm-readelf are present and match 19.0.0.2025052701+31d2aa6e.
+
+Immediate task: verify native iree-compile --version and --iree-hal-list-target-backends, confirm amd-aie, resolve the harness's expected IREE prefix without guessing or copying binaries, then run scripts/research/phoenix-npu1-compile-only.sh in --probe-only mode. If the probe passes, continue to the guarded CPU-only NPU1 compile-only experiment.
+
+Do not repeat completed build recovery. Keep all compiler work isolated and CPU-only. Do not perform NPU hardware/device/firmware/runtime operations. ZERO production remains Rust-only. Continue autonomously and stop only when owner-side testing or approval is required.
 ```
-
-## 10. Owner-side build verification addendum — 2026-12-02 14:26 UTC
-
-The owner ran the corrected CMake configure and resumed build in the existing lab directory. Configure/generate succeeded with Python bindings disabled; the subsequent build reported `ninja: no work to do.` The owner then confirmed the cache options and executable/tool inventory:
-
-| Check | Owner-side result |
-|---|---|
-| IREE compiler build enabled | PASS — `IREE_BUILD_COMPILER=ON` |
-| Python bindings disabled | PASS — `IREE_BUILD_PYTHON_BINDINGS=OFF` |
-| Build type | `Release` |
-| Native IREE compiler executable | FOUND — `source/iree-build/tools/iree-compile` |
-| Peano `opt`, `llc`, `clang`, `llvm-readelf` | All four FOUND and executable |
-| Peano LLVM version | 19.0.0 |
-| Peano Clang source pin | `31d2aa6e9f865e4e2a567252244e033a381a1ba1` |
-| Peano package metadata | `19.0.0.2025052701+31d2aa6e` |
-
-The `ninja: no work to do` result means the configured build tree had no pending Ninja actions. It does not, by itself, prove the AMD-AIE backend is registered or that a Phoenix compile succeeds.
-
-**Next exact gate:**
-1. Run `$BUILD/tools/iree-compile --version`.
-2. Run `$BUILD/tools/iree-compile --iree-hal-list-target-backends` and confirm `amd-aie` is listed.
-3. Resolve the correct IREE prefix expected by `scripts/research/phoenix-npu1-compile-only.sh`; do not assume the uninstalled build-tree path is already a `bin/iree-compile` prefix.
-4. Run the committed harness with `--probe-only`. Only after a clean probe may the CPU-only NPU1 compile-only test proceed.
-
-No runtime, NPU discovery, ioctl, firmware, BO/HWCTX/CU, command submission or inference action is part of this next gate.
