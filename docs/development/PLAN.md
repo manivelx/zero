@@ -385,7 +385,7 @@ At the beginning of every ZERO work session:
 ## 8. Current known baseline (updated 2026-12-02)
 
 - Repository: `manivelx/zero`; target branch: `development`.
-- Rust workspace includes `zero-npu-contract`, diagnostic-only `zero-npu-probe`, and research-only `zero-aie-elf`; the latter is dependency-free and read-only.
+- Rust workspace includes `zero-npu-contract`, diagnostic-only `zero-npu-probe`, research-only `zero-aie-elf`, and research-only `zero-aie-txn`; both binary readers are dependency-free and read-only. The TXN reader currently covers only five source-backed Phoenix TXN v0.1 record encodings and awaits CI plus owner fixture validation.
 - Existing read-only scripts: `scripts/zero-npu-diagnose.sh` and `scripts/zero-npu-userspace-preflight.sh`.
 - Existing research and test docs record the Ryzen 7 8700F XDNA1 target and userspace-only investigation path.
 - Host evidence previously recorded: PCI ID `1022:1502`, BDF `0000:14:00.1`, `RyzenAI-npu1`, firmware `1.5.2.380`, kernel `6.18.66-1-cachyos-lts`, in-tree `amdxdna`, `/dev/accel/accel0`.
