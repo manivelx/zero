@@ -878,7 +878,7 @@ ZERO now has a separate dependency-free crate, `crates/zero-aie-txn`, for offlin
 - Checks header geometry encoding, exact declared total byte length and operation count against the minimum possible record extent.
 - Uses checked record bounds, validates fixed record sizes, rejects unknown or non-exact opcode words, and requires the final cursor to equal end-of-file.
 - BLOCKWRITE payloads are borrowed opaque bytes; no rewriting or normalization occurs.
-- A small Rust example prints target/header information and opcode counts: `cargo run -p zero-aie-txn --example inspect -- <txn-file>`.
+- A small Rust example prints target/header information and opcode counts: `cargo run -p zero-aie-txn --example inspect-txn -- <txn-file>`.
 
 **Tests and evidence status**
 - Ten synthetic unit tests cover all five supported record layouts, opaque BLOCKWRITE payload preservation, unsupported opcode/version rejection, header-size/count mismatch, fixed-size mismatch, source-grounded reserved fields, truncated BLOCKWRITE payloads, invalid BLOCKWRITE lengths and TCT reserved-byte handling.
