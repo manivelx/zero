@@ -22,6 +22,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "zero-pdir"
+version = "0.1.0"
+
+[[package]]
 name = "zero-npu-contract"
 version = "0.1.0"
 
