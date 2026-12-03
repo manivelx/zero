@@ -614,3 +614,22 @@ Current status: **PARTIAL — arithmetic and decode/re-encode stage verified; th
 - [ ] Review current modified files `cdo-alloc.c`, `cdo-driver/cdo_driver.c`, `cdo-npi.c`, `main.cpp` and lock-file creation provenance. **OPEN:** do not reuse the earlier audit's different modified-file list as evidence for this state.
 
 **Evidence boundary:** all work remains offline and read-only. PDI firmware acceptance, NPU command submission and inference are not established. ZERO's production Rust-only and NPU-only decisions are unchanged.
+
+
+## 2026-12-03 — IREE / Bootgen linked provenance result
+
+Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md).
+
+- [x] Hash build-tree and installed `libIREECompiler.so`; both are byte-identical by SHA-256 `398238bd9b05319d5d7032b67eb2048fab2cd82886867255b8c7ce486b8823af`, Build ID `a0273bc35b02844c33502706b98daf343d46a8b2`.
+- [x] Confirm embedded Bootgen symbols in both libraries: `iree_aie_bootgen_main`, BootGenApp, CDO encoder/post-process functions, VersalImageHeader and `cdo_driver.c` local file marker.
+- [x] Confirm Ninja graph contains `libiree-aie-bootgen.a` target and AMD-AIE compiler shared implementation dependency; resulting `libIREECompiler.so` contains matching Bootgen symbols.
+- [x] Read and classify the current four-file Bootgen patch. It contains include portability changes, debug-output changes, and the expected IREE library entry-point adaptation; it is not a pristine upstream checkout.
+- [x] Record standalone Bootgen v2024.1 hash/build ID separately from the embedded implementation.
+- [x] Record four zero-byte untracked lock files and their hashes; creation provenance remains unknown. Do not remove them blindly.
+- [ ] Hash the exact Bootgen static archive and relevant object files in the IREE build tree, and retain compact exact linker-argument evidence.
+- [ ] Establish the origin of the four zero-byte lock files.
+- [ ] Map each inserted NOP to its following command's alignment requirement; replay the pinned Bootgen path byte-for-byte.
+- [ ] Verify full CDO command semantic equivalence.
+- [ ] Firmware acceptance, NPU execution and inference remain untested.
+
+**Evidence boundary:** owner-supplied offline file/ELF/Ninja inspection only. No hardware action, build or inference was performed by the collector. ZERO remains Rust-only in production and NPU-only for final inference.
