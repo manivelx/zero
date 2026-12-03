@@ -45,7 +45,7 @@ The recorded hardware diagnostics confirmed the NPU PCI device, loaded amdxdna m
 - AMD Phoenix XDNA1 is the only active NPU target; other NPU backends are future work
 - A future Windows port must separately verify Windows AMD NPU driver/runtime support; the cross-platform core does not guarantee NPU access on Windows
 - XRT C API source audit completed: no-go for the current MLIR_AIE overlay executor; XRT's C++ runtime is not approved for production
-- Host-only `zero-amdxdna-abi` crate models the exact 6.18.66 x86_64 UAPI/ERT layouts and validates the single-CU ERT_START_NPU packet structure; the direct Rust `amdxdna` runtime remains unimplemented and Phoenix execution remains unproven
+- Host-only `zero-amdxdna-abi` crate models the exact 6.18.66 x86_64 UAPI/ERT layouts and validates the single-CU ERT_START_NPU packet structure; `zero-amdxdna-lifecycle` tests resource dependencies and teardown order. The direct Rust `amdxdna` runtime remains unimplemented and Phoenix execution remains unproven
 - Rust-only model emitter/compiler required; no C++ or Python runtime/compiler dependency is approved
 - All final neural classification remains on the NPU, with no CPU/GPU fallback
 
@@ -80,7 +80,7 @@ The active engineering branch is `development`.
 - [NPU research ledger](docs/NPU-RESEARCH.md)
 - [Phoenix CDO/PDI/Bootgen investigation](docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
 - [XRT C API feasibility report](docs/research/RUST-XRT-C-API-FEASIBILITY.md)
-- [amdxdna 6.18.65 ABI map](docs/research/AMDXDNA-6.18.65-ABI-MAP.md)\n- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](docs/research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)
+- [amdxdna 6.18.65 ABI map](docs/research/AMDXDNA-6.18.65-ABI-MAP.md)\n- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](docs/research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)\n- [AMD XDNA1 resource ownership and teardown model](docs/research/AMDXDNA-RESOURCE-LIFETIME-MODEL.md)
 - [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Confirmed product decisions](docs/USER-DECISIONS.md)

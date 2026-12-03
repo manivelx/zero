@@ -15,7 +15,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 
 | Workstream | Current status |
 |---|---|
-| Rust workspace and read-only NPU probe | Existing diagnostics plus shared 6.18.66 ABI declarations; CI #304 passed; no NPU inference |\n| Phoenix direct Rust ABI | Host-only UAPI model, exact 6.18.66 lifetime review and ERT_START_NPU structural validator; CI #308 passed; no BO/HWCTX/CU/EXEC_CMD |
+| Rust workspace and read-only NPU probe | Shared 6.18.66 ABI declarations and metadata probe; CI #314 passed 55 workspace tests; no NPU inference |\n| Phoenix direct Rust ABI | Host-only UAPI model, ERT_START_NPU structural validator and resource-lifetime ledger; exact 6.18.66 VMA/scheduler review; CI #314 passed; no BO/HWCTX/CU/EXEC_CMD |
 | Phoenix NPU1 cross-compile | Compile-only NPU1 artifact generation completed in isolated research lab |
 | CDO payload accounting | 11,488 input words → 10,715 output words; −773 reconciled at aggregate command-count level with zero residual |
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
@@ -63,7 +63,7 @@ Owner working tree also contains an unrelated untracked `run-phoenix-npu1-lab.sh
 - [Phoenix CDO/PDI/Bootgen investigation](research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
 - [Phoenix IREE/Bootgen linked provenance results](research/PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md)
 - [Phoenix/NPU1 cross-compilation and binary provenance](research/PHOENIX-NPU1-CROSS-COMPILATION.md)
-- [NPU research ledger](NPU-RESEARCH.md)\n- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)
+- [NPU research ledger](NPU-RESEARCH.md)\n- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)\n- [AMD XDNA1 resource ownership and teardown model](research/AMDXDNA-RESOURCE-LIFETIME-MODEL.md)
 
 ## 2026-12-03 — automated Phoenix NPU inventory collector
 
@@ -104,3 +104,13 @@ Owner ran the one-shot collector from local branch `development`; report: `~/zer
 - CI run [#308](https://github.com/manivelx/zero/actions/runs/47126413603) passed Rust-only policy, formatting, workspace tests (44 passed), fail-closed NPU policy tests, Clippy and shell syntax.
 
 **Next engineering gate:** a host-only resource ownership/teardown state model and the still-blocked Rust-only Phoenix artifact/emitter path. Hardware submission remains NO-GO pending artifact readiness and separate owner approval.
+
+## 2026-12-03 — host-only resource lifetime model verified
+
+- Added dependency-free-in-production-source Rust crate `zero-amdxdna-lifecycle`, using the pinned ABI limits, to model device-session, one-per-client heap, HMM mapping, DEV BO, configured PDI, hardware-context, command/argument BO and submitted-job dependencies.
+- The model blocks release while dependents exist; jobs remain leased until completion or confirmed successful context teardown; context cannot be released before Destroyed; submissions require a configured CU/PDI.
+- Failure-path tests cover in-flight release rejection, context quiesce/cancel, reverse teardown, cross-device resources, heap uniqueness, argument/CU limits and wrong resource kinds.
+- CI run [#313](https://github.com/manivelx/zero/actions/runs/47128239812) passed 54 workspace tests; follow-up [#314](https://github.com/manivelx/zero/actions/runs/47128555388) passed 55 workspace tests plus Rust-only policy, formatting, Clippy and shell checks.
+- This is an in-memory design model only. It does not open the NPU, issue ioctls, mmap memory or submit commands.
+
+**Next engineering gate:** continue the Rust-only Phoenix model/artifact compiler investigation. Hardware command submission remains blocked until a compliant artifact/emitter path is proven and separately approved.

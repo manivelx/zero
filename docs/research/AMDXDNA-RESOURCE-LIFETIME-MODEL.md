@@ -56,13 +56,13 @@ The host-only crate `zero-amdxdna-lifecycle` models these edges and state transi
 - HeapMapping -> DeviceBuffer and HardwareContext.
 - HardwareContext -> configured PDI DeviceBuffer(s), maximum 32.
 - DeviceSession -> CommandBuffer and SHMEM ArgumentBuffer.
-- SubmittedJob -> HardwareContext + one CommandBuffer + up to 4095 argument BOs.
+- SubmittedJob -> HardwareContext + one CommandBuffer + up to 4095 argument BOs; submission is rejected until at least one CU/PDI has been configured.
 - Job states: InFlight -> Completed, or InFlight -> Canceled only after confirmed context teardown.
 - Context states: Active -> Quiescing -> Destroyed.
 - A resource cannot be released while a dependent node exists. Context cannot be released before Destroyed; a job cannot be released while InFlight.
 - Only one device heap per DRM client is modelled.
 
-The model is pure in-memory Rust with no unsafe code, device access, ioctl, mmap or firmware operation. It is not the production runtime and does not prove kernel behaviour beyond the pinned source review. Its tests validate that ZERO's future RAII layer follows the recorded dependency and teardown rules.
+The model is pure in-memory Rust with no unsafe code, device access, ioctl, mmap or firmware operation. It is not the production runtime and does not prove kernel behaviour beyond the pinned source review. Its tests validate that ZERO's future RAII layer follows the recorded dependency and teardown rules. CI #313 passed 54 workspace tests; CI #314 passed 55 after adding the configured-CU precondition.
 
 ## 5. Next step
 
