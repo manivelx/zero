@@ -241,8 +241,6 @@ impl<'a> TxnStream<'a> {
                 OP_MASKWRITE => {
                     require_record(bytes, offset, 28, record_index)?;
                     expect_zero(bytes, offset + 4, record_index, "MASKWRITE reserved word 1")?;
-                    expect_zero(
-                        bytes,
                     let size = read_word(bytes, offset + 24, Some(record_index))?;
                     check_fixed_size(record_index, 28, size)?;
                     let value = TxnOperation::MaskWrite {
