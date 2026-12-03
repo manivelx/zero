@@ -23,6 +23,8 @@ No NPU inference has yet been demonstrated on this host. A single metadata-only 
 
 Record PCI identity, BDF, kernel, driver, firmware, device permissions, memlock, installed packages, XRT libraries and runtime versions. This is inventory only; it proves no execution.
 
+Collector: `scripts/diagnostics/zero-npu-feasibility.sh` performs the P0-A inventory in one read-only run and writes a complete timestamped report under `~/zero-diagnostics/`. See `docs/diagnostics/PHOENIX-NPU-FEASIBILITY-COLLECTOR.md`. The optional weekly systemd user timer is opt-in. The collector does not open the accelerator node, issue GET_INFO, build, download, install, or submit work.
+
 ### P0-B: device metadata query
 
 The Rust-only `zero-npu-probe` now exists. Its default mode reads PCI sysfs only and performs no ioctl. Its explicit `--allow-transient-npu-resume` mode issues one AIE metadata `GET_INFO` query, which may temporarily resume the NPU through the kernel power-management path; it does not create a context or submit work. Do not call mutating `SET_STATE` operations.
