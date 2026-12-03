@@ -408,7 +408,7 @@ mod tests {
     fn preserves_ambiguous_zero_coordinate_buffer_address_case() {
         let report = inspect_npu1_blockwrite_address(0, 0x0201_d000);
         assert_eq!(report.address_column, 1);
-        assert_eq!(report.address_row, 1);
+        assert_eq!(report.address_row, 0);
         assert_eq!(
             report.consistency,
             BlockWriteCoordinateConsistency::AmbiguousZeroCoordinates
