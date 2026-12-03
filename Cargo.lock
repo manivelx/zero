@@ -35,3 +35,11 @@ dependencies = [
 [[package]]
 name = "zero-pdir"
 version = "0.1.0"
+
+[[package]]
+name = "zero-phoenix-artifact"
+version = "0.1.0"
+dependencies = [
+ "zero-aie-txn",
+ "zero-pdir",
+]
