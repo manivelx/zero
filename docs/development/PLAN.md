@@ -522,7 +522,7 @@ Research reports:
 - The output uses opcode `0x103` for the 32-bit plain write and `0x102` for the 32-bit masked write. The uploaded inventory script's `NAMES` table is stale and must be corrected before reuse.
 - Pinned Bootgen `92e09bf37ea17d7b1f0e102a2548f27fb768651c` was inspected locally: `ParseCdos()` at line 2176 calls `cdoseq_to_binary()` at 2268 and `cdocmd_post_process_cdo()` at 2279. The post-process pass enables `auto_align=1`. This withdraws the earlier incorrect statement that the ordinary path had no proven post-process call.
 - The +67 NOP words are consistent with auto-alignment, but each NOP has not yet been mapped to a following command's alignment requirement. Byte-for-byte Bootgen replay and semantic equivalence remain open.
-- The standalone Bootgen binary hash is recorded separately from the IREE compiler executable. The IREE compiler dynamically loads `libIREECompiler.so`; that shared library and the linked Bootgen archive/object provenance have not yet been hashed/verified.
+- The standalone Bootgen binary hash is recorded separately from the IREE compiler executable. Build-tree and installed `libIREECompiler.so` hashes/Build IDs match; local Bootgen symbols and Ninja target/dependency metadata confirm embedded Bootgen provenance. Exact static archive/object hashes and compact final-link arguments remain open.
 - Current dirty Bootgen submodule HEAD is the pinned commit, but the working tree contains four modified tracked files and four zero-byte `.lock` files. Tracked diff SHA-256: `95dcde671c20411290ad1af9bd55da75c3d52d54eac2e0d996feb86298c40ea7`. The current diff's semantic status is pending review; do not infer it from an earlier, different diff snapshot.
 - All CDO/PDI/Bootgen/IREE/Peano work remains isolated research tooling. ZERO production remains Rust-only and NPU-only. No firmware load, device command submission, NPU inference or hardware acceptance is claimed.
 
@@ -532,3 +532,7 @@ Research reports:
 3. Attribute every added NOP to its alignment cause and run a pinned Bootgen byte-for-byte replay.
 4. Only after the host-only evidence is closed, decide the next Rust-only research slice. Do not start hardware execution without a separate explicit approval.
 
+
+## 2026-12-03 — Phoenix NPU1 IREE command contract
+
+The pinned IREE AMD-AIE producer/runtime source identifies the default npu1_4col dispatch as ERT_START_CU with XAie transaction ctrlcode, selector 3, a DEV-BO address and word count, then I/O binding addresses. The optional ERT_START_NPU command-chain path is documented for NPU4/AIE2P Strix only. ZERO now has a host-only parser for the IREE NPU1 packet contract; CI #327 passed 70 workspace tests and all configured checks. This does not authorize or prove hardware execution. See docs/research/IREE-PHOENIX-NPU1-COMMAND-ABI.md.

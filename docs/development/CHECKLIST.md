@@ -18,17 +18,17 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Area | Status | Evidence / note |
 |---|---|---|
 | Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Earlier user-local checks passed (8/8); GitHub Actions runs #133, #134, #135 and #136 passed formatting, workspace tests (13/13), Clippy, Rust-only policy and shell syntax; NPU inference remains unproven |
-| Phoenix TXN reader | CI VERIFIED | 10/10 synthetic parser tests and owner fixture walk (112/112 records) recorded; workspace formatting, tests, Clippy, Rust-only policy and shell syntax passed in CI #322 (64 workspace tests total) |
+| Phoenix TXN reader | CI VERIFIED | 10/10 synthetic parser tests and owner fixture walk (112/112 records) recorded; workspace formatting, tests, Clippy, Rust-only policy and shell syntax passed in CI #327 (70 workspace tests total) |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
-| Direct Rust ioctl | HOST ABI + BOTH ERT VALIDATORS + LIFETIME/GEOMETRY MODEL VERIFIED; HARDWARE NOT PROVEN | 6.18.66 UAPI, ERT_START_CU/ERT_START_NPU structural validators, instruction DEV BO range check, QueryHwctx, metadata-derived num_tiles and lifecycle ledger; CI #322 PASS (64 workspace tests); no BO/HWCTX/CU/EXEC_CMD |
+| Direct Rust ioctl | HOST ABI + BOTH ERT VALIDATORS + IREE NPU1 PACKET PARSER + LIFETIME/GEOMETRY MODEL VERIFIED; HARDWARE NOT PROVEN | 6.18.66 UAPI, ERT_START_CU/ERT_START_NPU validators, source-matched IREE NPU1 ERT_START_CU parser, ctrlcode DEV BO range check, QueryHwctx, metadata-derived num_tiles and lifecycle ledger; CI #327 PASS (70 workspace tests); no BO/HWCTX/CU/EXEC_CMD |
 | NPU passthrough | NOT STARTED | No hardware command proof |
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
 | NPU metadata probe | HARDWARE QUERY PASSED | Local Rust probe identified `0000:14:00.1` / `1022:1502` / `amdxdna`; one AIE metadata GET_INFO succeeded and returned 5×6, AIE 1.1; no BO/HWCTX/EXEC_CMD |
 | Rust-only compiler/toolchain | BLOCKED | No fully Rust-only AIE emitter/compiler path demonstrated; workload manifest contract v0.1 is specified but no parser/compiler/artifact is implemented |
 | Phoenix CDO/PDI accounting | AGGREGATE DELTA RECONCILED; SEMANTICS OPEN | Owner inventory: 540 WRITE64 and 300 MASK_WRITE64 compactions (−840 words), 35 NOPs (+67 words), net −773 with zero aggregate residual; per-NOP alignment mapping, byte replay and semantic equivalence remain open |
-| IREE/Bootgen provenance | EMBEDDED LIBRARY PROVENANCE VERIFIED; ARCHIVE/OBJECT CHAIN PARTIAL | Build-tree and installed `libIREECompiler.so` hashes/Build IDs match; local Bootgen symbols and Ninja target/dependency evidence confirm embedded Bootgen provenance. Exact `libiree-aie-bootgen.a` and object hashes plus compact final-link arguments remain open. Owner's previous run used local HEAD `15e8993` (older 4,872-byte collector); current remote `development` has the corrected 6,134-byte collector at `7068bbab8d111552700bb0236bf325224b125f0a`, with sections 3b/3c and `-help`. Owner must pull the latest branch before rerunning. See `docs/STATUS.md` and `docs/research/PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md`.
+| IREE/Bootgen provenance | EMBEDDED LIBRARY PROVENANCE VERIFIED; ARCHIVE/OBJECT CHAIN PARTIAL | Build-tree and installed `libIREECompiler.so` hashes/Build IDs match; local Bootgen symbols and Ninja target/dependency evidence confirm embedded Bootgen provenance. Exact `libiree-aie-bootgen.a` and object hashes plus compact final-link arguments remain open. Owner's previous run used local HEAD `15e8993` (older 4,872-byte collector); current remote `development` has the corrected 6,134-byte collector at `7068bbab8d111552700bb0236bf325224b125f0a`, with sections 3b/3c and `-help`. Owner must pull the latest branch before rerunning. See `docs/STATUS.md` and `docs/research/PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md`.|
 | Complete NPU classifier | NOT STARTED | No end-to-end model proof; NPU argmax/rejection unproven |
 | ZERO voice pipeline | NOT STARTED | No production audio-to-intent path |
 | Skills / release | NOT STARTED | No v1 release acceptance |
@@ -99,7 +99,9 @@ Status convention: unchecked until verified; never infer completion from intent 
 - [x] P3.10 **EXACT 6.18.66 LIFETIME REVIEW 2026-12-03:** reviewed GEM/HMM VMA permissions, mixed-map page insertion/fault/open/close, BO-owned unregistration and heap userptr invalidation; reviewed shared scheduler-pool allocation and teardown/job-drain order. See `docs/research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md`.
 - [x] P3.11 **HOST-ONLY ERT_START_NPU VALIDATOR 2026-12-03:** validates header reserved bits/opcode/count, single CU mask, configured CU index, 32 KiB CMD BO bound, exact 156-byte payload, instruction address/size and property-count bound. Synthetic positive/negative tests pass in CI #308; 44 workspace tests passed. No hardware submit.
 
-**Phase 3 gate:** PARTIAL — host ABI model and exact source review pass; direct runtime/command execution remains untested and blocked. Exact v6.18.65 source-handler path and the metadata-only hardware query are verified. Direct Rust transport is structurally plausible for continued research. BO/HWCTX/CU/EXEC_CMD and AIE compute remain untested; hardware submission is blocked pending the Rust-only artifact/compiler gate, local installed-package confirmation and separate owner approval.
+- [x] P3.12 **IREE NPU1 COMMAND CONTRACT SOURCE-TRACED 2026-12-03:** pinned IREE producer/runtime commit fddfec1 uses default ERT_START_CU for npu1_4col; register map is u64 selector 3, u64 ctrlcode address, u32 word count, then u64 binding addresses. The optional ERT_START_NPU command-chain path is documented for npu4 only. Linux v6.18.66 fixed-copy payload is 19 u32 / 76 bytes. Added zero-amdxdna-abi::iree host parser and DEV-BO range check. CI #327 PASS (70 workspace tests); no hardware submit.
+
+**Phase 3 gate:** PARTIAL — host ABI model and exact source review pass; direct runtime/command execution remains untested and blocked. Exact v6.18.66 source-handler path, the metadata-only hardware query and default IREE NPU1 command packet are source-verified. Direct Rust transport is structurally plausible for continued research. BO/HWCTX/CU/EXEC_CMD and AIE compute remain untested; hardware submission is blocked pending the Rust-only artifact/compiler gate, local installed-package confirmation and separate owner approval.
 
 ## Phase 4 — Rust-only model and artifact compiler pipeline
 
@@ -655,7 +657,7 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [x] Record installed XRT/XDNA userspace absence. **NOT PRESENT:** no XRT packages, utilities or matching libraries. This does not invalidate the separately researched direct Rust ioctl approach; do not install XRT as an assumed fix.
 - [x] Record device-node access policy observation. **REVIEW REQUIRED:** `/dev/accel/accel0` is `root:render 0666`; current user is not in `render`, but world read/write bits grant access. No permission changes made.
 - [x] Correct collector kernel-log matching so generic `input` lines do not appear as NPU matches.
-- [ ] Complete direct Rust execution-path review against exact running CachyOS kernel `6.18.66-1-cachyos-lts`, including GEM mmap and scheduler lifecycle differences from 6.18.65.
+- [x] Complete direct Rust execution-path source review against exact running CachyOS kernel `6.18.66-1-cachyos-lts`, including GEM mmap and scheduler lifecycle differences from 6.18.65. Hardware command execution remains untested.
 - [ ] Establish minimal Rust-only command/PDI artifact readiness before any hardware submission.
 - [ ] Obtain separate explicit owner approval before BO/HWCTX/CU setup, command submission or inference.
 
@@ -663,6 +665,6 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 
 - [x] Audit the RLX reference emitter/compiler and direct ioctl path as external research only. **PASS:** pure Rust AIE-MLIR emission is followed by a native C++ Peano/aiecc executable; direct ioctl path is reported parked on Phoenix NPU1. Not adopted due to the strict production compiler policy and unresolved completion behavior.
 - [x] Record official 6.18.66 distinction between ERT_START_CU and ERT_START_NPU, PDI overlay versus ctrlcode/instruction buffer, metadata-derived context geometry and QUERY_HW_CONTEXTS telemetry.
-- [ ] Determine the exact ERT command packet and ctrlcode ABI used by the IREE Phoenix artifact path from source/trace evidence.
+- [x] Determine the default IREE Phoenix NPU1 ERT_START_CU packet and XAie transaction ctrlcode ABI from pinned producer/runtime source; add host-only parser and ctrlcode DEV-BO range tests. CI #327: 70 workspace tests and all configured checks pass. Firmware semantics and actual hardware completion remain open.
 - [ ] Complete byte-for-byte Bootgen CDO replay and command semantic equivalence before defining a Rust CDO writer.
 - [ ] Establish source-grounded AIE2 instruction subset and Rust ELF/CDO/PDI emitter design.

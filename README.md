@@ -69,7 +69,7 @@ The opt-in query may temporarily resume the NPU through the kernel power-managem
 
 ## Development status
 
-P0 — Rust/XDNA feasibility remains in progress. Direct Rust ioctl source research is structurally plausible, but no NPU command execution or inference has been demonstrated. The Phoenix CDO payload delta is reconciled at aggregate command-count level (−773 words, zero unexplained residual); per-NOP alignment attribution, byte-for-byte Bootgen replay and semantic equivalence remain open. IREE/Bootgen binary provenance is partial: executable hashes are recorded, but the exact linked `libIREECompiler.so` and Bootgen object provenance are not. See the dedicated research reports. Driver binding, device-node presence, metadata query and compile-only PDI generation are not acceptance proof.
+P0 — Rust/XDNA feasibility remains in progress. The default IREE Phoenix NPU1 ERT_START_CU packet and XAie transaction ctrlcode ABI are source-traced and have a host-only parser; no NPU command execution or inference has been demonstrated. The Phoenix CDO payload delta is reconciled at aggregate command-count level (−773 words, zero unexplained residual); per-NOP alignment attribution, byte-for-byte Bootgen replay and semantic equivalence remain open. IREE/Bootgen provenance is partial: build-tree and installed `libIREECompiler.so` hashes/Build IDs match, and embedded Bootgen symbols/Ninja dependency metadata are verified; exact archive/object hashes and compact linker arguments remain open. See the dedicated research reports. Driver binding, device-node presence, metadata query and compile-only PDI generation are not acceptance proof.
 
 The active engineering branch is `development`.
 
@@ -81,8 +81,10 @@ The active engineering branch is `development`.
 - [Phoenix CDO/PDI/Bootgen investigation](docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
 - [XRT C API feasibility report](docs/research/RUST-XRT-C-API-FEASIBILITY.md)
 - [amdxdna 6.18.65 ABI map](docs/research/AMDXDNA-6.18.65-ABI-MAP.md)
-- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](docs/research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)\n- [AMD XDNA1 resource ownership and teardown model](docs/research/AMDXDNA-RESOURCE-LIFETIME-MODEL.md)
+- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](docs/research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)
+- [AMD XDNA1 resource ownership and teardown model](docs/research/AMDXDNA-RESOURCE-LIFETIME-MODEL.md)
 - [Rust-only Phoenix artifact pipeline feasibility](docs/research/RUST-ONLY-PHOENIX-ARTIFACT-PIPELINE.md)
+- [IREE Phoenix NPU1 command and ctrlcode ABI](docs/research/IREE-PHOENIX-NPU1-COMMAND-ABI.md)
 - [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Confirmed product decisions](docs/USER-DECISIONS.md)
