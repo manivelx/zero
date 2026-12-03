@@ -368,7 +368,7 @@ impl<'a> TxnStream<'a> {
                     for (word_index, field) in [
                         (2usize, "DDR_PATCH reserved word 2"),
                         (3, "DDR_PATCH reserved word 3"),
-                        (4, "DDR_PATCH reserved word 4"),
+                        (5, "DDR_PATCH reserved word 5"),
                         (7, "DDR_PATCH reserved word 7"),
                         (9, "DDR_PATCH reserved word 9"),
                     ] {
@@ -377,7 +377,7 @@ impl<'a> TxnStream<'a> {
                     let low = read_word(bytes, offset + 40, Some(record_index))? as u64;
                     let high = read_word(bytes, offset + 44, Some(record_index))? as u64;
                     let value = TxnOperation::DdrPatch {
-                        action: read_word(bytes, offset + 20, Some(record_index))?,
+                        action: read_word(bytes, offset + 16, Some(record_index))?,
                         register_address: read_word(bytes, offset + 24, Some(record_index))?,
                         argument_index: read_word(bytes, offset + 32, Some(record_index))?,
                         argument_plus: low | (high << 32),
@@ -779,6 +779,31 @@ mod tests {
                 Err(TxnError::InvalidRecord { .. })
             ));
         }
+    }
+
+    #[test]
+    fn decodes_ddr_patch_action_and_rejects_alignment_padding() {
+        let mut bytes = fixture_subset();
+        let patch_offset = TXN_HEADER_SIZE + 24 + 24 + 28 + 16;
+
+        // XAie patch_op_t: action is word 4; word 5 is u64 alignment padding.
+        bytes[patch_offset + 16..patch_offset + 20]
+            .copy_from_slice(&7u32.to_le_bytes());
+        let parsed = TxnStream::parse(&bytes).expect("non-zero action should be decoded");
+        assert!(matches!(
+            parsed.operations[4],
+            TxnOperation::DdrPatch { action: 7, .. }
+        ));
+
+        bytes[patch_offset + 20..patch_offset + 24]
+            .copy_from_slice(&1u32.to_le_bytes());
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::InvalidRecord {
+                field: "DDR_PATCH reserved word 5",
+                ..
+            })
+        ));
     }
 
     #[test]
