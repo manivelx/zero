@@ -59,7 +59,14 @@ fn main() {
     }
 
     println!("ZERO Phoenix TXN v0.1 inspection");
-    println!("Input: {}", if is_hex_text { "compiler .npu_inst.txt hex words" } else { "binary bytes" });
+    println!(
+        "Input: {}",
+        if is_hex_text {
+            "compiler .npu_inst.txt hex words"
+        } else {
+            "binary bytes"
+        }
+    );
     println!("File size: {} bytes", bytes.len());
     println!(
         "Target: devGen={} rows={} columns={} memory_tile_rows={}",
