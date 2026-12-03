@@ -66,9 +66,11 @@ The custom operation has a 48-byte total record: an 8-byte XAie custom header fo
 - `argidx`: 64-bit value at words 8–9
 - `argplus`: 64-bit value at words 10–11
 
-The pinned MLIR-AIE producer emits the action as zero, leaves words 2–4 zero in its current builder, writes register address at word 6, argument index at word 8 and the 64-bit addend at words 10–11. The producer comment explicitly notes the action field is inert while zero. The argument index is emitted from a 32-bit compiler value, although the XAie structure stores it as 64-bit.
+The pinned XAie `patch_op_t` contains an 8-byte `op_base`, a 32-bit action, then naturally aligned 64-bit `regaddr`, `argidx` and `argplus` fields. With the separate 8-byte custom-op header, the serialized record places the nested `op_base` at words 2–3, action at word 4 (byte offset 16), alignment padding at word 5, register address at words 6–7, argument index at words 8–9 and addend at words 10–11. The argument index is emitted from a 32-bit compiler value, although the XAie structure stores it as 64-bit.
 
-**Parser correction:** the action is word 4 (byte offset 16), not word 5 (byte offset 20). Word 5 is alignment padding and must be zero. ZERO now decodes the action from offset 16 and validates word 5 as reserved. A regression test covers both the nonzero action field and rejection of nonzero alignment padding.
+**Producer/consumer comment discrepancy:** the pinned MLIR-AIE `txn_append_address_patch` builder emits zero in both word 4 and word 5, but its comment labels word 5 as the action while also noting that the struct places the action at word 4. Since the current producer always emits action zero, its emitted artifacts cannot resolve this discrepancy by observation. ZERO follows the XAie `patch_op_t` C structure layout: action is word 4; word 5 is alignment padding. The nonzero-action regression test is a synthetic structure-layout test, not evidence that the pinned compiler currently emits a nonzero action.
+
+**Parser correction:** the action is word 4 (byte offset 16), not word 5 (byte offset 20). Word 5 is alignment padding and must be zero. ZERO now decodes the action from offset 16 and validates word 5 as reserved. A regression test covers both the synthetic nonzero action field and rejection of nonzero alignment padding.
 
 The producer also documents a runtime-dependent DDR aperture adjustment: some xclbin/insts.bin paths add `0x80000000` for the first five arguments in firmware, while other paths fold the adjustment into `argplus` differently. This is not a universal TXN rule.
 
