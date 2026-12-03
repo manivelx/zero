@@ -220,7 +220,9 @@ impl ResourceLedger {
         &mut self,
         mapping: ResourceId,
     ) -> Result<ResourceId, LifecycleError> {
-        let device = self.require_active(mapping, ResourceKind::HeapMapping)?.device;
+        let device = self
+            .require_active(mapping, ResourceKind::HeapMapping)?
+            .device;
         self.insert_child(
             ResourceKind::HardwareContext,
             ResourceState::Active,
@@ -552,7 +554,10 @@ mod tests {
     fn heap_mapping_and_pdi_cannot_be_released_while_context_uses_them() {
         let mut f = fixture();
         assert_eq!(f.ledger.release(f.pdi), Err(LifecycleError::HasDependents));
-        assert_eq!(f.ledger.release(f.mapping), Err(LifecycleError::HasDependents));
+        assert_eq!(
+            f.ledger.release(f.mapping),
+            Err(LifecycleError::HasDependents)
+        );
         assert_eq!(f.ledger.release(f.heap), Err(LifecycleError::HasDependents));
     }
 
