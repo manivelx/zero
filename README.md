@@ -45,7 +45,7 @@ The recorded hardware diagnostics confirmed the NPU PCI device, loaded amdxdna m
 - AMD Phoenix XDNA1 is the only active NPU target; other NPU backends are future work
 - A future Windows port must separately verify Windows AMD NPU driver/runtime support; the cross-platform core does not guarantee NPU access on Windows
 - XRT C API source audit completed: no-go for the current MLIR_AIE overlay executor; XRT's C++ runtime is not approved for production
-- Host-only `zero-amdxdna-abi` crate models the exact 6.18.66 x86_64 UAPI/ERT layouts; the direct Rust `amdxdna` runtime remains unimplemented and Phoenix execution remains unproven
+- Host-only `zero-amdxdna-abi` crate models the exact 6.18.66 x86_64 UAPI/ERT layouts and validates the single-CU ERT_START_NPU packet structure; the direct Rust `amdxdna` runtime remains unimplemented and Phoenix execution remains unproven
 - Rust-only model emitter/compiler required; no C++ or Python runtime/compiler dependency is approved
 - All final neural classification remains on the NPU, with no CPU/GPU fallback
 

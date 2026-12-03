@@ -22,7 +22,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
-| Direct Rust ioctl | HOST ABI MODEL VERIFIED; HARDWARE NOT PROVEN | Exact 6.18.66 GEM/HMM VMA and scheduler lifecycle source-reviewed; dependency-free `zero-amdxdna-abi` UAPI/ERT declarations, layout guards and ioctl-number tests; probe shares metadata structs; CI #304 PASS; no BO/HWCTX/CU/EXEC_CMD |
+| Direct Rust ioctl | HOST ABI + PACKET VALIDATION VERIFIED; HARDWARE NOT PROVEN | Exact 6.18.66 GEM/HMM VMA and scheduler lifecycle source-reviewed; dependency-free UAPI/ERT declarations; host ERT_START_NPU validator; probe shares metadata structs; CI #308 PASS (44 workspace tests); no BO/HWCTX/CU/EXEC_CMD |
 | NPU passthrough | NOT STARTED | No hardware command proof |
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
 | NPU metadata probe | HARDWARE QUERY PASSED | Local Rust probe identified `0000:14:00.1` / `1022:1502` / `amdxdna`; one AIE metadata GET_INFO succeeded and returned 5×6, AIE 1.1; no BO/HWCTX/EXEC_CMD |
@@ -97,7 +97,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 
 - [x] P3.9 **HOST-ONLY ABI CONTRACT VERIFIED 2026-12-03:** `zero-amdxdna-abi` pins Linux 6.18.66 x86_64 UAPI layouts, compile-time size/alignment guards, ioctl request-number tests and source-private ERT constants. `zero-npu-probe` uses shared metadata structs. CI #304 PASS; no BO/HWCTX/CU/EXEC_CMD.
 - [x] P3.10 **EXACT 6.18.66 LIFETIME REVIEW 2026-12-03:** reviewed GEM/HMM VMA permissions, mixed-map page insertion/fault/open/close, BO-owned unregistration and heap userptr invalidation; reviewed shared scheduler-pool allocation and teardown/job-drain order. See `docs/research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md`.
-- [ ] P3.11 Design a host-only typed resource ownership and reverse-order teardown model with failure-path tests; do not add hardware operations.
+- [x] P3.11 **HOST-ONLY ERT_START_NPU VALIDATOR 2026-12-03:** validates header reserved bits/opcode/count, single CU mask, configured CU index, 32 KiB CMD BO bound, exact 156-byte payload, instruction address/size and property-count bound. Synthetic positive/negative tests pass in CI #308; 44 workspace tests passed. No hardware submit.
 
 **Phase 3 gate:** PARTIAL — host ABI model and exact source review pass; direct runtime/command execution remains untested and blocked. Exact v6.18.65 source-handler path and the metadata-only hardware query are verified. Direct Rust transport is structurally plausible for continued research. BO/HWCTX/CU/EXEC_CMD and AIE compute remain untested; hardware submission is blocked pending the Rust-only artifact/compiler gate, local installed-package confirmation and separate owner approval.
 

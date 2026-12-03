@@ -15,7 +15,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 
 | Workstream | Current status |
 |---|---|
-| Rust workspace and read-only NPU probe | Existing diagnostics plus shared 6.18.66 ABI declarations; CI #304 passed; no NPU inference |\n| Phoenix direct Rust ABI | Host-only UAPI/ERT model and exact GEM/HMM/scheduler source review complete; no BO/HWCTX/CU/EXEC_CMD |
+| Rust workspace and read-only NPU probe | Existing diagnostics plus shared 6.18.66 ABI declarations; CI #304 passed; no NPU inference |\n| Phoenix direct Rust ABI | Host-only UAPI model, exact 6.18.66 lifetime review and ERT_START_NPU structural validator; CI #308 passed; no BO/HWCTX/CU/EXEC_CMD |
 | Phoenix NPU1 cross-compile | Compile-only NPU1 artifact generation completed in isolated research lab |
 | CDO payload accounting | 11,488 input words → 10,715 output words; −773 reconciled at aggregate command-count level with zero residual |
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
@@ -94,3 +94,13 @@ Owner ran the one-shot collector from local branch `development`; report: `~/zer
 - **Evidence boundary:** this validates host-side ABI declarations only. No BO, hardware context, CU configuration, EXEC_CMD, firmware acceptance or inference was tested.
 
 **Next engineering gate:** design and test a host-only resource ownership/teardown state model, then continue Rust-only Phoenix artifact/compiler research. Hardware command submission remains blocked by the missing Rust-only emitter/artifact and separate owner-approval gates.
+
+## 2026-12-03 — ERT_START_NPU structural validation
+
+- Added a pure Rust host-side validator for the single-CU ERT_START_NPU packet shape consumed by the pinned 6.18.66 driver.
+- It checks command-BO bounds (32 KiB), header reserved bits/opcode/count, single CU-mask shape, configured-CU index, exact 156-byte payload, non-zero instruction address/size and property-count bounds.
+- The exact 156-byte requirement is derived from the 16-byte START_NPU prefix plus the 35 u32 words copied into the fixed firmware payload by the kernel. The validator is deliberately stricter than the kernel's diagnostic-only short/oversize check, which still performs the fixed-size copy.
+- Synthetic malformed/valid packet tests are host-only. No packet was submitted and no firmware behavior is claimed.
+- CI run [#308](https://github.com/manivelx/zero/actions/runs/47126413603) passed Rust-only policy, formatting, workspace tests (44 passed), fail-closed NPU policy tests, Clippy and shell syntax.
+
+**Next engineering gate:** a host-only resource ownership/teardown state model and the still-blocked Rust-only Phoenix artifact/emitter path. Hardware submission remains NO-GO pending artifact readiness and separate owner approval.
