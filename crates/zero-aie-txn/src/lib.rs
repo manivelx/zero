@@ -506,8 +506,7 @@ mod tests {
     fn rejects_nonzero_blockwrite_reserved_coordinate_bits() {
         let mut bytes = fixture_subset();
         let coordinate_word = TXN_HEADER_SIZE + 24 + 4;
-        bytes[coordinate_word..coordinate_word + 4]
-            .copy_from_slice(&0x0001_0201u32.to_le_bytes());
+        bytes[coordinate_word..coordinate_word + 4].copy_from_slice(&0x0001_0201u32.to_le_bytes());
         assert!(matches!(
             TxnStream::parse(&bytes),
             Err(TxnError::InvalidRecord {
