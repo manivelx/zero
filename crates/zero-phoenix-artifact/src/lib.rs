@@ -186,15 +186,14 @@ fn derive_expected_patch_triples(
                 };
                 let payload_delta = (bd_base - blockwrite.address) as usize;
                 let offset = blockwrite.payload_offset + payload_delta;
-                let offset = u32::try_from(offset).map_err(|_| {
-                    ArtifactError::PatchTripleMismatch {
+                let offset =
+                    u32::try_from(offset).map_err(|_| ArtifactError::PatchTripleMismatch {
                         run: run_index,
                         triple: expected.len(),
                         field: "payload offset overflow",
                         expected: u32::MAX as u64,
                         actual: offset as u64,
-                    }
-                })?;
+                    })?;
                 expected.push([offset, *argument_index, *argument_plus as u32]);
             }
             _ => {}
