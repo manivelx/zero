@@ -157,7 +157,7 @@ mod tests {
 
     fn packet_with_payload_words(payload_words: usize) -> Vec<u8> {
         let count_words = 1 + payload_words; // mandatory CU mask + payload
-        let header = (ERT_CMD_STATE_NEW << 0)
+        let header = ERT_CMD_STATE_NEW
             | ((count_words as u32) << CMD_COUNT_SHIFT)
             | (ERT_START_CU_OPCODE << CMD_OPCODE_SHIFT);
         let mut packet = vec![0; IREE_NPU1_EXEC_COMMAND_BO_BYTES];
