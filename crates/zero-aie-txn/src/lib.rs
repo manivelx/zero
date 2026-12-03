@@ -632,6 +632,36 @@ mod tests {
     }
 
     #[test]
+    fn preserves_real_xaie_opcode_header_coordinates() {
+        let mut bytes = fixture_subset();
+        // XAie_OpHdr is { Op, Col, Row } followed by one alignment byte.
+        // A non-zero row byte is part of the operation header, not an opcode.
+        bytes[16..20].copy_from_slice(&0x0014_0000u32.to_le_bytes());
+        let parsed = TxnStream::parse(&bytes).expect("coordinate-bearing WRITE should parse");
+        assert_eq!(
+            parsed.operations[0],
+            TxnOperation::Write {
+                op_header: 0x0014_0000,
+                address: 0x1234_5678_0000_1000,
+                value: 0xfeed_beef,
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_nonzero_xaie_opcode_header_alignment_byte() {
+        let mut bytes = fixture_subset();
+        bytes[16..20].copy_from_slice(&0x0100_0000u32.to_le_bytes());
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::InvalidRecord {
+                field: "WRITE alignment byte",
+                ..
+            })
+        ));
+    }
+
+    #[test]
     fn rejects_unsupported_opcode_low_byte() {
         let mut bytes = header(1, 32);
         for word in [0x0001_0002, 0, 0, 0] {
