@@ -54,7 +54,7 @@ The exact order between independent SHMEM/CMD BOs and heap teardown can vary aft
 
 The host-only crate `zero-amdxdna-lifecycle` models these edges and state transitions:
 
-- DeviceSession -> successful AIE metadata query -> DeviceHeap -> HeapMapping.
+- DeviceSession -> verified AIE metadata + DeviceHeap -> HeapMapping.
 - HeapMapping -> DeviceBuffer, InstructionBuffer and HardwareContext. HardwareContext creation is rejected until metadata has been queried; CreateHwctx.num_tiles must be a positive multiple of metadata.core.row_count and derive no more columns than metadata.cols.
 - HardwareContext -> configured PDI DeviceBuffer(s), maximum 32.
 - DeviceSession -> CommandBuffer and SHMEM ArgumentBuffer.
@@ -73,12 +73,13 @@ Use the model as a design constraint when implementing the real Rust RAII wrappe
 
 ## 6. Metadata and context geometry preconditions
 
-The pinned v6.18.66 source makes the AIE metadata query a real prerequisite, not just an informational probe:
+The pinned v6.18.66 source makes valid AIE metadata a prerequisite for safe context geometry:
 
 - `aie2_hwctx_col_list()` rejects context creation when `ndev->metadata.core.row_count` is zero.
-- `GET_INFO / QUERY_AIE_METADATA` populates that device-level metadata.
+- `aie2_mgmt_fw_query()` obtains and stores device-level AIE metadata during driver/device initialization; `GET_INFO / QUERY_AIE_METADATA` exposes that metadata to userspace.
+- `aie2_hwctx_col_list()` uses the stored `metadata.core.row_count` and rejects context creation if it is zero.
 - `CreateHwctx.num_tiles` is divided by `metadata.core.row_count` to derive `num_col`; zero columns or a result wider than `metadata.cols` is rejected.
-- Therefore the Rust worker must query and validate AIE metadata before CREATE_HWCTX on every fresh device initialization. The existing successful metadata query is evidence that this preflight worked once; the production worker must repeat it after startup/device reset.
+- A third-party direct-runtime report observed GET_INFO before CREATE_HWCTX, but the pinned driver source also populates metadata during device initialization. Therefore do not claim the explicit GET_INFO call itself is always mandatory. ZERO must obtain and validate current metadata before calculating `num_tiles`, and may issue GET_INFO as an explicit startup revalidation.
 - For a four-column overlay, if the queried core row count is four, `num_tiles` is 16. This is an example derived from geometry, not a hardcoded target value; use the actual metadata and PDI partition width.
 
-The lifecycle model now requires a successful metadata record before context creation and tests the tile-to-column calculation. It does not perform GET_INFO or CREATE_HWCTX.
+The lifecycle model requires verified metadata to be recorded before context creation as a ZERO-side safety precondition and tests the tile-to-column calculation. This is not a claim that the kernel requires a separate GET_INFO call when its initialization metadata is already valid. The model does not perform GET_INFO or CREATE_HWCTX.
