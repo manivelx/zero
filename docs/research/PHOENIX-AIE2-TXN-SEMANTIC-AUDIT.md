@@ -68,7 +68,16 @@ The pinned MLIR-AIE producer emits the action as zero, leaves words 2–4 zero i
 
 **Parser correction:** the action is word 4 (byte offset 16), not word 5 (byte offset 20). Word 5 is alignment padding and must be zero. ZERO now decodes the action from offset 16 and validates word 5 as reserved. A regression test covers both the nonzero action field and rejection of nonzero alignment padding.
 
-The producer also documents a runtime-dependent DDR aperture adjustment: some xclbin/insts.bin paths add `0x80000000` for the first five arguments in firmware, while other paths fold the adjustment into `argplus` differently. This is not a universal TXN rule. ZERO must not synthesize or rewrite `argplus` until the exact selected runtime path and argument-address convention are proven.
+The producer also documents a runtime-dependent DDR aperture adjustment: some xclbin/insts.bin paths add `0x80000000` for the first five arguments in firmware, while other paths fold the adjustment into `argplus` differently. This is not a universal TXN rule.
+
+**IREE AMD-XDNA runtime-path finding (pinned `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`):**
+
+- The AMD-XDNA HAL serializes an `amdaie-pdi-fb` executable containing PDI bytes and NPU instruction runlists. The runtime reads the PDI and instruction runlist from this FlatBuffer.
+- Its normal, non-chain dispatch creates an `ERT_START_CU` command, passes the control-code BO and size, then appends each I/O binding as a buffer argument (including sub-buffer and binding offsets). The normal path does not apply the compiler's host patch table.
+- The optional `ERT_CMD_CHAIN` path does apply a compiler-emitted host patch table and adds `0x80000000` to every host buffer address. The source explicitly documents this aperture handling as validated only for NPU4 / AIE2P_STRIX_B0; the chained path is not a Phoenix NPU1 implementation target.
+- Therefore ZERO must not copy the NPU4 cmd-chain aperture behavior into Phoenix, and must not apply the XCLBIN/insts.bin `argplus` folding rule blindly to the PDI/ERT_START_CU path. The exact firmware-side argument translation contract for the pinned Phoenix PDI path remains an evidence gap. Keep DDR_PATCH `argplus` opaque until that contract is established from the matching Phoenix firmware/runtime sources and artifact path.
+
+The IREE compiler's host patch table is derived from each TXN stream by matching a DDR_PATCH register address to the containing earlier BLOCKWRITE payload range. It records triples of (payload byte offset, argument index, addend). This table is metadata for the optional host-patched cmd-chain route; it is not itself proof that Phoenix NPU1 uses host patching.
 
 ## Current ZERO coverage and remaining gaps
 
@@ -77,7 +86,7 @@ The producer also documents a runtime-dependent DDR aperture adjustment: some xc
 - DDR_PATCH action/padding field offset: corrected and regression-tested.
 - TCT field layout and DMA direction values: source-backed and decoded; matching-token and tile-specific topology validation remain open.
 - BLOCKWRITE address resolution and Phoenix NPU1 address-field layout: source-backed; unconditional coordinate/address equality remains intentionally unenforced because the TXN record loses the producer's address-resolution branch.
-- DDR_PATCH firmware effects and address-aperture translation: remain open.
+- DDR_PATCH firmware effects and Phoenix PDI/ERT_START_CU argument-aperture translation: remain open; NPU4 cmd-chain host-patching is explicitly out of scope.
 - Full opcode coverage, firmware acceptance, PDI/TXN compatibility and byte-for-byte CDO replay: not established.
 - No firmware replay, BO creation, HWCTX creation, CU configuration, `EXEC_CMD` or NPU execution was performed.
 
