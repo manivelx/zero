@@ -1,16 +1,16 @@
 # Phoenix XDNA1 CDO Merge and Bootgen Re-encoding Investigation
 
-**Date:** 2026-12-02  
+**Date:** 2026-12-03  
 **Repository:** [manivelx/zero](https://github.com/manivelx/zero)  
 **Scope:** Offline analysis of one Phoenix/NPU1 compile-only PDI generated in the isolated lab. This document records measured facts and source-trace findings; it does not claim firmware acceptance or hardware execution.
 
 ## Executive status
 
-**Status: PARTIAL — the byte arithmetic and likely transformation stage are identified; the 773-word payload reduction is not yet explained command-by-command.**
+**Status: AGGREGATE ACCOUNTING RECONCILED (2026-12-03) — the 773-word payload delta has zero unexplained words in the owner's inventory. Per-command alignment attribution, byte-for-byte replay and semantic equivalence remain unverified.**
 
 The four ordered CDO input files in the generated BIF are not simply concatenated as opaque byte arrays. The ordinary Bootgen `type=cdo` path loads CDO data into an internal command sequence and serializes it again while constructing the single AIE partition CDO. The output is a CDO v2.0 stream with one header.
 
-This makes decode/re-encode canonicalisation the relevant place to investigate the size difference. The encoder explicitly omits comment commands and contains command-specific encoders that can compact or rewrite representations. However, the available evidence does **not** yet quantify how many words are removed by comments, compaction, padding/alignment, or any other transformation.
+This makes decode/re-encode canonicalisation the relevant place to explain the size difference. The owner's command inventory quantifies the aggregate changes: 840 words removed by compact write encodings and 67 words added as NOPs, for a net reduction of 773 words. The NOP count is consistent with the pinned auto-alignment pass, but individual NOP placement has not yet been mapped to each following command's alignment requirement.
 
 ## 1. Provenance and input order
 
@@ -66,7 +66,7 @@ The exact arithmetic is:
 - Output payload: 10,715 words.
 - Payload reduction: **773 words = 3,092 bytes**.
 
-Therefore the 3,152-byte full-file delta must not be confused with the 3,092-byte payload delta. The latter is the unresolved transformation amount.
+Therefore the 3,152-byte full-file delta must not be confused with the 3,092-byte payload delta. The payload delta is now reconciled at aggregate command-count level in section 6; byte-for-byte replay and semantic equivalence remain open.
 
 ### Source file SHA-256
 
