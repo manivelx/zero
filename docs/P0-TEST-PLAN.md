@@ -10,7 +10,7 @@ No NPU inference has yet been demonstrated on this host. A single metadata-only 
 
 - PCI ID 1022:1502 is present at the expected BDF 0000:14:00.1.
 - The currently loaded in-tree amdxdna driver and firmware remain unchanged unless a separate approved change is made.
-- The exact CachyOS `amdxdna` UAPI/source corresponding to `6.18.65-1-cachyos-lts` has been compared with upstream stable v6.18.65.
+- The exact CachyOS `amdxdna` UAPI/source corresponding to the currently running kernel must be compared with its matching upstream stable source. **Current host evidence:** `6.18.66-1-cachyos-lts`; eight relevant CachyOS source files were previously verified byte-identical to upstream v6.18.66. The GEM mmap and AIE2 scheduler implementation changed between 6.18.65 and 6.18.66, so Rust mapping/lifetime logic must target 6.18.66.
 - The direct Rust ioctl ABI, buffer lifetimes, ERT command packet and syncobj completion path are source-reviewed before any hardware submission.
 - XRT's C++ runtime, C++ shims, Python workers and C++/Python compiler binaries are not approved production dependencies.
 - Device access and memlock requirements are satisfied without broadening permissions unnecessarily.
