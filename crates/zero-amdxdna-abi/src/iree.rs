@@ -163,9 +163,11 @@ mod tests {
         let mut packet = vec![0; IREE_NPU1_EXEC_COMMAND_BO_BYTES];
         packet[0..4].copy_from_slice(&header.to_le_bytes());
         packet[4..8].copy_from_slice(&1u32.to_le_bytes());
-        packet[8..16].copy_from_slice(&IREE_NPU1_EXEC_BUFFER_KERNEL_OP_TXN.to_le_bytes());
-        packet[16..24].copy_from_slice(&0x100000u64.to_le_bytes());
-        packet[24..28].copy_from_slice(&64u32.to_le_bytes());
+        if payload_words >= IREE_START_CU_FIXED_WORDS_BEFORE_BINDINGS {
+            packet[8..16].copy_from_slice(&IREE_NPU1_EXEC_BUFFER_KERNEL_OP_TXN.to_le_bytes());
+            packet[16..24].copy_from_slice(&0x100000u64.to_le_bytes());
+            packet[24..28].copy_from_slice(&64u32.to_le_bytes());
+        }
         let mut offset = 28;
         for index in 0..(payload_words.saturating_sub(5) / 2) {
             let address = 0x200000u64 + (index as u64 * 0x10000);
