@@ -193,3 +193,18 @@ A source-only audit reconciled the bounded Rust TXN reader against the pinned ML
 
 **Evidence boundary:** CI and source audits validate host code and producer layouts only. No NPU command, firmware operation or inference was performed. Hardware submission remains blocked and separately approval-gated.
 
+## 2026-12-03 — direct compiler runlist ingestion
+
+A deeper trace of pinned `AIETarget.cpp` established the exact intermediate used to build the PDIR runlist:
+
+- The compiler writes `<entry-point>.npu_inst.txt` under the executable dump/work directory.
+- `loadUInt32ArrayFromFile` reads one hexadecimal u32 per line; that exact vector is inserted into `asmInstrs2d`, then `asmInstrConverter`, and serialized into `asm_instr_runlists`.
+- The corresponding raw `.pdi` is loaded separately into the PDIR FlatBuffer's PDI field. The PDIR/VMFB is not the same thing as the raw PDI or TXN stream.
+- Added Rust-only `decode_hex_words` and updated `inspect-txn` to accept `.npu_inst.txt` directly. It converts the words to little-endian bytes and invokes the existing bounded parser. Invalid/blank lines and u32 overflow are rejected.
+- Added regression tests for little-endian conversion and malformed text. CI #348 / run `47151653598` passed; the TXN crate has 13 tests and the workspace has 73 passing tests. CI #349 / run `47151703139` passed on the follow-up documentation commit.
+- Updated `docs/research/IREE-PHOENIX-NPU1-COMMAND-ABI.md` with the pinned compiler source path and the direct `.npu_inst.txt` validation route.
+
+**Next exact owner gate:** run the attached `ZERO_Phoenix_Owner_Evidence_Bundle.zip` script after pulling the latest `development` branch. It collects `.npu_inst.txt`, VMFB/PDIR/PDI/CDO/ELF artifacts, hashes, local source/submodule states and the updated provenance report; it also runs ZERO's host-only Rust TXN inspector on each collected `.npu_inst.txt` using offline Cargo in an isolated temporary target directory. Upload the resulting timestamped archive.
+
+**Evidence boundary:** the compiler source proves how the intermediate feeds the PDIR builder; CI proves the Rust decoder and inspector build/test. The real owner artifact still needs reinspection against the latest parser. No IREE runtime, NPU device, ioctl, BO/HWCTX/CU, command submission, firmware action or inference is performed by this work.
+
