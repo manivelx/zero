@@ -132,8 +132,16 @@ pub enum TxnOperation<'a> {
         value: u32,
         mask: u32,
     },
-    /// Packed TCT fields are retained raw pending an independently sourced semantic decoder.
-    Tct { coordinates: u32, route: u32 },
+    /// Source-defined NPU sync/TCT wait fields. Direction values are the
+    /// pinned DMAChannelDir ABI: 0=S2MM, 1=MM2S, 2=ControlMM2S, 3=TraceS2MM.
+    Tct {
+        column: u8,
+        row: u8,
+        direction: u8,
+        channel: u8,
+        column_count: u8,
+        row_count: u8,
+    },
     /// DDR patch action and arguments are retained; firmware effects are not interpreted.
     DdrPatch {
         action: u32,
@@ -339,17 +347,23 @@ impl<'a> TxnStream<'a> {
                     require_record(bytes, offset, 16, record_index)?;
                     let size = read_word(bytes, offset + 4, Some(record_index))?;
                     check_fixed_size(record_index, 16, size)?;
+                    let coordinates = read_word(bytes, offset + 8, Some(record_index))?;
                     let route = read_word(bytes, offset + 12, Some(record_index))?;
-                    if route & 0xff != 0 {
+                    let direction = (coordinates & 0xff) as u8;
+                    if direction > 3 {
                         return Err(TxnError::InvalidRecord {
                             record_index,
-                            field: "TCT route reserved low byte",
-                            value: route,
+                            field: "TCT direction (DMAChannelDir must be 0..=3)",
+                            value: direction as u32,
                         });
                     }
                     let value = TxnOperation::Tct {
-                        coordinates: read_word(bytes, offset + 8, Some(record_index))?,
-                        route,
+                        direction,
+                        row: (coordinates >> 8) as u8,
+                        column: (coordinates >> 16) as u8,
+                        row_count: (route >> 8) as u8,
+                        column_count: (route >> 16) as u8,
+                        channel: (route >> 24) as u8,
                     };
                     offset += 16;
                     value
@@ -618,8 +632,12 @@ mod tests {
         assert_eq!(
             parsed.operations[3],
             TxnOperation::Tct {
-                coordinates: 0x0002_0100,
-                route: 0x0304_0500,
+                direction: 0,
+                row: 1,
+                column: 2,
+                row_count: 4,
+                column_count: 5,
+                channel: 3,
             }
         );
         assert_eq!(
@@ -805,14 +823,33 @@ mod tests {
     }
 
     #[test]
-    fn rejects_nonzero_tct_reserved_low_byte() {
+    fn rejects_tct_direction_outside_pinned_dma_channel_enum() {
         let mut bytes = header(1, 32);
-        for word in [128, 16, 0, 1] {
+        for word in [128, 16, 4, 0] {
             push_word(&mut bytes, word);
         }
         assert!(matches!(
             TxnStream::parse(&bytes),
-            Err(TxnError::InvalidRecord { .. })
+            Err(TxnError::InvalidRecord {
+                field: "TCT direction (DMAChannelDir must be 0..=3)",
+                ..
+            })
         ));
+    }
+
+    #[test]
+    fn decodes_all_pinned_tct_direction_values() {
+        for direction in 0..=3u32 {
+            let mut bytes = header(1, 32);
+            for word in [128, 16, direction | (2 << 8) | (1 << 16), (3 << 8) | (4 << 16) | (5 << 24)] {
+                push_word(&mut bytes, word);
+            }
+            let parsed = TxnStream::parse(&bytes).expect("valid DMAChannelDir should parse");
+            assert!(matches!(
+                parsed.operations[0],
+                TxnOperation::Tct { direction: value, column: 1, row: 2, channel: 5, column_count: 4, row_count: 3 }
+                    if value == direction as u8
+            ));
+        }
     }
 }
