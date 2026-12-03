@@ -53,7 +53,7 @@ The producer emits a 16-byte custom record. Word 0 is opcode 128; word 1 is the 
 
 The pinned `AIE_NpuSyncOp` definition in `include/aie/Dialect/AIEX/IR/AIEX.td` documents the operation as a blocking wait for a task-complete token on the specified column, row, direction and channel, optionally across a column-by-row tile range. It defines direction using `DMAChannelDir`: 0 = S2MM, 1 = MM2S, 2 = ControlMM2S, 3 = TraceS2MM. The dialect-level programming guide states that S2MM BDs issue tokens by default, while MM2S requires `issue_token = true`.
 
-ZERO now decodes the six fields into named values and rejects direction values outside 0..=3. It does not yet validate channel limits for a particular tile class, coordinate/range bounds against a concrete target topology, or whether a matching BD actually emits the awaited token. Those require tile-specific DMA metadata and whole-program synchronization analysis.
+ZERO now decodes the six fields into named values, rejects direction values outside 0..=3, and validates both producer-reserved regions: the upper byte of the coordinate word and the low byte of the route word must be zero. Regression tests cover both reserved-field failures. It does not yet validate channel limits for a particular tile class, coordinate/range bounds against a concrete target topology, or whether a matching BD actually emits the awaited token. Those require tile-specific DMA metadata and whole-program synchronization analysis.
 
 ### DDR_PATCH
 
