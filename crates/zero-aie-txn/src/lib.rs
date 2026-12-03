@@ -787,16 +787,14 @@ mod tests {
         let patch_offset = TXN_HEADER_SIZE + 24 + 24 + 28 + 16;
 
         // XAie patch_op_t: action is word 4; word 5 is u64 alignment padding.
-        bytes[patch_offset + 16..patch_offset + 20]
-            .copy_from_slice(&7u32.to_le_bytes());
+        bytes[patch_offset + 16..patch_offset + 20].copy_from_slice(&7u32.to_le_bytes());
         let parsed = TxnStream::parse(&bytes).expect("non-zero action should be decoded");
         assert!(matches!(
             parsed.operations[4],
             TxnOperation::DdrPatch { action: 7, .. }
         ));
 
-        bytes[patch_offset + 20..patch_offset + 24]
-            .copy_from_slice(&1u32.to_le_bytes());
+        bytes[patch_offset + 20..patch_offset + 24].copy_from_slice(&1u32.to_le_bytes());
         assert!(matches!(
             TxnStream::parse(&bytes),
             Err(TxnError::InvalidRecord {
