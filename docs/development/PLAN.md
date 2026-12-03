@@ -1,6 +1,6 @@
 # ZERO Development Plan
 
-Last structured review: 2026-12-01
+Last structured review: 2026-12-03
 Status: active; hardware inference is not yet proven
 Target branch: `development`
 
@@ -497,19 +497,26 @@ Added `scripts/research/phoenix-npu1-compile-only.sh`, a guarded compiler-only h
 Added `docs/research/PHOENIX-NPU1-OWNER-TEST.md` with the pinned source checkout, Linux build prerequisites, isolated build steps, compile-only invocation and evidence required. The wheel's SHA-256 and exact host compiler package versions remain to be recorded during acquisition; the upstream workflow does not pin all apt package revisions. Owner-side build and compile is now the next required test gate.
 
 
-## 2026-12-02 Phoenix CDO merge and Bootgen re-encoding investigation
+## 2026-12-03 Phoenix CDO merge and Bootgen provenance handoff
 
-Research report: [Phoenix CDO/PDI/Bootgen investigation](../research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md).
+Research reports:
+- [Phoenix CDO/PDI/Bootgen investigation](../research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
+- [Phoenix/NPU1 cross-compilation research](../research/PHOENIX-NPU1-CROSS-COMPILATION.md)
 
-**Status: PARTIAL — exact byte arithmetic and the transformation stage are established; command-level accounting remains open.**
+**Status: AGGREGATE CDO ACCOUNTING RECONCILED; BOOTGEN LINK PROVENANCE PARTIAL; NPU EXECUTION NOT PROVEN.**
 
-- The generated BIF contains one Versal `type=cdo` AIE image (`aie_image`, ID `0x1c000000`) with four ordered inputs: `aie_cdo_elfs.bin`, `aie_cdo_init.bin`, `aie_cdo_switches.bin`, `aie_cdo_enable.bin`.
-- The four files total 46,032 bytes and contain 11,488 payload words after their four 20-byte headers.
-- The extracted AIE CDO partition is 42,880 bytes with one 20-byte CDO v2.0 header and 10,715 payload words.
-- Full-file reduction is 3,152 bytes. Header consolidation accounts for 60 bytes; the unresolved payload reduction is **773 words / 3,092 bytes**.
-- The ordinary Bootgen `ImportCdo -> ParseCdos` path decodes each input into a command sequence and serializes it again before producing one merged CDO header. The encoder omits comment commands and has command-specific serializers/compact forms.
-- The exact contribution of comments, command compaction, rewrites, padding or other transformations is not yet measured. Do not mark the 773-word delta explained.
-- **Correction:** the earlier checklist wording that attributed auto-alignment/post-processing to ordinary `ParseCdos()` is not supported by the current call-graph evidence. The auto-align setting appears in a separate `cdocmd_post_process_cdo()` path; keep that and the special SLR/NoC-marker merge path distinct unless a direct caller trace proves otherwise.
-- The investigation is offline only. No firmware acceptance, NPU command execution or inference is claimed. No C/C++/Python production dependency is approved.
+- The four ordered CDO inputs contain 11,488 payload words across 1,212 commands; the extracted merged CDO contains 10,715 payload words across 1,247 commands.
+- The 773-word reduction is reconciled at aggregate count level: 540 `WRITE64` → 32-bit writes (−540 words), 300 `MASK_WRITE64` → 32-bit masked writes (−300 words), and 35 additional NOP commands (+67 words). Net −773, residual 0.
+- The output uses opcode `0x103` for the 32-bit plain write and `0x102` for the 32-bit masked write. The uploaded inventory script's `NAMES` table is stale and must be corrected before reuse.
+- Pinned Bootgen `92e09bf37ea17d7b1f0e102a2548f27fb768651c` was inspected locally: `ParseCdos()` at line 2176 calls `cdoseq_to_binary()` at 2268 and `cdocmd_post_process_cdo()` at 2279. The post-process pass enables `auto_align=1`. This withdraws the earlier incorrect statement that the ordinary path had no proven post-process call.
+- The +67 NOP words are consistent with auto-alignment, but each NOP has not yet been mapped to a following command's alignment requirement. Byte-for-byte Bootgen replay and semantic equivalence remain open.
+- The standalone Bootgen binary hash is recorded separately from the IREE compiler executable. The IREE compiler dynamically loads `libIREECompiler.so`; that shared library and the linked Bootgen archive/object provenance have not yet been hashed/verified.
+- Current dirty Bootgen submodule HEAD is the pinned commit, but the working tree contains four modified tracked files and four zero-byte `.lock` files. Tracked diff SHA-256: `95dcde671c20411290ad1af9bd55da75c3d52d54eac2e0d996feb86298c40ea7`. The current diff's semantic status is pending review; do not infer it from an earlier, different diff snapshot.
+- All CDO/PDI/Bootgen/IREE/Peano work remains isolated research tooling. ZERO production remains Rust-only and NPU-only. No firmware load, device command submission, NPU inference or hardware acceptance is claimed.
 
-Next work: generate per-command inventories for each input and the extracted output, preserve source offsets/provenance, compare command semantics, and reconcile every word of the 773-word delta. Do not begin hardware execution or implement a production CDO parser from this single fixture alone.
+**Next work, in order:**
+1. Inspect the exact current four-file Bootgen diff and verify the zero-byte lock files' provenance.
+2. Hash the build-tree `libIREECompiler.so`, inspect Bootgen symbols and recover the exact link/archive/object inputs.
+3. Attribute every added NOP to its alignment cause and run a pinned Bootgen byte-for-byte replay.
+4. Only after the host-only evidence is closed, decide the next Rust-only research slice. Do not start hardware execution without a separate explicit approval.
+
