@@ -65,10 +65,11 @@ The opt-in query may temporarily resume the NPU through the kernel power-managem
 
 ## Development status
 
-P0 — Rust/XDNA feasibility remains in progress. Direct Rust ioctl source research is structurally plausible, but no NPU command execution or inference has been demonstrated. Phoenix CDO/PDI research has identified Bootgen's decode/re-encode merge path and an unresolved 773-word payload reduction; see the dedicated research report. Driver binding, device-node presence, metadata query and compile-only PDI generation are not acceptance proof.
+P0 — Rust/XDNA feasibility remains in progress. Direct Rust ioctl source research is structurally plausible, but no NPU command execution or inference has been demonstrated. The Phoenix CDO payload delta is reconciled at aggregate command-count level (−773 words, zero unexplained residual); per-NOP alignment attribution, byte-for-byte Bootgen replay and semantic equivalence remain open. IREE/Bootgen binary provenance is partial: executable hashes are recorded, but the exact linked `libIREECompiler.so` and Bootgen object provenance are not. See the dedicated research reports. Driver binding, device-node presence, metadata query and compile-only PDI generation are not acceptance proof.
 
 The active engineering branch is `development`.
 
+- [Current project status](docs/STATUS.md)
 - [Development plan](docs/development/PLAN.md)
 - [Live development checklist](docs/development/CHECKLIST.md)
 - [Architecture](docs/ARCHITECTURE.md)
