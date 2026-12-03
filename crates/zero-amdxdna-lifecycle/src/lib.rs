@@ -76,8 +76,8 @@ pub fn plan_device_buffer(
     if requested_size_bytes == 0 {
         return Err(LifecycleError::InvalidDeviceBufferSize);
     }
-    let heap = plan_device_heap(heap_size_bytes)
-        .map_err(|_| LifecycleError::InvalidDeviceHeapSize)?;
+    let heap =
+        plan_device_heap(heap_size_bytes).map_err(|_| LifecycleError::InvalidDeviceHeapSize)?;
     let page_aligned_size_bytes =
         page_align(requested_size_bytes).ok_or(LifecycleError::InvalidDeviceBufferSize)?;
     if page_aligned_size_bytes > heap.page_aligned_size_bytes {
