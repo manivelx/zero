@@ -1,0 +1,51 @@
+# ZERO — Current Project Status
+
+**Updated:** 2026-12-03  
+**Repository:** `manivelx/zero`  
+**Active branch:** `development`  
+**Product policy:** Rust-only implementation; all final neural classification remains on AMD XDNA1 NPU; no CPU/GPU inference fallback.
+
+## Executive status
+
+ZERO remains a research-stage project, not a usable voice assistant. The existing Rust workspace contains NPU diagnostics and bounded ELF/TXN research readers. Audio capture, VAD, command recognition, intent mapping, policy, skills, IPC runtime and response playback are not yet implemented as an end-to-end product.
+
+The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host. That is compiler/artifact evidence only; it is not proof that Phoenix firmware accepts the PDI or that ZERO can submit a command or run inference.
+
+## Work completed / evidence recorded
+
+| Workstream | Current status |
+|---|---|
+| Rust workspace and read-only NPU probe | Existing host-side tests and prior owner diagnostics recorded; no NPU inference |
+| Phoenix NPU1 cross-compile | Compile-only NPU1 artifact generation completed in isolated research lab |
+| CDO payload accounting | 11,488 input words → 10,715 output words; −773 reconciled at aggregate command-count level with zero residual |
+| Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
+| Write compaction | 540 WRITE64 and 300 MASK_WRITE64 conversions account for −840 words |
+| NOP growth | 35 additional NOP commands / +67 words; consistent with auto_align, but per-command cause not yet checked |
+| Compiler/standalone binary hashes | Three IREE compiler executable hashes and separate standalone Bootgen hash recorded in cross-compilation report §15 |
+| Bootgen source worktree | Pinned HEAD but dirty; tracked diff hash recorded; current diff semantic review pending |
+
+## Open gates
+
+1. Inspect the current Bootgen submodule diff (four modified tracked files) and establish the origin of its four zero-byte `.lock` files.
+2. Hash the exact `libIREECompiler.so` resolved by the build-tree compiler; inspect its Bootgen symbols and recover link/archive/object provenance. The standalone Bootgen binary is a separate build and is not the embedded implementation.
+3. Verify each added NOP against the alignment requirement of its following command.
+4. Replay the pinned Bootgen path and compare the generated CDO output byte-for-byte; then verify command parameters and ordering for semantic equivalence.
+5. Continue Rust-only Phoenix format/compiler research only from source-backed fixtures. No production dependency on IREE, Bootgen, Peano, Python or C/C++ is approved.
+6. NPU hardware command execution, firmware acceptance and inference remain unproven and require a separate explicit test gate.
+
+## Safety and product invariants
+
+- Do not change the kernel, amdxdna driver, firmware, boot configuration, system permissions or desktop configuration as part of this research.
+- No firmware loading, device BO/HWCTX/CU configuration, command submission or inference in the current host-only forensic phase.
+- Do not weaken the owner's NPU-only/no-fallback requirement based on the audit's alternative CPU-baseline recommendation.
+- Keep generated CDO/PDI/ELF binaries and external compiler outputs outside the repository.
+- Treat compile success, device enumeration and metadata GET_INFO as distinct from inference proof.
+
+## Canonical detail
+
+- [Development plan](development/PLAN.md)
+- [Development checklist](development/CHECKLIST.md)
+- [Owner decisions](USER-DECISIONS.md)
+- [Phoenix CDO/PDI/Bootgen investigation](research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
+- [Phoenix/NPU1 cross-compilation and binary provenance](research/PHOENIX-NPU1-CROSS-COMPILATION.md)
+- [NPU research ledger](NPU-RESEARCH.md)
