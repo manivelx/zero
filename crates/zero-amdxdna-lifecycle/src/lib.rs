@@ -66,9 +66,9 @@ pub fn plan_device_heap(requested_size_bytes: u64) -> Result<DeviceHeapPlan, Lif
         device_buffer_alignment_bytes: PHOENIX_DEVICE_BUFFER_ALIGNMENT_BYTES,
         internal_command_buffer_count: PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_COUNT,
         internal_command_buffer_size_bytes: PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_SIZE_BYTES,
-        internal_command_buffer_alignment_budget_bytes:
-            PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_COUNT as u64
-                * PHOENIX_DEVICE_BUFFER_ALIGNMENT_BYTES,
+        internal_command_buffer_alignment_budget_bytes: PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_COUNT
+            as u64
+            * PHOENIX_DEVICE_BUFFER_ALIGNMENT_BYTES,
     })
 }
 
