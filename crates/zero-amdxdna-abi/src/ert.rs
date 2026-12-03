@@ -7,6 +7,7 @@
 
 use std::mem::size_of;
 
+pub const ERT_START_CU_OPCODE: u32 = 0;
 pub const ERT_CMD_CHAIN_OPCODE: u32 = 19;
 pub const ERT_START_NPU_OPCODE: u32 = 20;
 pub const ERT_CMD_STATE_NEW: u32 = 1;
@@ -26,6 +27,9 @@ pub const MAX_EXEC_ARG_BO_COUNT: u32 = 4095;
 pub const MAX_EXEC_COMMAND_BO_COUNT: u32 = 1;
 pub const MAX_CONFIGURED_CUS: u32 = 32;
 pub const MAX_USER_COMMAND_BO_BYTES: usize = 32 * 1024;
+pub const ERT_START_CU_FIXED_PAYLOAD_WORDS: usize = 19;
+pub const ERT_START_CU_FIXED_PAYLOAD_BYTES: usize =
+    ERT_START_CU_FIXED_PAYLOAD_WORDS * size_of::<u32>();
 pub const ERT_START_NPU_ARGUMENT_WORDS: usize = 35;
 pub const ERT_START_NPU_MIN_PAYLOAD_BYTES: usize =
     16 + ERT_START_NPU_ARGUMENT_WORDS * size_of::<u32>();
@@ -40,6 +44,31 @@ pub struct StartNpuPrefix {
 }
 
 const _: [(); 16] = [(); size_of::<StartNpuPrefix>()];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StartCuPacketInfo {
+    pub cu_index: u32,
+    pub payload_bytes: usize,
+    pub command_bytes: usize,
+    pub fixed_copy_bytes: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartCuValidationError {
+    CommandBufferTooSmall,
+    CommandBufferTooLarge,
+    ReservedHeaderBitsSet,
+    WrongOpcode,
+    ExtraCuMasksUnsupported,
+    InvalidConfiguredCuCount,
+    InvalidWordCount,
+    TruncatedCommand,
+    TruncatedFixedPayload,
+    InvalidCuMask,
+    CuIndexOutOfRange,
+    PayloadTooLarge,
+    NonZeroFixedCopyPadding,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StartNpuPacketInfo {
@@ -76,6 +105,86 @@ pub enum StartNpuValidationError {
     InvalidDeviceBufferRange,
     InstructionBufferRangeOverflow,
     InstructionBufferNotPinned,
+}
+
+/// Validate the fixed-copy shape of an ERT_START_CU command consumed by the
+/// pinned 6.18.66 AIE2 driver. The command BO slice must cover the full mapped
+/// BO, not merely the number of words declared in the header.
+///
+/// The driver copies 19 u32 words (76 bytes) after the CU-mask word even when
+/// the ERT count declares fewer bytes. Any undeclared tail read by that fixed
+/// copy must therefore be present and zero-filled.
+pub fn validate_start_cu_packet(
+    command_bo: &[u8],
+    configured_cu_count: u32,
+) -> Result<StartCuPacketInfo, StartCuValidationError> {
+    if command_bo.len() < size_of::<u32>() {
+        return Err(StartCuValidationError::CommandBufferTooSmall);
+    }
+    if command_bo.len() > MAX_USER_COMMAND_BO_BYTES {
+        return Err(StartCuValidationError::CommandBufferTooLarge);
+    }
+    if configured_cu_count == 0 || configured_cu_count > MAX_CONFIGURED_CUS {
+        return Err(StartCuValidationError::InvalidConfiguredCuCount);
+    }
+
+    let header = read_u32(command_bo, 0).map_err(|_| StartCuValidationError::TruncatedCommand)?;
+    if header & !CMD_HEADER_DEFINED_MASK != 0 {
+        return Err(StartCuValidationError::ReservedHeaderBitsSet);
+    }
+    let opcode = (header & CMD_OPCODE_MASK) >> CMD_OPCODE_SHIFT;
+    if opcode != ERT_START_CU_OPCODE {
+        return Err(StartCuValidationError::WrongOpcode);
+    }
+    let extra_cu_masks = (header & CMD_EXTRA_CU_MASK_MASK) >> CMD_EXTRA_CU_MASK_SHIFT;
+    if extra_cu_masks != 0 {
+        return Err(StartCuValidationError::ExtraCuMasksUnsupported);
+    }
+
+    let count_words = ((header & CMD_COUNT_MASK) >> CMD_COUNT_SHIFT) as usize;
+    if count_words <= 1 || count_words > ERT_COUNT_MAX_WORDS {
+        return Err(StartCuValidationError::InvalidWordCount);
+    }
+    let command_bytes = size_of::<u32>()
+        .checked_add(count_words.checked_mul(size_of::<u32>())
+            .ok_or(StartCuValidationError::InvalidWordCount)?)
+        .ok_or(StartCuValidationError::InvalidWordCount)?;
+    if command_bytes > command_bo.len() {
+        return Err(StartCuValidationError::TruncatedCommand);
+    }
+
+    let cu_mask = read_u32(command_bo, size_of::<u32>())
+        .map_err(|_| StartCuValidationError::TruncatedCommand)?;
+    if cu_mask.count_ones() != 1 {
+        return Err(StartCuValidationError::InvalidCuMask);
+    }
+    let cu_index = cu_mask.trailing_zeros();
+    if cu_index >= configured_cu_count {
+        return Err(StartCuValidationError::CuIndexOutOfRange);
+    }
+
+    let payload_bytes = (count_words - 1) * size_of::<u32>();
+    if payload_bytes > ERT_START_CU_FIXED_PAYLOAD_BYTES {
+        return Err(StartCuValidationError::PayloadTooLarge);
+    }
+    let payload_offset = 2 * size_of::<u32>();
+    let fixed_copy_end = payload_offset + ERT_START_CU_FIXED_PAYLOAD_BYTES;
+    if fixed_copy_end > command_bo.len() {
+        return Err(StartCuValidationError::TruncatedFixedPayload);
+    }
+    if command_bo[payload_offset + payload_bytes..fixed_copy_end]
+        .iter()
+        .any(|byte| *byte != 0)
+    {
+        return Err(StartCuValidationError::NonZeroFixedCopyPadding);
+    }
+
+    Ok(StartCuPacketInfo {
+        cu_index,
+        payload_bytes,
+        command_bytes,
+        fixed_copy_bytes: ERT_START_CU_FIXED_PAYLOAD_BYTES,
+    })
 }
 
 /// Validate the single-CU ERT_START_NPU command shape consumed by the pinned
@@ -246,9 +355,68 @@ mod tests {
         assert_eq!(MAX_EXEC_COMMAND_BO_COUNT, 1);
         assert_eq!(MAX_CONFIGURED_CUS, 32);
         assert_eq!(MAX_USER_COMMAND_BO_BYTES, 32 * 1024);
+        assert_eq!(ERT_START_CU_OPCODE, 0);
+        assert_eq!(ERT_START_CU_FIXED_PAYLOAD_WORDS, 19);
+        assert_eq!(ERT_START_CU_FIXED_PAYLOAD_BYTES, 76);
         assert_eq!(ERT_START_NPU_ARGUMENT_WORDS, 35);
         assert_eq!(ERT_START_NPU_MIN_PAYLOAD_BYTES, 156);
         assert_eq!(ERT_COUNT_MAX_WORDS, 2047);
+    }
+
+    fn valid_start_cu_packet() -> Vec<u8> {
+        let count_words = 1 + 15;
+        let header = (ERT_CMD_STATE_NEW << CMD_STATE_SHIFT)
+            | ((count_words as u32) << CMD_COUNT_SHIFT)
+            | (ERT_START_CU_OPCODE << CMD_OPCODE_SHIFT);
+        let mut packet = Vec::with_capacity(4096);
+        packet.extend_from_slice(&header.to_le_bytes());
+        packet.extend_from_slice(&1u32.to_le_bytes());
+        for word in 0..15u32 {
+            packet.extend_from_slice(&(word + 1).to_le_bytes());
+        }
+        packet.resize(4096, 0);
+        packet
+    }
+
+    #[test]
+    fn validates_start_cu_fixed_copy_with_zero_filled_tail() {
+        let packet = valid_start_cu_packet();
+        let info = validate_start_cu_packet(&packet, 1).unwrap();
+        assert_eq!(info.cu_index, 0);
+        assert_eq!(info.payload_bytes, 60);
+        assert_eq!(info.command_bytes, 68);
+        assert_eq!(info.fixed_copy_bytes, 76);
+    }
+
+    #[test]
+    fn rejects_start_cu_nonzero_tail_and_truncated_fixed_copy() {
+        let mut packet = valid_start_cu_packet();
+        packet[68] = 1;
+        assert_eq!(
+            validate_start_cu_packet(&packet, 1),
+            Err(StartCuValidationError::NonZeroFixedCopyPadding)
+        );
+
+        let mut packet = valid_start_cu_packet();
+        packet.truncate(80);
+        assert_eq!(
+            validate_start_cu_packet(&packet, 1),
+            Err(StartCuValidationError::TruncatedFixedPayload)
+        );
+    }
+
+    #[test]
+    fn rejects_start_cu_payload_larger_than_fixed_driver_copy() {
+        let mut packet = valid_start_cu_packet();
+        let count_words = 1 + ERT_START_CU_FIXED_PAYLOAD_WORDS + 1;
+        let header = (ERT_CMD_STATE_NEW << CMD_STATE_SHIFT)
+            | ((count_words as u32) << CMD_COUNT_SHIFT)
+            | (ERT_START_CU_OPCODE << CMD_OPCODE_SHIFT);
+        packet[0..4].copy_from_slice(&header.to_le_bytes());
+        assert_eq!(
+            validate_start_cu_packet(&packet, 1),
+            Err(StartCuValidationError::PayloadTooLarge)
+        );
     }
 
     #[test]

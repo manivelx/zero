@@ -185,3 +185,13 @@ The pinned Linux v6.18.66 AMD NPU documentation and driver source distinguish tw
 The ABI crate's range check is structural only. It does not prove that the BO contains valid ctrlcode, that the PDI matches the CU function, or that firmware accepts the workload. Those remain artifact/compiler and hardware gates.
 
 Pinned documentation reference: `https://github.com/gregkh/linux/blob/v6.18.66/Documentation/accel/amdxdna/amdnpu.rst`.
+
+
+## 10. ERT_START_CU versus ERT_START_NPU
+
+The pinned `amdxdna_ctx.h` defines distinct opcodes:
+
+- `ERT_START_CU = 0`: AIE2 execute-buffer path. `aie2_message.c` copies a fixed `execute_buffer_req.payload[19]` (76 bytes) from the command payload after the CU mask. The kernel's length check is diagnostic-only; it logs an oversized payload but still performs the fixed copy. For shorter declared payloads, the source bytes still need to exist in the mapped CMD BO. ZERO's structural validator requires the full 76-byte copy area to be present and any bytes beyond the declared ERT count to be zero-filled.
+- `ERT_START_NPU = 20`: separate DPU-style path. Its prefix is 16 bytes and the kernel copies 35 u32 words (140 bytes) following it into the fixed firmware payload. ZERO's DPU validator requires exactly 156 bytes after the CU mask.
+
+These validators cover different driver paths and are not interchangeable. The current IREE/MLIR-AIE compile-only artifact does not by itself prove which command packet the eventual Rust executor must use. The exact command ABI must be matched to the selected compiler/runtime artifact path before hardware submission.
