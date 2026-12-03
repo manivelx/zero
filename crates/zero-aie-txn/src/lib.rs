@@ -29,6 +29,7 @@ pub enum TxnError {
         file_size: usize,
     },
     InvalidHeader(&'static str),
+    InvalidHexWord { line: usize },
     UnsupportedVersion {
         major: u8,
         minor: u8,
@@ -66,6 +67,7 @@ impl fmt::Display for TxnError {
                 }
             }
             Self::InvalidHeader(field) => write!(f, "invalid TXN header {field}"),
+            Self::InvalidHexWord { line } => write!(f, "invalid hexadecimal u32 on line {line}"),
             Self::UnsupportedVersion { major, minor, device_generation } => write!(
                 f,
                 "unsupported TXN target/version: devGen={device_generation}, version={major}.{minor}"
@@ -130,6 +132,27 @@ pub enum TxnOperation<'a> {
 pub struct TxnStream<'a> {
     pub header: TxnHeader,
     pub operations: Vec<TxnOperation<'a>>,
+}
+/// Decode the compiler's one-hex-u32-per-line `.npu_inst.txt` intermediate
+/// into the little-endian byte stream consumed by `TxnStream::parse`.
+///
+/// Blank lines, non-hex tokens, and values wider than u32 are rejected.
+pub fn decode_hex_words(text: &str) -> Result<Vec<u8>, TxnError> {
+    let mut bytes = Vec::with_capacity(text.len() / 2);
+    for (index, line) in text.lines().enumerate() {
+        let token = line.trim();
+        let token = token.strip_prefix("0x").or_else(|| token.strip_prefix("0X")).unwrap_or(token);
+        if token.is_empty() || token.len() > 8 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(TxnError::InvalidHexWord { line: index + 1 });
+        }
+        let word = u32::from_str_radix(token, 16)
+            .map_err(|_| TxnError::InvalidHexWord { line: index + 1 })?;
+        bytes.extend_from_slice(&word.to_le_bytes());
+    }
+    if bytes.is_empty() {
+        return Err(TxnError::InvalidHexWord { line: 1 });
+    }
+    Ok(bytes)
 }
 
 impl<'a> TxnStream<'a> {
@@ -455,6 +478,28 @@ mod tests {
         bytes
     }
 
+    #[test]
+    fn decodes_hex_word_lines_as_little_endian_bytes() {
+        let bytes = decode_hex_words("06030100\n00000104\n00000001\n00000020\n")
+            .expect("valid compiler hex word text should decode");
+        assert_eq!(
+            bytes,
+            [
+                0x00, 0x01, 0x03, 0x06, 0x04, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+                0x20, 0x00, 0x00, 0x00
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_hex_word_lines() {
+        for text in ["", "not-hex\n", "100000000\n", "1234\n\n5678\n"] {
+            assert!(matches!(
+                decode_hex_words(text),
+                Err(TxnError::InvalidHexWord { .. })
+            ));
+        }
+    }
     #[test]
     fn parses_all_five_source_backed_record_encodings() {
         let bytes = fixture_subset();
