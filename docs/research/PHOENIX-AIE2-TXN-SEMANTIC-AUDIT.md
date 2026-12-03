@@ -79,6 +79,18 @@ The producer also documents a runtime-dependent DDR aperture adjustment: some xc
 
 The IREE compiler's host patch table is derived from each TXN stream by matching a DDR_PATCH register address to the containing earlier BLOCKWRITE payload range. It records triples of (payload byte offset, argument index, addend). This table is metadata for the optional host-patched cmd-chain route; it is not itself proof that Phoenix NPU1 uses host patching.
 
+## IREE AMD-XDNA buffer address and cache-visibility findings
+
+Pinned to `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`:
+
+- The normal `ERT_START_CU` dispatch builds each I/O argument from the native BO's device address plus both the HAL buffer's root-relative byte offset and the binding offset. The Linux KMQ layer binds the corresponding BO slice at that offset and places the resulting address in the ERT register map. Do not use a BO base address alone for sub-buffer or nonzero binding offsets.
+- The native BO address getter prefers the driver's `xdna_addr` when it is valid; otherwise it falls back to the mapped host virtual address. A Phoenix implementation must use the device-address field appropriate to the actual BO type and ownership state, not assume every mapping pointer is a device address.
+- Control-code BOs are copied into a cacheable native BO and explicitly synchronized host-to-device before dispatch.
+- The HAL exposes range-based host-to-device flush and device-to-host invalidate operations. Mapping for host access invalidates the requested range; unmapping flushes it. The normal dispatch invalidates each I/O binding after execution.
+- In the pinned Linux KMQ shim, BO synchronization normally uses CPU cache-line flushes for SHMEM and CMD BOs. DEV BOs use cache-line flushes before context ownership is attached, and DRM `SYNC_BO` after attachment; `Debug.force_driver_sync` forces the DRM sync ioctl path.
+
+These are IREE runtime implementation facts, not a blanket claim that ZERO's future BO/cache protocol is already correct. The exact ordering and range ownership must be implemented and tested against the pinned Linux v6.18.66 driver ABI. In particular, ZERO must define an explicit host-to-device visibility point for every input BO before `EXEC_CMD`, and a device-to-host visibility point after completion before exposing output bytes.
+
 ## Current ZERO coverage and remaining gaps
 
 - Structural decoding and bounded record sizes: implemented for the five supported operations.
