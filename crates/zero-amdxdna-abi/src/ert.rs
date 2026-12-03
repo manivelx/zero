@@ -189,7 +189,7 @@ mod tests {
     fn valid_packet() -> Vec<u8> {
         let count_words = 1 + ERT_START_NPU_MIN_PAYLOAD_BYTES / size_of::<u32>();
         let header = (ERT_CMD_STATE_NEW << CMD_STATE_SHIFT)
-            | (count_words as u32 << CMD_COUNT_SHIFT)
+            | ((count_words as u32) << CMD_COUNT_SHIFT)
             | (ERT_START_NPU_OPCODE << CMD_OPCODE_SHIFT);
         let mut packet = Vec::with_capacity(4 + count_words * 4);
         packet.extend_from_slice(&header.to_le_bytes());
@@ -316,7 +316,7 @@ mod tests {
         let mut packet = valid_packet();
         let count_words = 1 + (ERT_START_NPU_MIN_PAYLOAD_BYTES / 4) - 1;
         let header = (ERT_CMD_STATE_NEW << CMD_STATE_SHIFT)
-            | (count_words as u32 << CMD_COUNT_SHIFT)
+            | ((count_words as u32) << CMD_COUNT_SHIFT)
             | (ERT_START_NPU_OPCODE << CMD_OPCODE_SHIFT);
         packet[0..4].copy_from_slice(&header.to_le_bytes());
         assert_eq!(
