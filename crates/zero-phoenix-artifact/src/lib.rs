@@ -429,6 +429,46 @@ mod tests {
     }
 
     #[test]
+    fn entrypoint_report_includes_blockwrite_address_diagnostics() {
+        // TXN header + one 20-byte BLOCKWRITE to shim tile (1,0), offset 0x9000.
+        let words = vec![
+            0x0603_0100,
+            0x0000_0104,
+            1,
+            36,
+            1,
+            1,
+            0x0200_9000,
+            20,
+            0xdead_beef,
+        ];
+        let executable = PdirExecutable {
+            entry_points: vec!["blockwrite_entry".into()],
+            pdi_indices: vec![0],
+            pdis: vec![vec![0xaa; 16]],
+            asm_instr_runlist_indices: vec![0],
+            asm_instr_runlists: vec![vec![words]],
+            reconf_data_runlist_indices: vec![-1],
+            reconf_data_runlists: vec![],
+            patch_runlists: vec![vec![vec![]]],
+        };
+
+        let report = inspect_entrypoint(&executable, 0).unwrap();
+        assert_eq!(report.runs[0].blockwrite_count, 1);
+        assert_eq!(
+            report.runs[0].blockwrite_addresses,
+            vec![BlockWriteAddressReport {
+                dedicated_column: 1,
+                dedicated_row: 0,
+                address_column: 1,
+                address_row: 0,
+                in_tile_offset: 0x9000,
+                consistency: BlockWriteCoordinateConsistency::Match,
+            }]
+        );
+    }
+
+    #[test]
     fn validates_txn_run_and_patch_word_offsets() {
         let report = inspect_entrypoint(&fixture(vec![16, 0, 0]), 0).unwrap();
         assert_eq!(report.entry_point, "test_entry");
