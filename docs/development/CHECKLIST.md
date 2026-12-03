@@ -18,11 +18,11 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Area | Status | Evidence / note |
 |---|---|---|
 | Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Earlier user-local checks passed (8/8); GitHub Actions runs #133, #134, #135 and #136 passed formatting, workspace tests (13/13), Clippy, Rust-only policy and shell syntax; NPU inference remains unproven |
-| Phoenix TXN reader | CI VERIFIED | 10/10 synthetic parser tests and owner fixture walk (112/112 records) recorded; workspace formatting, tests, Clippy, Rust-only policy and shell syntax passed in CI #314 (55 workspace tests total) |
+| Phoenix TXN reader | CI VERIFIED | 10/10 synthetic parser tests and owner fixture walk (112/112 records) recorded; workspace formatting, tests, Clippy, Rust-only policy and shell syntax passed in CI #322 (64 workspace tests total) |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
-| Direct Rust ioctl | HOST ABI + PACKET + LIFETIME MODEL VERIFIED; HARDWARE NOT PROVEN | Exact 6.18.66 GEM/HMM VMA and scheduler lifecycle source-reviewed; dependency-free UAPI/ERT declarations and validator; `zero-amdxdna-lifecycle` dependency ledger; CI #314 PASS (55 workspace tests); no BO/HWCTX/CU/EXEC_CMD |
+| Direct Rust ioctl | HOST ABI + BOTH ERT VALIDATORS + LIFETIME/GEOMETRY MODEL VERIFIED; HARDWARE NOT PROVEN | 6.18.66 UAPI, ERT_START_CU/ERT_START_NPU structural validators, instruction DEV BO range check, QueryHwctx, metadata-derived num_tiles and lifecycle ledger; CI #322 PASS (64 workspace tests); no BO/HWCTX/CU/EXEC_CMD |
 | NPU passthrough | NOT STARTED | No hardware command proof |
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
 | NPU metadata probe | HARDWARE QUERY PASSED | Local Rust probe identified `0000:14:00.1` / `1022:1502` / `amdxdna`; one AIE metadata GET_INFO succeeded and returned 5×6, AIE 1.1; no BO/HWCTX/EXEC_CMD |
@@ -658,3 +658,11 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [ ] Complete direct Rust execution-path review against exact running CachyOS kernel `6.18.66-1-cachyos-lts`, including GEM mmap and scheduler lifecycle differences from 6.18.65.
 - [ ] Establish minimal Rust-only command/PDI artifact readiness before any hardware submission.
 - [ ] Obtain separate explicit owner approval before BO/HWCTX/CU setup, command submission or inference.
+
+## 2026-12-03 — Rust-only Phoenix artifact pipeline research
+
+- [x] Audit the RLX reference emitter/compiler and direct ioctl path as external research only. **PASS:** pure Rust AIE-MLIR emission is followed by a native C++ Peano/aiecc executable; direct ioctl path is reported parked on Phoenix NPU1. Not adopted due to the strict production compiler policy and unresolved completion behavior.
+- [x] Record official 6.18.66 distinction between ERT_START_CU and ERT_START_NPU, PDI overlay versus ctrlcode/instruction buffer, metadata-derived context geometry and QUERY_HW_CONTEXTS telemetry.
+- [ ] Determine the exact ERT command packet and ctrlcode ABI used by the IREE Phoenix artifact path from source/trace evidence.
+- [ ] Complete byte-for-byte Bootgen CDO replay and command semantic equivalence before defining a Rust CDO writer.
+- [ ] Establish source-grounded AIE2 instruction subset and Rust ELF/CDO/PDI emitter design.

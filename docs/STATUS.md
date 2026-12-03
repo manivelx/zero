@@ -15,13 +15,15 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 
 | Workstream | Current status |
 |---|---|
-| Rust workspace and read-only NPU probe | Shared 6.18.66 ABI declarations and metadata probe; CI #314 passed 55 workspace tests; no NPU inference |\n| Phoenix direct Rust ABI | Host-only UAPI model, ERT_START_NPU structural validator and resource-lifetime ledger; exact 6.18.66 VMA/scheduler review; CI #314 passed; no BO/HWCTX/CU/EXEC_CMD |
+| Rust workspace and read-only NPU probe | Shared 6.18.66 ABI declarations and metadata probe; CI #314 passed 55 workspace tests; no NPU inference 
+| Phoenix direct Rust ABI | Host-only UAPI, ERT_START_CU + ERT_START_NPU validators, instruction-range check, metadata geometry and resource-lifetime model; CI #322 passed 64 tests; no BO/HWCTX/CU/EXEC_CMD |
 | Phoenix NPU1 cross-compile | Compile-only NPU1 artifact generation completed in isolated research lab |
 | CDO payload accounting | 11,488 input words → 10,715 output words; −773 reconciled at aggregate command-count level with zero residual |
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
 | Write compaction | 540 WRITE64 and 300 MASK_WRITE64 conversions account for −840 words |
 | NOP growth | 35 additional NOP commands / +67 words; consistent with auto_align, but per-command cause not yet checked |
-| Compiler/standalone binary hashes | IREE compiler executable and shared-library hashes recorded; standalone Bootgen hash recorded separately |\n| Embedded Bootgen provenance | Confirmed in both identical `libIREECompiler.so` copies by local ELF symbols and Ninja target/dependency metadata |
+| Compiler/standalone binary hashes | IREE compiler executable and shared-library hashes recorded; standalone Bootgen hash recorded separately 
+| Embedded Bootgen provenance | Confirmed in both identical `libIREECompiler.so` copies by local ELF symbols and Ninja target/dependency metadata |
 | Bootgen source worktree | Pinned HEAD but dirty; four-file diff read and classified; four zero-byte lock-file origins remain unknown |
 
 ## Open gates
@@ -63,7 +65,9 @@ Owner working tree also contains an unrelated untracked `run-phoenix-npu1-lab.sh
 - [Phoenix CDO/PDI/Bootgen investigation](research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
 - [Phoenix IREE/Bootgen linked provenance results](research/PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md)
 - [Phoenix/NPU1 cross-compilation and binary provenance](research/PHOENIX-NPU1-CROSS-COMPILATION.md)
-- [NPU research ledger](NPU-RESEARCH.md)\n- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)\n- [AMD XDNA1 resource ownership and teardown model](research/AMDXDNA-RESOURCE-LIFETIME-MODEL.md)
+- [NPU research ledger](NPU-RESEARCH.md)
+- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)\n- [AMD XDNA1 resource ownership and teardown model](research/AMDXDNA-RESOURCE-LIFETIME-MODEL.md)
+- [Rust-only Phoenix artifact pipeline feasibility](research/RUST-ONLY-PHOENIX-ARTIFACT-PIPELINE.md)
 
 ## 2026-12-03 — automated Phoenix NPU inventory collector
 
@@ -114,3 +118,15 @@ Owner ran the one-shot collector from local branch `development`; report: `~/zer
 - This is an in-memory design model only. It does not open the NPU, issue ioctls, mmap memory or submit commands.
 
 **Next engineering gate:** continue the Rust-only Phoenix model/artifact compiler investigation. Hardware command submission remains blocked until a compliant artifact/emitter path is proven and separately approved.
+
+## 2026-12-03 — ERT command paths and Rust-only compiler feasibility
+
+- Added separate host-only structural validators for `ERT_START_CU` (AIE2 execute-buffer path; fixed 76-byte driver copy with zero-filled undeclared tail) and `ERT_START_NPU` (DPU-style path; fixed 156-byte payload). They are not interchangeable and do not prove firmware acceptance.
+- Added a DEV BO range check for the START_NPU instruction address and modeled the logical ctrlcode/instruction BO separately from the context-retained PDI overlay BO.
+- Added the read-only `QUERY_HW_CONTEXTS` UAPI structure for future submission/completion/error telemetry; no query was executed.
+- Added metadata-backed CreateHwctx geometry validation. ZERO's model requires verified metadata before deriving `num_tiles`; the pinned driver itself also populates metadata during device initialization, so a separate GET_INFO call is not asserted to be universally mandatory.
+- Reviewed the MIT/Apache-licensed RLX reference. Its Rust AIE-MLIR emitter still invokes a native C++ Peano/aiecc compiler; its direct ioctl path is reported parked on Phoenix NPU1 due to accepted-but-uncompleted commands. This is a third-party report on a different kernel baseline, not a reproduced ZERO result. No code or dependency was adopted.
+- CI [#322](https://github.com/manivelx/zero/actions/runs/47132113167) passed Rust-only policy, formatting, fail-closed NPU tests, Clippy, shell syntax and 64 workspace tests.
+- Full analysis: [RUST-ONLY-PHOENIX-ARTIFACT-PIPELINE.md](research/RUST-ONLY-PHOENIX-ARTIFACT-PIPELINE.md).
+
+**Next gate:** determine the exact ERT packet/ctrlcode ABI used by the IREE Phoenix artifact path, then continue Rust-only AIE2 instruction/ELF/CDO/PDI emitter research. No hardware command submission is authorized or implied.

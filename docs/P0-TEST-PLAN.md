@@ -11,7 +11,7 @@ No NPU inference has yet been demonstrated on this host. A single metadata-only 
 - PCI ID 1022:1502 is present at the expected BDF 0000:14:00.1.
 - The currently loaded in-tree amdxdna driver and firmware remain unchanged unless a separate approved change is made.
 - The exact CachyOS `amdxdna` UAPI/source corresponding to the currently running kernel must be compared with its matching upstream stable source. **Current host evidence:** `6.18.66-1-cachyos-lts`; eight relevant CachyOS source files were previously verified byte-identical to upstream v6.18.66. The GEM mmap and AIE2 scheduler implementation changed between 6.18.65 and 6.18.66, so Rust mapping/lifetime logic must target 6.18.66.
-- The direct Rust ioctl ABI, buffer lifetimes, ERT command packet and syncobj completion path are source-reviewed before any hardware submission. The host-only `zero-amdxdna-abi` crate models 6.18.66 x86_64 UAPI layouts/request numbers and source-private ERT definitions; its ERT_START_NPU validator checks the kernel's fixed 156-byte payload contract. CI #308 validated the packet parser; CI #314 passed 55 workspace tests including the lifecycle model. This is not hardware execution evidence.
+- The direct Rust ioctl ABI, buffer lifetimes, ERT command packet and syncobj completion path are source-reviewed before any hardware submission. The host-only `zero-amdxdna-abi` crate models 6.18.66 x86_64 UAPI layouts/request numbers and separate ERT_START_CU (76-byte fixed-copy) and ERT_START_NPU (156-byte) structural validators. It also validates instruction-buffer range coverage and includes read-only QueryHwctx telemetry. The lifecycle model validates metadata-derived context geometry and BO teardown. CI #322 passed 64 workspace tests. This is not hardware execution evidence.
 - XRT's C++ runtime, C++ shims, Python workers and C++/Python compiler binaries are not approved production dependencies.
 - Device access and memlock requirements are satisfied without broadening permissions unnecessarily.
 - The exact NPU generation/geometry is discovered from runtime metadata; it is not guessed from the CPU marketing name.
@@ -33,7 +33,7 @@ Pass criteria: the PCI BDF, PCI ID, amdxdna driver and queried AIE metadata are 
 
 ### P0-C: minimal Rust transport command
 
-**Status: NOT STARTED — hardware action blocked.** The metadata query, host-only ABI model and synthetic packet validator do not authorize or imply this operation. The `zero-amdxdna-abi` crate does not open the device or issue BO/HWCTX/CU/EXEC_CMD. After the Rust-only artifact/emitter gate and separate explicit hardware-test approval, use a Rust executable to create the required heap/context, configure a minimal supported CU/PDI, submit one deterministic command and wait on the returned syncobj timeline. No XRT runtime, C++ shim or Python process may be involved.
+**Status: NOT STARTED — hardware action blocked.** The metadata query, host-only ABI model and synthetic packet validator do not authorize or imply this operation. The `zero-amdxdna-abi` crate does not open the device or issue BO/HWCTX/CU/EXEC_CMD. After the Rust-only artifact/emitter gate and separate explicit hardware-test approval, first select the correct command path from the exact compiler artifact (ERT_START_CU or ERT_START_NPU), validate the command and ctrlcode/BO ranges, then use a Rust executable to create the required heap/context, configure a minimal supported CU/PDI, submit one deterministic command and wait on the returned syncobj timeline. No XRT runtime, C++ shim or Python process may be involved.
 
 Pass criteria: the command actually executes on the physical XDNA1 NPU and returns the expected result. Device open and metadata query alone do not pass this gate.
 
@@ -86,7 +86,9 @@ Every case must return a structured error and must not execute a neural model on
 ## Source research links
 
 - [Rust/XRT C API feasibility](research/RUST-XRT-C-API-FEASIBILITY.md)
-- [amdxdna 6.18.65 ABI map](research/AMDXDNA-6.18.65-ABI-MAP.md)\n- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)\n- [AMD XDNA1 resource ownership and teardown model](research/AMDXDNA-RESOURCE-LIFETIME-MODEL.md)
+- [amdxdna 6.18.65 ABI map](research/AMDXDNA-6.18.65-ABI-MAP.md)
+- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)\n- [AMD XDNA1 resource ownership and teardown model](research/AMDXDNA-RESOURCE-LIFETIME-MODEL.md)
+- [Rust-only Phoenix artifact pipeline feasibility](research/RUST-ONLY-PHOENIX-ARTIFACT-PIPELINE.md)
 
 ## Safety boundary
 

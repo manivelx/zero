@@ -1,0 +1,107 @@
+# Rust-only Phoenix XDNA1 artifact pipeline feasibility
+
+Date: 2026-12-03  
+Target: AMD Phoenix XDNA1 / NPU1, PCI ID 1022:1502  
+Host baseline: CachyOS kernel 6.18.66-1-cachyos-lts  
+Status: **NO complete Rust-only compiler/runtime path proven**
+
+## 1. Non-negotiable constraints
+
+- ZERO production source, model emitter/compiler, runtime, worker and build pipeline remain Rust-only.
+- No C++ Peano/aiecc compiler executable, Python IRON workflow, XRT C++ runtime or C++ shim is approved.
+- AMD Phoenix XDNA1 is the only active NPU backend.
+- Every learned operation and final classification operation must execute on the NPU. No CPU/GPU inference fallback.
+- External toolchains may be inspected as research references only; no generated binary or third-party source is copied into production.
+
+## 2. Pinned 6.18.66 driver facts
+
+Primary source references:
+
+- [AMD NPU Linux documentation, v6.18.66](https://github.com/gregkh/linux/blob/v6.18.66/Documentation/accel/amdxdna/amdnpu.rst)
+- [AIE2 context implementation](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_ctx.c)
+- [AIE2 command/message implementation](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_message.c)
+- [AIE2 device/metadata implementation](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_pci.c)
+- [amdxdna context ioctl implementation](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/amdxdna_ctx.c)
+- [amdxdna UAPI header](https://github.com/gregkh/linux/blob/v6.18.66/include/uapi/drm/amdxdna_accel.h)
+
+### 2.1 Overlay PDI and ctrlcode are separate
+
+- The **overlay PDI** is supplied through CU configuration. The configured CU retains the PDI DEV BO for the lifetime of the hardware context.
+- The **ctrlcode/instruction buffer** is a separate buffer in the mapped device heap. The ERT_START_CU/ERT_START_NPU command carries its address and size/word count.
+- The AIE2 context maps the device heap's host user pointer and size into the firmware context. DEV BOs are suballocations from this heap.
+- The job's EXEC_CMD argument BO list retains the instruction buffer and data buffers while the command is in flight. The context retains the PDI. These are different ownership edges.
+- ZERO's host-side helper checks that the START_NPU instruction address/size is covered by a DEV BO range supplied from the same argument list. It is a structural range check, not proof of valid ctrlcode.
+
+### 2.2 Two distinct ERT command paths
+
+The pinned driver handles different opcodes and firmware message structures:
+
+| Command | Opcode | Driver path | Fixed payload copied |
+|---|---:|---|---:|
+| ERT_START_CU | 0 | AIE2 execute-buffer / `MSG_OP_EXECUTE_BUFFER_CF` | 19 u32 = 76 bytes |
+| ERT_START_NPU | 20 | DPU-style / `MSG_OP_EXEC_DPU` | 35 u32 = 140 bytes after a 16-byte prefix (156 bytes total) |
+
+The ERT_START_CU handler's payload-length check is diagnostic-only and it still copies the fixed 76-byte payload. ZERO's validator therefore requires the full copy region to exist in the mapped CMD BO and requires any bytes beyond the declared count to be zero. This is a safety bound, not semantic validation of the MLIR-AIE packet.
+
+The ERT_START_NPU validator requires the fixed 156-byte structure and checks the prefix and property count. It is a separate validator and cannot be used as evidence for ERT_START_CU.
+
+The exact packet type and payload semantics used by the IREE Phoenix artifact path remain **OPEN**. A compile-only PDI/VMFB does not identify the exact EXEC_CMD packet. Do not submit either command until the packet is matched to the actual artifact/runtime path.
+
+### 2.3 Context metadata and geometry
+
+- The driver obtains AIE metadata during device management initialization (`aie2_mgmt_fw_query()`); `GET_INFO / QUERY_AIE_METADATA` exposes the metadata to userspace.
+- `aie2_hwctx_col_list()` uses `metadata.core.row_count` and rejects missing/zero geometry. It derives `num_col = num_tiles / core.row_count` and checks the resulting width against `metadata.cols`.
+- A third-party direct-runtime report observed GET_INFO before CREATE_HWCTX. The pinned source also populates metadata during device initialization, so the separate GET_INFO call is not asserted to be universally mandatory. ZERO must obtain and validate current metadata before deriving `num_tiles`; an explicit GET_INFO revalidation is appropriate.
+- For a four-column overlay with four core rows per column, `num_tiles=16`. This is an example only; derive the value from actual metadata and PDI partition width.
+- The pinned context initialization pins the heap, allocates internal command BOs, creates the firmware resource context, maps the host heap into firmware and creates a syncobj. Context teardown waits for idle/drains scheduler jobs before returning.
+- `QUERY_HW_CONTEXTS` is available as read-only telemetry for context ID, placement, submission/completion counters and errors. ZERO now models the 64-byte UAPI record; no query has been executed.
+
+## 3. External RLX reference audit — not adopted
+
+Reviewed the public [MIT-RLX/rlx](https://github.com/MIT-RLX/rlx) repository, including:
+
+- [Rust AIE emitter](https://github.com/MIT-RLX/rlx/blob/main/crates/backends/rlx-xdna/src/aie.rs)
+- [Compiler invocation](https://github.com/MIT-RLX/rlx/blob/main/crates/backends/rlx-xdna/src/compile.rs)
+- [Direct ioctl backend](https://github.com/MIT-RLX/rlx/blob/main/crates/backends/rlx-xdna/src/direct.rs)
+- [Backend Cargo manifest](https://github.com/MIT-RLX/rlx/blob/main/crates/backends/rlx-xdna/Cargo.toml)
+
+The reviewed package is MIT OR Apache-2.0 licensed. No code was copied and no dependency was added.
+
+### 3.1 Compiler path
+
+- `aie.rs` is a Rust implementation that emits AIE-MLIR text for its supported kernels. It does not emit final AIE2 machine code, ELF, CDO or PDI by itself.
+- `compile.rs` locates and invokes a native `mlir_aie/bin/aiecc` executable bundled with the MLIR-AIE/Peano toolchain.
+- The downstream compiler is a C++-implemented LLVM/Peano toolchain. Even if the wrapper and MLIR emitter are Rust, this is not a fully Rust-only compiler chain and is therefore **not approved for ZERO production**.
+
+### 3.2 Direct ioctl path and Phoenix risk
+
+- `direct.rs` implements the host ioctl path in Rust and uses the direct sequence CREATE_HWCTX → CONFIG_HWCTX(CU) → BO setup → EXEC_CMD → syncobj timeline wait. Its source comments pin the ABI to Linux kernel 7.0, not ZERO's 6.18.66 host.
+- The project reports that on Phoenix NPU1 the firmware accepts a submission but the command remains uncompleted, while its XRT path reportedly runs the same packet. It also reports a zero UMQ doorbell on Phoenix NPU1. These are **third-party observations**, not reproduced ZERO results and not proof of the cause.
+- The same source includes a TURBO power-mode ioctl and recommends changing runtime-PM policy for experiments. ZERO must not adopt those power changes; they are outside current authorization.
+- The reference command packet uses ERT_START_CU (opcode 0), header `0x30010001`, one CU mask, 60 declared payload bytes and zero-filled tail for the driver's 76-byte fixed copy. ZERO validates only the kernel copy bounds and zero tail. The payload's semantic ABI remains unverified for the IREE artifact.
+- The reference separates the PDI DEV BO (retained by context), instruction DEV BO (included in the job's argument handles), and SHMEM operand BOs. It uses host virtual addresses for operand DMA and a device address for ctrlcode. This is useful evidence, but the exact memory/address convention must be verified against the target Phoenix firmware and the selected artifact before ZERO adopts it.
+- The reference uses a 64 MiB heap mapping aligned to 64 MiB and touches every page before context creation. This is an empirical firmware/runtime requirement reported by that project; it is not an explicit alignment check in the pinned 6.18.66 host driver. Treat alignment/residency as an **unverified firmware precondition**, not a hardcoded fact, until independently source- or hardware-validated.
+
+## 4. ZERO implementation decisions
+
+1. Keep `zero-amdxdna-abi` as a pure Rust, source-pinned UAPI/ERT declaration and validation crate.
+2. Keep `zero-amdxdna-lifecycle` as a pure in-memory resource/geometry model. It is not an ioctl runtime.
+3. Keep ERT_START_CU and ERT_START_NPU validators separate. Select the actual command path only after the IREE artifact's execution contract is established.
+4. Do not adopt XRT, its C++ runtime, a C++ shim, Python IRON or the native C++ Peano/aiecc compiler.
+5. Do not adopt RLX's direct backend as-is. Its Phoenix completion report is a high-risk signal; its kernel baseline and firmware/runtime setup differ from ZERO's.
+6. Do not change firmware, kernel, driver, permissions, runtime-PM policy or power mode to make the reference implementation work.
+7. Keep all generated PDI/ELF/CDO/ctrlcode binaries in the isolated research lab, outside Git.
+
+## 5. Remaining compiler and runtime gates
+
+- [ ] Capture or source-trace the exact XRT EXEC_CMD packet and payload semantics used with the actual Phoenix NPU1 IREE artifact. Distinguish ERT_START_CU from ERT_START_NPU.
+- [ ] Prove the ctrlcode/instruction-buffer format, address range, BO handle lifetime and cache-coherency requirements.
+- [ ] Verify operand BO address convention (DEV device address versus SHMEM/SVA host address) for the exact Phoenix firmware and kernel.
+- [ ] Resolve the heap size, alignment and page-residency requirements from pinned firmware/runtime source or a separately approved controlled hardware test.
+- [ ] Complete byte-for-byte Bootgen CDO replay and command semantic equivalence before defining a Rust CDO writer.
+- [ ] Establish source-grounded AIE2 instruction definitions and a minimal Rust assembler/emitter for the first neural operator.
+- [ ] Implement and test a Rust ELF writer, CDO encoder and PDI packager from immutable, provenance-matched fixtures.
+- [ ] Complete the Rust host executor and fail-closed resource lifecycle.
+- [ ] Obtain separate explicit owner approval before any BO/HWCTX/CU/EXEC_CMD hardware submission.
+
+**Current conclusion:** a Rust-only host runtime is structurally plausible, but the direct Phoenix NPU1 completion behavior is a material risk and the Rust-only compiler/emitter remains unproven. No hardware command submission or inference is authorized by this research.
