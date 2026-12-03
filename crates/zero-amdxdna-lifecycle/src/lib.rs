@@ -174,14 +174,13 @@ impl ResourceLedger {
         Ok(id)
     }
 
-    pub fn create_device_heap(
-        &mut self,
-        device: ResourceId,
-    ) -> Result<ResourceId, LifecycleError> {
+    pub fn create_device_heap(&mut self, device: ResourceId) -> Result<ResourceId, LifecycleError> {
         self.require_active(device, ResourceKind::DeviceSession)?;
-        if self.nodes.values().any(|node| {
-            node.kind == ResourceKind::DeviceHeap && node.device == device
-        }) {
+        if self
+            .nodes
+            .values()
+            .any(|node| node.kind == ResourceKind::DeviceHeap && node.device == device)
+        {
             return Err(LifecycleError::DeviceHeapAlreadyExists);
         }
         self.insert_child(
@@ -192,10 +191,7 @@ impl ResourceLedger {
         )
     }
 
-    pub fn map_device_heap(
-        &mut self,
-        heap: ResourceId,
-    ) -> Result<ResourceId, LifecycleError> {
+    pub fn map_device_heap(&mut self, heap: ResourceId) -> Result<ResourceId, LifecycleError> {
         let device = self.require_active(heap, ResourceKind::DeviceHeap)?.device;
         self.insert_child(
             ResourceKind::HeapMapping,
@@ -209,7 +205,9 @@ impl ResourceLedger {
         &mut self,
         mapping: ResourceId,
     ) -> Result<ResourceId, LifecycleError> {
-        let device = self.require_active(mapping, ResourceKind::HeapMapping)?.device;
+        let device = self
+            .require_active(mapping, ResourceKind::HeapMapping)?
+            .device;
         self.insert_child(
             ResourceKind::DeviceBuffer,
             ResourceState::Active,
@@ -375,10 +373,7 @@ impl ResourceLedger {
     }
 
     /// Stop new submissions before invoking the driver's context-destroy path.
-    pub fn begin_context_teardown(
-        &mut self,
-        context: ResourceId,
-    ) -> Result<(), LifecycleError> {
+    pub fn begin_context_teardown(&mut self, context: ResourceId) -> Result<(), LifecycleError> {
         let node = self
             .nodes
             .get_mut(&context)
@@ -395,10 +390,7 @@ impl ResourceLedger {
 
     /// Call only after DESTROY_HWCTX returns successfully. The pinned driver
     /// drains/cancels submitted jobs before the ioctl completes.
-    pub fn confirm_context_teardown(
-        &mut self,
-        context: ResourceId,
-    ) -> Result<(), LifecycleError> {
+    pub fn confirm_context_teardown(&mut self, context: ResourceId) -> Result<(), LifecycleError> {
         let node = self.require_kind(context, ResourceKind::HardwareContext)?;
         if node.state != ResourceState::Quiescing {
             return Err(LifecycleError::InvalidState);
@@ -431,9 +423,7 @@ impl ResourceLedger {
     /// Release only after every dependent lease has been released.
     pub fn release(&mut self, id: ResourceId) -> Result<(), LifecycleError> {
         let node = self.node(id)?;
-        if node.kind == ResourceKind::HardwareContext
-            && node.state != ResourceState::Destroyed
-        {
+        if node.kind == ResourceKind::HardwareContext && node.state != ResourceState::Destroyed {
             return Err(LifecycleError::ContextMustBeDestroyed);
         }
         if node.kind == ResourceKind::SubmittedJob && node.state == ResourceState::InFlight {
@@ -496,10 +486,19 @@ mod tests {
             .submit_job(f.context, f.command, &[f.pdi, f.argument])
             .unwrap();
 
-        assert_eq!(f.ledger.release(f.command), Err(LifecycleError::HasDependents));
-        assert_eq!(f.ledger.release(f.argument), Err(LifecycleError::HasDependents));
+        assert_eq!(
+            f.ledger.release(f.command),
+            Err(LifecycleError::HasDependents)
+        );
+        assert_eq!(
+            f.ledger.release(f.argument),
+            Err(LifecycleError::HasDependents)
+        );
         assert_eq!(f.ledger.release(f.pdi), Err(LifecycleError::HasDependents));
-        assert_eq!(f.ledger.release(f.mapping), Err(LifecycleError::HasDependents));
+        assert_eq!(
+            f.ledger.release(f.mapping),
+            Err(LifecycleError::HasDependents)
+        );
 
         f.ledger.complete_job(job).unwrap();
         f.ledger.release(job).unwrap();
@@ -546,10 +545,7 @@ mod tests {
             .ledger
             .submit_job(f.context, f.command, &[f.argument])
             .unwrap();
-        assert_eq!(
-            f.ledger.release(job),
-            Err(LifecycleError::JobStillInFlight)
-        );
+        assert_eq!(f.ledger.release(job), Err(LifecycleError::JobStillInFlight));
     }
 
     #[test]
