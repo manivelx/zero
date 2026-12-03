@@ -90,10 +90,12 @@ Before extending the parser to additional opcodes or alternate producer variants
 
 ## ZERO change and verification
 
-- Updated `crates/zero-aie-txn/src/lib.rs` to reject non-zero upper 16 bits in the BLOCKWRITE coordinate word.
-- Added `rejects_nonzero_blockwrite_reserved_coordinate_bits`.
+- Updated `crates/zero-aie-txn/src/lib.rs` to dispatch standard XAie records by the low opcode byte and retain the complete `OpHdr` word (opcode, column, row, alignment byte) for WRITE32, BLOCKWRITE32 and MASKWRITE32.
+- The parser rejects a non-zero `OpHdr` alignment byte, retains the coordinate metadata, and continues checking the following reserved fields and record sizes.
+- BLOCKWRITE's separate auxiliary coordinate word still rejects non-zero upper 16 reserved bits.
+- Added regression coverage for coordinate-bearing WRITE32 and BLOCKWRITE headers, alignment-byte rejection, and unsupported low-byte opcodes.
 - Existing WRITE32/MASKWRITE32 64-bit register-offset behavior remains unchanged.
-- The change is committed on `development`; CI must complete for the exact commit before the code is reported as CI-verified.
+- GitHub Actions run 360 passed formatting, Rust-only policy, fail-closed NPU policy, Clippy, shell syntax, and the workspace tests (including all 16 `zero-aie-txn` tests).
 - No device node was opened, no BO/HWCTX/CU was created, no command was submitted, and no firmware or inference behavior was tested.
 
 ## Remaining evidence
