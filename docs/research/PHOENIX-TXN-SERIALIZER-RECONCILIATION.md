@@ -31,7 +31,7 @@ The pinned aie-codegen structures declare `RegOff` as `uint64_t`. Its `_XAie_App
 
 The pinned aie-rt `XAie_OpHdr` contains `Op`, `Col`, and `Row` bytes, followed by natural alignment padding before the 64-bit `RegOff`. Its WRITE32/MASKWRITE32 serializers populate the coordinate bytes from the register offset. Its transaction output buffer is allocated with `calloc`, and its growth helper zeroes the newly added tail. Therefore, the reserved/padding bytes are zero for the inspected allocation/serialization paths, although the coordinate-byte values can differ by producer path.
 
-The ZERO parser's exact 32-bit opcode-word match intentionally accepts the compiler encoder's zero coordinate bytes; its following reserved-word check validates the remaining four padding bytes. Together these checks cover the complete five-byte alignment gap before `RegOff` in the natural C structure layout.
+The ZERO parser now decodes the opcode from the low byte and preserves the complete 32-bit `XAie_OpHdr` word. The second byte is the source-derived column, the third byte is the source-derived row, and the high byte is the natural-alignment byte, which the parser requires to be zero. The following 32-bit word is also checked as zero for WRITE32/MASKWRITE32, covering the remaining alignment gap before `RegOff`. This distinction is required by the real owner-generated stream: its WRITE32 operation headers include non-zero row bytes such as `0x00140000`, `0x001c0000`, and `0x00040000`. Treating the entire first word as an opcode incorrectly rejected valid records.
 
 ### BLOCKWRITE32
 
@@ -57,6 +57,30 @@ The compiler encoder emits a 12-word custom operation. Its source comments descr
 - words 10–11: 64-bit argument-plus value.
 
 The pinned compiler helper currently writes the register address and argument index into their low words and leaves their high words zero; it writes the full 64-bit argument-plus value low word first. ZERO's current bounded reader retains the low register-address/index words and requires the high words to be zero. This is valid for the inspected compiler encoder subset, not a claim that every possible `patch_op_t` producer is limited to 32-bit values.
+
+## Owner-generated Phoenix instruction-stream validation
+
+Owner evidence bundle captured on 2026-12-03:
+
+- ZERO repository HEAD: `16b12901f7dcfdcfa77c7484e92c36fb0a341748`, branch `development`; the evidence capture reported an untracked `run-phoenix-npu1-lab.sh`.
+- Compiler output: `dumped-executables/matmul_64x64_64xbf16__dispatch_0_matmul_64_0.npu_inst.txt`.
+- Instruction text SHA-256: `0a6cc487e1300dea8eaab8188b5a38d9118a72e9e6681083288bc05449efa35e`.
+- The text contains 376 little-endian u32 words (1,504 bytes), with TXN header operation count 39 and declared size 1,504 bytes.
+- A bounded independent record walk using the pinned XAie layouts accounts for all 39 records and ends exactly at word 376. The observed record types are BLOCKWRITE (1), DDR_PATCH (129), WRITE32 (0), and TCT (128).
+- The VMFB is a ZIP container. Its embedded `matmul_64x64_64xbf16__dispatch_0_amdaie_pdi_fb.fb` member is 45,112 bytes and carries the FlatBuffer identifier `PDIR`; the separate PDI is 43,216 bytes. This establishes the package structure, not firmware acceptance.
+
+The first ZERO inspection failed at record 2, byte offset `0x70`, because it compared the complete first word against opcode zero. The word at that location is `0x00140000`: its low byte is WRITE (0), while its column/row bytes are non-zero XAie `OpHdr` metadata. The pinned `_XAie_AppendWrite32` implementation sets `OpHdr.Col` and `OpHdr.Row` from the register offset using `_XAie_GetColfromRegOff` and `_XAie_GetRowfromRegOff`; these bytes are not reserved bits.
+
+The parser was corrected to:
+- dispatch standard XAie operations using the low opcode byte;
+- retain the complete operation-header word for WRITE32, BLOCKWRITE32 and MASKWRITE32;
+- reject a non-zero high alignment byte;
+- continue validating the subsequent reserved/alignment words and fixed/variable record sizes;
+- require exact opcode words for the currently supported custom operations (TCT and DDR_PATCH).
+
+Synthetic regression tests now cover non-zero XAie row metadata and rejection of a non-zero alignment byte. The owner-generated 39-record stream has not yet been added as a committed fixture or run through the updated Rust parser in the owner's environment. CI is required before treating this correction as merged/verified. No NPU execution was performed.
+
+**Producer provenance caveat:** the owner bundle reports modified local `aie-rt`, `bootgen`, and `mlir-air` submodule worktrees. The source-derived ABI references remain pinned to the recorded upstream revisions, but the complete local dirty diffs must be reconciled before claiming byte-for-byte reproducibility from a clean source tree.
 
 ## Producer-scope boundary
 
