@@ -219,9 +219,7 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn need(&self, offset: usize, length: usize) -> Result<(), PdirError> {
-        let end = offset
-            .checked_add(length)
-            .ok_or(PdirError::InvalidOffset)?;
+        let end = offset.checked_add(length).ok_or(PdirError::InvalidOffset)?;
         if end > self.bytes.len() {
             return Err(PdirError::Truncated {
                 offset,
@@ -314,9 +312,7 @@ impl<'a> Reader<'a> {
             return Err(PdirError::VectorTooLarge { count });
         }
         let start = target.checked_add(4).ok_or(PdirError::InvalidOffset)?;
-        let bytes = count
-            .checked_mul(width)
-            .ok_or(PdirError::InvalidOffset)?;
+        let bytes = count.checked_mul(width).ok_or(PdirError::InvalidOffset)?;
         self.need(start, bytes)?;
         Ok(Some((start, count)))
     }
@@ -335,11 +331,7 @@ impl<'a> Reader<'a> {
         (0..count).map(|i| self.i32(start + i * 4)).collect()
     }
 
-    fn string_bytes(
-        &self,
-        table: usize,
-        slot: usize,
-    ) -> Result<Option<&'a [u8]>, PdirError> {
+    fn string_bytes(&self, table: usize, slot: usize) -> Result<Option<&'a [u8]>, PdirError> {
         let Some(field) = self.field(table, slot)? else {
             return Ok(None);
         };
@@ -349,10 +341,7 @@ impl<'a> Reader<'a> {
             return Err(PdirError::VectorTooLarge { count });
         }
         let start = target.checked_add(4).ok_or(PdirError::InvalidOffset)?;
-        self.need(
-            start,
-            count.checked_add(1).ok_or(PdirError::InvalidOffset)?,
-        )?;
+        self.need(start, count.checked_add(1).ok_or(PdirError::InvalidOffset)?)?;
         if self.bytes[start + count] != 0 {
             return Err(PdirError::InvalidOffset);
         }
@@ -371,10 +360,7 @@ impl<'a> Reader<'a> {
                     return Err(PdirError::VectorTooLarge { count: len });
                 }
                 let data = item.checked_add(4).ok_or(PdirError::InvalidOffset)?;
-                self.need(
-                    data,
-                    len.checked_add(1).ok_or(PdirError::InvalidOffset)?,
-                )?;
+                self.need(data, len.checked_add(1).ok_or(PdirError::InvalidOffset)?)?;
                 if self.bytes[data + len] != 0 {
                     return Err(PdirError::InvalidOffset);
                 }
@@ -429,10 +415,7 @@ mod tests {
         let mut bytes = vec![0; 8];
         bytes[0..4].copy_from_slice(&8u32.to_le_bytes());
         bytes[4..8].copy_from_slice(IDENTIFIER);
-        assert_eq!(
-            PdirExecutable::parse(&bytes),
-            Err(PdirError::InvalidRoot)
-        );
+        assert_eq!(PdirExecutable::parse(&bytes), Err(PdirError::InvalidRoot));
     }
 
     #[test]
