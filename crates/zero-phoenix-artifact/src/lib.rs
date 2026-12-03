@@ -271,6 +271,7 @@ pub struct TxnRunReport {
     pub maskwrite_count: usize,
     pub tct_count: usize,
     pub ddr_patch_count: usize,
+    pub host_patch_table_present: bool,
     pub patch_triple_count: usize,
     pub checked_patch_offsets: usize,
 }
@@ -477,6 +478,7 @@ pub fn inspect_entrypoint(
             maskwrite_count: 0,
             tct_count: 0,
             ddr_patch_count: 0,
+            host_patch_table_present: patch_runs.is_some(),
             patch_triple_count: patches.len() / 3,
             checked_patch_offsets: patches.len() / 3,
         };
@@ -641,6 +643,16 @@ mod tests {
         assert_eq!(report.runs[0].ddr_patch_count, 1);
         assert_eq!(report.runs[0].patch_triple_count, 1);
         assert_eq!(report.runs[0].checked_patch_offsets, 1);
+    }
+
+    #[test]
+    fn accepts_legacy_pdir_without_optional_host_patch_table() {
+        let mut executable = fixture(vec![32, 0, 0]);
+        executable.patch_runlists.clear();
+        let report = inspect_entrypoint(&executable, 0).unwrap();
+        assert!(!report.runs[0].host_patch_table_present);
+        assert_eq!(report.runs[0].ddr_patch_count, 1);
+        assert_eq!(report.runs[0].patch_triple_count, 0);
     }
 
     #[test]
