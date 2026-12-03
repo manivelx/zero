@@ -37,6 +37,8 @@ The pinned MLIR-AIE address resolver distinguishes three cases:
 
 The NPU1 target inherits the AIE2 address-field layout: column shift 25 and row shift 20. Therefore, for Phoenix NPU1, the address tile fields are `(address >> 25) & 0x7f` and `(address >> 20) & 0x1f`; the low 20 bits are the in-tile offset. The compiler's blockwrite encoder separately stores `column | (row << 8)` when both tile attributes are present, and stores zero/zero otherwise.
 
+The pinned `blockwrite_address_patch.mlir` regression test further establishes that an address patch identifies the BD blockwrite by its resolved absolute address, even when the original blockwrite was expressed as a tile-relative offset. The test's tile (1,0) case resolves `0x9000` to `0x02009000` and applies the patch at `0x02009004`. This confirms the patch key is the resolved address, not the un-resolved attribute value.
+
 ZERO retains the packed coordinate word and payload bytes, rejects nonzero reserved upper coordinate bits, and validates that the byte size is at least 16 and divisible by four. **It intentionally does not yet reject every address/coordinate disagreement.** The raw TXN record does not preserve whether the producer used the buffer-resolution branch, the explicit tile-relative branch, or a full absolute address. In particular, a zero/zero coordinate word is ambiguous: it can represent an omitted tile pair or tile (0,0), while a buffer-resolved address can carry a nonzero tile base. A safe cross-check needs producer-path provenance or an independently proven rule for the actual artifact path. For records known to come from the explicit tile-relative branch, the dedicated coordinate pair must match the address tile fields.
 
 ### MASKWRITE32
