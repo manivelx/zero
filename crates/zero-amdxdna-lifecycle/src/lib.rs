@@ -193,8 +193,38 @@ impl ResourceLedger {
         device: ResourceId,
         metadata: AieMetadata,
     ) -> Result<(), LifecycleError> {
-        if metadata.cols == 0 || metadata.core.row_count == 0 || metadata.rows == 0 {
+        if metadata.col_size == 0
+            || metadata.cols == 0
+            || metadata.core.row_count == 0
+            || metadata.rows == 0
+        {
             return Err(LifecycleError::InvalidAieMetadata);
+        }
+
+        // AIE tile-row regions must fit inside the reported array and must
+        // not overlap. Zero-row regions are permitted for other variants.
+        let regions = [
+            (metadata.shim.row_start, metadata.shim.row_count),
+            (metadata.mem.row_start, metadata.mem.row_count),
+            (metadata.core.row_start, metadata.core.row_count),
+        ];
+        for (index, (start, count)) in regions.iter().copied().enumerate() {
+            if count == 0 {
+                continue;
+            }
+            let end = u32::from(start) + u32::from(count);
+            if end > u32::from(metadata.rows) {
+                return Err(LifecycleError::InvalidAieMetadata);
+            }
+            for (other_start, other_count) in regions.iter().copied().skip(index + 1) {
+                if other_count == 0 {
+                    continue;
+                }
+                let other_end = u32::from(other_start) + u32::from(other_count);
+                if u32::from(start) < other_end && u32::from(other_start) < end {
+                    return Err(LifecycleError::InvalidAieMetadata);
+                }
+            }
         }
         let node = self
             .nodes
@@ -561,13 +591,13 @@ mod tests {
 
     fn sample_metadata() -> AieMetadata {
         AieMetadata {
-            col_size: 0x1000,
-            cols: 6,
-            rows: 5,
+            col_size: 504,
+            cols: 5,
+            rows: 6,
             version: zero_amdxdna_abi::uapi::AieVersion { major: 1, minor: 1 },
             core: zero_amdxdna_abi::uapi::AieTileMetadata {
                 row_count: 4,
-                row_start: 0,
+                row_start: 2,
                 dma_channel_count: 2,
                 lock_count: 16,
                 event_reg_count: 4,
@@ -575,13 +605,20 @@ mod tests {
             },
             mem: zero_amdxdna_abi::uapi::AieTileMetadata {
                 row_count: 1,
+                row_start: 1,
+                dma_channel_count: 6,
+                lock_count: 64,
+                event_reg_count: 6,
+                pad: [0; 3],
+            },
+            shim: zero_amdxdna_abi::uapi::AieTileMetadata {
+                row_count: 1,
                 row_start: 0,
                 dma_channel_count: 2,
                 lock_count: 16,
                 event_reg_count: 4,
                 pad: [0; 3],
             },
-            shim: zero_amdxdna_abi::uapi::AieTileMetadata::default(),
         }
     }
 
@@ -637,7 +674,11 @@ mod tests {
             .record_aie_metadata(device, sample_metadata())
             .unwrap();
         assert_eq!(ledger.validate_num_tiles(device, 16), Ok(4));
-        assert_eq!(ledger.validate_num_tiles(device, 24), Ok(6));
+        assert_eq!(ledger.validate_num_tiles(device, 20), Ok(5));
+        assert_eq!(
+            ledger.validate_num_tiles(device, 24),
+            Err(LifecycleError::InvalidNumTiles)
+        );
         assert_eq!(
             ledger.validate_num_tiles(device, 15),
             Err(LifecycleError::InvalidNumTiles)
@@ -660,6 +701,33 @@ mod tests {
         metadata.core.row_count = 0;
         assert_eq!(
             ledger.record_aie_metadata(device, metadata),
+            Err(LifecycleError::InvalidAieMetadata)
+        );
+
+        let mut metadata = sample_metadata();
+        metadata.col_size = 0;
+        assert_eq!(
+            ledger.record_aie_metadata(device, metadata),
+            Err(LifecycleError::InvalidAieMetadata)
+        );
+    }
+
+    #[test]
+    fn rejects_metadata_with_overlapping_or_out_of_bounds_tile_rows() {
+        let mut ledger = ResourceLedger::new();
+        let device = ledger.open_device_session().unwrap();
+
+        let mut overlapping = sample_metadata();
+        overlapping.mem.row_start = 2;
+        assert_eq!(
+            ledger.record_aie_metadata(device, overlapping),
+            Err(LifecycleError::InvalidAieMetadata)
+        );
+
+        let mut out_of_bounds = sample_metadata();
+        out_of_bounds.core.row_start = 3;
+        assert_eq!(
+            ledger.record_aie_metadata(device, out_of_bounds),
             Err(LifecycleError::InvalidAieMetadata)
         );
     }
