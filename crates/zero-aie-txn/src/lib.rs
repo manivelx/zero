@@ -29,7 +29,9 @@ pub enum TxnError {
         file_size: usize,
     },
     InvalidHeader(&'static str),
-    InvalidHexWord { line: usize },
+    InvalidHexWord {
+        line: usize,
+    },
     UnsupportedVersion {
         major: u8,
         minor: u8,
@@ -141,8 +143,14 @@ pub fn decode_hex_words(text: &str) -> Result<Vec<u8>, TxnError> {
     let mut bytes = Vec::with_capacity(text.len() / 2);
     for (index, line) in text.lines().enumerate() {
         let token = line.trim();
-        let token = token.strip_prefix("0x").or_else(|| token.strip_prefix("0X")).unwrap_or(token);
-        if token.is_empty() || token.len() > 8 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        let token = token
+            .strip_prefix("0x")
+            .or_else(|| token.strip_prefix("0X"))
+            .unwrap_or(token);
+        if token.is_empty()
+            || token.len() > 8
+            || !token.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
             return Err(TxnError::InvalidHexWord { line: index + 1 });
         }
         let word = u32::from_str_radix(token, 16)
@@ -485,8 +493,8 @@ mod tests {
         assert_eq!(
             bytes,
             [
-                0x00, 0x01, 0x03, 0x06, 0x04, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
-                0x20, 0x00, 0x00, 0x00
+                0x00, 0x01, 0x03, 0x06, 0x04, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x20, 0x00,
+                0x00, 0x00
             ]
         );
     }
