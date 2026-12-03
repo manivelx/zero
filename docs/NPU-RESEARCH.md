@@ -175,3 +175,13 @@ A read-only investigation of the generated Phoenix AIE partition established:
 **Call-graph correction:** auto-alignment is enabled in the separate `cdocmd_post_process_cdo()` path. The ordinary AIE `ParseCdos()` path has not been shown to call it. The special SLR/NoC-marker merge path and AIE ELF import path must not be conflated with ordinary `type=cdo` merging.
 
 No PDI firmware acceptance, NPU command execution or inference is implied. This is offline source/artifact analysis only; ZERO production remains Rust-only and vendor Bootgen/IREE/Peano remain research-only.
+
+
+## 2026-12-03 Phoenix CDO reconciliation and compiler provenance
+
+- Owner inventory reconciles the four ordered CDO inputs (11,488 payload words) to the extracted AIE CDO partition (10,715 payload words): 540 WRITE64 → WRITE conversions (−540 words), 300 MASK_WRITE64 → MASK_WRITE conversions (−300 words), and 35 additional NOP commands (+67 words), net −773 with zero aggregate residual.
+- Pinned Bootgen source `92e09bf37ea17d7b1f0e102a2548f27fb768651c` was checked locally: `ParseCdos` calls `cdoseq_to_binary` then `cdocmd_post_process_cdo`; the latter enables `auto_align=1`. The earlier statement that this post-process call was not established on the ordinary path is withdrawn.
+- The +67 NOP words are consistent with auto-alignment, but individual NOP-to-command alignment causes have not been checked. Byte-for-byte replay and semantic equivalence remain open.
+- Owner recorded hashes for three IREE compiler executables and the separately built standalone Bootgen binary. The compiler dynamically loads `libIREECompiler.so`; its exact hash and Bootgen object/link provenance remain open. See [Phoenix/NPU1 cross-compilation report](research/PHOENIX-NPU1-CROSS-COMPILATION.md) §15.
+- Current Bootgen submodule HEAD is pinned, but the current worktree is dirty: four modified tracked files, four zero-byte lock files, diff SHA-256 `95dcde671c20411290ad1af9bd55da75c3d52d54eac2e0d996feb86298c40ea7`. Current diff semantic review is pending.
+- Research remains host-only and quarantined. No firmware load, BO/HWCTX/CU configuration, command submission or inference has occurred.
