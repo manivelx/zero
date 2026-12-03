@@ -18,7 +18,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Area | Status | Evidence / note |
 |---|---|---|
 | Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Earlier user-local checks passed (8/8); GitHub Actions runs #133, #134, #135 and #136 passed formatting, workspace tests (13/13), Clippy, Rust-only policy and shell syntax; NPU inference remains unproven |
-| Phoenix TXN reader | CI VERIFIED | 10/10 synthetic parser tests and owner fixture walk (112/112 records) recorded; workspace formatting, tests, Clippy, Rust-only policy and shell syntax passed in CI #327 (70 workspace tests total) |
+| Phoenix TXN reader | CI VERIFIED; OWNER ARTIFACT RECHECK PENDING | 11/11 synthetic parser tests pass; 64-bit WRITE32/MASKWRITE32 offsets, source-grounded padding checks and BLOCKWRITE reserved upper-half rejection; CI #340 passed formatting, workspace tests (71 total), Clippy, Rust-only policy and shell syntax. The real 112-record owner fixture must be rerun against the latest parser and exact current artifact/submodule provenance. |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
@@ -693,3 +693,16 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [ ] Validate the corrected parser against the actual owner compile-only Phoenix VMFB transaction runlist and confirm local `aie-rt` submodule revision/clean worktree. Synthetic tests are not a substitute for the actual compiled artifact.
 
 **Source basis:** pinned `xaiegbl.h` defines `XAie_Write32Hdr.RegOff` and `XAie_MaskWrite32Hdr.RegOff` as `uint64_t`; pinned `xaie_helper.c` assigns `Cmd->RegOff` directly into each field. This correction fixes parser fidelity only; it does not establish firmware semantics or NPU execution.
+
+## 2026-12-03 — TXN serializer reconciliation and parser hardening
+
+- [x] Reconcile WRITE32/MASKWRITE32 natural structure padding and 64-bit `RegOff` against pinned compiler/runtime sources. **PASS:** MLIR-AIE vector growth zero-fills records; pinned aie-codegen serializer explicitly `memset`s headers; pinned aie-rt allocates the transaction buffer with `calloc` and zeroes its reallocated tail.
+- [x] Verify BLOCKWRITE coordinate-word reserved bits against the pinned compiler encoder. **PASS:** the upper 16 bits are zero-filled and not assigned by the encoder.
+- [x] Reject non-zero BLOCKWRITE reserved upper bits and add a negative regression test. **CI #340 PASS:** TXN crate 11 tests; workspace 71 tests; formatting, Rust-only policy, Clippy and shell syntax all pass.
+- [x] Record producer-specific serialization differences and parser scope in `docs/research/PHOENIX-TXN-SERIALIZER-RECONCILIATION.md`. The bounded reader is not a generic decoder for arbitrary XAie serializer variants.
+- [x] Trace the IREE `PDIR` FlatBuffer schema and confirm that `asm_instr_runlists` stores nested u32 arrays separately from PDI data.
+- [ ] Run the read-only owner evidence-bundle script and inspect the actual VMFB/PDIR/PDI artifacts, their hashes, and local IREE/aie-rt/Bootgen revision/dirty state.
+- [ ] Re-run the latest Rust TXN parser against the exact owner-generated runlist and compare every record against the pinned producer source. Do not infer this from the previous 112/112 owner run performed before the latest parser hardening.
+
+**Evidence boundary:** source inspection and CI are host-only. No device open, BO/HWCTX/CU, EXEC_CMD, firmware action or inference occurred.
+
