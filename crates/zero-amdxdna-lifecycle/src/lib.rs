@@ -531,7 +531,10 @@ mod tests {
             Err(LifecycleError::HasDependents)
         );
         assert_eq!(f.ledger.release(f.pdi), Err(LifecycleError::HasDependents));
-        assert_eq!(f.ledger.release(f.instruction), Err(LifecycleError::HasDependents));
+        assert_eq!(
+            f.ledger.release(f.instruction),
+            Err(LifecycleError::HasDependents)
+        );
         assert_eq!(
             f.ledger.release(f.mapping),
             Err(LifecycleError::HasDependents)
