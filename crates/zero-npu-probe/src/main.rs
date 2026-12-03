@@ -84,15 +84,15 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("AIE metadata:");
     println!(
         "  array: {} columns × {} rows",
-        metadata.columns, metadata.rows
+        metadata.cols, metadata.rows
     );
-    println!("  column size: {} bytes", metadata.column_size);
+    println!("  column size: {} bytes", metadata.col_size);
     println!(
         "  AIE version: {}.{}",
         metadata.version.major, metadata.version.minor
     );
     print_tile("core", metadata.core);
-    print_tile("memory", metadata.memory);
+    print_tile("memory", metadata.mem);
     print_tile("shim", metadata.shim);
 
     println!();
