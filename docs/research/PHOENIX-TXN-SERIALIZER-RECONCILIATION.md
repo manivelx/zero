@@ -1,0 +1,79 @@
+# Phoenix TXN serializer reconciliation
+
+Date: 2026-12-03  
+Scope: source-only audit of the bounded Rust Phoenix TXN v0.1 reader  
+Safety: offline source inspection and synthetic tests only; no NPU device access or command submission
+
+## Purpose
+
+The ZERO reader validates a deliberately narrow subset of the Phoenix NPU1 transaction stream. This note reconciles its padding and record-layout assumptions against the exact compiler encoder and the pinned XAie runtime headers/serializers. It does not define a generic parser for every transaction stream that any XAie runtime revision may emit.
+
+## Pinned references
+
+| Component | Immutable revision | Relevant source |
+|---|---|---|
+| MLIR-AIE compiler TXN encoder | `Xilinx/mlir-aie@04e049f3e6e60fb77b9fe3a759e9315bab105610` | `include/aie/Runtime/TxnEncoding.h`, blob `81666e46aa78dc983409535a6ba38cb7301bc84f` |
+| aie-codegen struct/serializer reference pinned by that MLIR-AIE tree | `Xilinx/aie-codegen@3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf` | `src/common/xaie_txn.h`, blob `d4fc29a887576ab3eb9245bd8e4a5e65114d8914`; `src/common/xaie_txn.c` |
+| IREE parent-recorded aie-rt submodule | `Xilinx/aie-rt@a6196ebd905ceaf92cabc2e594017fa11b9e4323` | `driver/src/global/xaiegbl.h`; `driver/src/common/xaie_helper.c` |
+
+The MLIR-AIE compiler encoder, the aie-codegen serializer, and the later aie-rt helper implementation are related references but must not be silently treated as one identical producer implementation.
+
+## Record-layout findings
+
+### WRITE32 and MASKWRITE32
+
+The pinned compiler encoder appends these records to a `std::vector<uint32_t>` after resizing the vector with a zero fill:
+
+- WRITE32: six words — opcode, reserved zero, low register-offset word, high register-offset word, value, byte size (24).
+- MASKWRITE32: seven words — opcode, reserved zero, low register-offset word, high register-offset word, value, mask, byte size (28).
+
+The pinned aie-codegen structures declare `RegOff` as `uint64_t`. Its `_XAie_AppendWrite32` and `_XAie_AppendMaskWrite32` implementations also build a local header, `memset` the complete structure to zero, populate the fields and copy the full structure into the output. This independently supports both the 64-bit offset correction and zero-padding checks.
+
+The pinned aie-rt `XAie_OpHdr` contains `Op`, `Col`, and `Row` bytes, followed by natural alignment padding before the 64-bit `RegOff`. Its WRITE32/MASKWRITE32 serializers populate the coordinate bytes from the register offset. Its transaction output buffer is allocated with `calloc`, and its growth helper zeroes the newly added tail. Therefore, the reserved/padding bytes are zero for the inspected allocation/serialization paths, although the coordinate-byte values can differ by producer path.
+
+The ZERO parser's exact 32-bit opcode-word match intentionally accepts the compiler encoder's zero coordinate bytes; its following reserved-word check validates the remaining four padding bytes. Together these checks cover the complete five-byte alignment gap before `RegOff` in the natural C structure layout.
+
+### BLOCKWRITE32
+
+The source-defined record has a 16-byte header followed by a variable-length word payload. The compiler encoder places the destination coordinates in the low 16 bits of word 1 and leaves the upper 16 bits zero through its zero-initialized vector resize.
+
+The ZERO reader previously retained the full word 1 as `tile_coordinates` without validating its upper half. This accepted non-zero bytes in a source-reserved field. The reader now rejects `tile_coordinates & 0xffff0000 != 0` and retains the low 16-bit coordinate pair unchanged.
+
+A synthetic regression test mutates one reserved upper-half bit and asserts rejection. This is a host-only parser test, not a captured firmware fixture.
+
+### TCT
+
+The compiler encoder writes a four-word TCT record. The low byte of its route word is left zero; row, column, neighbour counts and channel occupy the documented upper bytes. ZERO's existing low-byte reserved check matches this encoder layout.
+
+### DDR_PATCH
+
+The compiler encoder emits a 12-word custom operation. Its source comments describe the custom-op header and `patch_op_t` layout:
+
+- words 0–1: custom operation header and byte size;
+- words 2–4: zero-initialized `op_base` fields;
+- word 5: action;
+- words 6–7: 64-bit register address;
+- words 8–9: 64-bit argument index;
+- words 10–11: 64-bit argument-plus value.
+
+The pinned compiler helper currently writes the register address and argument index into their low words and leaves their high words zero; it writes the full 64-bit argument-plus value low word first. ZERO's current bounded reader retains the low register-address/index words and requires the high words to be zero. This is valid for the inspected compiler encoder subset, not a claim that every possible `patch_op_t` producer is limited to 32-bit values.
+
+## Producer-scope boundary
+
+The pinned `aie-rt@a6196...` helper serializer derives WRITE32/MASKWRITE32 operation coordinates from `RegOff`, whereas the pinned MLIR-AIE compiler `TxnEncoding.h` appends the compiler's v0.1 transaction words with its documented reserved fields and coordinates. ZERO's parser is intended to validate the compiler-produced NPU1 stream used by the IREE/MLIR-AIE path under investigation. It must not be advertised as a generic decoder for arbitrary XAie runtime-generated streams or other transaction versions.
+
+Before extending the parser to additional opcodes or alternate producer variants, require the exact producer revision, source-defined byte layout, and a real immutable artifact fixture. Keep unsupported operations fail-closed.
+
+## ZERO change and verification
+
+- Updated `crates/zero-aie-txn/src/lib.rs` to reject non-zero upper 16 bits in the BLOCKWRITE coordinate word.
+- Added `rejects_nonzero_blockwrite_reserved_coordinate_bits`.
+- Existing WRITE32/MASKWRITE32 64-bit register-offset behavior remains unchanged.
+- The change is committed on `development`; CI must complete for the exact commit before the code is reported as CI-verified.
+- No device node was opened, no BO/HWCTX/CU was created, no command was submitted, and no firmware or inference behavior was tested.
+
+## Remaining evidence
+
+1. Validate the current parser against the actual owner-generated compile-only Phoenix NPU1 transaction runlist and retain the artifact hash.
+2. Confirm the local IREE and `aie-rt` submodule revisions and dirty state that produced the owner's artifacts.
+3. Continue only with additional opcodes/fields actually present in the artifact and supported by pinned producer/consumer source.
