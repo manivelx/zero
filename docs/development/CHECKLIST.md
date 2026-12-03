@@ -33,6 +33,10 @@ Status convention: unchecked until verified; never infer completion from intent 
 | ZERO voice pipeline | NOT STARTED | No production audio-to-intent path |
 | Skills / release | NOT STARTED | No v1 release acceptance |
 
+## Cross-platform architecture decision — 2026-12-03
+
+- [x] Record the owner-confirmed shared Rust core / Linux-first / Windows-later product boundary in the architecture, product decisions, development plan, README and roadmap. **PASS 2026-12-03:** CachyOS/Linux is the only active OS implementation; Windows adapter is deliberately not being built now. Portable contracts, state/configuration formats and adapter boundaries are required to avoid a future ZERO Core rewrite. AMD Phoenix XDNA1 is the only active NPU target; other NPUs are deferred. Documentation-only change; implementation and Windows compatibility are not claimed.
+
 ## Phase 0 — Governance, baseline and repository audit
 
 - [x] P0.1 Record current branch, HEAD SHA, working-tree state and repository remote. **PASS 2026-12-01:** user verified local branch `development`, clean working tree, and matching local/remote HEAD `c77f90fa25e7b7b9bf15170fc4533453de6d4534`; remote `https://github.com/manivelx/zero`.
