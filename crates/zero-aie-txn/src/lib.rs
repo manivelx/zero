@@ -507,7 +507,14 @@ mod tests {
             push_word(&mut bytes, word);
         }
         // BLOCKWRITE: four-word header plus two opaque payload words.
-        for word in [0x0020_0001, 0x0000_0201, 0x1d000, 24, 0x1122_3344, 0x5566_7788] {
+        for word in [
+            0x0020_0001,
+            0x0000_0201,
+            0x1d000,
+            24,
+            0x1122_3344,
+            0x5566_7788,
+        ] {
             push_word(&mut bytes, word);
         }
         // MASKWRITE32
