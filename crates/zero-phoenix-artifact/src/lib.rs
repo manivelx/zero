@@ -348,4 +348,39 @@ mod tests {
             Err(ArtifactError::EntryPointOutOfRange { .. })
         ));
     }
-}
+
+    #[test]
+    fn plans_npu1_pdi_cu_mapping_from_entrypoint() {
+        let plan = plan_npu1_cu_artifact(&fixture(vec![]), 0).unwrap();
+        assert_eq!(
+            plan,
+            CuArtifactPlan {
+                entry_point_ordinal: 0,
+                entry_point: "test_entry".into(),
+                pdi_index: 0,
+                pdi_bytes: 16,
+                cu_function: IREE_NPU1_DEFAULT_CU_FUNCTION,
+            }
+        );
+        assert_eq!(plan.cu_function, 0);
+    }
+
+    #[test]
+    fn rejects_npu1_cu_plan_without_pdi_mapping() {
+        let mut executable = fixture(vec![]);
+        executable.pdi_indices[0] = -1;
+        assert_eq!(
+            plan_npu1_cu_artifact(&executable, 0),
+            Err(ArtifactError::MissingPdi { entry_point: 0 })
+        );
+    }
+
+    #[test]
+    fn rejects_npu1_cu_plan_with_missing_pdi_payload() {
+        let mut executable = fixture(vec![]);
+        executable.pdi_indices[0] = 2;
+        assert_eq!(
+            plan_npu1_cu_artifact(&executable, 0),
+            Err(ArtifactError::MissingPdiPayload { index: 2 })
+        );
+    }
