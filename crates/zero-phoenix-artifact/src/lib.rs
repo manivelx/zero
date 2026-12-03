@@ -8,6 +8,9 @@ use std::{error::Error, fmt};
 use zero_aie_txn::{TxnOperation, TxnStream};
 use zero_pdir::PdirExecutable;
 
+mod tct_sync;
+pub use tct_sync::{analyze_npu1_tct_sync, TctSyncReport, TctSyncStatus};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArtifactError {
     EntryPointOutOfRange {
@@ -270,6 +273,7 @@ pub struct TxnRunReport {
     pub blockwrite_addresses: Vec<BlockWriteAddressReport>,
     pub maskwrite_count: usize,
     pub tct_count: usize,
+    pub tct_sync: Vec<TctSyncReport>,
     pub ddr_patch_count: usize,
     pub host_patch_table_present: bool,
     pub patch_triple_count: usize,
@@ -477,6 +481,7 @@ pub fn inspect_entrypoint(
             blockwrite_addresses: Vec::new(),
             maskwrite_count: 0,
             tct_count: 0,
+            tct_sync: analyze_npu1_tct_sync(&txn.header, &txn.operations),
             ddr_patch_count: 0,
             host_patch_table_present: patch_runs.is_some(),
             patch_triple_count: patches.len() / 3,
