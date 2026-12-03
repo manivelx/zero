@@ -18,8 +18,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bytes = fs::read(&pdir_path)?;
     let executable = PdirExecutable::parse(&bytes)?;
     let report = zero_phoenix_artifact::inspect_entrypoint(&executable, entry_point_index)?;
-    let cu_plan =
-        zero_phoenix_artifact::plan_npu1_cu_artifact(&executable, entry_point_index)?;
+    let cu_plan = zero_phoenix_artifact::plan_npu1_cu_artifact(&executable, entry_point_index)?;
 
     println!("ZERO Phoenix executable inspection");
     println!("Input: {pdir_path}");
