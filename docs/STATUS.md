@@ -70,3 +70,17 @@ Owner working tree also contains an unrelated untracked `run-phoenix-npu1-lab.sh
 Added `scripts/diagnostics/zero-npu-feasibility.sh` and `docs/diagnostics/PHOENIX-NPU-FEASIBILITY-COLLECTOR.md`. The collector gathers host, PCI/sysfs, driver, firmware, device-node permissions, installed runtime/package, Rust probe and kernel-log evidence into one timestamped report under `~/zero-diagnostics/`. It can optionally install a weekly systemd **user** timer; no timer is installed automatically.
 
 **Current status:** implementation committed; owner-side execution and report review are pending. The collector is designed to be read-only and does not open `/dev/accel`, issue ioctls, run XRT device enumeration, build/download/install anything, or execute inference. Its output is inventory evidence only and cannot close P0-C or prove NPU command execution.
+
+## 2026-12-03 — owner Phoenix feasibility inventory reviewed
+
+Owner ran the one-shot collector from local branch `development`; report: `~/zero-diagnostics/zero-npu-feasibility-20261203-175127.log`. Local checkout HEAD at collection: `7202b8d75707110c15e8a914602f1b98a0abfe68`. The untracked `run-phoenix-npu1-lab.sh` remains untouched.
+
+**P0-A inventory: PASS for device discovery; runtime path still incomplete.** Report confirms Ryzen 7 8700F, running kernel `6.18.66-1-cachyos-lts`, Phoenix PCI `0000:14:00.1` / `1022:1502`, VBNV `RyzenAI-npu1`, sysfs firmware `1.5.2.380`, loaded/bound `amdxdna`, accelerator node `/dev/accel/accel0`, and runtime status `suspended` at collection time. The existing Rust probe ran only in its default sysfs-only mode. The report performed no ioctl or inference.
+
+**Runtime inventory:** no XRT/XDNA userspace packages, `xrt-smi`, `xbutil`, `xrt-info`, or matching shared libraries were found. This rules out using an already-installed XRT runtime on this host; it does not rule out the researched direct Rust ioctl path. Do not install XRT or introduce its C++ runtime as a workaround under the current production policy.
+
+**Permissions observation:** `/dev/accel/accel0` is `root:render` mode `0666`; the owner is not in the `render` group, but world read/write bits currently grant access. This is broader than group-only access. Record for security review; do not chmod/chown or add groups as part of this phase.
+
+**Other observations:** `lspci` reports a libkmod resource warning but still identifies the device and `amdxdna` binding. The kernel-log filter in the first collector version also matched unrelated `input` messages because the substring `npu` occurs inside `input`; a boundary-aware filter has now been committed. The firmware directory contains both 1.5.2.380 and 1.5.5.391, but sysfs reports 1.5.2.380 as the running firmware. No firmware change is proposed.
+
+**Next gate:** classify the direct Rust execution path against the exact 6.18.66 host ABI and inspect device permission policy. The prior ABI research already compared eight relevant CachyOS source files to upstream v6.18.66; the GEM mmap and AIE2 scheduler changes relative to 6.18.65 must be reflected in any implementation. No NPU command submission or inference is authorized by this inventory.
