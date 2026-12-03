@@ -9,6 +9,8 @@ use std::io;
 use std::os::fd::AsRawFd;
 use std::path::Path;
 
+use zero_amdxdna_abi::uapi::AieTileMetadata;
+
 const DEVICE_NODE: &str = "/dev/accel/accel0";
 const SYSFS_DEVICE: &str = "/sys/class/accel/accel0/device";
 const EXPECTED_BDF: &str = "0000:14:00.1";
@@ -146,7 +148,7 @@ fn parse_hex_id(value: &str) -> Result<u16, std::num::ParseIntError> {
     u16::from_str_radix(value.trim().trim_start_matches("0x"), 16)
 }
 
-fn print_tile(name: &str, tile: ioctl::AieTileMetadata) {
+fn print_tile(name: &str, tile: AieTileMetadata) {
     println!(
         "  {name}: rows={} start={} DMA={} locks={} events={}",
         tile.row_count,
