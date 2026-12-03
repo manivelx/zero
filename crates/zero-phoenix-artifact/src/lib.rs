@@ -39,6 +39,28 @@ pub enum ArtifactError {
         offset: u32,
         instruction_bytes: usize,
     },
+    PatchTripleCountMismatch {
+        run: usize,
+        expected: usize,
+        actual: usize,
+    },
+    PatchTripleMismatch {
+        run: usize,
+        triple: usize,
+        field: &'static str,
+        expected: u64,
+        actual: u64,
+    },
+    DdrPatchWithoutBlockWrite {
+        run: usize,
+        operation: usize,
+        register_address: u32,
+    },
+    DdrPatchArgumentPlusTooWide {
+        run: usize,
+        operation: usize,
+        value: u64,
+    },
     Transaction(zero_aie_txn::TxnError),
 }
 
@@ -74,6 +96,22 @@ impl fmt::Display for ArtifactError {
                 f,
                 "patch run {run} triple {triple} offset {offset:#x} is unaligned or outside {instruction_bytes}-byte instruction stream"
             ),
+            Self::PatchTripleCountMismatch { run, expected, actual } => write!(
+                f,
+                "patch run {run} has {actual} triples, but TXN contains {expected} DDR_PATCH operations"
+            ),
+            Self::PatchTripleMismatch { run, triple, field, expected, actual } => write!(
+                f,
+                "patch run {run} triple {triple} {field} mismatch: expected {expected:#x}, got {actual:#x}"
+            ),
+            Self::DdrPatchWithoutBlockWrite { run, operation, register_address } => write!(
+                f,
+                "TXN run {run} DDR_PATCH operation {operation} at {register_address:#x} has no earlier covering BLOCKWRITE"
+            ),
+            Self::DdrPatchArgumentPlusTooWide { run, operation, value } => write!(
+                f,
+                "TXN run {run} DDR_PATCH operation {operation} addend {value:#x} exceeds the IREE host patch-table u32 field"
+            ),
             Self::Transaction(error) => write!(f, "invalid Phoenix TXN run: {error}"),
         }
     }
@@ -92,6 +130,78 @@ impl From<zero_aie_txn::TxnError> for ArtifactError {
     fn from(value: zero_aie_txn::TxnError) -> Self {
         Self::Transaction(value)
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BlockWritePatchRange {
+    address: u32,
+    payload_bytes: usize,
+    payload_offset: usize,
+}
+
+fn derive_expected_patch_triples(
+    run_index: usize,
+    operations: &[TxnOperation<'_>],
+) -> Result<Vec<[u32; 3]>, ArtifactError> {
+    let mut blockwrites = Vec::<BlockWritePatchRange>::new();
+    let mut expected = Vec::new();
+
+    for (operation_index, operation) in operations.iter().enumerate() {
+        match operation {
+            TxnOperation::BlockWrite {
+                address,
+                payload,
+                payload_offset,
+                ..
+            } => blockwrites.push(BlockWritePatchRange {
+                address: *address,
+                payload_bytes: payload.len(),
+                payload_offset: *payload_offset,
+            }),
+            TxnOperation::DdrPatch {
+                register_address,
+                argument_index,
+                argument_plus,
+                ..
+            } => {
+                if *argument_plus > u32::MAX as u64 {
+                    return Err(ArtifactError::DdrPatchArgumentPlusTooWide {
+                        run: run_index,
+                        operation: operation_index,
+                        value: *argument_plus,
+                    });
+                }
+                let bd_base = register_address & !0x0f;
+                let matching = blockwrites.iter().find(|blockwrite| {
+                    let start = blockwrite.address as u64;
+                    let end = start + blockwrite.payload_bytes as u64;
+                    bd_base as u64 >= start && (bd_base as u64) < end
+                });
+                let Some(blockwrite) = matching else {
+                    return Err(ArtifactError::DdrPatchWithoutBlockWrite {
+                        run: run_index,
+                        operation: operation_index,
+                        register_address: *register_address,
+                    });
+                };
+                let payload_delta = (bd_base - blockwrite.address) as usize;
+                let offset = blockwrite.payload_offset + payload_delta;
+                let offset = u32::try_from(offset).map_err(|_| {
+                    ArtifactError::PatchTripleMismatch {
+                        run: run_index,
+                        triple: expected.len(),
+                        field: "payload offset overflow",
+                        expected: u32::MAX as u64,
+                        actual: offset as u64,
+                    }
+                })?;
+                expected.push([offset, *argument_index, *argument_plus as u32]);
+            }
+            _ => {}
+        }
+    }
+
+    Ok(expected)
 }
 
 /// Result of comparing a BLOCKWRITE's dedicated tile coordinates with
