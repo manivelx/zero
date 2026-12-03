@@ -18,7 +18,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Area | Status | Evidence / note |
 |---|---|---|
 | Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Earlier user-local checks passed (8/8); GitHub Actions runs #133, #134, #135 and #136 passed formatting, workspace tests (13/13), Clippy, Rust-only policy and shell syntax; NPU inference remains unproven |
-| Phoenix TXN reader | CI VERIFIED; OWNER ARTIFACT RECHECK PENDING | 13/13 TXN crate tests pass; 64-bit WRITE32/MASKWRITE32 offsets, source-grounded padding checks, BLOCKWRITE reserved upper-half rejection and strict `.npu_inst.txt` hex-word decoding. CI #348 passed formatting, workspace tests (73 total), Clippy, Rust-only policy and shell syntax; CI #349 passed the follow-up documentation commit. The real owner runlist must be rerun against the latest parser and exact artifact/submodule provenance. |
+| Phoenix TXN reader | CI VERIFIED; OWNER ARTIFACT RECHECK PENDING | 14/14 TXN crate tests pass; 64-bit WRITE32/MASKWRITE32 offsets, source-grounded padding checks, BLOCKWRITE reserved upper-half rejection, strict `.npu_inst.txt` hex-word decoding and compiler-text-to-parser integration. CI #353 passed formatting, workspace tests (74 total), Clippy, Rust-only policy and shell syntax; CI #350–#352 passed the documentation updates. The real owner runlist must be rerun against the latest parser and exact artifact/submodule provenance. |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
@@ -709,7 +709,7 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 ## 2026-12-03 — direct compiler TXN intermediate
 
 - [x] Trace the pinned IREE `AIETarget.cpp` runlist input. **PASS:** `<entry-point>.npu_inst.txt` is read one hexadecimal u32 per line, inserted into `asmInstrs2d`, and serialized into PDIR `asm_instr_runlists`; raw PDI bytes are a separate FlatBuffer field.
-- [x] Add Rust-only `decode_hex_words` and direct `inspect-txn` support for `.npu_inst.txt`. **CI #348 PASS:** TXN crate 13 tests; workspace 73 tests; formatting, policy, Clippy and shell syntax all pass.
+- [x] Add Rust-only `decode_hex_words` and direct `inspect-txn` support for `.npu_inst.txt`. **CI #353 PASS:** TXN crate 14 tests; workspace 74 tests; formatting, policy, Clippy and shell syntax all pass, including a full compiler-text-to-parser round-trip regression.
 - [x] Document the exact producer path and safe host-only inspector command in `docs/research/IREE-PHOENIX-NPU1-COMMAND-ABI.md`. **CI #349 PASS.**
 - [ ] Owner to pull latest `development`, run the supplied evidence-bundle script and upload the archive containing the actual `.npu_inst.txt`, PDI/VMFB/PDIR artifacts, hashes and exact submodule states.
 - [ ] Inspect every actual runlist record using the latest Rust parser; expand opcode support only when the artifact and pinned source both require it.
