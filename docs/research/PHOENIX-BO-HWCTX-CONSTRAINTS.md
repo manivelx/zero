@@ -1,0 +1,96 @@
+# Phoenix NPU1 BO and hardware-context constraints
+
+**Source baseline:** Linux v6.18.66, `drivers/accel/amdxdna`  
+**Owner hardware evidence:** 2026-12-03, PCI `1022:1502`, AIE metadata GET_INFO successful  
+**Status:** source-derived host-side constraints; no BO or HWCTX ioctl has been issued by ZERO
+
+## 1. NPU1 device profile
+
+Pinned Linux v6.18.66 source:
+
+- [NPU1 device profile](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/npu1_regs.c)
+- [AIE2 device-memory definitions](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_pci.h)
+- [AIE2 context placement](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_ctx.c)
+
+The NPU1 profile declares:
+
+| Driver field | Value | Meaning |
+|---|---:|---|
+| `first_col` | 1 | First normal resource-placement column |
+| `col_align` | `COL_ALIGN_NONE` | No additional width alignment |
+| `dev_mem_buf_shift` | 15 | DEV BO address alignment is 32 KiB |
+| `dev_mem_base` | `0x04000000` | AIE2 device-memory base |
+| `dev_mem_size` | 64 MiB | AIE2 device-memory size |
+| `hwctx_limit` | 6 | Driver scheduler/context limit |
+| `hwctx_max_cmds` | 4 | Maximum pending commands per context |
+
+The live GET_INFO response reports 5 columns and 4 core rows. The driver computes:
+
+`num_col = num_tiles / core.row_count`
+
+For the current `npu1_4col` artifact, 16 tiles produce 4 columns. With 5 total columns, `first_col = 1`, and no column-width alignment, the source placement calculation produces one normal 4-column placement beginning at column 1. This is consistent with the artifact's four-column target and the physical 5-column array; the fifth reported column must not be mistaken for a fifth normal compute column.
+
+The driver has a special case for a full-width request that resets the starting column to zero when `end == 0`. ZERO should continue using the known four-column artifact geometry; it must not infer that a five-column artifact or a full-width placement is interchangeable.
+
+## 2. Device heap and DEV BO allocation
+
+Pinned Linux v6.18.66 source:
+
+- [GEM device heap and DEV BO allocation](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/amdxdna_gem.c)
+- [AIE2 device-memory constants](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_pci.h)
+
+The `AMDXDNA_BO_DEV_HEAP` path:
+
+- Rejects a requested heap larger than the device's `dev_mem_size` (64 MiB on NPU1).
+- Allows one device heap per DRM client.
+- Page-aligns the underlying shared-memory object.
+- Initializes the device-memory allocator over the heap at the device-memory base.
+- Maps the heap into the kernel virtual address space.
+
+A `AMDXDNA_BO_DEV` allocation:
+
+- Requires an existing device heap.
+- Rejects zero-sized allocations and allocations larger than the heap.
+- Page-aligns the requested size.
+- Places the allocation using alignment `1 << max(PAGE_SHIFT, dev_mem_buf_shift)`; on this NPU1 profile that is 32 KiB.
+- Derives its device address and host mapping from the selected heap offset.
+
+The heap's requested size is a capacity decision. It is not the same as the size of any individual DEV BO. ZERO must account for PDI, instruction/control-code, model/operand and driver-internal allocations in one heap budget.
+
+## 3. Hidden allocations during HWCTX creation
+
+Pinned source: [`aie2_hwctx_init`](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_ctx.c) and [`MAX_CHAIN_CMDBUF_SIZE`](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_msg_priv.h).
+
+Before a context is usable, the driver:
+
+1. Requires the client device heap to exist.
+2. Takes a reference to and pins the heap.
+3. Allocates four internal `AMDXDNA_BO_DEV` command buffers, each 4 KiB.
+4. Computes legal AIE column placements.
+5. Resumes the device and allocates AIE resources through the XRS resource manager.
+6. Maps the complete heap's host buffer into the firmware context.
+7. Creates a timeline sync object.
+
+The four internal buffers are additional to the application's PDI, instruction buffers, operand buffers and userspace ERT command BO. Because DEV BO placements are 32 KiB aligned, the heap planner must account for alignment gaps as well as payload bytes.
+
+The driver's NPU1 context limit is six. The lifecycle model's resource ownership rules do not yet represent every internal kernel allocation or firmware-side resource reservation; they must not be treated as proof that a real HWCTX creation will succeed.
+
+## 4. CU configuration is a separate firmware operation
+
+Pinned source: [`aie2_hwctx_cu_config`](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_ctx.c), [`aie2_config_cu`](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_message.c), and [UAPI config structure](https://github.com/gregkh/linux/blob/v6.18.66/include/uapi/drm/amdxdna_accel.h).
+
+The driver accepts CU configuration only while the context is in its initial state, requires at least one CU, validates the variable-length config payload, then resumes the NPU and sends the CU configuration to firmware. This is not a passive metadata operation. ZERO must keep `CONFIG_HWCTX` / CU configuration behind its own explicit test gate.
+
+## 5. ZERO implementation boundary
+
+The host-only lifecycle crate may validate:
+
+- Heap request is non-zero and no larger than 64 MiB.
+- Page-rounded heap and BO sizes do not overflow or exceed capacity.
+- DEV BO offsets satisfy 32 KiB alignment.
+- Heap planning reserves capacity for four 4 KiB driver-internal context command buffers.
+- The 16-tile / four-column artifact geometry is the selected NPU1 profile.
+
+It must not claim that these checks allocate memory, pin/map the heap, reserve AIE columns, configure a CU, load the PDI, or prove firmware acceptance.
+
+**Hardware gate:** no `CREATE_BO`, mmap, `CREATE_HWCTX`, `CONFIG_HWCTX`, firmware CU configuration or `EXEC_CMD` operation has been performed as part of this research. Any next live test must be explicitly scoped and approved separately.
