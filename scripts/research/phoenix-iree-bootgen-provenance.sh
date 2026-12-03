@@ -90,7 +90,7 @@ mkdir -p "$OUT_DIR" || exit 2
       if [[ "$artifact" == *.a ]]; then
         ar t "$artifact" 2>&1 | head -n 80
       fi
-    done < <(find "$BUILD" -type f \\( -name 'libiree-aie-bootgen.a' -o -name 'libcdo_driver.a' -o -name 'cdo_driver.c.o' -o -path '*/iree-aie-bootgen.dir/*.o' \\) -print 2>/dev/null | sort)
+    done < <(find "$BUILD" -type f \( -name 'libiree-aie-bootgen.a' -o -name 'libcdo_driver.a' -o -name 'cdo_driver.c.o' -o -path '*/iree-aie-bootgen.dir/*.o' \) -print 2>/dev/null | sort)
   fi
 
   section "3c. Compact final shared-library link references"
