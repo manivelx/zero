@@ -151,3 +151,23 @@ The pinned AMD-XDNA executable loader in `runtime/src/iree-amd-aie/driver/amdxdn
 
 No runtime executable, NPU device, ioctl or hardware command is needed for this extraction. No firmware acceptance or inference is implied.
 
+### 5.1 Exact compiler intermediate for the runlist
+
+The pinned compiler target implementation provides a direct route to the transaction words without reverse-engineering the VMFB container:
+
+- In `compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/AIETarget.cpp` (blob `8502ac45f9d6ceee2adf53e531d0e0424761c490`), `serializeExecutable` creates an entry-point-specific `<entry-point>.npu_inst.txt` intermediate under the executable dump/work directory.
+- The same function calls `loadUInt32ArrayFromFile` on that file. The loader reads one hexadecimal u32 per line into a `std::vector<uint32_t>`.
+- The resulting vector is pushed into `asmInstrs2d`, added to `asmInstrConverter`, and serialized as the entry point's `asm_instr_runlists` in the PDIR FlatBuffer.
+- For the AMDXDNA HAL, the corresponding raw PDI is written as `<entry-point>.pdi` and its bytes are embedded separately in the FlatBuffer's PDI field.
+- The final `ExecutableBinaryOp` receives the serialized FlatBuffer bytes with MIME type `application/x-flatbuffers`.
+
+Therefore the compiler-generated `.npu_inst.txt` is the exact word sequence supplied to the PDIR runlist builder for that entry point. It is the first artifact to validate with ZERO's host-only parser; PDIR/VMFB extraction can later cross-check that the packaged FlatBuffer preserves the same words.
+
+The Rust example now accepts this format directly:
+
+```bash
+cargo run -p zero-aie-txn --example inspect-txn -- /path/to/<entry-point>.npu_inst.txt
+```
+
+It converts each hexadecimal u32 to little-endian bytes and then runs the same bounded TXN parser used for binary inputs. It performs no device or runtime operation. A successful structural parse is not a firmware-acceptance or hardware-execution result.
+
