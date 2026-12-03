@@ -54,8 +54,8 @@ The exact order between independent SHMEM/CMD BOs and heap teardown can vary aft
 
 The host-only crate `zero-amdxdna-lifecycle` models these edges and state transitions:
 
-- DeviceSession -> DeviceHeap -> HeapMapping.
-- HeapMapping -> DeviceBuffer and HardwareContext.
+- DeviceSession -> successful AIE metadata query -> DeviceHeap -> HeapMapping.
+- HeapMapping -> DeviceBuffer, InstructionBuffer and HardwareContext. HardwareContext creation is rejected until metadata has been queried; CreateHwctx.num_tiles must be a positive multiple of metadata.core.row_count and derive no more columns than metadata.cols.
 - HardwareContext -> configured PDI DeviceBuffer(s), maximum 32.
 - DeviceSession -> CommandBuffer and SHMEM ArgumentBuffer.
 - SubmittedJob -> HardwareContext + one CommandBuffer + up to 4095 argument BOs, including the ctrlcode/instruction DEV BO and tensor BOs; submission is rejected until at least one CU/PDI has been configured.
@@ -69,3 +69,16 @@ The model now distinguishes the logical InstructionBuffer DEV BO from the contex
 ## 5. Next step
 
 Use the model as a design constraint when implementing the real Rust RAII wrappers. Keep all actual ioctl/mmap code isolated in the Linux AMD XDNA backend, and retain separate hardware approval gates for BO/HWCTX/CU/EXEC_CMD.
+
+
+## 6. Metadata and context geometry preconditions
+
+The pinned v6.18.66 source makes the AIE metadata query a real prerequisite, not just an informational probe:
+
+- `aie2_hwctx_col_list()` rejects context creation when `ndev->metadata.core.row_count` is zero.
+- `GET_INFO / QUERY_AIE_METADATA` populates that device-level metadata.
+- `CreateHwctx.num_tiles` is divided by `metadata.core.row_count` to derive `num_col`; zero columns or a result wider than `metadata.cols` is rejected.
+- Therefore the Rust worker must query and validate AIE metadata before CREATE_HWCTX on every fresh device initialization. The existing successful metadata query is evidence that this preflight worked once; the production worker must repeat it after startup/device reset.
+- For a four-column overlay, if the queried core row count is four, `num_tiles` is 16. This is an example derived from geometry, not a hardcoded target value; use the actual metadata and PDI partition width.
+
+The lifecycle model now requires a successful metadata record before context creation and tests the tile-to-column calculation. It does not perform GET_INFO or CREATE_HWCTX.

@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use zero_amdxdna_abi::ert::{MAX_CONFIGURED_CUS, MAX_EXEC_ARG_BO_COUNT};
+use zero_amdxdna_abi::uapi::AieMetadata;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ResourceId(u64);
@@ -51,6 +52,9 @@ pub enum LifecycleError {
     InvalidState,
     InvalidDependencySet,
     DuplicateDependency,
+    AieMetadataNotQueried,
+    InvalidAieMetadata,
+    InvalidNumTiles,
     CrossDeviceResource,
     IncompatibleHeapMapping,
     DeviceHeapAlreadyExists,
@@ -69,6 +73,8 @@ struct Node {
     state: ResourceState,
     device: ResourceId,
     dependencies: BTreeSet<ResourceId>,
+    metadata: Option<AieMetadata>,
+    num_cols: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -157,6 +163,8 @@ impl ResourceLedger {
                 state,
                 device,
                 dependencies,
+                metadata: None,
+                num_cols: None,
             },
         );
         Ok(id)
@@ -171,9 +179,57 @@ impl ResourceLedger {
                 state: ResourceState::Active,
                 device: id,
                 dependencies: BTreeSet::new(),
+                metadata: None,
+                num_cols: None,
             },
         );
         Ok(id)
+    }
+
+    /// Record successful GET_INFO / QUERY_AIE_METADATA for this device.
+    /// The 6.18.66 AIE2 context path requires core.row_count to be populated.
+    pub fn record_aie_metadata(
+        &mut self,
+        device: ResourceId,
+        metadata: AieMetadata,
+    ) -> Result<(), LifecycleError> {
+        if metadata.cols == 0 || metadata.core.row_count == 0 || metadata.rows == 0 {
+            return Err(LifecycleError::InvalidAieMetadata);
+        }
+        let node = self
+            .nodes
+            .get_mut(&device)
+            .ok_or(LifecycleError::ResourceNotFound)?;
+        if node.kind != ResourceKind::DeviceSession {
+            return Err(LifecycleError::WrongResourceKind);
+        }
+        if node.state != ResourceState::Active {
+            return Err(LifecycleError::ResourceNotActive);
+        }
+        node.metadata = Some(metadata);
+        Ok(())
+    }
+
+    /// Convert CreateHwctx.num_tiles into the selected column count using the
+    /// metadata-derived core row count used by aie2_hwctx_col_list().
+    pub fn validate_num_tiles(
+        &self,
+        device: ResourceId,
+        num_tiles: u32,
+    ) -> Result<u32, LifecycleError> {
+        let metadata = self
+            .node(device)?
+            .metadata
+            .ok_or(LifecycleError::AieMetadataNotQueried)?;
+        let core_rows = u32::from(metadata.core.row_count);
+        if num_tiles == 0 || core_rows == 0 || num_tiles % core_rows != 0 {
+            return Err(LifecycleError::InvalidNumTiles);
+        }
+        let num_cols = num_tiles / core_rows;
+        if num_cols == 0 || num_cols > u32::from(metadata.cols) {
+            return Err(LifecycleError::InvalidNumTiles);
+        }
+        Ok(num_cols)
     }
 
     pub fn create_device_heap(&mut self, device: ResourceId) -> Result<ResourceId, LifecycleError> {
@@ -237,16 +293,29 @@ impl ResourceLedger {
     pub fn create_hardware_context(
         &mut self,
         mapping: ResourceId,
+        num_tiles: u32,
     ) -> Result<ResourceId, LifecycleError> {
         let device = self
             .require_active(mapping, ResourceKind::HeapMapping)?
             .device;
-        self.insert_child(
+        let num_cols = self.validate_num_tiles(device, num_tiles)?;
+        let context = self.insert_child(
             ResourceKind::HardwareContext,
             ResourceState::Active,
             device,
             [mapping],
-        )
+        )?;
+        self.nodes
+            .get_mut(&context)
+            .ok_or(LifecycleError::ResourceNotFound)?
+            .num_cols = Some(num_cols);
+        Ok(context)
+    }
+
+    pub fn context_columns(&self, context: ResourceId) -> Result<u32, LifecycleError> {
+        self.require_kind(context, ResourceKind::HardwareContext)?
+            .num_cols
+            .ok_or(LifecycleError::InvalidState)
     }
 
     /// Retain a DEV BO referenced by one configured CU's PDI entry.
@@ -490,14 +559,41 @@ mod tests {
         argument: ResourceId,
     }
 
+    fn sample_metadata() -> AieMetadata {
+        AieMetadata {
+            col_size: 0x1000,
+            cols: 6,
+            rows: 5,
+            version: zero_amdxdna_abi::uapi::AieVersion { major: 1, minor: 1 },
+            core: zero_amdxdna_abi::uapi::AieTileMetadata {
+                row_count: 4,
+                row_start: 0,
+                dma_channel_count: 2,
+                lock_count: 16,
+                event_reg_count: 4,
+                pad: [0; 3],
+            },
+            mem: zero_amdxdna_abi::uapi::AieTileMetadata {
+                row_count: 1,
+                row_start: 0,
+                dma_channel_count: 2,
+                lock_count: 16,
+                event_reg_count: 4,
+                pad: [0; 3],
+            },
+            shim: zero_amdxdna_abi::uapi::AieTileMetadata::default(),
+        }
+    }
+
     fn fixture() -> Fixture {
         let mut ledger = ResourceLedger::new();
         let device = ledger.open_device_session().unwrap();
         let heap = ledger.create_device_heap(device).unwrap();
         let mapping = ledger.map_device_heap(heap).unwrap();
+        ledger.record_aie_metadata(device, sample_metadata()).unwrap();
         let pdi = ledger.create_device_buffer(mapping).unwrap();
         let instruction = ledger.create_instruction_buffer(mapping).unwrap();
-        let context = ledger.create_hardware_context(mapping).unwrap();
+        let context = ledger.create_hardware_context(mapping, 16).unwrap();
         ledger.attach_cu_pdi(context, pdi).unwrap();
         let command = ledger.create_command_buffer(device).unwrap();
         let argument = ledger.create_argument_buffer(device).unwrap();
@@ -512,6 +608,54 @@ mod tests {
             command,
             argument,
         }
+    }
+
+    #[test]
+    fn hardware_context_requires_metadata_query_first() {
+        let mut ledger = ResourceLedger::new();
+        let device = ledger.open_device_session().unwrap();
+        let heap = ledger.create_device_heap(device).unwrap();
+        let mapping = ledger.map_device_heap(heap).unwrap();
+        assert_eq!(
+            ledger.create_hardware_context(mapping, 16),
+            Err(LifecycleError::AieMetadataNotQueried)
+        );
+        ledger.record_aie_metadata(device, sample_metadata()).unwrap();
+        let context = ledger.create_hardware_context(mapping, 16).unwrap();
+        assert_eq!(ledger.context_columns(context), Ok(4));
+    }
+
+    #[test]
+    fn validates_create_hwctx_tile_geometry_from_aie_metadata() {
+        let mut ledger = ResourceLedger::new();
+        let device = ledger.open_device_session().unwrap();
+        ledger.record_aie_metadata(device, sample_metadata()).unwrap();
+        assert_eq!(ledger.validate_num_tiles(device, 16), Ok(4));
+        assert_eq!(ledger.validate_num_tiles(device, 24), Ok(6));
+        assert_eq!(
+            ledger.validate_num_tiles(device, 15),
+            Err(LifecycleError::InvalidNumTiles)
+        );
+        assert_eq!(
+            ledger.validate_num_tiles(device, 28),
+            Err(LifecycleError::InvalidNumTiles)
+        );
+        assert_eq!(
+            ledger.validate_num_tiles(device, 0),
+            Err(LifecycleError::InvalidNumTiles)
+        );
+    }
+
+    #[test]
+    fn rejects_metadata_without_core_rows_or_columns() {
+        let mut ledger = ResourceLedger::new();
+        let device = ledger.open_device_session().unwrap();
+        let mut metadata = sample_metadata();
+        metadata.core.row_count = 0;
+        assert_eq!(
+            ledger.record_aie_metadata(device, metadata),
+            Err(LifecycleError::InvalidAieMetadata)
+        );
     }
 
     #[test]
@@ -585,7 +729,8 @@ mod tests {
         let device = ledger.open_device_session().unwrap();
         let heap = ledger.create_device_heap(device).unwrap();
         let mapping = ledger.map_device_heap(heap).unwrap();
-        let context = ledger.create_hardware_context(mapping).unwrap();
+        ledger.record_aie_metadata(device, sample_metadata()).unwrap();
+        let context = ledger.create_hardware_context(mapping, 16).unwrap();
         let command = ledger.create_command_buffer(device).unwrap();
 
         assert_eq!(
