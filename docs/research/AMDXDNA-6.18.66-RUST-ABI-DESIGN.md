@@ -124,3 +124,50 @@ The packet builder remains intentionally unimplemented until the instruction/PDI
 - Hardware command submission remains NO-GO until the artifact/emitter gate is met and the owner separately approves the exact test.
 
 Next host-only work: review the new crate and CI results, then design a resource-ownership/state-machine layer that can be tested without opening the accelerator. Do not run a hardware command or change host configuration as part of that work.
+
+
+## 8. BO, CU configuration and EXEC_CMD source constraints
+
+Pinned sources are the v6.18.66 files `amdxdna_gem.c`, `amdxdna_ctx.c`, `aie2_message.c` and `aie2_msg_priv.h`.
+
+### 8.1 Buffer-object creation and mapping
+
+- CREATE_BO rejects non-zero flags. A client can have only one device heap; its size cannot exceed the NPU descriptor's device-memory size.
+- The device heap establishes the device-memory allocator and kernel mapping, but its host user pointer remains invalid until the userspace heap mmap/HMM registration succeeds.
+- DEV BO creation rounds size to PAGE_SIZE, requires a mapped heap, rejects zero or over-heap allocations, and allocates from the heap with alignment 1 << max(PAGE_SHIFT, dev_mem_buf_shift). Phoenix NPU1 uses shift 15, so this is 32 KiB.
+- GET_BO_INFO requires ext, ext_flags and pad to be zero. For DEV BOs, map_offset is AMDXDNA_INVALID_ADDR; DEV BOs are not separately mmap'ed. Other BO types return a GEM mmap offset.
+- A CMD BO must be at least one command header. On first command-BO lookup, the driver maps it and rejects sizes above 32 KiB. ZERO's first executor should enforce this limit before allocation.
+
+### 8.2 Cache synchronization is not command completion
+
+The pinned SYNC_BO handler validates offset and overflow, clamps the requested range to the BO, pins the object, and flushes CPU cache lines. In the inspected implementation the direction field is not used to select a different path. A zero-size request pins/unpins but does not flush. This ioctl is cache synchronization only; it is not a fence wait and must not be mistaken for command completion.
+
+### 8.3 CU configuration
+
+- CONFIG_HWCTX accepts a CU parameter buffer no larger than PAGE_SIZE.
+- The pinned AIE2 message header defines MAX_NUM_CUS as 32.
+- Every CU entry must have zero padding and reference a DEV BO. The kernel converts the BO device address by shifting right by the device-memory buffer shift (15 for Phoenix NPU1), then packs the supplied CU function index.
+- The PDI BO and function index must come from a validated artifact manifest; do not guess them.
+
+### 8.4 EXEC_CMD and job lifetime
+
+- The ioctl currently supports exactly one command BO per submission and rejects arg_count above 4095.
+- cmd_handles is treated as a scalar command-BO handle (the kernel narrows it to u32); args is a userspace pointer to an array of u32 BO handles.
+- The command BO must resolve to AMDXDNA_BO_CMD. The first lookup maps it and enforces the 32 KiB upper bound.
+- Argument BOs are looked up, pinned and held by GEM references in the scheduler job. The driver releases those references during job cleanup. ZERO must retain the associated user-level handles and backing allocations until the returned timeline point is complete.
+- The driver derives a CU index from the command's CU mask and rejects a command with no selected CU. For the first proof, use one mask word with exactly one configured CU selected.
+
+### 8.5 Fixed ERT_START_NPU payload requirement
+
+The pinned AIE2 message structure defines the firmware EXEC_DPU payload as 35 u32 words. The ERT_START_NPU prefix is 16 bytes (instruction-buffer device address, instruction byte size, property count). The kernel then copies all 35 words immediately after that prefix into the fixed firmware payload.
+
+Therefore the host-side validator requires exactly 16 + (35 × 4) = **156 bytes** of START_NPU payload after the CU-mask word. This is stricter than the kernel's diagnostic-only length check: the inspected code logs when the payload is short or oversized but still performs the fixed-size copy. ZERO must not rely on that check. The structural validator rejects truncated, undersized, oversized, multi-mask and invalid-CU packets before any future submit call.
+
+Pinned limits recorded in the host ABI crate:
+- MAX_ARG_COUNT: 4095.
+- Maximum configured CUs: 32.
+- Maximum user CMD BO size accepted by the first submission lookup: 32 KiB.
+- EXEC_CMD command BO count: exactly one.
+- START_NPU firmware argument payload: 35 words / 140 bytes, plus the 16-byte prefix.
+
+This is a source-derived host-side validation rule. No firmware command has been submitted, and no PDI has been accepted by the device.
