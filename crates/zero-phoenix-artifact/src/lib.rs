@@ -436,6 +436,38 @@ pub fn inspect_entrypoint(
             }
         }
 
+        let expected_patches = derive_expected_patch_triples(run_index, &txn.operations)?;
+        if patch_runs.is_some() && patches.len() / 3 != expected_patches.len() {
+            return Err(ArtifactError::PatchTripleCountMismatch {
+                run: run_index,
+                expected: expected_patches.len(),
+                actual: patches.len() / 3,
+            });
+        }
+        if patch_runs.is_some() {
+            for (triple_index, (actual, expected)) in patches
+                .chunks_exact(3)
+                .zip(expected_patches.iter())
+                .enumerate()
+            {
+                for (field, actual_value, expected_value) in [
+                    ("payload offset", actual[0] as u64, expected[0] as u64),
+                    ("argument index", actual[1] as u64, expected[1] as u64),
+                    ("argument addend", actual[2] as u64, expected[2] as u64),
+                ] {
+                    if actual_value != expected_value {
+                        return Err(ArtifactError::PatchTripleMismatch {
+                            run: run_index,
+                            triple: triple_index,
+                            field,
+                            expected: expected_value,
+                            actual: actual_value,
+                        });
+                    }
+                }
+            }
+        }
+
         let mut report = TxnRunReport {
             instruction_words: words.len(),
             instruction_bytes: bytes.len(),
