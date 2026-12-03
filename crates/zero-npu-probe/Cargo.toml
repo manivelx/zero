@@ -8,3 +8,6 @@ description = "Read-only AMD XDNA1 metadata probe for ZERO"
 [[bin]]
 name = "zero-npu-probe"
 path = "src/main.rs"
+
+[dependencies]
+zero-amdxdna-abi = { path = "../zero-amdxdna-abi" }

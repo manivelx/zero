@@ -3,72 +3,14 @@ use std::mem::size_of;
 use std::os::fd::RawFd;
 use std::os::raw::{c_int, c_ulong};
 
-const IOC_READ: u32 = 2;
-const IOC_WRITE: u32 = 1;
-const DRM_IOCTL_TYPE: u32 = b'd' as u32;
-const DRM_COMMAND_BASE: u32 = 0x40;
-const DRM_AMDXDNA_GET_INFO: u32 = 7;
+use zero_amdxdna_abi::uapi::{
+    AieMetadata, GetInfo, DRM_IOCTL_AMDXDNA_GET_INFO, DRM_AMDXDNA_QUERY_AIE_METADATA,
+};
 
 #[cfg(not(target_arch = "x86_64"))]
 compile_error!("zero-npu-probe currently supports the x86_64 DRM ioctl ABI only");
 
-const QUERY_AIE_METADATA: u32 = 1;
-
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct GetInfo {
-    param: u32,
-    buffer_size: u32,
-    buffer: u64,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Default, Debug)]
-pub struct AieVersion {
-    pub major: u32,
-    pub minor: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Default, Debug)]
-pub struct AieTileMetadata {
-    pub row_count: u16,
-    pub row_start: u16,
-    pub dma_channel_count: u16,
-    pub lock_count: u16,
-    pub event_reg_count: u16,
-    pub padding: [u16; 3],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Default, Debug)]
-pub struct AieMetadata {
-    pub column_size: u32,
-    pub columns: u16,
-    pub rows: u16,
-    pub version: AieVersion,
-    pub core: AieTileMetadata,
-    pub memory: AieTileMetadata,
-    pub shim: AieTileMetadata,
-}
-
-const _: [(); 16] = [(); size_of::<GetInfo>()];
-const _: [(); 8] = [(); size_of::<AieVersion>()];
-const _: [(); 16] = [(); size_of::<AieTileMetadata>()];
-const _: [(); 64] = [(); size_of::<AieMetadata>()];
-
-const fn ioc(direction: u32, kind: u32, number: u32, size: usize) -> u32 {
-    (direction << 30) | ((size as u32) << 16) | (kind << 8) | number
-}
-
-const fn drm_iowr(number: u32, size: usize) -> c_ulong {
-    ioc(IOC_READ | IOC_WRITE, DRM_IOCTL_TYPE, number, size) as c_ulong
-}
-
-const DRM_IOCTL_AMDXDNA_GET_INFO_REQUEST: c_ulong = drm_iowr(
-    DRM_COMMAND_BASE + DRM_AMDXDNA_GET_INFO,
-    size_of::<GetInfo>(),
-);
+const DRM_IOCTL_AMDXDNA_GET_INFO_REQUEST: c_ulong = DRM_IOCTL_AMDXDNA_GET_INFO as c_ulong;
 
 extern "C" {
     fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
@@ -85,9 +27,9 @@ fn query<T: Default>(fd: RawFd, parameter: u32) -> io::Result<T> {
         buffer: (&mut output as *mut T) as usize as u64,
     };
 
-    // SAFETY: The request number and GetInfo layout match the pinned Linux
-    // CachyOS kernel source tag cachyos-6.18.65-1. The output buffer is a live, correctly sized repr(C)
-    // value for the duration of the ioctl call.
+    // SAFETY: The request number and GetInfo layout are pinned to the Linux
+    // v6.18.66 x86_64 amdxdna UAPI. The output buffer is a live, correctly sized
+    // repr(C) value for the duration of the ioctl call.
     let result = unsafe {
         ioctl(
             fd,
@@ -106,7 +48,7 @@ fn query<T: Default>(fd: RawFd, parameter: u32) -> io::Result<T> {
 /// Query cached AIE geometry/metadata. The kernel GET_INFO handler may
 /// temporarily resume the NPU before returning this information.
 pub fn query_aie_metadata(fd: RawFd) -> io::Result<AieMetadata> {
-    query(fd, QUERY_AIE_METADATA)
+    query(fd, DRM_AMDXDNA_QUERY_AIE_METADATA)
 }
 
 #[cfg(test)]
@@ -114,20 +56,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn uapi_struct_sizes_match_linux_6_18_65() {
-        assert_eq!(size_of::<GetInfo>(), 16);
-        assert_eq!(size_of::<AieVersion>(), 8);
-        assert_eq!(size_of::<AieTileMetadata>(), 16);
-        assert_eq!(size_of::<AieMetadata>(), 64);
-    }
-
-    #[test]
-    fn get_info_ioctl_number_matches_x86_64_drm_uapi() {
+    fn get_info_ioctl_number_matches_linux_6_18_66_x86_64_drm_uapi() {
         assert_eq!(DRM_IOCTL_AMDXDNA_GET_INFO_REQUEST as u32, 0xC010_6447);
     }
 
     #[test]
-    fn query_parameter_id_matches_linux_6_18_65() {
-        assert_eq!(QUERY_AIE_METADATA, 1);
+    fn metadata_query_parameter_matches_linux_6_18_66_uapi() {
+        assert_eq!(DRM_AMDXDNA_QUERY_AIE_METADATA, 1);
     }
 }

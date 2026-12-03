@@ -1,0 +1,10 @@
+[package]
+name = "zero-amdxdna-abi"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Pinned AMD XDNA1 Linux UAPI layouts for ZERO"
+
+[lib]
+name = "zero_amdxdna_abi"
+path = "src/lib.rs"
