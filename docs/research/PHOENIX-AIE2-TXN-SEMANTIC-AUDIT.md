@@ -27,9 +27,17 @@ The XAie `XAie_Write32Hdr` consists of the 4-byte operation header, a 64-bit reg
 
 ### BLOCKWRITE
 
-The source layout is a 16-byte header followed by 32-bit payload words. The header contains operation header, destination column, destination row, 32-bit register offset and total record size in bytes. The producer documents that the destination tile is encoded both in the address and in the dedicated column/row fields when a tile-relative absolute address is used; flat-address callers use column/row zero.
+The source layout is a 16-byte header followed by 32-bit payload words. The header contains the XAie operation header, a packed destination-coordinate word, a 32-bit resolved address and total record size in bytes. The packed coordinate word is `column | (row << 8)`; its upper 16 bits are reserved.
 
-ZERO retains the dedicated coordinate word and payload bytes. It checks that the upper 16 bits of the packed column/row word are zero and that the byte size is at least 16 and divisible by four. It does not yet prove that the duplicated tile coordinates agree with the address because that requires target-specific address decoding.
+The pinned MLIR-AIE address resolver distinguishes three cases:
+
+1. With a `buffer` symbol, it resolves the address as tile base + tile data-memory offset + buffer address + (address attribute × 4). The address attribute is a 32-bit-word offset into the buffer.
+2. Without a buffer, when both `column` and `row` are present, the address is `tile_base(column,row) | (address_attribute & 0x000fffff)`. The attribute is a byte offset into that tile's first 1 MiB address window.
+3. Without a buffer or both tile attributes, the address attribute is already a full 32-bit absolute array address.
+
+The NPU1 target inherits the AIE2 address-field layout: column shift 25 and row shift 20. Therefore, for Phoenix NPU1, the address tile fields are `(address >> 25) & 0x7f` and `(address >> 20) & 0x1f`; the low 20 bits are the in-tile offset. The compiler's blockwrite encoder separately stores `column | (row << 8)` when both tile attributes are present, and stores zero/zero otherwise.
+
+ZERO retains the packed coordinate word and payload bytes, rejects nonzero reserved upper coordinate bits, and validates that the byte size is at least 16 and divisible by four. **It intentionally does not yet reject every address/coordinate disagreement.** The raw TXN record does not preserve whether the producer used the buffer-resolution branch, the explicit tile-relative branch, or a full absolute address. In particular, a zero/zero coordinate word is ambiguous: it can represent an omitted tile pair or tile (0,0), while a buffer-resolved address can carry a nonzero tile base. A safe cross-check needs producer-path provenance or an independently proven rule for the actual artifact path. For records known to come from the explicit tile-relative branch, the dedicated coordinate pair must match the address tile fields.
 
 ### MASKWRITE32
 
@@ -66,7 +74,7 @@ The producer also documents a runtime-dependent DDR aperture adjustment: some xc
 - TXN header and exact stream consumption: implemented.
 - DDR_PATCH action/padding field offset: corrected and regression-tested.
 - TCT field layout and DMA direction values: source-backed and decoded; matching-token and tile-specific topology validation remain open.
-- BLOCKWRITE coordinate/address agreement: remains open pending exact Phoenix address decoder semantics.
+- BLOCKWRITE address resolution and Phoenix NPU1 address-field layout: source-backed; unconditional coordinate/address equality remains intentionally unenforced because the TXN record loses the producer's address-resolution branch.
 - DDR_PATCH firmware effects and address-aperture translation: remain open.
 - Full opcode coverage, firmware acceptance, PDI/TXN compatibility and byte-for-byte CDO replay: not established.
 - No firmware replay, BO creation, HWCTX creation, CU configuration, `EXEC_CMD` or NPU execution was performed.
