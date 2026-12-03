@@ -742,7 +742,10 @@ mod tests {
         assert_eq!(plan.device_buffer_alignment_bytes, 32 * 1024);
         assert_eq!(plan.internal_command_buffer_count, 4);
         assert_eq!(plan.internal_command_buffer_size_bytes, 4 * 1024);
-        assert_eq!(plan.internal_command_buffer_alignment_budget_bytes, 4 * 32 * 1024);
+        assert_eq!(
+            plan.internal_command_buffer_alignment_budget_bytes,
+            4 * 32 * 1024
+        );
         assert_eq!(
             plan_device_heap(PHOENIX_DEVICE_MEMORY_SIZE_BYTES + 1),
             Err(LifecycleError::InvalidDeviceHeapSize)
