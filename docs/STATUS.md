@@ -33,6 +33,18 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 5. Continue Rust-only Phoenix format/compiler research only from source-backed fixtures. No production dependency on IREE, Bootgen, Peano, Python or C/C++ is approved.
 6. NPU hardware command execution, firmware acceptance and inference remain unproven and require a separate explicit test gate.
 
+## 2026-12-03 — collector revision mismatch and latest owner rerun
+
+The owner verified local repository HEAD `15e899343290c2285cd2a0a2e762f36f2c2b41b7` and reran `bash scripts/research/phoenix-iree-bootgen-provenance.sh`. The collector exited 0 and wrote:
+
+`~/zero-diagnostics/phoenix-iree-bootgen-provenance-20261203-172320.log`
+
+The rerun does **not** close the remaining archive/object/linker-evidence gate. The checked-out script is 4,872 bytes and still invokes the standalone Bootgen executable with `-version` (line 110). It does not contain the newer archive/object inventory or compact final-link-reference sections (3b/3c). The log therefore repeats the earlier syntax error for `-version` and its tail does not establish that the revised collector ran. Exit code 0 reflects the collector's error-tolerant wrapper, not successful completion of every probe.
+
+Owner working tree also contains an unrelated untracked `run-phoenix-npu1-lab.sh`; it was not inspected, modified, staged or removed.
+
+**Current decision:** retain the already established IREE shared-library identity, local Bootgen symbols and Ninja dependency evidence recorded in §17. Keep exact `libiree-aie-bootgen.a` / object hashes and compact linker-argument evidence **OPEN**. Do not infer that the owner has run the newer collector. Resolve the script/repository revision discrepancy before asking for another provenance run. No hardware command, firmware action or inference occurred.
+
 ## Safety and product invariants
 
 - Do not change the kernel, amdxdna driver, firmware, boot configuration, system permissions or desktop configuration as part of this research.
