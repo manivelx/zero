@@ -841,7 +841,12 @@ mod tests {
     fn decodes_all_pinned_tct_direction_values() {
         for direction in 0..=3u32 {
             let mut bytes = header(1, 32);
-            for word in [128, 16, direction | (2 << 8) | (1 << 16), (3 << 8) | (4 << 16) | (5 << 24)] {
+            for word in [
+                128,
+                16,
+                direction | (2 << 8) | (1 << 16),
+                (3 << 8) | (4 << 16) | (5 << 24),
+            ] {
                 push_word(&mut bytes, word);
             }
             let parsed = TxnStream::parse(&bytes).expect("valid DMAChannelDir should parse");
