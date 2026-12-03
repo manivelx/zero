@@ -2,7 +2,7 @@ use std::{env, error::Error, fs, path::PathBuf, process};
 
 use zero_pdir::PdirExecutable;
 use zero_phoenix_artifact::{
-    inspect_entrypoint, plan_npu1_cu_artifact, BlockWriteCoordinateConsistency,
+    inspect_entrypoint, plan_npu1_cu_artifact, BlockWriteCoordinateConsistency, TctSyncStatus,
 };
 
 fn run() -> Result<(), Box<dyn Error>> {
@@ -85,6 +85,61 @@ fn run() -> Result<(), Box<dyn Error>> {
                 address.address_row,
                 address.in_tile_offset
             );
+        }
+
+        for sync in &run.tct_sync {
+            let direction = match sync.direction {
+                0 => "S2MM",
+                1 => "MM2S",
+                2 => "ControlMM2S",
+                3 => "TraceS2MM",
+                _ => "unknown",
+            };
+            match &sync.status {
+                TctSyncStatus::MatchedCandidate {
+                    queue_write_operation,
+                    bd_id_low_bits,
+                } => println!(
+                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} candidate=WRITE[op {}] bd-low={:#x}",
+                    sync.operation_index,
+                    sync.column,
+                    sync.row,
+                    sync.channel,
+                    queue_write_operation,
+                    bd_id_low_bits
+                ),
+                TctSyncStatus::EarlierQueuePushWithoutToken {
+                    queue_write_operation,
+                } => println!(
+                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} NO-TOKEN queue push at WRITE[op {}]",
+                    sync.operation_index,
+                    sync.column,
+                    sync.row,
+                    sync.channel,
+                    queue_write_operation
+                ),
+                TctSyncStatus::NoEarlierQueuePush => println!(
+                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} no earlier recognized queue push in this run",
+                    sync.operation_index, sync.column, sync.row, sync.channel
+                ),
+                TctSyncStatus::UnsupportedDirection => println!(
+                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} unsupported direction",
+                    sync.operation_index, sync.column, sync.row, sync.channel
+                ),
+                TctSyncStatus::UnsupportedTileRange => println!(
+                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} unsupported range={}x{}",
+                    sync.operation_index,
+                    sync.column,
+                    sync.row,
+                    sync.channel,
+                    sync.column_count,
+                    sync.row_count
+                ),
+                TctSyncStatus::TileOutsideHeaderGeometry => println!(
+                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} outside TXN geometry",
+                    sync.operation_index, sync.column, sync.row, sync.channel
+                ),
+            }
         }
     }
 
