@@ -10,6 +10,7 @@
 #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
 compile_error!("zero-amdxdna-abi currently targets the Linux x86_64 DRM ioctl ABI");
 
+pub mod aie2;
 pub mod ert;
 pub mod iree;
 pub mod uapi;
