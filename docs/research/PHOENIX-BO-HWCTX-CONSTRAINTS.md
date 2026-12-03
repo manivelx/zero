@@ -96,3 +96,25 @@ The host-only lifecycle crate may validate:
 It must not claim that these checks allocate memory, pin/map the heap, reserve AIE columns, configure a CU, load the PDI, or prove firmware acceptance.
 
 **Hardware gate:** no `CREATE_BO`, mmap, `CREATE_HWCTX`, `CONFIG_HWCTX`, firmware CU configuration or `EXEC_CMD` operation has been performed as part of this research. Any next live test must be explicitly scoped and approved separately.
+
+## 6. PDI-to-CU firmware address encoding
+
+Pinned Linux v6.18.66 sources:
+
+- [UAPI CU config entry](https://github.com/gregkh/linux/blob/v6.18.66/include/uapi/drm/amdxdna_accel.h)
+- [AIE2 CU config message and encoder](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_message.c)
+- [AIE2 firmware request fields](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_msg_priv.h)
+
+The userspace CU config entry contains a DEV BO handle, an 8-bit function index, and three reserved zero bytes. The kernel:
+
+1. Looks up the supplied BO handle.
+2. Requires the BO type to be `AMDXDNA_BO_DEV`.
+3. Reads its device address.
+4. Shifts the address right by `dev_mem_buf_shift` (15 on NPU1).
+5. Places the shifted value in firmware bits 0–16.
+6. Places the function index in bits 17–24.
+7. Sends a fixed AIE2 `config_cu_req` containing the CU count and up to 32 encoded entries.
+
+Thus the PDI address is represented in 32 KiB units, not as a raw byte address. The 32 KiB DEV BO allocation alignment is essential: silently shifting an unaligned address would lose low bits. The source also caps one CU configuration request at 32 entries. The outer UAPI config structure is variable-length and its kernel-side input buffer is limited to one page.
+
+ZERO's new host-only `zero_amdxdna_abi::aie2` module mirrors only this source-backed word encoding and rejects misaligned addresses, values that do not fit the 17-bit address field, empty CU lists, and lists longer than 32. It does not look up BO handles, configure a context, or contact firmware. The PDI bytes' semantic validity and firmware acceptance remain separate proof obligations.
