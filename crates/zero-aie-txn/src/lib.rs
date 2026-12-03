@@ -111,7 +111,11 @@ pub struct TxnHeader {
 pub enum TxnOperation<'a> {
     /// Source-defined 24-byte WRITE32 record. `op_header` preserves the
     /// XAie opcode/column/row bytes exactly; the high alignment byte is zero.
-    Write { op_header: u32, address: u64, value: u32 },
+    Write {
+        op_header: u32,
+        address: u64,
+        value: u32,
+    },
     /// BLOCKWRITE payload is retained verbatim; tile/address semantics are not inferred.
     /// `op_header` preserves the XAie opcode/column/row bytes exactly.
     BlockWrite {
@@ -122,7 +126,12 @@ pub enum TxnOperation<'a> {
     },
     /// Source-defined 28-byte MASKWRITE32 record. `op_header` preserves the
     /// XAie opcode/column/row bytes exactly; the high alignment byte is zero.
-    MaskWrite { op_header: u32, address: u64, value: u32, mask: u32 },
+    MaskWrite {
+        op_header: u32,
+        address: u64,
+        value: u32,
+        mask: u32,
+    },
     /// Packed TCT fields are retained raw pending an independently sourced semantic decoder.
     Tct { coordinates: u32, route: u32 },
     /// DDR patch action and arguments are retained; firmware effects are not interpreted.
