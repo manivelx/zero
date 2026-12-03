@@ -4,7 +4,7 @@ use std::os::fd::RawFd;
 use std::os::raw::{c_int, c_ulong};
 
 use zero_amdxdna_abi::uapi::{
-    AieMetadata, GetInfo, DRM_IOCTL_AMDXDNA_GET_INFO, DRM_AMDXDNA_QUERY_AIE_METADATA,
+    AieMetadata, GetInfo, DRM_AMDXDNA_QUERY_AIE_METADATA, DRM_IOCTL_AMDXDNA_GET_INFO,
 };
 
 #[cfg(not(target_arch = "x86_64"))]

@@ -32,10 +32,7 @@ const IOC_READ_WRITE: u64 = 3;
 const DRM_IOCTL_TYPE: u64 = b'd' as u64;
 
 const fn drm_iowr(command: u32, size: usize) -> u64 {
-    (IOC_READ_WRITE << 30)
-        | ((size as u64) << 16)
-        | (DRM_IOCTL_TYPE << 8)
-        | command as u64
+    (IOC_READ_WRITE << 30) | ((size as u64) << 16) | (DRM_IOCTL_TYPE << 8) | command as u64
 }
 
 #[repr(C)]
@@ -181,22 +178,36 @@ pub struct AieMetadata {
     pub shim: AieTileMetadata,
 }
 
-pub const DRM_IOCTL_AMDXDNA_CREATE_HWCTX: u64 =
-    drm_iowr(DRM_COMMAND_BASE + DRM_AMDXDNA_CREATE_HWCTX, size_of::<CreateHwctx>());
-pub const DRM_IOCTL_AMDXDNA_DESTROY_HWCTX: u64 =
-    drm_iowr(DRM_COMMAND_BASE + DRM_AMDXDNA_DESTROY_HWCTX, size_of::<DestroyHwctx>());
-pub const DRM_IOCTL_AMDXDNA_CONFIG_HWCTX: u64 =
-    drm_iowr(DRM_COMMAND_BASE + DRM_AMDXDNA_CONFIG_HWCTX, size_of::<ConfigHwctx>());
-pub const DRM_IOCTL_AMDXDNA_CREATE_BO: u64 =
-    drm_iowr(DRM_COMMAND_BASE + DRM_AMDXDNA_CREATE_BO, size_of::<CreateBo>());
-pub const DRM_IOCTL_AMDXDNA_GET_BO_INFO: u64 =
-    drm_iowr(DRM_COMMAND_BASE + DRM_AMDXDNA_GET_BO_INFO, size_of::<GetBoInfo>());
+pub const DRM_IOCTL_AMDXDNA_CREATE_HWCTX: u64 = drm_iowr(
+    DRM_COMMAND_BASE + DRM_AMDXDNA_CREATE_HWCTX,
+    size_of::<CreateHwctx>(),
+);
+pub const DRM_IOCTL_AMDXDNA_DESTROY_HWCTX: u64 = drm_iowr(
+    DRM_COMMAND_BASE + DRM_AMDXDNA_DESTROY_HWCTX,
+    size_of::<DestroyHwctx>(),
+);
+pub const DRM_IOCTL_AMDXDNA_CONFIG_HWCTX: u64 = drm_iowr(
+    DRM_COMMAND_BASE + DRM_AMDXDNA_CONFIG_HWCTX,
+    size_of::<ConfigHwctx>(),
+);
+pub const DRM_IOCTL_AMDXDNA_CREATE_BO: u64 = drm_iowr(
+    DRM_COMMAND_BASE + DRM_AMDXDNA_CREATE_BO,
+    size_of::<CreateBo>(),
+);
+pub const DRM_IOCTL_AMDXDNA_GET_BO_INFO: u64 = drm_iowr(
+    DRM_COMMAND_BASE + DRM_AMDXDNA_GET_BO_INFO,
+    size_of::<GetBoInfo>(),
+);
 pub const DRM_IOCTL_AMDXDNA_SYNC_BO: u64 =
     drm_iowr(DRM_COMMAND_BASE + DRM_AMDXDNA_SYNC_BO, size_of::<SyncBo>());
-pub const DRM_IOCTL_AMDXDNA_EXEC_CMD: u64 =
-    drm_iowr(DRM_COMMAND_BASE + DRM_AMDXDNA_EXEC_CMD, size_of::<ExecCmd>());
-pub const DRM_IOCTL_AMDXDNA_GET_INFO: u64 =
-    drm_iowr(DRM_COMMAND_BASE + DRM_AMDXDNA_GET_INFO, size_of::<GetInfo>());
+pub const DRM_IOCTL_AMDXDNA_EXEC_CMD: u64 = drm_iowr(
+    DRM_COMMAND_BASE + DRM_AMDXDNA_EXEC_CMD,
+    size_of::<ExecCmd>(),
+);
+pub const DRM_IOCTL_AMDXDNA_GET_INFO: u64 = drm_iowr(
+    DRM_COMMAND_BASE + DRM_AMDXDNA_GET_INFO,
+    size_of::<GetInfo>(),
+);
 
 // Compile-time guards against accidental layout drift on the supported ABI.
 const _: [(); 24] = [(); size_of::<QosInfo>()];
