@@ -147,9 +147,11 @@ Source-defined facts:
 
 The pinned AMD-XDNA executable loader in `runtime/src/iree-amd-aie/driver/amdxdna/executable.cc` verifies the FlatBuffer, checks the entry-point/runlist counts and indices, and obtains each instruction run from `asm_instr_runlists`. This confirms that the schema is the correct source-level extraction target for the transaction words consumed by the NPU1 runtime.
 
-**Extraction boundary:** this source trace does not yet locate or parse the PDIR FlatBuffer bytes inside the owner's actual VMFB or compiler dump. Do not assume the VMFB is itself a PDIR file or that the output filename has a particular extension. The owner evidence bundle must include the complete `dumped-executables` directory, VMFB and generated PDI outputs. Once those bytes are available, implement or use a bounded host-only PDIR extractor and verify the FlatBuffer identifier, table indices, runlist dimensions, word count and hash before passing any runlist to `zero-aie-txn`.
+**Owner-artifact verification (2026-12-03):** the uploaded `phoenix_matmul.vmfb` is a ZIP container, not a raw PDIR FlatBuffer. Its member `matmul_64x64_64xbf16__dispatch_0_amdaie_pdi_fb.fb` is 45,112 bytes and has the `PDIR` identifier. A bounded host-only FlatBuffer walk found one entry point, one PDI, and one instruction runlist. The runlist contains 376 u32 words (1,504 bytes), and it matches the complete compiler-generated `.npu_inst.txt` word-for-word.
 
-No runtime executable, NPU device, ioctl or hardware command is needed for this extraction. No firmware acceptance or inference is implied.
+The PDIR's embedded PDI is 43,216 bytes and matches the separate `design.pdi` file byte-for-byte. Its SHA-256 is `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`. The VMFB SHA-256 is `5eddb8693df522ec77217af3b2128db0fb1c53a856ddae578b8e1fa393a51d31`; the compiler instruction text SHA-256 is `0a6cc487e1300dea8eaab8188b5a38d9118a72e9e6681083288bc05449efa35e`.
+
+This is package-integrity and source/runlist consistency evidence only. It does not prove that the NPU firmware accepts the PDI or transaction, and no runtime executable, NPU device, ioctl or hardware command was used.
 
 ### 5.1 Exact compiler intermediate for the runlist
 
