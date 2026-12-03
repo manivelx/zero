@@ -21,13 +21,13 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
 | Write compaction | 540 WRITE64 and 300 MASK_WRITE64 conversions account for −840 words |
 | NOP growth | 35 additional NOP commands / +67 words; consistent with auto_align, but per-command cause not yet checked |
-| Compiler/standalone binary hashes | Three IREE compiler executable hashes and separate standalone Bootgen hash recorded in cross-compilation report §15 |
-| Bootgen source worktree | Pinned HEAD but dirty; tracked diff hash recorded; current diff semantic review pending |
+| Compiler/standalone binary hashes | IREE compiler executable and shared-library hashes recorded; standalone Bootgen hash recorded separately |
+| Bootgen source worktree | Pinned HEAD but dirty; four-file diff read and classified; four zero-byte lock-file origins remain unknown |
 
 ## Open gates
 
-1. Inspect the current Bootgen submodule diff (four modified tracked files) and establish the origin of its four zero-byte `.lock` files.
-2. Hash the exact `libIREECompiler.so` resolved by the build-tree compiler; inspect its Bootgen symbols and recover link/archive/object provenance. The standalone Bootgen binary is a separate build and is not the embedded implementation.
+1. Hash the exact Bootgen static archive and relevant object files in the IREE build tree; retain compact exact linker-argument evidence.
+2. Establish the origin of the four zero-byte `.lock` files; do not delete them blindly.
 3. Verify each added NOP against the alignment requirement of its following command.
 4. Replay the pinned Bootgen path and compare the generated CDO output byte-for-byte; then verify command parameters and ordering for semantic equivalence.
 5. Continue Rust-only Phoenix format/compiler research only from source-backed fixtures. No production dependency on IREE, Bootgen, Peano, Python or C/C++ is approved.
@@ -47,5 +47,6 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 - [Development checklist](development/CHECKLIST.md)
 - [Owner decisions](USER-DECISIONS.md)
 - [Phoenix CDO/PDI/Bootgen investigation](research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
+- [Phoenix IREE/Bootgen linked provenance results](research/PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md)
 - [Phoenix/NPU1 cross-compilation and binary provenance](research/PHOENIX-NPU1-CROSS-COMPILATION.md)
 - [NPU research ledger](NPU-RESEARCH.md)
