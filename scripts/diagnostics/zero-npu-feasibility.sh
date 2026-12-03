@@ -87,7 +87,9 @@ UNIT
     systemctl --user list-timers "$TIMER_NAME" --no-pager
     echo "Reports: $OUT_DIR"
     echo "The timer runs while your user systemd manager is active; no linger setting is changed."
-    return 0
+    echo "Running the first inventory now:"
+    "$bash_bin" "$SCRIPT_PATH" --once
+    return $?
   fi
   echo "ERROR: timer files were written but systemd could not enable the timer."
   echo "Inspect: $UNIT_DIR/$SERVICE_NAME and $UNIT_DIR/$TIMER_NAME"
