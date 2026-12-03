@@ -15,6 +15,13 @@ name = "zero-amdxdna-abi"
 version = "0.1.0"
 
 [[package]]
+name = "zero-amdxdna-lifecycle"
+version = "0.1.0"
+dependencies = [
+ "zero-amdxdna-abi",
+]
+
+[[package]]
 name = "zero-npu-contract"
 version = "0.1.0"
 

@@ -1,0 +1,631 @@
+#![forbid(unsafe_code)]
+
+//! Host-only resource ownership and teardown model for the Linux amdxdna path.
+//!
+//! This is an in-memory model of dependencies observed in the pinned 6.18.66
+//! driver. It performs no file operations, ioctls, mmap calls, firmware
+//! operations or command submission. A future runtime can apply these rules
+//! around real RAII handles.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use zero_amdxdna_abi::ert::{MAX_CONFIGURED_CUS, MAX_EXEC_ARG_BO_COUNT};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ResourceId(u64);
+
+impl ResourceId {
+    pub fn get(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResourceKind {
+    DeviceSession,
+    DeviceHeap,
+    HeapMapping,
+    DeviceBuffer,
+    HardwareContext,
+    CommandBuffer,
+    ArgumentBuffer,
+    SubmittedJob,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResourceState {
+    Active,
+    Quiescing,
+    Destroyed,
+    InFlight,
+    Completed,
+    Canceled,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LifecycleError {
+    ResourceNotFound,
+    WrongResourceKind,
+    ResourceNotActive,
+    InvalidState,
+    InvalidDependencySet,
+    DuplicateDependency,
+    CrossDeviceResource,
+    IncompatibleHeapMapping,
+    DeviceHeapAlreadyExists,
+    TooManyConfiguredCus,
+    TooManyArguments,
+    JobStillInFlight,
+    ContextMustBeDestroyed,
+    HasDependents,
+    ResourceIdExhausted,
+}
+
+#[derive(Clone, Debug)]
+struct Node {
+    kind: ResourceKind,
+    state: ResourceState,
+    device: ResourceId,
+    dependencies: BTreeSet<ResourceId>,
+}
+
+#[derive(Debug)]
+pub struct ResourceLedger {
+    next_id: u64,
+    nodes: BTreeMap<ResourceId, Node>,
+}
+
+impl Default for ResourceLedger {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ResourceLedger {
+    pub fn new() -> Self {
+        Self {
+            next_id: 1,
+            nodes: BTreeMap::new(),
+        }
+    }
+
+    fn allocate_id(&mut self) -> Result<ResourceId, LifecycleError> {
+        let id = ResourceId(self.next_id);
+        self.next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or(LifecycleError::ResourceIdExhausted)?;
+        Ok(id)
+    }
+
+    fn node(&self, id: ResourceId) -> Result<&Node, LifecycleError> {
+        self.nodes.get(&id).ok_or(LifecycleError::ResourceNotFound)
+    }
+
+    fn require_kind(
+        &self,
+        id: ResourceId,
+        expected: ResourceKind,
+    ) -> Result<&Node, LifecycleError> {
+        let node = self.node(id)?;
+        if node.kind != expected {
+            return Err(LifecycleError::WrongResourceKind);
+        }
+        Ok(node)
+    }
+
+    fn require_active(
+        &self,
+        id: ResourceId,
+        expected: ResourceKind,
+    ) -> Result<&Node, LifecycleError> {
+        let node = self.require_kind(id, expected)?;
+        if node.state != ResourceState::Active {
+            return Err(LifecycleError::ResourceNotActive);
+        }
+        Ok(node)
+    }
+
+    fn insert_child(
+        &mut self,
+        kind: ResourceKind,
+        state: ResourceState,
+        device: ResourceId,
+        dependencies: impl IntoIterator<Item = ResourceId>,
+    ) -> Result<ResourceId, LifecycleError> {
+        let dependencies: BTreeSet<_> = dependencies.into_iter().collect();
+        if dependencies.is_empty() {
+            return Err(LifecycleError::InvalidDependencySet);
+        }
+        for dependency in &dependencies {
+            let parent = self.node(*dependency)?;
+            if parent.device != device {
+                return Err(LifecycleError::CrossDeviceResource);
+            }
+            if parent.state != ResourceState::Active {
+                return Err(LifecycleError::ResourceNotActive);
+            }
+        }
+
+        let id = self.allocate_id()?;
+        self.nodes.insert(
+            id,
+            Node {
+                kind,
+                state,
+                device,
+                dependencies,
+            },
+        );
+        Ok(id)
+    }
+
+    pub fn open_device_session(&mut self) -> Result<ResourceId, LifecycleError> {
+        let id = self.allocate_id()?;
+        self.nodes.insert(
+            id,
+            Node {
+                kind: ResourceKind::DeviceSession,
+                state: ResourceState::Active,
+                device: id,
+                dependencies: BTreeSet::new(),
+            },
+        );
+        Ok(id)
+    }
+
+    pub fn create_device_heap(
+        &mut self,
+        device: ResourceId,
+    ) -> Result<ResourceId, LifecycleError> {
+        self.require_active(device, ResourceKind::DeviceSession)?;
+        if self.nodes.values().any(|node| {
+            node.kind == ResourceKind::DeviceHeap && node.device == device
+        }) {
+            return Err(LifecycleError::DeviceHeapAlreadyExists);
+        }
+        self.insert_child(
+            ResourceKind::DeviceHeap,
+            ResourceState::Active,
+            device,
+            [device],
+        )
+    }
+
+    pub fn map_device_heap(
+        &mut self,
+        heap: ResourceId,
+    ) -> Result<ResourceId, LifecycleError> {
+        let device = self.require_active(heap, ResourceKind::DeviceHeap)?.device;
+        self.insert_child(
+            ResourceKind::HeapMapping,
+            ResourceState::Active,
+            device,
+            [heap],
+        )
+    }
+
+    pub fn create_device_buffer(
+        &mut self,
+        mapping: ResourceId,
+    ) -> Result<ResourceId, LifecycleError> {
+        let device = self.require_active(mapping, ResourceKind::HeapMapping)?.device;
+        self.insert_child(
+            ResourceKind::DeviceBuffer,
+            ResourceState::Active,
+            device,
+            [mapping],
+        )
+    }
+
+    pub fn create_hardware_context(
+        &mut self,
+        mapping: ResourceId,
+    ) -> Result<ResourceId, LifecycleError> {
+        let device = self.require_active(mapping, ResourceKind::HeapMapping)?.device;
+        self.insert_child(
+            ResourceKind::HardwareContext,
+            ResourceState::Active,
+            device,
+            [mapping],
+        )
+    }
+
+    /// Retain a DEV BO referenced by one configured CU's PDI entry.
+    pub fn attach_cu_pdi(
+        &mut self,
+        context: ResourceId,
+        pdi_buffer: ResourceId,
+    ) -> Result<(), LifecycleError> {
+        let (device, mapping, current_cus, already_attached) = {
+            let ctx = self.require_active(context, ResourceKind::HardwareContext)?;
+            let mapping = ctx
+                .dependencies
+                .iter()
+                .find(|id| {
+                    self.nodes
+                        .get(*id)
+                        .map_or(false, |node| node.kind == ResourceKind::HeapMapping)
+                })
+                .copied()
+                .ok_or(LifecycleError::InvalidDependencySet)?;
+            let current_cus = ctx
+                .dependencies
+                .iter()
+                .filter(|id| {
+                    self.nodes
+                        .get(*id)
+                        .map_or(false, |node| node.kind == ResourceKind::DeviceBuffer)
+                })
+                .count();
+            (
+                ctx.device,
+                mapping,
+                current_cus,
+                ctx.dependencies.contains(&pdi_buffer),
+            )
+        };
+
+        let pdi = self.require_active(pdi_buffer, ResourceKind::DeviceBuffer)?;
+        if pdi.device != device {
+            return Err(LifecycleError::CrossDeviceResource);
+        }
+        if !pdi.dependencies.contains(&mapping) {
+            return Err(LifecycleError::IncompatibleHeapMapping);
+        }
+        if already_attached {
+            return Err(LifecycleError::DuplicateDependency);
+        }
+        if current_cus >= MAX_CONFIGURED_CUS as usize {
+            return Err(LifecycleError::TooManyConfiguredCus);
+        }
+
+        self.nodes
+            .get_mut(&context)
+            .ok_or(LifecycleError::ResourceNotFound)?
+            .dependencies
+            .insert(pdi_buffer);
+        Ok(())
+    }
+
+    pub fn create_command_buffer(
+        &mut self,
+        device: ResourceId,
+    ) -> Result<ResourceId, LifecycleError> {
+        self.require_active(device, ResourceKind::DeviceSession)?;
+        self.insert_child(
+            ResourceKind::CommandBuffer,
+            ResourceState::Active,
+            device,
+            [device],
+        )
+    }
+
+    /// Model a SHMEM argument BO. Device-backed arguments use DeviceBuffer.
+    pub fn create_argument_buffer(
+        &mut self,
+        device: ResourceId,
+    ) -> Result<ResourceId, LifecycleError> {
+        self.require_active(device, ResourceKind::DeviceSession)?;
+        self.insert_child(
+            ResourceKind::ArgumentBuffer,
+            ResourceState::Active,
+            device,
+            [device],
+        )
+    }
+
+    /// Create one job lease retaining its context, command BO and argument BOs.
+    pub fn submit_job(
+        &mut self,
+        context: ResourceId,
+        command: ResourceId,
+        arguments: &[ResourceId],
+    ) -> Result<ResourceId, LifecycleError> {
+        if arguments.len() > MAX_EXEC_ARG_BO_COUNT as usize {
+            return Err(LifecycleError::TooManyArguments);
+        }
+        let device = self
+            .require_active(context, ResourceKind::HardwareContext)?
+            .device;
+        let command_node = self.require_active(command, ResourceKind::CommandBuffer)?;
+        if command_node.device != device {
+            return Err(LifecycleError::CrossDeviceResource);
+        }
+
+        let mut dependencies = vec![context, command];
+        for argument in arguments {
+            let node = self.node(*argument)?;
+            if node.device != device {
+                return Err(LifecycleError::CrossDeviceResource);
+            }
+            if node.state != ResourceState::Active {
+                return Err(LifecycleError::ResourceNotActive);
+            }
+            if !matches!(
+                node.kind,
+                ResourceKind::DeviceBuffer | ResourceKind::ArgumentBuffer
+            ) {
+                return Err(LifecycleError::WrongResourceKind);
+            }
+            dependencies.push(*argument);
+        }
+
+        self.insert_child(
+            ResourceKind::SubmittedJob,
+            ResourceState::InFlight,
+            device,
+            dependencies,
+        )
+    }
+
+    pub fn complete_job(&mut self, job: ResourceId) -> Result<(), LifecycleError> {
+        let node = self
+            .nodes
+            .get_mut(&job)
+            .ok_or(LifecycleError::ResourceNotFound)?;
+        if node.kind != ResourceKind::SubmittedJob {
+            return Err(LifecycleError::WrongResourceKind);
+        }
+        if node.state != ResourceState::InFlight {
+            return Err(LifecycleError::InvalidState);
+        }
+        node.state = ResourceState::Completed;
+        Ok(())
+    }
+
+    /// Stop new submissions before invoking the driver's context-destroy path.
+    pub fn begin_context_teardown(
+        &mut self,
+        context: ResourceId,
+    ) -> Result<(), LifecycleError> {
+        let node = self
+            .nodes
+            .get_mut(&context)
+            .ok_or(LifecycleError::ResourceNotFound)?;
+        if node.kind != ResourceKind::HardwareContext {
+            return Err(LifecycleError::WrongResourceKind);
+        }
+        if node.state != ResourceState::Active {
+            return Err(LifecycleError::InvalidState);
+        }
+        node.state = ResourceState::Quiescing;
+        Ok(())
+    }
+
+    /// Call only after DESTROY_HWCTX returns successfully. The pinned driver
+    /// drains/cancels submitted jobs before the ioctl completes.
+    pub fn confirm_context_teardown(
+        &mut self,
+        context: ResourceId,
+    ) -> Result<(), LifecycleError> {
+        let node = self.require_kind(context, ResourceKind::HardwareContext)?;
+        if node.state != ResourceState::Quiescing {
+            return Err(LifecycleError::InvalidState);
+        }
+
+        for node in self.nodes.values_mut() {
+            if node.kind == ResourceKind::SubmittedJob
+                && node.dependencies.contains(&context)
+                && node.state == ResourceState::InFlight
+            {
+                node.state = ResourceState::Canceled;
+            }
+        }
+
+        self.nodes
+            .get_mut(&context)
+            .ok_or(LifecycleError::ResourceNotFound)?
+            .state = ResourceState::Destroyed;
+        Ok(())
+    }
+
+    pub fn state(&self, id: ResourceId) -> Result<ResourceState, LifecycleError> {
+        Ok(self.node(id)?.state)
+    }
+
+    pub fn resource_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// Release only after every dependent lease has been released.
+    pub fn release(&mut self, id: ResourceId) -> Result<(), LifecycleError> {
+        let node = self.node(id)?;
+        if node.kind == ResourceKind::HardwareContext
+            && node.state != ResourceState::Destroyed
+        {
+            return Err(LifecycleError::ContextMustBeDestroyed);
+        }
+        if node.kind == ResourceKind::SubmittedJob && node.state == ResourceState::InFlight {
+            return Err(LifecycleError::JobStillInFlight);
+        }
+        if self
+            .nodes
+            .values()
+            .any(|child| child.dependencies.contains(&id))
+        {
+            return Err(LifecycleError::HasDependents);
+        }
+        self.nodes.remove(&id);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture {
+        ledger: ResourceLedger,
+        device: ResourceId,
+        heap: ResourceId,
+        mapping: ResourceId,
+        pdi: ResourceId,
+        context: ResourceId,
+        command: ResourceId,
+        argument: ResourceId,
+    }
+
+    fn fixture() -> Fixture {
+        let mut ledger = ResourceLedger::new();
+        let device = ledger.open_device_session().unwrap();
+        let heap = ledger.create_device_heap(device).unwrap();
+        let mapping = ledger.map_device_heap(heap).unwrap();
+        let pdi = ledger.create_device_buffer(mapping).unwrap();
+        let context = ledger.create_hardware_context(mapping).unwrap();
+        ledger.attach_cu_pdi(context, pdi).unwrap();
+        let command = ledger.create_command_buffer(device).unwrap();
+        let argument = ledger.create_argument_buffer(device).unwrap();
+        Fixture {
+            ledger,
+            device,
+            heap,
+            mapping,
+            pdi,
+            context,
+            command,
+            argument,
+        }
+    }
+
+    #[test]
+    fn successful_job_and_reverse_teardown_order() {
+        let mut f = fixture();
+        let job = f
+            .ledger
+            .submit_job(f.context, f.command, &[f.pdi, f.argument])
+            .unwrap();
+
+        assert_eq!(f.ledger.release(f.command), Err(LifecycleError::HasDependents));
+        assert_eq!(f.ledger.release(f.argument), Err(LifecycleError::HasDependents));
+        assert_eq!(f.ledger.release(f.pdi), Err(LifecycleError::HasDependents));
+        assert_eq!(f.ledger.release(f.mapping), Err(LifecycleError::HasDependents));
+
+        f.ledger.complete_job(job).unwrap();
+        f.ledger.release(job).unwrap();
+        f.ledger.begin_context_teardown(f.context).unwrap();
+        f.ledger.confirm_context_teardown(f.context).unwrap();
+        f.ledger.release(f.context).unwrap();
+        f.ledger.release(f.pdi).unwrap();
+        f.ledger.release(f.argument).unwrap();
+        f.ledger.release(f.command).unwrap();
+        f.ledger.release(f.mapping).unwrap();
+        f.ledger.release(f.heap).unwrap();
+        f.ledger.release(f.device).unwrap();
+        assert_eq!(f.ledger.resource_count(), 0);
+    }
+
+    #[test]
+    fn context_teardown_cancels_inflight_jobs_and_blocks_new_submissions() {
+        let mut f = fixture();
+        let job = f
+            .ledger
+            .submit_job(f.context, f.command, &[f.argument])
+            .unwrap();
+        f.ledger.begin_context_teardown(f.context).unwrap();
+
+        assert_eq!(
+            f.ledger.submit_job(f.context, f.command, &[]),
+            Err(LifecycleError::ResourceNotActive)
+        );
+        assert_eq!(
+            f.ledger.release(f.context),
+            Err(LifecycleError::ContextMustBeDestroyed)
+        );
+
+        f.ledger.confirm_context_teardown(f.context).unwrap();
+        assert_eq!(f.ledger.state(job), Ok(ResourceState::Canceled));
+        f.ledger.release(job).unwrap();
+        f.ledger.release(f.context).unwrap();
+    }
+
+    #[test]
+    fn in_flight_job_cannot_be_released() {
+        let mut f = fixture();
+        let job = f
+            .ledger
+            .submit_job(f.context, f.command, &[f.argument])
+            .unwrap();
+        assert_eq!(
+            f.ledger.release(job),
+            Err(LifecycleError::JobStillInFlight)
+        );
+    }
+
+    #[test]
+    fn heap_mapping_and_pdi_cannot_be_released_while_context_uses_them() {
+        let mut f = fixture();
+        assert_eq!(f.ledger.release(f.pdi), Err(LifecycleError::HasDependents));
+        assert_eq!(f.ledger.release(f.mapping), Err(LifecycleError::HasDependents));
+        assert_eq!(f.ledger.release(f.heap), Err(LifecycleError::HasDependents));
+    }
+
+    #[test]
+    fn one_device_heap_is_allowed_per_drm_client() {
+        let mut f = fixture();
+        assert_eq!(
+            f.ledger.create_device_heap(f.device),
+            Err(LifecycleError::DeviceHeapAlreadyExists)
+        );
+    }
+
+    #[test]
+    fn rejects_cross_device_job_resources() {
+        let mut f = fixture();
+        let other_device = f.ledger.open_device_session().unwrap();
+        let other_command = f.ledger.create_command_buffer(other_device).unwrap();
+        assert_eq!(
+            f.ledger.submit_job(f.context, other_command, &[]),
+            Err(LifecycleError::CrossDeviceResource)
+        );
+    }
+
+    #[test]
+    fn enforces_argument_bo_count_limit() {
+        let mut f = fixture();
+        let too_many = vec![f.argument; MAX_EXEC_ARG_BO_COUNT as usize + 1];
+        assert_eq!(
+            f.ledger.submit_job(f.context, f.command, &too_many),
+            Err(LifecycleError::TooManyArguments)
+        );
+    }
+
+    #[test]
+    fn enforces_maximum_configured_cu_count() {
+        let mut f = fixture();
+        for _ in 1..MAX_CONFIGURED_CUS {
+            let buffer = f.ledger.create_device_buffer(f.mapping).unwrap();
+            f.ledger.attach_cu_pdi(f.context, buffer).unwrap();
+        }
+        let extra = f.ledger.create_device_buffer(f.mapping).unwrap();
+        assert_eq!(
+            f.ledger.attach_cu_pdi(f.context, extra),
+            Err(LifecycleError::TooManyConfiguredCus)
+        );
+    }
+
+    #[test]
+    fn rejects_wrong_resource_kinds() {
+        let mut ledger = ResourceLedger::new();
+        let device = ledger.open_device_session().unwrap();
+        assert_eq!(
+            ledger.map_device_heap(device),
+            Err(LifecycleError::WrongResourceKind)
+        );
+    }
+
+    #[test]
+    fn completed_jobs_remain_completed_after_context_teardown() {
+        let mut f = fixture();
+        let job = f
+            .ledger
+            .submit_job(f.context, f.command, &[f.argument])
+            .unwrap();
+        f.ledger.complete_job(job).unwrap();
+        f.ledger.begin_context_teardown(f.context).unwrap();
+        f.ledger.confirm_context_teardown(f.context).unwrap();
+        assert_eq!(f.ledger.state(job), Ok(ResourceState::Completed));
+        f.ledger.release(job).unwrap();
+        f.ledger.release(f.context).unwrap();
+    }
+}
