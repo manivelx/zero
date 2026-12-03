@@ -22,7 +22,7 @@ Owns lifecycle, typed command/event contracts, skill registry, authorization, co
 
 ### NPU Worker (Rust)
 
-Owns NPU runtime initialization, device identity checks, model/artifact loading, buffer management, dispatch, completion handling, profiling and inference errors. It communicates with ZERO Core over a versioned, permission-restricted Unix-domain socket using typed messages.
+Owns NPU runtime initialization, device identity checks, model/artifact loading, buffer management, dispatch, completion handling, profiling and inference errors. It communicates with ZERO Core through a versioned, permission-restricted IPC transport contract using typed messages. The current Linux adapter uses Unix-domain sockets; a future Windows adapter will supply an appropriate Windows transport without changing the message contract.
 
 The worker has no API for selecting CPU/GPU providers. If the NPU is unavailable or dispatch fails, it returns a structured error and no inference result.
 
