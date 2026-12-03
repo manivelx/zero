@@ -30,6 +30,8 @@ pub struct DeviceHeapPlan {
     pub device_buffer_alignment_bytes: u64,
     pub internal_command_buffer_count: usize,
     pub internal_command_buffer_size_bytes: u64,
+    /// Alignment-quantized capacity budget, not a reserved allocation.
+    pub internal_command_buffer_alignment_budget_bytes: u64,
 }
 
 /// Pure host-side DEV BO size plan. Its address alignment is enforced by the
@@ -64,6 +66,9 @@ pub fn plan_device_heap(requested_size_bytes: u64) -> Result<DeviceHeapPlan, Lif
         device_buffer_alignment_bytes: PHOENIX_DEVICE_BUFFER_ALIGNMENT_BYTES,
         internal_command_buffer_count: PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_COUNT,
         internal_command_buffer_size_bytes: PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_SIZE_BYTES,
+        internal_command_buffer_alignment_budget_bytes:
+            PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_COUNT as u64
+                * PHOENIX_DEVICE_BUFFER_ALIGNMENT_BYTES,
     })
 }
 
@@ -737,6 +742,7 @@ mod tests {
         assert_eq!(plan.device_buffer_alignment_bytes, 32 * 1024);
         assert_eq!(plan.internal_command_buffer_count, 4);
         assert_eq!(plan.internal_command_buffer_size_bytes, 4 * 1024);
+        assert_eq!(plan.internal_command_buffer_alignment_budget_bytes, 4 * 32 * 1024);
         assert_eq!(
             plan_device_heap(PHOENIX_DEVICE_MEMORY_SIZE_BYTES + 1),
             Err(LifecycleError::InvalidDeviceHeapSize)
