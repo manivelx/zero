@@ -39,7 +39,7 @@ It creates only these files under `~/.config/systemd/user/`:
 - `zero-npu-diagnostics.service`
 - `zero-npu-diagnostics.timer`
 
-The timer runs weekly, with a 15-minute randomized delay and persistent catch-up. It runs while the user systemd manager is active. The command does not enable lingering or change system services. Reports continue to be written outside the Git repository.
+The timer runs weekly, with a 15-minute randomized delay and persistent catch-up. Installation also runs the first inventory immediately. It runs while the user systemd manager is active. The command does not enable lingering or change system services. Reports continue to be written outside the Git repository.
 
 To remove the timer:
 
