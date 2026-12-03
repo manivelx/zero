@@ -76,20 +76,20 @@ pub fn parse_iree_npu1_start_cu_packet(
     }
 
     let payload_offset = START_CU_HEADER_AND_MASK_BYTES;
-    let kernel_opcode = read_u64(command_bo, payload_offset)
-        .ok_or(IreeNpu1StartCuError::TruncatedField)?;
+    let kernel_opcode =
+        read_u64(command_bo, payload_offset).ok_or(IreeNpu1StartCuError::TruncatedField)?;
     if kernel_opcode != IREE_NPU1_EXEC_BUFFER_KERNEL_OP_TXN {
         return Err(IreeNpu1StartCuError::WrongKernelOpcode);
     }
 
-    let control_code_address = read_u64(command_bo, payload_offset + 8)
-        .ok_or(IreeNpu1StartCuError::TruncatedField)?;
+    let control_code_address =
+        read_u64(command_bo, payload_offset + 8).ok_or(IreeNpu1StartCuError::TruncatedField)?;
     if control_code_address == 0 {
         return Err(IreeNpu1StartCuError::ZeroControlCodeAddress);
     }
 
-    let control_code_size_words = read_u32(command_bo, payload_offset + 16)
-        .ok_or(IreeNpu1StartCuError::TruncatedField)?;
+    let control_code_size_words =
+        read_u32(command_bo, payload_offset + 16).ok_or(IreeNpu1StartCuError::TruncatedField)?;
     if control_code_size_words == 0 {
         return Err(IreeNpu1StartCuError::ZeroControlCodeSize);
     }
@@ -97,8 +97,7 @@ pub fn parse_iree_npu1_start_cu_packet(
         .checked_mul(4)
         .ok_or(IreeNpu1StartCuError::ControlCodeRangeOverflow)?;
 
-    let binding_address_count =
-        1 + (payload_words - IREE_START_CU_FIXED_WORDS_BEFORE_BINDINGS) / 2;
+    let binding_address_count = 1 + (payload_words - IREE_START_CU_FIXED_WORDS_BEFORE_BINDINGS) / 2;
 
     Ok(IreeNpu1StartCuInfo {
         cu_index: base.cu_index,
@@ -154,7 +153,7 @@ fn read_u64(bytes: &[u8], offset: usize) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ert::{ERT_CMD_STATE_NEW, ERT_START_CU_OPCODE, CMD_COUNT_SHIFT, CMD_OPCODE_SHIFT};
+    use crate::ert::{CMD_COUNT_SHIFT, CMD_OPCODE_SHIFT, ERT_CMD_STATE_NEW, ERT_START_CU_OPCODE};
 
     fn packet_with_payload_words(payload_words: usize) -> Vec<u8> {
         let count_words = 1 + payload_words; // mandatory CU mask + payload
