@@ -11,6 +11,8 @@ Pinned Linux v6.18.66 source:
 - [NPU1 device profile](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/npu1_regs.c)
 - [AIE2 device-memory definitions](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_pci.h)
 - [AIE2 context placement](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_ctx.c)
+- [AIE2 metadata-to-total-column setup](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_pci.c)
+- [XRS column solver interface](https://github.com/gregkh/linux/blob/v6.18.66/drivers/accel/amdxdna/aie2_solver.h)
 
 The NPU1 profile declares:
 
@@ -28,7 +30,7 @@ The live GET_INFO response reports 5 columns and 4 core rows. The driver compute
 
 `num_col = num_tiles / core.row_count`
 
-For the current `npu1_4col` artifact, 16 tiles produce 4 columns. With 5 total columns, `first_col = 1`, and no column-width alignment, the source placement calculation produces one normal 4-column placement beginning at column 1. This is consistent with the artifact's four-column target and the physical 5-column array; the fifth reported column must not be mistaken for a fifth normal compute column.
+For the current `npu1_4col` artifact, 16 tiles produce 4 columns. With 5 total columns, `first_col = 1`, and no column-width alignment, the source placement calculation produces one normal 4-column placement beginning at column 1. This is consistent with the artifact's four-column target: the driver starts normal placement at column 1, while column 0 is outside the normal placement range. The physical metadata still reports all 5 columns; the distinction comes from the driver's placement policy, not from subtracting a column from the GET_INFO result.
 
 The driver has a special case for a full-width request that resets the starting column to zero when `end == 0`. ZERO should continue using the known four-column artifact geometry; it must not infer that a five-column artifact or a full-width placement is interchangeable.
 
@@ -88,7 +90,7 @@ The host-only lifecycle crate may validate:
 - Heap request is non-zero and no larger than 64 MiB.
 - Page-rounded heap and BO sizes do not overflow or exceed capacity.
 - DEV BO offsets satisfy 32 KiB alignment.
-- Heap planning reserves capacity for four 4 KiB driver-internal context command buffers.
+- Heap planning reports the four 4 KiB driver-internal context command buffers and their 32 KiB placement alignment, so callers can budget for them.
 - The 16-tile / four-column artifact geometry is the selected NPU1 profile.
 
 It must not claim that these checks allocate memory, pin/map the heap, reserve AIE columns, configure a CU, load the PDI, or prove firmware acceptance.
