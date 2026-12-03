@@ -40,7 +40,7 @@ The plan prioritizes proof over feature count. ZERO must not claim NPU support, 
 - The future Windows port must reuse the shared core and implement the same contracts. Do not promise that the Phoenix NPU is usable on Windows until its Windows driver/runtime path is independently validated.
 - AMD Phoenix XDNA1 is the only active NPU backend. Other NPU vendors/generations are future work.
 
-### 2.3 Host and safety protection
+### 2.4 Host and safety protection
 
 - Target hardware: Ryzen 7 8700F, XDNA1/NPU1, PCI ID `1022:1502`, expected BDF `0000:14:00.1`, CachyOS, in-tree `amdxdna`.
 - Preserve the existing kernel, `amdxdna` driver, firmware, bootloader, GRUB/initramfs, Secure Boot state, udev rules and desktop configuration.
