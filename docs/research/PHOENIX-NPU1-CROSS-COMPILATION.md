@@ -1,7 +1,7 @@
 # Phoenix / NPU1 Cross-Compilation Research
 
 Date: 2026-12-02
-Status: compile-only feasibility supported by upstream documentation; pinned end-to-end build not yet reproduced
+Status: owner compile-only NPU1 build and PDI generation completed; CDO aggregate delta reconciled; linked-library provenance and semantic replay remain open
 Scope: host-independent Phoenix/NPU1 artifact generation research
 Production policy: strict Rust-only; external compiler toolchains remain research-only
 
@@ -287,3 +287,44 @@ Pinned Bootgen `Xilinx/bootgen@92e09bf37ea17d7b1f0e102a2548f27fb768651c` source 
 - CDO v2 command framing uses a 32-bit header (command ID in low 16 bits, argument-word count in bits 16–23; 255 introduces an extended count word). Command-specific validation and nested PROC/block commands mean the stream is not a flat fixed-record sequence.
 
 The four source CDO files total 46,032 bytes; the extracted merged partition is 42,880 bytes. Bootgen's merge/re-encode path explains why verbatim concatenation is not expected, but the exact 3,152-byte delta is not yet accounted for. Owner-side input header/physical-size evidence is the next gate. No firmware or hardware acceptance is implied.
+
+
+## 15. Owner build and Bootgen provenance evidence — 2026-12-03
+
+The owner supplied read-only hashes and ELF metadata from the isolated lab at `~/Downloads/zero-npu-lab/phoenix`.
+
+### Compiler and standalone Bootgen binaries
+
+| Artifact | SHA-256 | ELF Build ID |
+|---|---|---|
+| `source/iree-build/tools/iree-compile` | `7447578502c708d9989f82e4553a3dcef79f8e4ad2fa83c4248291ff8252ea35` | `c029c23aeecc983f98eed9c48bae3db95a78309c` |
+| `iree-install/bin/iree-compile` | `3c8b5da55cff63058b9d3a9a9d12b83b79ed5f2e88331eaee8ce9f4bd255efcf` | `c029c23aeecc983f98eed9c48bae3db95a78309c` |
+| Python-bindings copy of `iree-compile` | `f405b9d54bdbccb23ed258930c4fd3dca52a27c90f08a6640065233d2fa047df` | `3d0204a3df8c68e8df84a6e5e216b40e76160e8d` |
+| Standalone Bootgen executable | `87ba042056bc3ae7296a6167116826f756417df53973e6fcae42b66f41fa619c` | `3d806cf8024f07bda6a3fa2dfd9db4c9e9ed3b7e` |
+
+The build-tree `iree-compile` dynamically resolves `source/iree-build/lib/libIREECompiler.so`; the installed copy resolves its corresponding installed `libIREECompiler.so`. The executable hashes and Build IDs are recorded, but **the resolved `libIREECompiler.so` hashes and its Bootgen symbol/object provenance have not yet been captured**. The `nm` and `ldd` commands in the owner's output were run against the executable, not the compiler shared library. Therefore these results do not yet prove which Bootgen objects were linked into the IREE compiler library.
+
+The standalone Bootgen binary was built separately from the pinned Bootgen source commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c`; it is not the executable embedded in IREE. Its hash must not be presented as the hash of IREE's linked Bootgen implementation.
+
+### Current dirty Bootgen submodule evidence
+
+The owner's current working-tree status for `source/third_party/bootgen` reports:
+
+- HEAD: `92e09bf37ea17d7b1f0e102a2548f27fb768651c`.
+- Modified tracked files: `cdo-alloc.c`, `cdo-driver/cdo_driver.c`, `cdo-npi.c`, `main.cpp`.
+- Untracked files: `cdo-alloc.c.lock`, `cdo-driver/cdo_driver.c.lock`, `cdo-npi.c.lock`, `main.cpp.lock`.
+- Tracked diff SHA-256 from `git diff HEAD --binary`: `95dcde671c20411290ad1af9bd55da75c3d52d54eac2e0d996feb86298c40ea7`.
+- Each of the four working-tree `.lock` files has the empty-file SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+
+This file list differs from the earlier audit snapshot, which listed `malloc.h`, `main.cpp` and debug/banner edits. The current tracked diff has **not yet been re-read in this evidence update**, so its semantic status is unclassified. Do not claim the current diff is harmless until its contents are inspected. The earlier `.git/modules/third_party/bootgen` search result is Git metadata, not the worktree; its attempted untracked-file path hashes failed and are not evidence.
+
+### Current provenance conclusion
+
+- Pinned Bootgen source commit: known.
+- Standalone Bootgen binary hash: known, separately built.
+- IREE compiler executable hashes/Build IDs: known.
+- Current Bootgen submodule tracked diff hash and dirty-file list: known; semantic review pending.
+- Exact `libIREECompiler.so` hash, Bootgen-related symbols/link inputs and exact linked-object hash: **open**.
+- No claim of firmware acceptance, NPU command execution or inference is made.
+
+Next read-only gate: hash and inspect the exact `libIREECompiler.so` resolved by the build-tree compiler, inspect Bootgen-related symbols in that library, inspect the CMake/Ninja link inputs for the Bootgen static archive/object, and read the current four-file submodule diff. Keep the work isolated and do not modify the source tree or run hardware commands.
