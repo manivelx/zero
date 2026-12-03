@@ -109,16 +109,20 @@ pub struct TxnHeader {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TxnOperation<'a> {
-    /// Source-defined 24-byte WRITE32 record.
-    Write { address: u64, value: u32 },
+    /// Source-defined 24-byte WRITE32 record. `op_header` preserves the
+    /// XAie opcode/column/row bytes exactly; the high alignment byte is zero.
+    Write { op_header: u32, address: u64, value: u32 },
     /// BLOCKWRITE payload is retained verbatim; tile/address semantics are not inferred.
+    /// `op_header` preserves the XAie opcode/column/row bytes exactly.
     BlockWrite {
+        op_header: u32,
         tile_coordinates: u32,
         address: u32,
         payload: &'a [u8],
     },
-    /// Source-defined 28-byte MASKWRITE32 record.
-    MaskWrite { address: u64, value: u32, mask: u32 },
+    /// Source-defined 28-byte MASKWRITE32 record. `op_header` preserves the
+    /// XAie opcode/column/row bytes exactly; the high alignment byte is zero.
+    MaskWrite { op_header: u32, address: u64, value: u32, mask: u32 },
     /// Packed TCT fields are retained raw pending an independently sourced semantic decoder.
     Tct { coordinates: u32, route: u32 },
     /// DDR patch action and arguments are retained; firmware effects are not interpreted.
@@ -229,13 +233,22 @@ impl<'a> TxnStream<'a> {
 
         for record_index in 0..count {
             let opcode_word = read_word(bytes, offset, Some(record_index))?;
-            let operation = match opcode_word {
+            let opcode = opcode_word & 0xff;
+            let operation = match opcode {
                 OP_WRITE => {
+                    if opcode_word & 0xff00_0000 != 0 {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "WRITE alignment byte",
+                            value: opcode_word,
+                        });
+                    }
                     require_record(bytes, offset, 24, record_index)?;
                     expect_zero(bytes, offset + 4, record_index, "WRITE reserved word 1")?;
                     let size = read_word(bytes, offset + 20, Some(record_index))?;
                     check_fixed_size(record_index, 24, size)?;
                     let value = TxnOperation::Write {
+                        op_header: opcode_word,
                         address: read_u64(bytes, offset + 8, Some(record_index))?,
                         value: read_word(bytes, offset + 16, Some(record_index))?,
                     };
@@ -243,6 +256,13 @@ impl<'a> TxnStream<'a> {
                     value
                 }
                 OP_BLOCKWRITE => {
+                    if opcode_word & 0xff00_0000 != 0 {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "BLOCKWRITE alignment byte",
+                            value: opcode_word,
+                        });
+                    }
                     require_record(bytes, offset, 16, record_index)?;
                     let size = read_word(bytes, offset + 12, Some(record_index))?;
                     if size < 16 || size % 4 != 0 {
@@ -270,6 +290,7 @@ impl<'a> TxnStream<'a> {
                         });
                     }
                     let value = TxnOperation::BlockWrite {
+                        op_header: opcode_word,
                         tile_coordinates,
                         address: read_word(bytes, offset + 8, Some(record_index))?,
                         payload: &bytes[payload_start..payload_end],
@@ -278,11 +299,19 @@ impl<'a> TxnStream<'a> {
                     value
                 }
                 OP_MASKWRITE => {
+                    if opcode_word & 0xff00_0000 != 0 {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "MASKWRITE alignment byte",
+                            value: opcode_word,
+                        });
+                    }
                     require_record(bytes, offset, 28, record_index)?;
                     expect_zero(bytes, offset + 4, record_index, "MASKWRITE reserved word 1")?;
                     let size = read_word(bytes, offset + 24, Some(record_index))?;
                     check_fixed_size(record_index, 28, size)?;
                     let value = TxnOperation::MaskWrite {
+                        op_header: opcode_word,
                         address: read_u64(bytes, offset + 8, Some(record_index))?,
                         value: read_word(bytes, offset + 16, Some(record_index))?,
                         mask: read_word(bytes, offset + 20, Some(record_index))?,
@@ -291,6 +320,13 @@ impl<'a> TxnStream<'a> {
                     value
                 }
                 OP_TCT => {
+                    if opcode_word != OP_TCT {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "TCT opcode header reserved bits",
+                            value: opcode_word,
+                        });
+                    }
                     require_record(bytes, offset, 16, record_index)?;
                     let size = read_word(bytes, offset + 4, Some(record_index))?;
                     check_fixed_size(record_index, 16, size)?;
@@ -310,6 +346,13 @@ impl<'a> TxnStream<'a> {
                     value
                 }
                 OP_DDR_PATCH => {
+                    if opcode_word != OP_DDR_PATCH {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "DDR_PATCH opcode header reserved bits",
+                            value: opcode_word,
+                        });
+                    }
                     require_record(bytes, offset, 48, record_index)?;
                     let size = read_word(bytes, offset + 4, Some(record_index))?;
                     check_fixed_size(record_index, 48, size)?;
@@ -533,6 +576,7 @@ mod tests {
         assert_eq!(
             parsed.operations[0],
             TxnOperation::Write {
+                op_header: 0,
                 address: 0x1234_5678_0000_1000,
                 value: 0xfeed_beef
             }
@@ -540,6 +584,7 @@ mod tests {
         assert_eq!(
             parsed.operations[1],
             TxnOperation::BlockWrite {
+                op_header: 1,
                 tile_coordinates: 0x0000_0201,
                 address: 0x1d000,
                 payload: &[0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55],
@@ -548,6 +593,7 @@ mod tests {
         assert_eq!(
             parsed.operations[2],
             TxnOperation::MaskWrite {
+                op_header: 3,
                 address: 0x8765_4321_0000_2000,
                 value: 0xa5a5_5a5a,
                 mask: 0xffff_0000,
@@ -586,9 +632,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unknown_opcode_even_when_low_byte_is_known() {
+    fn rejects_unsupported_opcode_low_byte() {
         let mut bytes = header(1, 32);
-        for word in [0x0001_0000, 0, 0, 0] {
+        for word in [0x0001_0002, 0, 0, 0] {
             push_word(&mut bytes, word);
         }
         assert!(matches!(
