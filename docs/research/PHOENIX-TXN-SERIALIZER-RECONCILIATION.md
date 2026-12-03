@@ -78,7 +78,7 @@ The parser was corrected to:
 - continue validating the subsequent reserved/alignment words and fixed/variable record sizes;
 - require exact opcode words for the currently supported custom operations (TCT and DDR_PATCH).
 
-Synthetic regression tests now cover non-zero XAie row metadata and rejection of a non-zero alignment byte. The owner-generated 39-record stream has not yet been added as a committed fixture or run through the updated Rust parser in the owner's environment. CI is required before treating this correction as merged/verified. No NPU execution was performed.
+Synthetic regression tests now cover non-zero XAie row metadata and rejection of a non-zero alignment byte. The owner-generated 39-record stream was independently walked against the pinned XAie record layouts and all records end exactly at the declared 1,504-byte boundary. The same 376 u32 words were extracted from the embedded PDIR runlist and match the complete compiler-generated `.npu_inst.txt` word-for-word. The updated Rust parser has not yet been run locally against this uploaded fixture, and the fixture is not yet committed. CI is required before treating the parser change as verified. No NPU execution was performed.
 
 **Producer provenance caveat:** the owner bundle reports modified local `aie-rt`, `bootgen`, and `mlir-air` submodule worktrees. The source-derived ABI references remain pinned to the recorded upstream revisions, but the complete local dirty diffs must be reconciled before claiming byte-for-byte reproducibility from a clean source tree.
 
@@ -98,6 +98,6 @@ Before extending the parser to additional opcodes or alternate producer variants
 
 ## Remaining evidence
 
-1. Validate the current parser against the actual owner-generated compile-only Phoenix NPU1 transaction runlist and retain the artifact hash.
-2. Confirm the local IREE and `aie-rt` submodule revisions and dirty state that produced the owner's artifacts.
-3. Continue only with additional opcodes/fields actually present in the artifact and supported by pinned producer/consumer source.
+1. Keep the 2026-12-03 owner-generated instruction stream and its embedded PDIR runlist as a regression fixture candidate; the stream has now been structurally reconciled, but it is not yet committed as a fixture.
+2. Reconcile the modified local `aie-rt`, `bootgen`, and `mlir-air` worktrees against their pinned revisions before claiming clean-build reproducibility.
+3. Continue only with additional opcodes/fields actually present in future artifacts and supported by pinned producer/consumer source.
