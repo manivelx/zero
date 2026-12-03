@@ -633,3 +633,10 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [ ] Firmware acceptance, NPU execution and inference remain untested.
 
 **Evidence boundary:** owner-supplied offline file/ELF/Ninja inspection only. No hardware action, build or inference was performed by the collector. ZERO remains Rust-only in production and NPU-only for final inference.
+
+## 2026-12-03 — automated Phoenix NPU inventory collector
+
+- [x] Add a consolidated read-only NPU feasibility collector and operator documentation. **Committed:** `scripts/diagnostics/zero-npu-feasibility.sh`; `docs/diagnostics/PHOENIX-NPU-FEASIBILITY-COLLECTOR.md`.
+- [ ] Run collector on the owner host and review the complete timestamped report. **PENDING OWNER RUN.**
+- [ ] Classify installed runtime and compiler options from actual host evidence; do not install packages or download toolchains as part of inventory.
+- [ ] Keep P0-C hardware command submission and all inference tests behind separate explicit owner approval.
