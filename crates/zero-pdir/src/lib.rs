@@ -91,6 +91,22 @@ impl PdirExecutable {
         validate_indices("pdi_indices", &pdi_indices, entry_points.len(), pdis.len())?;
         validate_indices("asm_instr_runlist_indices", &asm_instr_runlist_indices, entry_points.len(), asm_instr_runlists.len())?;
         validate_indices("reconf_data_runlist_indices", &reconf_data_runlist_indices, entry_points.len(), reconf_data_runlists.len())?;
+        if !patch_runlists.is_empty() && patch_runlists.len() != asm_instr_runlists.len() {
+            return Err(PdirError::LengthMismatch {
+                field: "patch_runlists",
+                expected: asm_instr_runlists.len(),
+                actual: patch_runlists.len(),
+            });
+        }
+        for (index, patch_runs) in patch_runlists.iter().enumerate() {
+            if patch_runs.len() != asm_instr_runlists[index].len() {
+                return Err(PdirError::LengthMismatch {
+                    field: "patch run count",
+                    expected: asm_instr_runlists[index].len(),
+                    actual: patch_runs.len(),
+                });
+            }
+        }
 
         for (run, words) in patch_runlists.iter().flatten().enumerate() {
             if words.len() % 3 != 0 {
@@ -107,7 +123,6 @@ impl PdirExecutable {
 }
 
 fn validate_indices(field: &'static str, indices: &[i32], entry_count: usize, target_count: usize) -> Result<(), PdirError> {
-    if indices.is_empty() { return Ok(()); }
     if indices.len() != entry_count {
         return Err(PdirError::LengthMismatch { field, expected: entry_count, actual: indices.len() });
     }
@@ -146,8 +161,11 @@ impl<'a> Reader<'a> {
     }
     fn field(&self, table: usize, slot: usize) -> Result<Option<usize>, PdirError> {
         let distance = self.i32(table)?;
-        if distance <= 0 { return Err(PdirError::InvalidVtable); }
-        let vtable = table.checked_sub(distance as usize).ok_or(PdirError::InvalidVtable)?;
+        let vtable = if distance >= 0 {
+            table.checked_sub(distance as usize)
+        } else {
+            table.checked_add(distance.unsigned_abs() as usize)
+        }.ok_or(PdirError::InvalidVtable)?;
         let vtable_len = self.u16(vtable)? as usize;
         let object_len = self.u16(vtable + 2)? as usize;
         if vtable_len < 4 || object_len < 4 { return Err(PdirError::InvalidVtable); }
