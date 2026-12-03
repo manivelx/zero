@@ -99,8 +99,7 @@ pub fn validate_start_npu_packet(
         return Err(StartNpuValidationError::WrongOpcode);
     }
 
-    let extra_cu_masks =
-        (header & CMD_EXTRA_CU_MASK_MASK) >> CMD_EXTRA_CU_MASK_SHIFT;
+    let extra_cu_masks = (header & CMD_EXTRA_CU_MASK_MASK) >> CMD_EXTRA_CU_MASK_SHIFT;
     if extra_cu_masks != 0 {
         return Err(StartNpuValidationError::ExtraCuMasksUnsupported);
     }
@@ -111,8 +110,11 @@ pub fn validate_start_npu_packet(
     }
 
     let command_bytes = size_of::<u32>()
-        .checked_add(count_words.checked_mul(size_of::<u32>())
-            .ok_or(StartNpuValidationError::InvalidWordCount)?)
+        .checked_add(
+            count_words
+                .checked_mul(size_of::<u32>())
+                .ok_or(StartNpuValidationError::InvalidWordCount)?,
+        )
         .ok_or(StartNpuValidationError::InvalidWordCount)?;
     if command_bytes > command_bo.len() {
         return Err(StartNpuValidationError::TruncatedCommand);
@@ -177,8 +179,7 @@ fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, StartNpuValidationError>
         .get(offset..end)
         .ok_or(StartNpuValidationError::TruncatedCommand)?;
     Ok(u64::from_le_bytes([
-        value[0], value[1], value[2], value[3],
-        value[4], value[5], value[6], value[7],
+        value[0], value[1], value[2], value[3], value[4], value[5], value[6], value[7],
     ]))
 }
 
@@ -270,8 +271,8 @@ mod tests {
     #[test]
     fn rejects_extra_masks_and_invalid_cu_masks() {
         let mut packet = valid_packet();
-        let header = u32::from_le_bytes(packet[0..4].try_into().unwrap())
-            | (1 << CMD_EXTRA_CU_MASK_SHIFT);
+        let header =
+            u32::from_le_bytes(packet[0..4].try_into().unwrap()) | (1 << CMD_EXTRA_CU_MASK_SHIFT);
         packet[0..4].copy_from_slice(&header.to_le_bytes());
         assert_eq!(
             validate_start_npu_packet(&packet, 1),
