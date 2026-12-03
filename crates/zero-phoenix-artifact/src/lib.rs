@@ -124,12 +124,13 @@ pub fn inspect_entrypoint(
         },
     )?;
 
-    let pdi_index = *executable
-        .pdi_indices
-        .get(entry_point_index)
-        .ok_or(ArtifactError::MissingPdi {
-            entry_point: entry_point_index,
-        })?;
+    let pdi_index =
+        *executable
+            .pdi_indices
+            .get(entry_point_index)
+            .ok_or(ArtifactError::MissingPdi {
+                entry_point: entry_point_index,
+            })?;
     if pdi_index < 0 {
         return Err(ArtifactError::MissingPdi {
             entry_point: entry_point_index,
