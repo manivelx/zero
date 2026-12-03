@@ -12,17 +12,19 @@ The pinned amdxdna source implies this dependency graph for the first NPU1 path:
 DRM device session / file descriptor
 ├── device heap BO
 │   └── heap mmap / HMM registration
-│       ├── DEV BOs (PDI and device-resident tensors)
+│       ├── PDI DEV BO -> retained by configured CU in HWCTX
+│       ├── ctrlcode/instruction DEV BO -> retained by submitted job
+│       ├── tensor DEV BOs -> retained by submitted job
 │       └── hardware context
 │           ├── configured CU -> PDI DEV BO references
 │           └── submitted jobs
 │               ├── command BO (CMD)
-│               └── argument BO references
+│               └── argument BO references (ctrlcode + tensors)
 ├── command BOs (CMD / shmem)
 └── argument BOs (SHMEM)
 ```
 
-A DEV BO is allocated from the one per-client device heap. The heap's host user pointer becomes valid only after the userspace mmap/HMM path. A hardware context pins/retains the heap and owns scheduler-side resources. A configured CU references a DEV BO containing the PDI. Submitted jobs retain GEM references to the command BO and argument BOs until job cleanup.
+A DEV BO is allocated from the one per-client device heap. The heap's host user pointer becomes valid only after the userspace mmap/HMM path, and AIE2 context setup maps that heap buffer into the firmware context. Keep the two binary roles distinct: the overlay PDI is supplied through CU configuration and retained by the hardware context; the START_NPU instruction-buffer address identifies ctrlcode in the mapped heap, separate from the PDI. The job's argument BO list must retain the ctrlcode and tensor allocations until job cleanup.
 
 ## 2. Required release order
 
@@ -56,13 +58,13 @@ The host-only crate `zero-amdxdna-lifecycle` models these edges and state transi
 - HeapMapping -> DeviceBuffer and HardwareContext.
 - HardwareContext -> configured PDI DeviceBuffer(s), maximum 32.
 - DeviceSession -> CommandBuffer and SHMEM ArgumentBuffer.
-- SubmittedJob -> HardwareContext + one CommandBuffer + up to 4095 argument BOs; submission is rejected until at least one CU/PDI has been configured.
+- SubmittedJob -> HardwareContext + one CommandBuffer + up to 4095 argument BOs, including the ctrlcode/instruction DEV BO and tensor BOs; submission is rejected until at least one CU/PDI has been configured.
 - Job states: InFlight -> Completed, or InFlight -> Canceled only after confirmed context teardown.
 - Context states: Active -> Quiescing -> Destroyed.
 - A resource cannot be released while a dependent node exists. Context cannot be released before Destroyed; a job cannot be released while InFlight.
 - Only one device heap per DRM client is modelled.
 
-The model is pure in-memory Rust with no unsafe code, device access, ioctl, mmap or firmware operation. It is not the production runtime and does not prove kernel behaviour beyond the pinned source review. Its tests validate that ZERO's future RAII layer follows the recorded dependency and teardown rules. CI #313 passed 54 workspace tests; CI #314 passed 55 after adding the configured-CU precondition.
+The model now distinguishes the logical InstructionBuffer DEV BO from the context-retained PDI DeviceBuffer. The packet validator separately checks that the START_NPU instruction address/size lies within a DEV BO range retained by the job. The model is pure in-memory Rust with no unsafe code, device access, ioctl, mmap or firmware operation. It is not the production runtime and does not prove kernel behaviour beyond the pinned source review. Its tests validate that ZERO's future RAII layer follows the recorded dependency and teardown rules. CI #313 passed 54 workspace tests; CI #314 passed 55 after adding the configured-CU precondition.
 
 ## 5. Next step
 

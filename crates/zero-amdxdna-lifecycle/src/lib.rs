@@ -26,6 +26,7 @@ pub enum ResourceKind {
     DeviceHeap,
     HeapMapping,
     DeviceBuffer,
+    InstructionBuffer,
     HardwareContext,
     CommandBuffer,
     ArgumentBuffer,
@@ -217,6 +218,22 @@ impl ResourceLedger {
         )
     }
 
+    /// Create a logical DEV BO lease for ctrlcode/instruction bytes in the mapped heap.
+    pub fn create_instruction_buffer(
+        &mut self,
+        mapping: ResourceId,
+    ) -> Result<ResourceId, LifecycleError> {
+        let device = self
+            .require_active(mapping, ResourceKind::HeapMapping)?
+            .device;
+        self.insert_child(
+            ResourceKind::InstructionBuffer,
+            ResourceState::Active,
+            device,
+            [mapping],
+        )
+    }
+
     pub fn create_hardware_context(
         &mut self,
         mapping: ResourceId,
@@ -356,7 +373,9 @@ impl ResourceLedger {
             }
             if !matches!(
                 node.kind,
-                ResourceKind::DeviceBuffer | ResourceKind::ArgumentBuffer
+                ResourceKind::DeviceBuffer
+                    | ResourceKind::InstructionBuffer
+                    | ResourceKind::ArgumentBuffer
             ) {
                 return Err(LifecycleError::WrongResourceKind);
             }
@@ -465,6 +484,7 @@ mod tests {
         heap: ResourceId,
         mapping: ResourceId,
         pdi: ResourceId,
+        instruction: ResourceId,
         context: ResourceId,
         command: ResourceId,
         argument: ResourceId,
@@ -476,6 +496,7 @@ mod tests {
         let heap = ledger.create_device_heap(device).unwrap();
         let mapping = ledger.map_device_heap(heap).unwrap();
         let pdi = ledger.create_device_buffer(mapping).unwrap();
+        let instruction = ledger.create_instruction_buffer(mapping).unwrap();
         let context = ledger.create_hardware_context(mapping).unwrap();
         ledger.attach_cu_pdi(context, pdi).unwrap();
         let command = ledger.create_command_buffer(device).unwrap();
@@ -486,6 +507,7 @@ mod tests {
             heap,
             mapping,
             pdi,
+            instruction,
             context,
             command,
             argument,
@@ -497,7 +519,7 @@ mod tests {
         let mut f = fixture();
         let job = f
             .ledger
-            .submit_job(f.context, f.command, &[f.pdi, f.argument])
+            .submit_job(f.context, f.command, &[f.instruction, f.argument])
             .unwrap();
 
         assert_eq!(
@@ -509,6 +531,7 @@ mod tests {
             Err(LifecycleError::HasDependents)
         );
         assert_eq!(f.ledger.release(f.pdi), Err(LifecycleError::HasDependents));
+        assert_eq!(f.ledger.release(f.instruction), Err(LifecycleError::HasDependents));
         assert_eq!(
             f.ledger.release(f.mapping),
             Err(LifecycleError::HasDependents)
@@ -520,6 +543,7 @@ mod tests {
         f.ledger.confirm_context_teardown(f.context).unwrap();
         f.ledger.release(f.context).unwrap();
         f.ledger.release(f.pdi).unwrap();
+        f.ledger.release(f.instruction).unwrap();
         f.ledger.release(f.argument).unwrap();
         f.ledger.release(f.command).unwrap();
         f.ledger.release(f.mapping).unwrap();
@@ -533,7 +557,7 @@ mod tests {
         let mut f = fixture();
         let job = f
             .ledger
-            .submit_job(f.context, f.command, &[f.argument])
+            .submit_job(f.context, f.command, &[f.instruction, f.argument])
             .unwrap();
         f.ledger.begin_context_teardown(f.context).unwrap();
 
@@ -565,6 +589,22 @@ mod tests {
             ledger.submit_job(context, command, &[]),
             Err(LifecycleError::ContextNotConfigured)
         );
+    }
+
+    #[test]
+    fn instruction_buffer_is_retained_by_the_submitted_job() {
+        let mut f = fixture();
+        let job = f
+            .ledger
+            .submit_job(f.context, f.command, &[f.instruction])
+            .unwrap();
+        assert_eq!(
+            f.ledger.release(f.instruction),
+            Err(LifecycleError::HasDependents)
+        );
+        f.ledger.complete_job(job).unwrap();
+        f.ledger.release(job).unwrap();
+        f.ledger.release(f.instruction).unwrap();
     }
 
     #[test]

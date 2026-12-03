@@ -171,3 +171,17 @@ Pinned limits recorded in the host ABI crate:
 - START_NPU firmware argument payload: 35 words / 140 bytes, plus the 16-byte prefix.
 
 This is a source-derived host-side validation rule. No firmware command has been submitted, and no PDI has been accepted by the device.
+
+
+## 9. Overlay PDI versus START_NPU ctrlcode buffer
+
+The pinned Linux v6.18.66 AMD NPU documentation and driver source distinguish two different binary objects that must not be conflated:
+
+- **Overlay/PDI:** supplied through CU configuration (CONFIG_HWCTX_CU). The CU configuration entry references a DEV BO and a function index. This PDI is retained by the hardware context for as long as the configured CU exists.
+- **Ctrlcode/instruction buffer:** the ERT_START_NPU prefix contains an instruction-buffer device address and byte size. The firmware EXEC_DPU request forwards this address/size. It is not the PDI address.
+- **Heap mapping:** AIE2 context setup calls a host-buffer mapping operation with the device heap's user pointer and size. DEV BOs are suballocations from that mapped heap. The workload's ctrlcode and tensor buffers therefore live in the heap address space; their exact BO ranges must be retained while a job is active.
+- **Command and argument BOs:** EXEC_CMD receives one CMD BO and an array of argument BO handles. The kernel pins those argument BOs for the scheduler job. ZERO's host-side validator now has a separate range-check helper that verifies the START_NPU instruction address/size is covered by one of the DEV BO ranges retained by that job. The caller must construct that range list from the same DEV BO handles supplied to EXEC_CMD.
+
+The ABI crate's range check is structural only. It does not prove that the BO contains valid ctrlcode, that the PDI matches the CU function, or that firmware accepts the workload. Those remain artifact/compiler and hardware gates.
+
+Pinned documentation reference: `https://github.com/gregkh/linux/blob/v6.18.66/Documentation/accel/amdxdna/amdnpu.rst`.

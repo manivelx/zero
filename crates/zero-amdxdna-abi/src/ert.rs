@@ -52,6 +52,12 @@ pub struct StartNpuPacketInfo {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceBufferRange {
+    pub base_address: u64,
+    pub size_bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartNpuValidationError {
     CommandBufferTooSmall,
     CommandBufferTooLarge,
@@ -67,14 +73,18 @@ pub enum StartNpuValidationError {
     ZeroInstructionBuffer,
     ZeroInstructionSize,
     PropertyCountTooLarge,
+    InvalidDeviceBufferRange,
+    InstructionBufferRangeOverflow,
+    InstructionBufferNotPinned,
 }
 
 /// Validate the single-CU ERT_START_NPU command shape consumed by the pinned
 /// 6.18.66 kernel. The command BO slice starts at the 32-bit ERT header.
 ///
 /// This deliberately validates only structure and bounds. It does not prove
-/// that the instruction address references a valid PDI BO or that firmware
-/// accepts the model/artifact.
+/// that the instruction address is backed by a live DEV BO or that firmware
+/// accepts the model/artifact. Use validate_instruction_buffer_backing for the
+/// separate live-buffer range check.
 pub fn validate_start_npu_packet(
     command_bo: &[u8],
     configured_cu_count: u32,
@@ -161,6 +171,34 @@ pub fn validate_start_npu_packet(
     })
 }
 
+/// Verify that the START_NPU ctrlcode range is covered by one of the live DEV BO
+/// ranges retained by this job. The caller must pass ranges corresponding to
+/// the DEV BO handles supplied in the EXEC_CMD argument list.
+pub fn validate_instruction_buffer_backing(
+    packet: &StartNpuPacketInfo,
+    argument_buffers: &[DeviceBufferRange],
+) -> Result<(), StartNpuValidationError> {
+    let required_end = packet
+        .instruction_buffer
+        .checked_add(u64::from(packet.instruction_size_bytes))
+        .ok_or(StartNpuValidationError::InstructionBufferRangeOverflow)?;
+
+    for buffer in argument_buffers {
+        if buffer.size_bytes == 0 {
+            return Err(StartNpuValidationError::InvalidDeviceBufferRange);
+        }
+        let buffer_end = buffer
+            .base_address
+            .checked_add(buffer.size_bytes)
+            .ok_or(StartNpuValidationError::InvalidDeviceBufferRange)?;
+        if packet.instruction_buffer >= buffer.base_address && required_end <= buffer_end {
+            return Ok(());
+        }
+    }
+
+    Err(StartNpuValidationError::InstructionBufferNotPinned)
+}
+
 fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, StartNpuValidationError> {
     let end = offset
         .checked_add(size_of::<u32>())
@@ -223,6 +261,52 @@ mod tests {
         assert_eq!(info.property_count, 0);
         assert_eq!(info.command_bytes, 164);
         assert_eq!(info.payload_bytes, 156);
+    }
+
+    #[test]
+    fn validates_instruction_buffer_range_against_job_argument_bos() {
+        let packet = valid_packet();
+        let info = validate_start_npu_packet(&packet, 1).unwrap();
+        assert_eq!(
+            validate_instruction_buffer_backing(
+                &info,
+                &[DeviceBufferRange {
+                    base_address: 0x0f000,
+                    size_bytes: 0x3000,
+                }],
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn rejects_unpinned_and_overflowing_instruction_ranges() {
+        let packet = valid_packet();
+        let info = validate_start_npu_packet(&packet, 1).unwrap();
+        assert_eq!(
+            validate_instruction_buffer_backing(
+                &info,
+                &[DeviceBufferRange {
+                    base_address: 0x2_0000,
+                    size_bytes: 0x1000,
+                }],
+            ),
+            Err(StartNpuValidationError::InstructionBufferNotPinned)
+        );
+
+        let mut packet = valid_packet();
+        packet[8..16].copy_from_slice(&(u64::MAX - 100).to_le_bytes());
+        let info = validate_start_npu_packet(&packet, 1).unwrap();
+        assert_eq!(
+            validate_instruction_buffer_backing(
+                &info,
+                &[DeviceBufferRange {
+                    base_address: u64::MAX - 200,
+                    size_bytes: 100,
+                }],
+            ),
+            Err(StartNpuValidationError::InstructionBufferRangeOverflow)
+        );
     }
 
     #[test]
