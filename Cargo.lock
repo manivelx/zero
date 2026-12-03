@@ -22,10 +22,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zero-pdir"
-version = "0.1.0"
-
-[[package]]
 name = "zero-npu-contract"
 version = "0.1.0"
 
@@ -35,3 +31,7 @@ version = "0.1.0"
 dependencies = [
  "zero-amdxdna-abi",
 ]
+
+[[package]]
+name = "zero-pdir"
+version = "0.1.0"
