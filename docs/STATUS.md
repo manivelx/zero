@@ -21,7 +21,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
 | Write compaction | 540 WRITE64 and 300 MASK_WRITE64 conversions account for −840 words |
 | NOP growth | 35 additional NOP commands / +67 words; consistent with auto_align, but per-command cause not yet checked |
-| Compiler/standalone binary hashes | IREE compiler executable and shared-library hashes recorded; standalone Bootgen hash recorded separately |
+| Compiler/standalone binary hashes | IREE compiler executable and shared-library hashes recorded; standalone Bootgen hash recorded separately |\n| Embedded Bootgen provenance | Confirmed in both identical `libIREECompiler.so` copies by local ELF symbols and Ninja target/dependency metadata |
 | Bootgen source worktree | Pinned HEAD but dirty; four-file diff read and classified; four zero-byte lock-file origins remain unknown |
 
 ## Open gates
