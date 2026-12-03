@@ -10,33 +10,62 @@ use zero_pdir::PdirExecutable;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArtifactError {
-    EntryPointOutOfRange { index: usize, count: usize },
-    MissingPdi { entry_point: usize },
-    MissingInstructionRunlist { entry_point: usize },
-    MissingPdiPayload { index: usize },
-    MissingInstructionRunlistPayload { index: usize },
-    MissingPatchRun { run: usize },
-    InvalidPatchOffset { run: usize, triple: usize, offset: u32, instruction_bytes: usize },
+    EntryPointOutOfRange {
+        index: usize,
+        count: usize,
+    },
+    MissingPdi {
+        entry_point: usize,
+    },
+    MissingInstructionRunlist {
+        entry_point: usize,
+    },
+    MissingPdiPayload {
+        index: usize,
+    },
+    MissingInstructionRunlistPayload {
+        index: usize,
+    },
+    MissingPatchRun {
+        run: usize,
+    },
+    InvalidPatchOffset {
+        run: usize,
+        triple: usize,
+        offset: u32,
+        instruction_bytes: usize,
+    },
     Transaction(zero_aie_txn::TxnError),
 }
 
 impl fmt::Display for ArtifactError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EntryPointOutOfRange { index, count } =>
-                write!(f, "entry point {index} is outside 0..{count}"),
-            Self::MissingPdi { entry_point } =>
-                write!(f, "entry point {entry_point} has no PDI mapping"),
-            Self::MissingInstructionRunlist { entry_point } =>
-                write!(f, "entry point {entry_point} has no instruction runlist"),
-            Self::MissingPdiPayload { index } =>
-                write!(f, "PDI payload {index} is missing"),
-            Self::MissingInstructionRunlistPayload { index } =>
-                write!(f, "instruction runlist {index} is missing"),
-            Self::MissingPatchRun { run } =>
-                write!(f, "patch run {run} is missing for the instruction run"),
-            Self::InvalidPatchOffset { run, triple, offset, instruction_bytes } =>
-                write!(f, "patch run {run} triple {triple} offset {offset:#x} is unaligned or outside {instruction_bytes}-byte instruction stream"),
+            Self::EntryPointOutOfRange { index, count } => {
+                write!(f, "entry point {index} is outside 0..{count}")
+            }
+            Self::MissingPdi { entry_point } => {
+                write!(f, "entry point {entry_point} has no PDI mapping")
+            }
+            Self::MissingInstructionRunlist { entry_point } => {
+                write!(f, "entry point {entry_point} has no instruction runlist")
+            }
+            Self::MissingPdiPayload { index } => write!(f, "PDI payload {index} is missing"),
+            Self::MissingInstructionRunlistPayload { index } => {
+                write!(f, "instruction runlist {index} is missing")
+            }
+            Self::MissingPatchRun { run } => {
+                write!(f, "patch run {run} is missing for the instruction run")
+            }
+            Self::InvalidPatchOffset {
+                run,
+                triple,
+                offset,
+                instruction_bytes,
+            } => write!(
+                f,
+                "patch run {run} triple {triple} offset {offset:#x} is unaligned or outside {instruction_bytes}-byte instruction stream"
+            ),
             Self::Transaction(error) => write!(f, "invalid Phoenix TXN run: {error}"),
         }
     }
@@ -88,25 +117,48 @@ pub fn inspect_entrypoint(
     entry_point_index: usize,
 ) -> Result<ExecutableReport, ArtifactError> {
     let count = executable.entry_points.len();
-    let name = executable.entry_points.get(entry_point_index)
-        .ok_or(ArtifactError::EntryPointOutOfRange { index: entry_point_index, count })?;
+    let name = executable.entry_points.get(entry_point_index).ok_or(
+        ArtifactError::EntryPointOutOfRange {
+            index: entry_point_index,
+            count,
+        },
+    )?;
 
-    let pdi_index = *executable.pdi_indices.get(entry_point_index)
-        .ok_or(ArtifactError::MissingPdi { entry_point: entry_point_index })?;
+    let pdi_index = *executable
+        .pdi_indices
+        .get(entry_point_index)
+        .ok_or(ArtifactError::MissingPdi {
+            entry_point: entry_point_index,
+        })?;
     if pdi_index < 0 {
-        return Err(ArtifactError::MissingPdi { entry_point: entry_point_index });
+        return Err(ArtifactError::MissingPdi {
+            entry_point: entry_point_index,
+        });
     }
-    let pdi = executable.pdis.get(pdi_index as usize)
-        .ok_or(ArtifactError::MissingPdiPayload { index: pdi_index as usize })?;
+    let pdi = executable
+        .pdis
+        .get(pdi_index as usize)
+        .ok_or(ArtifactError::MissingPdiPayload {
+            index: pdi_index as usize,
+        })?;
 
-    let runlist_index = *executable.asm_instr_runlist_indices.get(entry_point_index)
-        .ok_or(ArtifactError::MissingInstructionRunlist { entry_point: entry_point_index })?;
+    let runlist_index = *executable
+        .asm_instr_runlist_indices
+        .get(entry_point_index)
+        .ok_or(ArtifactError::MissingInstructionRunlist {
+            entry_point: entry_point_index,
+        })?;
     if runlist_index < 0 {
-        return Err(ArtifactError::MissingInstructionRunlist { entry_point: entry_point_index });
+        return Err(ArtifactError::MissingInstructionRunlist {
+            entry_point: entry_point_index,
+        });
     }
     let runlist_index = runlist_index as usize;
-    let runs = executable.asm_instr_runlists.get(runlist_index)
-        .ok_or(ArtifactError::MissingInstructionRunlistPayload { index: runlist_index })?;
+    let runs = executable.asm_instr_runlists.get(runlist_index).ok_or(
+        ArtifactError::MissingInstructionRunlistPayload {
+            index: runlist_index,
+        },
+    )?;
     let patch_runs = executable.patch_runlists.get(runlist_index);
 
     let mut reports = Vec::with_capacity(runs.len());
@@ -180,10 +232,7 @@ mod tests {
 
     fn fixture(patch_words: Vec<u32>) -> PdirExecutable {
         // TXN v0.1 header followed by one 24-byte WRITE32 operation.
-        let words = vec![
-            0x0603_0100, 0x0000_0104, 1, 40,
-            0, 0, 0x1000, 0, 0x1234, 24,
-        ];
+        let words = vec![0x0603_0100, 0x0000_0104, 1, 40, 0, 0, 0x1000, 0, 0x1234, 24];
         PdirExecutable {
             entry_points: vec!["test_entry".into()],
             pdi_indices: vec![0],
