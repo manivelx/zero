@@ -39,7 +39,9 @@ The source layout is 28 bytes: operation header, 64-bit register offset, value, 
 
 The producer emits a 16-byte custom record. Word 0 is opcode 128; word 1 is the record byte size. Word 2 packs direction in bits 0–7, row in bits 8–15 and column in bits 16–23. Word 3 packs row-count in bits 8–15, column-count in bits 16–23 and channel in bits 24–31; bits 0–7 are unused by this producer and must be zero.
 
-ZERO currently preserves the two packed words raw and validates the unused low byte of word 3. It does not assign semantic meaning to direction values or validate route topology.
+The pinned `AIE_NpuSyncOp` definition in `include/aie/Dialect/AIEX/IR/AIEX.td` documents the operation as a blocking wait for a task-complete token on the specified column, row, direction and channel, optionally across a column-by-row tile range. It defines direction using `DMAChannelDir`: 0 = S2MM, 1 = MM2S, 2 = ControlMM2S, 3 = TraceS2MM. The dialect-level programming guide states that S2MM BDs issue tokens by default, while MM2S requires `issue_token = true`.
+
+ZERO now decodes the six fields into named values and rejects direction values outside 0..=3. It does not yet validate channel limits for a particular tile class, coordinate/range bounds against a concrete target topology, or whether a matching BD actually emits the awaited token. Those require tile-specific DMA metadata and whole-program synchronization analysis.
 
 ### DDR_PATCH
 
@@ -63,7 +65,7 @@ The producer also documents a runtime-dependent DDR aperture adjustment: some xc
 - Structural decoding and bounded record sizes: implemented for the five supported operations.
 - TXN header and exact stream consumption: implemented.
 - DDR_PATCH action/padding field offset: corrected and regression-tested.
-- TCT bit packing: producer layout documented; route semantics and topology validation remain open.
+- TCT field layout and DMA direction values: source-backed and decoded; matching-token and tile-specific topology validation remain open.
 - BLOCKWRITE coordinate/address agreement: remains open pending exact Phoenix address decoder semantics.
 - DDR_PATCH firmware effects and address-aperture translation: remain open.
 - Full opcode coverage, firmware acceptance, PDI/TXN compatibility and byte-for-byte CDO replay: not established.
