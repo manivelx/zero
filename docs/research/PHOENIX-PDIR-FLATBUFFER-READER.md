@@ -3,7 +3,7 @@
 Date: 2026-12-03  
 Schema source: `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`  
 Schema: `runtime/src/iree-amd-aie/schemas/pdi_executable_def.fbs`  
-Status: **initial host-only parser implemented; real-artifact validation pending**
+Status: **host-only parser implemented and validated against the owner-generated Phoenix PDIR artifact**
 
 ## Scope
 
@@ -40,6 +40,6 @@ The inspector reports entry points, PDI sizes, instruction word counts, reconfig
 
 ## Verification boundary
 
-The crate currently has malformed-input and index-validation unit tests. The owner-generated 45,112-byte PDIR FlatBuffer has not yet been passed through this Rust implementation. Run the inspector against that exact artifact before treating the reader as validated against the real compiler output.
+The crate has malformed-input and index-validation unit tests. On 2026-12-03, the owner extracted the 45,112-byte PDIR member from `output-compile/phoenix_matmul.vmfb` and ran the Rust inspector successfully. It reported one entry point, one 43,216-byte PDI, one instruction run containing 376 u32 words, no reconfiguration runs, and one patch run containing 36 words (12 triples). The extracted PDIR SHA-256 was `224f46842dd731d78065ec1506caccdceca2bbb1f6565275b958e947be444037`.
 
-A successful structural parse will establish only that the selected PDIR schema fields can be safely traversed and that their declared mappings and lengths are internally consistent. It will not establish PDI/transaction compatibility, firmware acceptance, or NPU execution.
+A successful structural parse will establish only that the selected PDIR schema fields can be safely traversed and that their declared mappings and lengths are internally consistent. It does not establish firmware acceptance or NPU execution. The subsequent PDIR/TXN integration is tracked in `PHOENIX-PDIR-TXN-INTEGRATION.md`.
