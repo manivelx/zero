@@ -80,3 +80,4 @@ The active engineering branch is `development`.
 - [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Confirmed product decisions](docs/USER-DECISIONS.md)
+- [Development and diagnostic-output workflow](docs/DEVELOPMENT-WORKFLOW.md)
