@@ -81,7 +81,9 @@ The producer also documents a runtime-dependent DDR aperture adjustment: some xc
 - The optional `ERT_CMD_CHAIN` path does apply a compiler-emitted host patch table and adds `0x80000000` to every host buffer address. The source explicitly documents this aperture handling as validated only for NPU4 / AIE2P_STRIX_B0; the chained path is not a Phoenix NPU1 implementation target.
 - Therefore ZERO must not copy the NPU4 cmd-chain aperture behavior into Phoenix, and must not apply the XCLBIN/insts.bin `argplus` folding rule blindly to the PDI/ERT_START_CU path. The exact firmware-side argument translation contract for the pinned Phoenix PDI path remains an evidence gap. Keep DDR_PATCH `argplus` opaque until that contract is established from the matching Phoenix firmware/runtime sources and artifact path.
 
-The IREE compiler's host patch table is derived from each TXN stream by matching a DDR_PATCH register address to the containing earlier BLOCKWRITE payload range. It records triples of (payload byte offset, argument index, addend). This table is metadata for the optional host-patched cmd-chain route; it is not itself proof that Phoenix NPU1 uses host patching.
+The IREE compiler's host patch table is derived from each TXN stream by matching a DDR_PATCH register address (rounded down to its 16-byte BD base) to the containing earlier BLOCKWRITE payload range. It records triples of (payload byte offset, argument index, low 32-bit addend). This table is metadata for the optional host-patched cmd-chain route; it is not itself proof that Phoenix NPU1 uses host patching.
+
+ZERO now preserves each parsed BLOCKWRITE's record/payload byte offsets and each DDR_PATCH record offset. When a PDIR host patch table is present, `zero-phoenix-artifact` independently derives the expected triples from the TXN stream and checks triple count, payload offset, argument index and addend. It also rejects a DDR_PATCH with no earlier covering BLOCKWRITE and rejects addends wider than the table's u32 field. This is a compiler-artifact consistency check only; it does not apply the table at runtime or imply that Phoenix should use the NPU4 cmd-chain path.
 
 ## IREE AMD-XDNA buffer address and cache-visibility findings
 
@@ -98,6 +100,7 @@ These are IREE runtime implementation facts, not a blanket claim that ZERO's fut
 ## Current ZERO coverage and remaining gaps
 
 - Structural decoding and bounded record sizes: implemented for the five supported operations.
+- PDIR patch-table / TXN DDR_PATCH-to-BLOCKWRITE association: cross-validated when the compiler host patch table is present.
 - TXN header and exact stream consumption: implemented.
 - DDR_PATCH action/padding field offset: corrected and regression-tested.
 - TCT field layout and DMA direction values: source-backed and decoded; matching-token and tile-specific topology validation remain open.
