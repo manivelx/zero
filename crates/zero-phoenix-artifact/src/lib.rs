@@ -384,3 +384,4 @@ mod tests {
             Err(ArtifactError::MissingPdiPayload { index: 2 })
         );
     }
+}
