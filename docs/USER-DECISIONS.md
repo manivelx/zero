@@ -43,11 +43,18 @@ These decisions were confirmed by the project owner on 2026-11-30, with later da
 - The selected voice and recordings must support the Indian-English v1 requirement and local/offline playback. No external TTS/API dependency is approved for v1.
 - Do not describe any existing clip as OpenAI Nova or assume it is OpenAI-generated unless its provenance is independently established.
 
-## Desktop and distribution portability
+## Cross-platform product direction
 
-- ZERO must not be hard-coded to BSPWM or X11.
-- The first implementation targets the current CachyOS/BSPWM/X11 environment.
-- Future desktop environments are supported through adapters and runtime capability detection.
+Confirmed by the project owner on 2026-12-03:
+
+- ZERO is intended to be one cross-platform assistant with a shared Rust core, not separate Linux and Windows products.
+- Cross-platform compatibility is an architecture requirement from the beginning. Do not hard-code the shared core to Linux, CachyOS, BSPWM, X11, Linux paths, Unix sockets or Linux process/service semantics.
+- **Current implementation target:** CachyOS/Linux only, initially the owner's BSPWM/X11 environment. Implement and validate the Linux adapter first.
+- **Windows is reserved future work:** do not build or implement the Windows adapter now. Keep clean platform interfaces and portable contracts/configuration/state formats so a Windows adapter can be added later without rewriting ZERO Core. Start Windows implementation only when the owner explicitly requests it.
+- Linux-specific audio, IPC, service, permissions, media, desktop and OS integrations must remain behind Linux adapter boundaries. Define the corresponding platform-neutral contracts now; Windows-specific implementations come later.
+- A future Windows port must separately validate AMD Phoenix XDNA1 driver/runtime availability and compatibility. Cross-platform core design does not prove Windows NPU access.
+- AMD Phoenix XDNA1 is the only active NPU target/backend. Other NPU vendors and generations are future work, not current implementation scope.
+- The NPU-only inference rule applies on every platform. No CPU/GPU inference fallback is allowed.
 
 ## Implementation language and NPU execution
 
