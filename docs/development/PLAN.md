@@ -6,7 +6,7 @@ Target branch: `development`
 
 ## 1. Mission
 
-Build ZERO as a local-first, modular Linux voice assistant whose production implementation is Rust-only and whose every learned neural-network operation executes exclusively on the AMD Ryzen 7 8700F's XDNA1 NPU.
+Build ZERO as a local-first, cross-platform voice assistant with a shared Rust core, initially implemented only for CachyOS/Linux, whose every learned neural-network operation executes exclusively on the owner's AMD Phoenix XDNA1 NPU. Windows is an explicitly reserved future platform; its adapter is not part of current implementation.
 
 The plan prioritizes proof over feature count. ZERO must not claim NPU support, voice-model readiness, or production readiness until the corresponding hardware acceptance gates pass on the owner's actual machine.
 
@@ -32,6 +32,14 @@ The plan prioritizes proof over feature count. ZERO must not claim NPU support, 
 6. If the expected NPU is absent, inaccessible, incompatible, busy beyond policy, or fails dispatch, inference returns a structured error and stops. It never returns a CPU/GPU-produced answer.
 7. GT 740 is never an inference device.
 
+### 2.3 Cross-platform scope
+
+- Shared Rust core and platform-neutral contracts are required from the beginning.
+- Implement CachyOS/Linux only in the current phase. Windows adapter implementation, packaging and Windows-specific integrations are explicitly deferred until the owner asks for them.
+- Keep Linux-only APIs and assumptions inside Linux adapter crates/modules; use versioned, portable configuration, schemas and state formats.
+- The future Windows port must reuse the shared core and implement the same contracts. Do not promise that the Phoenix NPU is usable on Windows until its Windows driver/runtime path is independently validated.
+- AMD Phoenix XDNA1 is the only active NPU backend. Other NPU vendors/generations are future work.
+
 ### 2.3 Host and safety protection
 
 - Target hardware: Ryzen 7 8700F, XDNA1/NPU1, PCI ID `1022:1502`, expected BDF `0000:14:00.1`, CachyOS, in-tree `amdxdna`.
@@ -45,19 +53,21 @@ The plan prioritizes proof over feature count. ZERO must not claim NPU support, 
 ## 3. Architecture target
 
 ```text
-PipeWire microphone
+Platform audio adapter (Linux now; Windows reserved)
         |
-Rust audio capture / deterministic DSP
+Platform-neutral audio contract
         |
-Rust ZERO Core <----> versioned Unix-domain IPC <----> Rust NPU Worker
-        |                                                   |
-typed intent / skill router                         Rust XDNA backend
-        |                                                   |
-Linux capability adapters                         Rust direct amdxdna ioctl candidate (unproven)
-        |                                                   |
-verified OS action                                  AMD XDNA1 NPU
-        |
-Nova prerecorded response
+Rust ZERO Core — typed intents / skills / policy / orchestration
+        |                                      |
+Platform capability contracts           Versioned worker-transport contract
+        |                                      |
+Linux adapter (now)                    Rust NPU Worker (shared protocol)
+        |                                      |
+Verified Linux OS action              AMD Phoenix XDNA1 backend (only active NPU)
+                                               |
+                                          AMD XDNA1 NPU
+
+Future only: Windows platform adapter implementing the same contracts.
 ```
 
 ### Components
@@ -69,7 +79,9 @@ Nova prerecorded response
 - **Model toolchain:** Rust-authored model description, AIE emitter, compiler and deterministic artifact manifest. No C++- or Python-implemented compiler binary is approved; if no Rust-only compiler exists, record the blocker and continue Rust-native research.
 - **Audio engine (Rust):** PipeWire capture, bounded ring buffers, deterministic preprocessing, feature configuration/version hash and golden-vector tests.
 - **Skills (Rust):** typed capability contracts, parameter schemas, authorization class, preconditions, execution and postcondition verification.
-- **Platform adapters (Rust):** standard Linux interfaces first (D-Bus, MPRIS, PipeWire, Polkit, systemd/logind, XDG); X11/Wayland-specific code isolated behind adapters.
+- **Platform contracts and adapters (Rust):** define OS-neutral contracts for audio, IPC, service lifecycle, permissions, application/media integration, filesystem/configuration and desktop capabilities. Implement Linux adapters only in the current phase (D-Bus, MPRIS, PipeWire, Polkit, systemd/logind, XDG; X11/Wayland-specific code isolated). Reserve Windows adapter modules/contracts for later; do not implement the Windows adapter until the owner explicitly requests it.
+- **Portable state and data:** version configuration, skill/intent schemas, model manifests and persisted state; avoid Linux-specific paths and OS semantics in shared data contracts.
+- **NPU backend boundary:** AMD Phoenix XDNA1 is the only active NPU target. Other NPU backends are future work. Windows NPU access must be separately proven against its driver/runtime when Windows implementation is approved.
 
 ### Process and trust boundaries
 
