@@ -29,6 +29,10 @@ pub enum ArtifactError {
     MissingPatchRun {
         run: usize,
     },
+    InvalidPatchRunLength {
+        run: usize,
+        word_count: usize,
+    },
     InvalidPatchOffset {
         run: usize,
         triple: usize,
@@ -57,6 +61,10 @@ impl fmt::Display for ArtifactError {
             Self::MissingPatchRun { run } => {
                 write!(f, "patch run {run} is missing for the instruction run")
             }
+            Self::InvalidPatchRunLength { run, word_count } => write!(
+                f,
+                "patch run {run} contains {word_count} words; expected complete 3-word triples"
+            ),
             Self::InvalidPatchOffset {
                 run,
                 triple,
@@ -236,6 +244,13 @@ pub fn inspect_entrypoint(
             None => &[],
         };
 
+        if patches.len() % 3 != 0 {
+            return Err(ArtifactError::InvalidPatchRunLength {
+                run: run_index,
+                word_count: patches.len(),
+            });
+        }
+
         for (triple_index, triple) in patches.chunks_exact(3).enumerate() {
             let offset = triple[0];
             let end = (offset as usize).checked_add(4);
@@ -321,6 +336,17 @@ mod tests {
         assert!(matches!(
             inspect_entrypoint(&fixture(vec![17, 0, 0]), 0),
             Err(ArtifactError::InvalidPatchOffset { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_patch_run_with_incomplete_triple() {
+        assert!(matches!(
+            inspect_entrypoint(&fixture(vec![16, 0]), 0),
+            Err(ArtifactError::InvalidPatchRunLength {
+                run: 0,
+                word_count: 2
+            })
         ));
     }
 
