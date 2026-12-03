@@ -53,7 +53,7 @@ The producer emits a 16-byte custom record. Word 0 is opcode 128; word 1 is the 
 
 The pinned `AIE_NpuSyncOp` definition in `include/aie/Dialect/AIEX/IR/AIEX.td` documents the operation as a blocking wait for a task-complete token on the specified column, row, direction and channel, optionally across a column-by-row tile range. It defines direction using `DMAChannelDir`: 0 = S2MM, 1 = MM2S, 2 = ControlMM2S, 3 = TraceS2MM. The dialect-level programming guide states that S2MM BDs issue tokens by default, while MM2S requires `issue_token = true`.
 
-ZERO now decodes the six fields into named values, rejects direction values outside 0..=3, and validates both producer-reserved regions: the upper byte of the coordinate word and the low byte of the route word must be zero. Regression tests cover both reserved-field failures. It does not yet validate channel limits for a particular tile class, coordinate/range bounds against a concrete target topology, or whether a matching BD actually emits the awaited token. Those require tile-specific DMA metadata and whole-program synchronization analysis.
+ZERO now decodes the six fields into named values, rejects direction values outside 0..=3, and validates both producer-reserved regions: the upper byte of the coordinate word and the low byte of the route word must be zero. Regression tests cover both reserved-field failures. The new whole-run analyzer performs a candidate correlation for 1x1 S2MM/MM2S waits. It still does not validate tile-specific channel limits, BD-id pool membership, whether the corresponding BD was configured, or firmware token delivery.
 
 ### DDR_PATCH
 
@@ -150,7 +150,7 @@ The current user-provided PDIR summary reports 12 WRITE and 3 TCT operations, bu
 - PDIR patch-table / TXN DDR_PATCH-to-BLOCKWRITE association: cross-validated when the compiler host patch table is present.
 - TXN header and exact stream consumption: implemented.
 - DDR_PATCH action/padding field offset: corrected and regression-tested.
-- TCT field layout and DMA direction values: source-backed and decoded; matching-token and tile-specific topology validation remain open.
+- TCT field layout and DMA direction values: source-backed and decoded; candidate correlation to earlier 1x1 S2MM/MM2S queue pushes is implemented. Firmware token delivery, tile-specific channel limits, ranged waits and cross-run synchronization remain open.
 - BLOCKWRITE address resolution and Phoenix NPU1 address-field layout: source-backed; unconditional coordinate/address equality remains intentionally unenforced because the TXN record loses the producer's address-resolution branch.
 - DDR_PATCH firmware effects and Phoenix PDI/ERT_START_CU argument-aperture translation: remain open; NPU4 cmd-chain host-patching is explicitly out of scope.
 - Full opcode coverage, firmware acceptance, PDI/TXN compatibility and byte-for-byte CDO replay: not established.
