@@ -131,3 +131,23 @@ The parser is source-derived and host-only. It does not build a command BO, open
 - Keep BO/HWCTX/CU/EXEC_CMD hardware submission blocked until the artifact gate is closed and separate explicit owner approval is obtained.
 
 **Evidence boundary:** source inspection and synthetic host tests only. No NPU command has been submitted; no firmware acceptance, command completion or inference is claimed.
+
+## 5. Pinned PDIR executable container and runlist schema
+
+The pinned IREE AMD-AIE source at `fddfec1be6ceefbdb890079d957947dfa1fe0848` contains `runtime/src/iree-amd-aie/schemas/pdi_executable_def.fbs` (blob `6d6b787c0914ba19ffe8c9395d9f72b72672c097`).
+
+Source-defined facts:
+
+- FlatBuffer file identifier: `PDIR`; extension: `.pdir`; root table: `ExecutableDef`.
+- `ExecutableDef.pdis` stores PDI payload strings separately from the instruction runlists.
+- `asm_instr_runlist_indices` maps entry points to their runlist.
+- `asm_instr_runlists` is a nested u32 structure: entry point → kernel runs → instruction words for one run.
+- The schema documents one run for a normal entry point, or two runs per reconfiguration (configuration run and execution run).
+- `patch_runlists` is a separate optional host patch table for the ERT_CMD_CHAIN path; it is not itself the XAie instruction stream.
+
+The pinned AMD-XDNA executable loader in `runtime/src/iree-amd-aie/driver/amdxdna/executable.cc` verifies the FlatBuffer, checks the entry-point/runlist counts and indices, and obtains each instruction run from `asm_instr_runlists`. This confirms that the schema is the correct source-level extraction target for the transaction words consumed by the NPU1 runtime.
+
+**Extraction boundary:** this source trace does not yet locate or parse the PDIR FlatBuffer bytes inside the owner's actual VMFB or compiler dump. Do not assume the VMFB is itself a PDIR file or that the output filename has a particular extension. The owner evidence bundle must include the complete `dumped-executables` directory, VMFB and generated PDI outputs. Once those bytes are available, implement or use a bounded host-only PDIR extractor and verify the FlatBuffer identifier, table indices, runlist dimensions, word count and hash before passing any runlist to `zero-aie-txn`.
+
+No runtime executable, NPU device, ioctl or hardware command is needed for this extraction. No firmware acceptance or inference is implied.
+
