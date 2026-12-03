@@ -69,15 +69,39 @@ mkdir -p "$OUT_DIR" || exit 2
     find "$BUILD" -type f \( -name 'build.ninja' -o -name 'link.txt' -o -name '*.ninja' \) -print 2>/dev/null | sort
     while IFS= read -r meta; do
       [[ -f "$meta" ]] || continue
-      matches="$(grep -nEi 'bootgen|cdo-alloc|cdo_driver|cdo-npi|bootgen.*\.a|\.a.*bootgen' "$meta" 2>/dev/null || true)"
+      matches="$(grep -nEi 'bootgen|cdo-alloc|cdo_driver|cdo-npi|bootgen.*\.a|\.a.*bootgen' "$meta" 2>/dev/null | awk '{ if (length($0) > 1600) print substr($0,1,1600) " ... [line truncated; full metadata remains in lab]"; else print }' || true)"
       if [[ -n "$matches" ]]; then
         echo
-        echo "--- MATCHES IN $meta ---"
+        echo "--- MATCHES IN $meta (long lines capped at 1600 chars) ---"
         printf '%s\n' "$matches"
       fi
     done < <(find "$BUILD" -type f \( -name 'build.ninja' -o -name 'link.txt' -o -name '*.ninja' \) -print 2>/dev/null | sort)
   else
     echo "NOT FOUND: $BUILD"
+  fi
+
+  section "3b. Bootgen archive and object hashes"
+  if [[ -d "$BUILD" ]]; then
+    while IFS= read -r artifact; do
+      [[ -f "$artifact" ]] || continue
+      echo "--- $artifact ---"
+      ls -l "$artifact"
+      sha256sum "$artifact"
+      if [[ "$artifact" == *.a ]]; then
+        ar t "$artifact" 2>&1 | head -n 80
+      fi
+    done < <(find "$BUILD" -type f \\( -name 'libiree-aie-bootgen.a' -o -name 'libcdo_driver.a' -o -name 'cdo_driver.c.o' -o -path '*/iree-aie-bootgen.dir/*.o' \\) -print 2>/dev/null | sort)
+  fi
+
+  section "3c. Compact final shared-library link references"
+  if command -v ninja >/dev/null 2>&1 && [[ -d "$BUILD" ]]; then
+    ninja -C "$BUILD" -t commands 2>/dev/null | grep 'libIREECompiler.so' | while IFS= read -r line; do
+      printf 'command_length=%s command_sha256=' "${#line}"
+      printf '%s' "$line" | sha256sum | awk '{print $1}'
+      printf 'Bootgen archive/object arguments: '
+      printf '%s\n' "$line" | grep -oE '[^ ]*(libiree-aie-bootgen\.a|libcdo_driver\.a|iree_aie_bootgen_main)[^ ]*' | sort -u | tr '\n' ' '
+      printf '\n'
+    done
   fi
 
   section "4. Bootgen submodule identity and working-tree status"
@@ -107,7 +131,7 @@ mkdir -p "$OUT_DIR" || exit 2
       echo "--- $exe ---"
       sha256sum "$exe"
       readelf -n "$exe" 2>&1 | grep -E 'Build ID|Displaying notes' || true
-      "$exe" -version 2>&1 || true
+      "$exe" -help 2>&1 | head -n 12 || true
     fi
   done
 
