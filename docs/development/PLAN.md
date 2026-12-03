@@ -545,3 +545,10 @@ The current remote `development` head reviewed for this session is `cdc0df8a2181
 The next evidence gate is owner-local, read-only inspection of (1) the updated IREE/Bootgen provenance collector output, including archive/object hashes and compact linker inputs, and (2) the actual compile-only Phoenix `npu1_4col` VMFB transaction runlist plus local IREE/aie-rt submodule revision and dirty state. Source pins and synthetic parser tests are insufficient to establish the local compiled artifact's provenance or complete transaction operation set.
 
 Until those inputs are reviewed, keep the bounded Rust TXN reader fail-closed for unsupported opcodes and opaque payloads; do not start an emitter based on inferred records. The exact Bootgen replay, per-NOP alignment attribution, CDO semantic equivalence, and Rust-only complete AIE2 emitter/compiler remain open. Hardware submission and inference remain blocked; no host/system changes are authorized by this documentation update.
+
+ 
+## 2026-12-03 — XAie transaction parser field-width correction
+
+A source audit of the pinned aie-rt revision identified a parser mismatch: WRITE32 and MASKWRITE32 store `RegOff` as a 64-bit field, not a 32-bit address followed by a reserved word. The Rust reader has been corrected to preserve all 64 bits and its synthetic fixtures now exercise non-zero high words. BLOCKWRITE32 retains its separate 32-bit offset layout.
+
+The correction is committed as `0037cdb287d27c3519888cd13af3bbdcde3c9cb5`; CI #332 / run `47148157591` passed the complete configured host-only suite. Actual VMFB runlist validation and local aie-rt checkout verification remain pending. No hardware operation is part of this step.
