@@ -126,7 +126,7 @@ pub fn inspect_entrypoint(
         for (triple_index, triple) in patches.chunks_exact(3).enumerate() {
             let offset = triple[0];
             let end = (offset as usize).checked_add(4);
-            if offset % 4 != 0 || end.is_none_or(|end| end > bytes.len()) {
+            if offset % 4 != 0 || match end { Some(end) => end > bytes.len(), None => true } {
                 return Err(ArtifactError::InvalidPatchOffset {
                     run: run_index,
                     triple: triple_index,
