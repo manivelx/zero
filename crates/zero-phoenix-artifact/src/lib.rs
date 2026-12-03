@@ -108,6 +108,64 @@ pub struct ExecutableReport {
     pub runs: Vec<TxnRunReport>,
 }
 
+
+/// Function index used by the pinned IREE AMD-XDNA NPU1 hardware-context
+/// constructor. This is source-derived from hwctx.cpp, where m_func is
+/// initialized to zero for the one-PDI/one-CU context path.
+pub const IREE_NPU1_DEFAULT_CU_FUNCTION: u8 = 0;
+
+/// Host-only description of the PDI/CU association for one PDIR entry point.
+/// The PDI bytes themselves are not copied and no BO or context is created.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CuArtifactPlan {
+    pub entry_point_ordinal: usize,
+    pub entry_point: String,
+    pub pdi_index: usize,
+    pub pdi_bytes: usize,
+    pub cu_function: u8,
+}
+
+/// Resolve the one-PDI/one-CU mapping used by the pinned IREE NPU1 runtime.
+///
+/// IREE names the CU with the PDIR entry-point string and currently assigns
+/// function index zero. This planner deliberately rejects missing PDI mappings;
+/// it does not infer support for multi-PDI contexts or firmware CU semantics.
+pub fn plan_npu1_cu_artifact(
+    executable: &PdirExecutable,
+    entry_point_index: usize,
+) -> Result<CuArtifactPlan, ArtifactError> {
+    let count = executable.entry_points.len();
+    let entry_point = executable.entry_points.get(entry_point_index).ok_or(
+        ArtifactError::EntryPointOutOfRange {
+            index: entry_point_index,
+            count,
+        },
+    )?;
+    let pdi_index = *executable.pdi_indices.get(entry_point_index).ok_or(
+        ArtifactError::MissingPdi {
+            entry_point: entry_point_index,
+        },
+    )?;
+    if pdi_index < 0 {
+        return Err(ArtifactError::MissingPdi {
+            entry_point: entry_point_index,
+        });
+    }
+    let pdi_index = pdi_index as usize;
+    let pdi = executable
+        .pdis
+        .get(pdi_index)
+        .ok_or(ArtifactError::MissingPdiPayload { index: pdi_index })?;
+
+    Ok(CuArtifactPlan {
+        entry_point_ordinal: entry_point_index,
+        entry_point: entry_point.clone(),
+        pdi_index,
+        pdi_bytes: pdi.len(),
+        cu_function: IREE_NPU1_DEFAULT_CU_FUNCTION,
+    })
+}
+
 /// Validate one PDIR entry point by parsing every instruction run as a TXN
 /// stream and checking each patch byte offset is aligned and points to a full
 /// u32 word inside its corresponding instruction run. Argument indices and
