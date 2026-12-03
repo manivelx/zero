@@ -12,6 +12,85 @@ use std::collections::{BTreeMap, BTreeSet};
 use zero_amdxdna_abi::ert::{MAX_CONFIGURED_CUS, MAX_EXEC_ARG_BO_COUNT};
 use zero_amdxdna_abi::uapi::AieMetadata;
 
+/// Linux v6.18.66 Phoenix NPU1 device-memory window.
+pub const PHOENIX_DEVICE_MEMORY_BASE: u64 = 0x0400_0000;
+pub const PHOENIX_DEVICE_MEMORY_SIZE_BYTES: u64 = 64 * 1024 * 1024;
+/// NPU1 `dev_mem_buf_shift = 15`: DEV BO addresses are 32 KiB aligned.
+pub const PHOENIX_DEVICE_BUFFER_ALIGNMENT_BYTES: u64 = 1 << 15;
+pub const PHOENIX_PAGE_SIZE_BYTES: u64 = 1 << 12;
+pub const PHOENIX_HWCTX_LIMIT: usize = 6;
+pub const PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_COUNT: usize = 4;
+pub const PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_SIZE_BYTES: u64 = 4 * 1024;
+
+/// Pure host-side heap plan. It does not allocate or map device memory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceHeapPlan {
+    pub requested_size_bytes: u64,
+    pub page_aligned_size_bytes: u64,
+    pub device_buffer_alignment_bytes: u64,
+    pub internal_command_buffer_count: usize,
+    pub internal_command_buffer_size_bytes: u64,
+}
+
+/// Pure host-side DEV BO size plan. Its address alignment is enforced by the
+/// kernel allocator; this type only exposes the constraint to the caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceBufferPlan {
+    pub requested_size_bytes: u64,
+    pub page_aligned_size_bytes: u64,
+    pub device_address_alignment_bytes: u64,
+}
+
+fn page_align(size: u64) -> Option<u64> {
+    size.checked_add(PHOENIX_PAGE_SIZE_BYTES - 1)
+        .map(|value| value & !(PHOENIX_PAGE_SIZE_BYTES - 1))
+}
+
+/// Validate the NPU1 heap capacity and expose the driver's hidden HWCTX
+/// allocation budget. The kernel page-aligns the actual shared-memory object.
+pub fn plan_device_heap(requested_size_bytes: u64) -> Result<DeviceHeapPlan, LifecycleError> {
+    if requested_size_bytes == 0 || requested_size_bytes > PHOENIX_DEVICE_MEMORY_SIZE_BYTES {
+        return Err(LifecycleError::InvalidDeviceHeapSize);
+    }
+    let page_aligned_size_bytes =
+        page_align(requested_size_bytes).ok_or(LifecycleError::InvalidDeviceHeapSize)?;
+    if page_aligned_size_bytes > PHOENIX_DEVICE_MEMORY_SIZE_BYTES {
+        return Err(LifecycleError::InvalidDeviceHeapSize);
+    }
+
+    Ok(DeviceHeapPlan {
+        requested_size_bytes,
+        page_aligned_size_bytes,
+        device_buffer_alignment_bytes: PHOENIX_DEVICE_BUFFER_ALIGNMENT_BYTES,
+        internal_command_buffer_count: PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_COUNT,
+        internal_command_buffer_size_bytes: PHOENIX_HWCTX_INTERNAL_COMMAND_BUFFER_SIZE_BYTES,
+    })
+}
+
+/// Validate one DEV BO request against a planned heap. This models size
+/// rounding and capacity checks, not the driver's actual drm_mm allocation.
+pub fn plan_device_buffer(
+    requested_size_bytes: u64,
+    heap_size_bytes: u64,
+) -> Result<DeviceBufferPlan, LifecycleError> {
+    if requested_size_bytes == 0 {
+        return Err(LifecycleError::InvalidDeviceBufferSize);
+    }
+    let heap = plan_device_heap(heap_size_bytes)
+        .map_err(|_| LifecycleError::InvalidDeviceHeapSize)?;
+    let page_aligned_size_bytes =
+        page_align(requested_size_bytes).ok_or(LifecycleError::InvalidDeviceBufferSize)?;
+    if page_aligned_size_bytes > heap.page_aligned_size_bytes {
+        return Err(LifecycleError::InvalidDeviceBufferSize);
+    }
+
+    Ok(DeviceBufferPlan {
+        requested_size_bytes,
+        page_aligned_size_bytes,
+        device_address_alignment_bytes: PHOENIX_DEVICE_BUFFER_ALIGNMENT_BYTES,
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ResourceId(u64);
 
@@ -54,6 +133,8 @@ pub enum LifecycleError {
     DuplicateDependency,
     AieMetadataUnavailable,
     InvalidAieMetadata,
+    InvalidDeviceHeapSize,
+    InvalidDeviceBufferSize,
     InvalidNumTiles,
     CrossDeviceResource,
     IncompatibleHeapMapping,
@@ -647,6 +728,46 @@ mod tests {
             command,
             argument,
         }
+    }
+
+    #[test]
+    fn plans_phoenix_heap_with_kernel_alignment_and_internal_context_budget() {
+        let plan = plan_device_heap(PHOENIX_DEVICE_MEMORY_SIZE_BYTES).unwrap();
+        assert_eq!(plan.page_aligned_size_bytes, 64 * 1024 * 1024);
+        assert_eq!(plan.device_buffer_alignment_bytes, 32 * 1024);
+        assert_eq!(plan.internal_command_buffer_count, 4);
+        assert_eq!(plan.internal_command_buffer_size_bytes, 4 * 1024);
+        assert_eq!(
+            plan_device_heap(PHOENIX_DEVICE_MEMORY_SIZE_BYTES + 1),
+            Err(LifecycleError::InvalidDeviceHeapSize)
+        );
+        assert_eq!(
+            plan_device_heap(0),
+            Err(LifecycleError::InvalidDeviceHeapSize)
+        );
+    }
+
+    #[test]
+    fn plans_dev_bo_page_rounding_and_heap_capacity() {
+        let plan = plan_device_buffer(4097, 64 * 1024 * 1024).unwrap();
+        assert_eq!(plan.page_aligned_size_bytes, 8192);
+        assert_eq!(plan.device_address_alignment_bytes, 32 * 1024);
+        assert_eq!(
+            plan_device_buffer(0, 64 * 1024 * 1024),
+            Err(LifecycleError::InvalidDeviceBufferSize)
+        );
+        assert_eq!(
+            plan_device_buffer(64 * 1024 * 1024 + 1, 64 * 1024 * 1024),
+            Err(LifecycleError::InvalidDeviceBufferSize)
+        );
+        assert_eq!(
+            plan_device_buffer(4096, 4096),
+            Ok(DeviceBufferPlan {
+                requested_size_bytes: 4096,
+                page_aligned_size_bytes: 4096,
+                device_address_alignment_bytes: 32 * 1024,
+            })
+        );
     }
 
     #[test]
