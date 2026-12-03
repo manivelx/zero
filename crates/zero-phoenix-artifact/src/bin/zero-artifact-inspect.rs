@@ -1,9 +1,9 @@
 use std::{env, error::Error, fs, path::PathBuf, process};
 
+use zero_pdir::PdirExecutable;
 use zero_phoenix_artifact::{
     inspect_entrypoint, plan_npu1_cu_artifact, BlockWriteCoordinateConsistency,
 };
-use zero_pdir::PdirExecutable;
 
 fn run() -> Result<(), Box<dyn Error>> {
     let mut args = env::args_os();
@@ -38,12 +38,18 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("PDI index: {}", plan.pdi_index);
     println!("PDI payload bytes: {}", plan.pdi_bytes);
     println!("IREE NPU1 CU function: {}", plan.cu_function);
-    println!("Instruction runlist index: {}", report.instruction_runlist_index);
+    println!(
+        "Instruction runlist index: {}",
+        report.instruction_runlist_index
+    );
 
     for (index, run) in report.runs.iter().enumerate() {
         println!();
         println!("Instruction run {index}:");
-        println!("  Size: {} bytes ({} words)", run.instruction_bytes, run.instruction_words);
+        println!(
+            "  Size: {} bytes ({} words)",
+            run.instruction_bytes, run.instruction_words
+        );
         println!("  Operations: {}", run.operation_count);
         println!(
             "  WRITE={} BLOCKWRITE={} MASKWRITE={} TCT={} DDR_PATCH={}",
@@ -55,12 +61,13 @@ fn run() -> Result<(), Box<dyn Error>> {
         );
         println!(
             "  Host patch table: {}",
-            if run.host_patch_table_present { "present and validated" } else { "absent (legacy-compatible)" }
+            if run.host_patch_table_present {
+                "present and validated"
+            } else {
+                "absent (legacy-compatible)"
+            }
         );
-        println!(
-            "  Patch triples validated: {}",
-            run.checked_patch_offsets
-        );
+        println!("  Patch triples validated: {}", run.checked_patch_offsets);
 
         for (blockwrite_index, address) in run.blockwrite_addresses.iter().enumerate() {
             let consistency = match address.consistency {
