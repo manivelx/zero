@@ -507,7 +507,7 @@ mod tests {
             push_word(&mut bytes, word);
         }
         // BLOCKWRITE: four-word header plus two opaque payload words.
-        for word in [1, 0x0000_0201, 0x1d000, 24, 0x1122_3344, 0x5566_7788] {
+        for word in [0x0020_0001, 0x0000_0201, 0x1d000, 24, 0x1122_3344, 0x5566_7788] {
             push_word(&mut bytes, word);
         }
         // MASKWRITE32
@@ -593,7 +593,7 @@ mod tests {
         assert_eq!(
             parsed.operations[1],
             TxnOperation::BlockWrite {
-                op_header: 1,
+                op_header: 0x0020_0001,
                 tile_coordinates: 0x0000_0201,
                 address: 0x1d000,
                 payload: &[0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55],
@@ -653,6 +653,21 @@ mod tests {
                 op_header: 0x0014_0000,
                 address: 0x1234_5678_0000_1000,
                 value: 0xfeed_beef,
+            }
+        );
+    }
+
+    #[test]
+    fn preserves_real_xaie_blockwrite_header_coordinates() {
+        let bytes = fixture_subset();
+        let parsed = TxnStream::parse(&bytes).expect("coordinate-bearing BLOCKWRITE should parse");
+        assert_eq!(
+            parsed.operations[1],
+            TxnOperation::BlockWrite {
+                op_header: 0x0020_0001,
+                tile_coordinates: 0x0000_0201,
+                address: 0x1d000,
+                payload: &[0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55],
             }
         );
     }
