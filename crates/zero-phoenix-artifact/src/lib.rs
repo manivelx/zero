@@ -1,0 +1,238 @@
+#![forbid(unsafe_code)]
+
+//! Host-only cross-validation of PDIR instruction runs and Phoenix TXN streams.
+//! This crate does not interpret firmware semantics, build device images, or
+//! access AMD XDNA hardware.
+
+use std::{error::Error, fmt};
+use zero_aie_txn::{TxnOperation, TxnStream};
+use zero_pdir::PdirExecutable;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ArtifactError {
+    EntryPointOutOfRange { index: usize, count: usize },
+    MissingPdi { entry_point: usize },
+    MissingInstructionRunlist { entry_point: usize },
+    MissingPdiPayload { index: usize },
+    MissingInstructionRunlistPayload { index: usize },
+    MissingPatchRun { run: usize },
+    InvalidPatchOffset { run: usize, triple: usize, offset: u32, instruction_bytes: usize },
+    Transaction(zero_aie_txn::TxnError),
+}
+
+impl fmt::Display for ArtifactError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EntryPointOutOfRange { index, count } =>
+                write!(f, "entry point {index} is outside 0..{count}"),
+            Self::MissingPdi { entry_point } =>
+                write!(f, "entry point {entry_point} has no PDI mapping"),
+            Self::MissingInstructionRunlist { entry_point } =>
+                write!(f, "entry point {entry_point} has no instruction runlist"),
+            Self::MissingPdiPayload { index } =>
+                write!(f, "PDI payload {index} is missing"),
+            Self::MissingInstructionRunlistPayload { index } =>
+                write!(f, "instruction runlist {index} is missing"),
+            Self::MissingPatchRun { run } =>
+                write!(f, "patch run {run} is missing for the instruction run"),
+            Self::InvalidPatchOffset { run, triple, offset, instruction_bytes } =>
+                write!(f, "patch run {run} triple {triple} offset {offset:#x} is unaligned or outside {instruction_bytes}-byte instruction stream"),
+            Self::Transaction(error) => write!(f, "invalid Phoenix TXN run: {error}"),
+        }
+    }
+}
+
+impl Error for ArtifactError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Transaction(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<zero_aie_txn::TxnError> for ArtifactError {
+    fn from(value: zero_aie_txn::TxnError) -> Self {
+        Self::Transaction(value)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TxnRunReport {
+    pub instruction_words: usize,
+    pub instruction_bytes: usize,
+    pub operation_count: usize,
+    pub write_count: usize,
+    pub blockwrite_count: usize,
+    pub maskwrite_count: usize,
+    pub tct_count: usize,
+    pub ddr_patch_count: usize,
+    pub patch_triple_count: usize,
+    pub checked_patch_offsets: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecutableReport {
+    pub entry_point: String,
+    pub pdi_bytes: usize,
+    pub instruction_runlist_index: usize,
+    pub runs: Vec<TxnRunReport>,
+}
+
+/// Validate one PDIR entry point by parsing every instruction run as a TXN
+/// stream and checking each patch byte offset is aligned and points to a full
+/// u32 word inside its corresponding instruction run. Argument indices and
+/// patch effects remain opaque; no firmware meaning is inferred.
+pub fn inspect_entrypoint(
+    executable: &PdirExecutable,
+    entry_point_index: usize,
+) -> Result<ExecutableReport, ArtifactError> {
+    let count = executable.entry_points.len();
+    let name = executable.entry_points.get(entry_point_index)
+        .ok_or(ArtifactError::EntryPointOutOfRange { index: entry_point_index, count })?;
+
+    let pdi_index = *executable.pdi_indices.get(entry_point_index)
+        .ok_or(ArtifactError::MissingPdi { entry_point: entry_point_index })?;
+    if pdi_index < 0 {
+        return Err(ArtifactError::MissingPdi { entry_point: entry_point_index });
+    }
+    let pdi = executable.pdis.get(pdi_index as usize)
+        .ok_or(ArtifactError::MissingPdiPayload { index: pdi_index as usize })?;
+
+    let runlist_index = *executable.asm_instr_runlist_indices.get(entry_point_index)
+        .ok_or(ArtifactError::MissingInstructionRunlist { entry_point: entry_point_index })?;
+    if runlist_index < 0 {
+        return Err(ArtifactError::MissingInstructionRunlist { entry_point: entry_point_index });
+    }
+    let runlist_index = runlist_index as usize;
+    let runs = executable.asm_instr_runlists.get(runlist_index)
+        .ok_or(ArtifactError::MissingInstructionRunlistPayload { index: runlist_index })?;
+    let patch_runs = executable.patch_runlists.get(runlist_index);
+
+    let mut reports = Vec::with_capacity(runs.len());
+    for (run_index, words) in runs.iter().enumerate() {
+        let mut bytes = Vec::with_capacity(words.len() * 4);
+        for word in words {
+            bytes.extend_from_slice(&word.to_le_bytes());
+        }
+        let txn = TxnStream::parse(&bytes)?;
+        let patches = match patch_runs {
+            Some(all_runs) => all_runs.get(run_index).ok_or(
+                ArtifactError::MissingPatchRun { run: run_index }
+            )?,
+            None => &[],
+        };
+
+        for (triple_index, triple) in patches.chunks_exact(3).enumerate() {
+            let offset = triple[0];
+            let end = (offset as usize).checked_add(4);
+            if offset % 4 != 0 || end.is_none_or(|end| end > bytes.len()) {
+                return Err(ArtifactError::InvalidPatchOffset {
+                    run: run_index,
+                    triple: triple_index,
+                    offset,
+                    instruction_bytes: bytes.len(),
+                });
+            }
+        }
+
+        let mut report = TxnRunReport {
+            instruction_words: words.len(),
+            instruction_bytes: bytes.len(),
+            operation_count: txn.operations.len(),
+            write_count: 0,
+            blockwrite_count: 0,
+            maskwrite_count: 0,
+            tct_count: 0,
+            ddr_patch_count: 0,
+            patch_triple_count: patches.len() / 3,
+            checked_patch_offsets: patches.len() / 3,
+        };
+        for operation in &txn.operations {
+            match operation {
+                TxnOperation::Write { .. } => report.write_count += 1,
+                TxnOperation::BlockWrite { .. } => report.blockwrite_count += 1,
+                TxnOperation::MaskWrite { .. } => report.maskwrite_count += 1,
+                TxnOperation::Tct { .. } => report.tct_count += 1,
+                TxnOperation::DdrPatch { .. } => report.ddr_patch_count += 1,
+            }
+        }
+        reports.push(report);
+    }
+
+    Ok(ExecutableReport {
+        entry_point: name.clone(),
+        pdi_bytes: pdi.len(),
+        instruction_runlist_index: runlist_index,
+        runs: reports,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zero_pdir::PdirExecutable;
+
+    fn fixture(patch_words: Vec<u32>) -> PdirExecutable {
+        // TXN v0.1 header followed by one 24-byte WRITE32 operation.
+        let words = vec![
+            0x0603_0100, 0x0000_0104, 1, 40,
+            0, 0, 0x1000, 0, 0x1234, 24,
+        ];
+        PdirExecutable {
+            entry_points: vec!["test_entry".into()],
+            pdi_indices: vec![0],
+            pdis: vec![vec![0xaa; 16]],
+            asm_instr_runlist_indices: vec![0],
+            asm_instr_runlists: vec![vec![words]],
+            reconf_data_runlist_indices: vec![-1],
+            reconf_data_runlists: vec![],
+            patch_runlists: vec![vec![patch_words]],
+        }
+    }
+
+    #[test]
+    fn validates_txn_run_and_patch_word_offsets() {
+        let report = inspect_entrypoint(&fixture(vec![16, 0, 0]), 0).unwrap();
+        assert_eq!(report.entry_point, "test_entry");
+        assert_eq!(report.pdi_bytes, 16);
+        assert_eq!(report.runs[0].operation_count, 1);
+        assert_eq!(report.runs[0].write_count, 1);
+        assert_eq!(report.runs[0].patch_triple_count, 1);
+        assert_eq!(report.runs[0].checked_patch_offsets, 1);
+    }
+
+    #[test]
+    fn rejects_unaligned_patch_offsets() {
+        assert!(matches!(
+            inspect_entrypoint(&fixture(vec![17, 0, 0]), 0),
+            Err(ArtifactError::InvalidPatchOffset { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_patch_offsets_outside_instruction_run() {
+        assert!(matches!(
+            inspect_entrypoint(&fixture(vec![40, 0, 0]), 0),
+            Err(ArtifactError::InvalidPatchOffset { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_transaction_run() {
+        let mut executable = fixture(vec![]);
+        executable.asm_instr_runlists[0][0][3] = 39;
+        assert!(matches!(
+            inspect_entrypoint(&executable, 0),
+            Err(ArtifactError::Transaction(_))
+        ));
+    }
+
+    #[test]
+    fn rejects_missing_entry_point() {
+        assert!(matches!(
+            inspect_entrypoint(&fixture(vec![]), 1),
+            Err(ArtifactError::EntryPointOutOfRange { .. })
+        ));
+    }
+}
