@@ -3,7 +3,7 @@
 **Updated:** 2026-12-03  
 **Repository:** `manivelx/zero`  
 **Active branch:** `development`  
-**Product policy:** Rust-only implementation; all final neural classification remains on AMD XDNA1 NPU; no CPU/GPU inference fallback.
+**Product policy:** shared cross-platform Rust core; CachyOS/Linux adapter only for now; AMD Phoenix XDNA1 only; final neural classification remains on the NPU with no CPU/GPU fallback.
 
 ## Executive status
 
@@ -15,7 +15,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 
 | Workstream | Current status |
 |---|---|
-| Rust workspace and read-only NPU probe | Existing host-side tests and prior owner diagnostics recorded; no NPU inference |
+| Rust workspace and read-only NPU probe | Existing diagnostics plus shared 6.18.66 ABI declarations; CI #304 passed; no NPU inference |\n| Phoenix direct Rust ABI | Host-only UAPI/ERT model and exact GEM/HMM/scheduler source review complete; no BO/HWCTX/CU/EXEC_CMD |
 | Phoenix NPU1 cross-compile | Compile-only NPU1 artifact generation completed in isolated research lab |
 | CDO payload accounting | 11,488 input words → 10,715 output words; −773 reconciled at aggregate command-count level with zero residual |
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
@@ -63,7 +63,7 @@ Owner working tree also contains an unrelated untracked `run-phoenix-npu1-lab.sh
 - [Phoenix CDO/PDI/Bootgen investigation](research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
 - [Phoenix IREE/Bootgen linked provenance results](research/PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md)
 - [Phoenix/NPU1 cross-compilation and binary provenance](research/PHOENIX-NPU1-CROSS-COMPILATION.md)
-- [NPU research ledger](NPU-RESEARCH.md)
+- [NPU research ledger](NPU-RESEARCH.md)\n- [AMD XDNA1 6.18.66 Rust ABI and memory-lifetime design](research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md)
 
 ## 2026-12-03 — automated Phoenix NPU inventory collector
 
@@ -84,3 +84,13 @@ Owner ran the one-shot collector from local branch `development`; report: `~/zer
 **Other observations:** `lspci` reports a libkmod resource warning but still identifies the device and `amdxdna` binding. The kernel-log filter in the first collector version also matched unrelated `input` messages because the substring `npu` occurs inside `input`; a boundary-aware filter has now been committed. The firmware directory contains both 1.5.2.380 and 1.5.5.391, but sysfs reports 1.5.2.380 as the running firmware. No firmware change is proposed.
 
 **Next gate:** classify the direct Rust execution path against the exact 6.18.66 host ABI and inspect device permission policy. The prior ABI research already compared eight relevant CachyOS source files to upstream v6.18.66; the GEM mmap and AIE2 scheduler changes relative to 6.18.65 must be reflected in any implementation. No NPU command submission or inference is authorized by this inventory.
+
+## 2026-12-03 — Phoenix 6.18.66 Rust ABI model verified
+
+- Added dependency-free crate `zero-amdxdna-abi` with x86_64 Linux `repr(C)` declarations, compile-time size/alignment guards, exact ioctl request-number tests, and source-private ERT opcode/header declarations.
+- Refactored `zero-npu-probe` to use the shared `GetInfo`, `AieMetadata` and `AieTileMetadata` types; the probe's only hardware operation remains the previously approved metadata GET_INFO query.
+- CI run [#304](https://github.com/manivelx/zero/actions/runs/47124778293) passed Rust-only policy, formatting, workspace tests, fail-closed NPU policy tests, Clippy and diagnostic shell syntax. Commit: `5804f1bd6e236edd000db63b06e37e8bfe797bef`.
+- Exact 6.18.66 GEM/HMM VMA behavior and AIE2 scheduler teardown are recorded in `research/AMDXDNA-6.18.66-RUST-ABI-DESIGN.md`.
+- **Evidence boundary:** this validates host-side ABI declarations only. No BO, hardware context, CU configuration, EXEC_CMD, firmware acceptance or inference was tested.
+
+**Next engineering gate:** design and test a host-only resource ownership/teardown state model, then continue Rust-only Phoenix artifact/compiler research. Hardware command submission remains blocked by the missing Rust-only emitter/artifact and separate owner-approval gates.
