@@ -151,3 +151,14 @@ Owner ran the one-shot collector from local branch `development`; report: `~/zer
 - The pinned aie-rt source confirms the 16-byte XAie_TxnHeader field layout, the opcode family, and WRITE32/MASKWRITE32/BLOCKWRITE32/custom record headers. BLOCKSET is serialized as BLOCKWRITE.
 - ZERO's bounded reader currently supports WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH; unsupported opcodes remain rejected. The source pin does not prove that the local build used a clean copy of this submodule.
 - Remaining evidence: verify the local aie-rt submodule checkout/dirty state and inspect the actual compiled VMFB transaction runlist. The owner-side full provenance report has not yet been reviewed in this conversation.
+
+
+## 2026-12-03 — current remote continuation checkpoint
+
+- Reviewed branch: `development`; HEAD at review time: `cdc0df8a2181a758d79a010d7ea89f4849e66f76`.
+- Latest push CI: #329 / run `47135574263`, completed successfully; configured Rust policy job passed.
+- XAie transaction producer provenance: IREE parent `fddfec1be6ceefbdb890079d957947dfa1fe0848` pins `Xilinx/aie-rt` at `a6196ebd905ceaf92cabc2e594017fa11b9e4323`. This is a source pin, not proof of the local compiler's submodule checkout or worktree state.
+- The uploaded continuation note did not contain the complete updated provenance collector log, compile-only VMFB or extracted transaction runlist. These artifacts remain required before claiming local artifact provenance or full TXN stream coverage.
+- **Next exact task:** inspect the owner-supplied updated collector output and `npu1_4col` VMFB runlist; compare all TXN records against the pinned aie-rt source and confirm the actual local submodule revision/cleanliness.
+- **Other open work:** hash exact embedded Bootgen archive/object inputs and link evidence; establish lock-file origin; map every Bootgen-added NOP to following-command alignment; replay the pinned CDO transformation byte-for-byte and compare command semantics; research a fully Rust-only Phoenix AIE2 emitter/compiler.
+- **Evidence boundary:** no device open, BO/HWCTX/CU/EXEC_CMD, firmware operation or inference. No host configuration or system files changed. IREE/Bootgen/Peano are isolated research tooling only; ZERO production remains Rust-only and inference remains Phoenix NPU-only with no fallback.
