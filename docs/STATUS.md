@@ -64,3 +64,9 @@ Owner working tree also contains an unrelated untracked `run-phoenix-npu1-lab.sh
 - [Phoenix IREE/Bootgen linked provenance results](research/PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md)
 - [Phoenix/NPU1 cross-compilation and binary provenance](research/PHOENIX-NPU1-CROSS-COMPILATION.md)
 - [NPU research ledger](NPU-RESEARCH.md)
+
+## 2026-12-03 — automated Phoenix NPU inventory collector
+
+Added `scripts/diagnostics/zero-npu-feasibility.sh` and `docs/diagnostics/PHOENIX-NPU-FEASIBILITY-COLLECTOR.md`. The collector gathers host, PCI/sysfs, driver, firmware, device-node permissions, installed runtime/package, Rust probe and kernel-log evidence into one timestamped report under `~/zero-diagnostics/`. It can optionally install a weekly systemd **user** timer; no timer is installed automatically.
+
+**Current status:** implementation committed; owner-side execution and report review are pending. The collector is designed to be read-only and does not open `/dev/accel`, issue ioctls, run XRT device enumeration, build/download/install anything, or execute inference. Its output is inventory evidence only and cannot close P0-C or prove NPU command execution.
