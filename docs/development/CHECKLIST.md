@@ -681,3 +681,15 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - **Safety:** no device open, BO/HWCTX/CU/EXEC_CMD, firmware operation or NPU inference was performed or authorized. No kernel, driver, firmware, permissions, boot or desktop settings were changed. IREE/Bootgen/Peano remain isolated research tooling and are not ZERO production dependencies.
 
 **Session source scope:** the uploaded continuation note contains the project rules, not the provenance log, VMFB or extracted TXN runlist. Source pins and synthetic parser fixtures are not proof of local compiler provenance or the actual compiled VMFB stream.
+
+ 
+## 2026-12-03 — XAie TXN register-offset audit and correction
+
+- [x] Audit WRITE32/MASKWRITE32 field widths against pinned `aie-rt@a6196ebd905ceaf92cabc2e594017fa11b9e4323`.
+- [x] Correct parser address fields from `u32` to `u64`; combine both little-endian words of `RegOff`; remove the invalid high-word zero assumptions.
+- [x] Extend synthetic tests so WRITE32 and MASKWRITE32 each carry a non-zero upper register-offset word and assert the exact 64-bit value.
+- [x] Preserve the distinct BLOCKWRITE32 32-bit register-offset format.
+- [x] CI #332 / run `47148157591` passed Rust-only policy, formatting, workspace tests, Clippy and shell syntax.
+- [ ] Validate the corrected parser against the actual owner compile-only Phoenix VMFB transaction runlist and confirm local `aie-rt` submodule revision/clean worktree. Synthetic tests are not a substitute for the actual compiled artifact.
+
+**Source basis:** pinned `xaiegbl.h` defines `XAie_Write32Hdr.RegOff` and `XAie_MaskWrite32Hdr.RegOff` as `uint64_t`; pinned `xaie_helper.c` assigns `Cmd->RegOff` directly into each field. This correction fixes parser fidelity only; it does not establish firmware semantics or NPU execution.
