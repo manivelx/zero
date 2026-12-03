@@ -177,3 +177,19 @@ Corrected `crates/zero-aie-txn/src/lib.rs`:
 Commit `c6de6b382f6ca1021f14365eb982b861d3bce75b` contained an intermediate malformed edit and its CI #331 attempt failed at formatting/parsing. This was corrected in `0037cdb287d27c3519888cd13af3bbdcde3c9cb5`. CI #332 / run `47148157591` passed all configured checks: Rust-only policy, `cargo fmt`, `cargo test --workspace --locked`, Clippy with warnings denied, and shell syntax. This verifies host code only, not the owner's actual VMFB stream or firmware behavior.
 
 The correction is grounded in the pinned aie-rt struct definitions and serializer assignment. The actual compile-only VMFB and local submodule cleanliness are still required before claiming the local emitted transaction stream has been fully validated.
+
+## 2026-12-03 — Phoenix TXN serializer audit and BLOCKWRITE hardening
+
+A source-only audit reconciled the bounded Rust TXN reader against the pinned MLIR-AIE compiler encoder, its pinned aie-codegen serializer, and the IREE parent-recorded aie-rt submodule.
+
+- Confirmed WRITE32/MASKWRITE32 zero-padding assumptions against the compiler encoder's zero-filled vector growth and aie-codegen's explicit structure `memset`; confirmed the aie-rt transaction buffer allocation/growth path also zero-initializes padding.
+- Confirmed the compiler's BLOCKWRITE coordinate word uses only its low 16 bits. The reader previously retained non-zero upper reserved bits; it now rejects them and has a dedicated regression test.
+- Preserved the prior 64-bit WRITE32/MASKWRITE32 register-offset correction.
+- Added `docs/research/PHOENIX-TXN-SERIALIZER-RECONCILIATION.md`, which records the producer-specific scope. The reader is not advertised as a generic decoder for arbitrary XAie serializer variants.
+- Pushed code at `09d1ad43408fe96035ab0b111da5e1f2274847d6`. CI #340 / run `47150509832` passed Rust-only policy, formatting, fail-closed NPU policy tests, Clippy and diagnostic shell syntax.
+- Source-traced the pinned IREE `PDIR` FlatBuffer schema: `asm_instr_runlists` contains nested u32 runlists, while PDI blobs are separate fields. This is the concrete host-only extraction path for the compiled transaction stream.
+
+**Next exact owner gate:** run the generated read-only Phoenix evidence-bundle script and upload its archive. It gathers the actual VMFB/PDIR/PDI/CDO/ELF outputs, hashes, ZERO/IREE/aie-rt/Bootgen revisions and dirty states, plus the updated Bootgen provenance report. Then inspect the real PDIR/VMFB runlist and validate the corrected parser against that exact artifact.
+
+**Evidence boundary:** CI and source audits validate host code and producer layouts only. No NPU command, firmware operation or inference was performed. Hardware submission remains blocked and separately approval-gated.
+
