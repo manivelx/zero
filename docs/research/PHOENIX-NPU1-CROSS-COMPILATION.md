@@ -328,3 +328,17 @@ This file list differs from the earlier audit snapshot, which listed `malloc.h`,
 - No claim of firmware acceptance, NPU command execution or inference is made.
 
 Next read-only gate: hash and inspect the exact `libIREECompiler.so` resolved by the build-tree compiler, inspect Bootgen-related symbols in that library, inspect the CMake/Ninja link inputs for the Bootgen static archive/object, and read the current four-file submodule diff. Keep the work isolated and do not modify the source tree or run hardware commands.
+
+
+## 17. 2026-12-03 — resolved IREE shared-library / Bootgen provenance
+
+The owner supplied a complete read-only provenance collector log. The earlier §15 statement that the compiler shared library had not been hashed or inspected is superseded here.
+
+- Build-tree and installed `libIREECompiler.so` are both 329,184,464 bytes and have SHA-256 `398238bd9b05319d5d7032b67eb2048fab2cd82886867255b8c7ce486b8823af`, ELF Build ID `a0273bc35b02844c33502706b98daf343d46a8b2`.
+- Both full symbol tables contain local symbols for `iree_aie_bootgen_main`, BootGenApp, `cdoseq_to_binary`, `cdocmd_post_process_cdo`, VersalImageHeader and `cdo_driver.c`. No matching dynamic/exported Bootgen symbols were found; these are local ELF symbols.
+- Ninja metadata records the `libiree-aie-bootgen.a` static target and the AMD-AIE compiler shared implementation's dependency graph includes `iree-aie-bootgen`. The resulting compiler shared library contains the corresponding Bootgen symbols. Embedded Bootgen provenance is therefore **confirmed** for this local build.
+- The Bootgen submodule is at pinned HEAD `92e09bf37ea17d7b1f0e102a2548f27fb768651c`, with tracked diff SHA-256 `95dcde671c20411290ad1af9bd55da75c3d52d54eac2e0d996feb86298c40ea7`. The four modified files and patch are classified in [the dedicated provenance report](PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md).
+- Standalone Bootgen v2024.1 remains a separate executable (SHA-256 `87ba042056bc3ae7296a6167116826f756417df53973e6fcae42b66f41fa619c`, Build ID `3d806cf8024f07bda6a3fa2dfd9db4c9e9ed3b7e)); it is not the embedded implementation's binary hash.
+- Four zero-byte untracked lock files are recorded, but their creation origin remains unknown.
+
+Still open: hash the exact embedded Bootgen archive and relevant object files, preserve compact exact linker-argument evidence, establish lock-file origin, and complete CDO replay/alignment/semantic-equivalence checks. This evidence is not firmware acceptance or NPU execution. No hardware operation was performed.
