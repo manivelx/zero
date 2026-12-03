@@ -18,12 +18,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bytes = fs::read(&pdir_path)?;
     let executable = PdirExecutable::parse(&bytes)?;
     let report = zero_phoenix_artifact::inspect_entrypoint(&executable, entry_point_index)?;
+    let cu_plan =
+        zero_phoenix_artifact::plan_npu1_cu_artifact(&executable, entry_point_index)?;
 
     println!("ZERO Phoenix executable inspection");
     println!("Input: {pdir_path}");
     println!("PDIR bytes: {}", bytes.len());
     println!("Entry point: {}", report.entry_point);
+    println!("PDI index: {}", cu_plan.pdi_index);
     println!("PDI bytes: {}", report.pdi_bytes);
+    println!("CU function: {}", cu_plan.cu_function);
     println!("Instruction runlist: {}", report.instruction_runlist_index);
     for (index, run) in report.runs.iter().enumerate() {
         println!("Run {index}:");
