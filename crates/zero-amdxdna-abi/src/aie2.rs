@@ -39,7 +39,10 @@ impl std::fmt::Display for CuConfigError {
                 write!(f, "PDI device address is not 32 KiB aligned")
             }
             Self::PdiAddressOutOfRange => {
-                write!(f, "shifted PDI device address does not fit the 17-bit firmware field")
+                write!(
+                    f,
+                    "shifted PDI device address does not fit the 17-bit firmware field"
+                )
             }
         }
     }
@@ -93,10 +96,7 @@ mod tests {
 
         assert_eq!(word, 0x0004_0800);
         assert_eq!(word & CU_PDI_ADDRESS_MASK, 0x800);
-        assert_eq!(
-            (word & CU_FUNCTION_MASK) >> CU_FUNCTION_SHIFT,
-            2
-        );
+        assert_eq!((word & CU_FUNCTION_MASK) >> CU_FUNCTION_SHIFT, 2);
     }
 
     #[test]
