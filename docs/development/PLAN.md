@@ -565,3 +565,13 @@ The correction is committed as `0037cdb287d27c3519888cd13af3bbdcde3c9cb5`; CI #3
 
 **Further work after the artifact gate:** exact Bootgen archive/object hashes and compact link references; lock-file origin; per-NOP alignment attribution; byte-for-byte Bootgen CDO replay and semantic equivalence; then source-grounded Rust-only Phoenix AIE2 emitter research. Hardware command submission and inference remain blocked and require separate explicit owner approval.
 
+## 2026-12-03 — current owner-artifact validation route
+
+The pinned compiler source audit now resolves the first owner-side extraction step. In `AIETarget.cpp`, the compiler writes an entry-point `.npu_inst.txt` file, reads one hexadecimal u32 per line into a `std::vector<uint32_t>`, inserts that exact vector into the executable's `asm_instr_runlists`, and serializes the runlist into the PDIR FlatBuffer. The raw `.pdi` is loaded separately into the PDI field.
+
+ZERO's `zero-aie-txn` crate now decodes this compiler text format with a strict Rust-only helper and the `inspect-txn` example accepts `.npu_inst.txt` directly. The parser's 13 TXN tests and 73 workspace tests passed in CI #348; the subsequent command-ABI documentation passed CI #349. No IREE runtime or NPU device operation is needed to inspect the text intermediate.
+
+**Next exact action:** the owner pulls the latest `development` branch and runs the attached evidence-bundle script. It captures the compiler dump directory (including `.npu_inst.txt`), VMFB/PDIR/PDI/CDO/ELF files, hashes, local IREE/aie-rt/Bootgen submodule state and the updated Bootgen provenance report. It also runs the host-only ZERO inspector against every collected `.npu_inst.txt` with Cargo offline and an isolated temporary target directory. The owner uploads the resulting archive; then validate the actual runlist record-by-record and compare the packaged PDIR contents.
+
+Do not restart the IREE compiler build or regenerate artifacts unless the evidence bundle shows they are missing or inconsistent. Do not submit any NPU command. After actual TXN artifact validation, resume the remaining Bootgen archive/object/linker evidence and CDO replay/alignment work. Hardware submission remains a separate explicit approval gate.
+
