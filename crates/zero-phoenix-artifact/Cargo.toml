@@ -1,0 +1,10 @@
+[package]
+name = "zero-phoenix-artifact"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Host-only cross-validation of Phoenix PDIR and AIE2 TXN executable metadata"
+
+[dependencies]
+zero-aie-txn = { path = "../zero-aie-txn" }
+zero-pdir = { path = "../zero-pdir" }
