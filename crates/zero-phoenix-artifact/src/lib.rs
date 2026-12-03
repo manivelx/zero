@@ -131,16 +131,15 @@ pub fn inspect_npu1_blockwrite_address(
     let address_row = ((address >> 20) & 0x1f) as u8;
     let in_tile_offset = address & 0x000f_ffff;
 
-    let consistency = if dedicated_column == 0
-        && dedicated_row == 0
-        && (address_column != 0 || address_row != 0)
-    {
-        BlockWriteCoordinateConsistency::AmbiguousZeroCoordinates
-    } else if dedicated_column == address_column && dedicated_row == address_row {
-        BlockWriteCoordinateConsistency::Match
-    } else {
-        BlockWriteCoordinateConsistency::Mismatch
-    };
+    let consistency =
+        if dedicated_column == 0 && dedicated_row == 0 && (address_column != 0 || address_row != 0)
+        {
+            BlockWriteCoordinateConsistency::AmbiguousZeroCoordinates
+        } else if dedicated_column == address_column && dedicated_row == address_row {
+            BlockWriteCoordinateConsistency::Match
+        } else {
+            BlockWriteCoordinateConsistency::Mismatch
+        };
 
     BlockWriteAddressReport {
         dedicated_column,
@@ -343,13 +342,16 @@ pub fn inspect_entrypoint(
         for operation in &txn.operations {
             match operation {
                 TxnOperation::Write { .. } => report.write_count += 1,
-                TxnOperation::BlockWrite { tile_coordinates, address, .. } => {
+                TxnOperation::BlockWrite {
+                    tile_coordinates,
+                    address,
+                    ..
+                } => {
                     report.blockwrite_count += 1;
-                    report.blockwrite_addresses.push(inspect_npu1_blockwrite_address(
-                        *tile_coordinates,
-                        *address,
-                    ));
-                },
+                    report
+                        .blockwrite_addresses
+                        .push(inspect_npu1_blockwrite_address(*tile_coordinates, *address));
+                }
                 TxnOperation::MaskWrite { .. } => report.maskwrite_count += 1,
                 TxnOperation::Tct { .. } => report.tct_count += 1,
                 TxnOperation::DdrPatch { .. } => report.ddr_patch_count += 1,
@@ -401,7 +403,10 @@ mod tests {
     fn reports_nonzero_blockwrite_coordinate_mismatch_without_rejecting() {
         let report = inspect_npu1_blockwrite_address(1, 0x0400_9000);
         assert_eq!(report.address_column, 2);
-        assert_eq!(report.consistency, BlockWriteCoordinateConsistency::Mismatch);
+        assert_eq!(
+            report.consistency,
+            BlockWriteCoordinateConsistency::Mismatch
+        );
     }
 
     #[test]
