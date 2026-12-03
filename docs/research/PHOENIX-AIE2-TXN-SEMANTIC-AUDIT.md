@@ -97,53 +97,6 @@ Pinned to `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`:
 
 These are IREE runtime implementation facts, not a blanket claim that ZERO's future BO/cache protocol is already correct. The exact ordering and range ownership must be implemented and tested against the pinned Linux v6.18.66 driver ABI. In particular, ZERO must define an explicit host-to-device visibility point for every input BO before `EXEC_CMD`, and a device-to-host visibility point after completion before exposing output bytes.
 
-## DMA queue-push and TCT synchronization audit
-
-Additional pinned producer sources inspected at the same MLIR-AIE commit:
-
-- `include/aie/Dialect/AIEX/IR/AIEX.td`: `aiex.npu.sync`, `aiex.npu.push_queue`, `aiex.npu.writebd`, and `aiex.npu.dma_memcpy_nd` definitions.
-- `lib/Dialect/AIEX/Transforms/AIEDmaToNpu.cpp`: DMA memcpy lowering, queue-push lowering, and DMA wait lowering.
-- `lib/Dialect/AIEX/Transforms/AIEDMATasksToNPU.cpp`: DMA-task await verification and lowering.
-- `lib/Dialect/AIEX/Utils/BdLowering.cpp`: target-model BD register address calculation and descriptor packing.
-- `lib/Dialect/AIE/IR/AIETargetModel.cpp`: AIE2/NPU1 DMA BD and queue-register address layouts.
-- `lib/Targets/AIETargetNPU.cpp` and `include/aie/Runtime/TxnEncoding.h`: static TXN record emission.
-
-### Producer chain established by source
-
-1. `aiex.npu.dma_memcpy_nd` lowers to a BD configuration, followed by a queue push. S2MM is forced to issue a token for backward compatibility; MM2S only issues one when `issue_token=true`.
-2. `aiex.npu.writebd` is the low-level complete-BD programming operation. In the static TXN path, BD configuration is represented by BLOCKWRITE records containing the BD register words. Dynamic/runtime-valued BLOCKWRITE uses a separate EmitC path and is not accepted by the static binary emitter.
-3. `aiex.npu.push_queue` lowers to a WRITE32 of the tile/channel/direction queue register. The command word contains the BD id, repeat count and `issue_token` in bit 31. When token issue is requested, the lowering may also program the DMA control register's TCT controller-id field with a MASKWRITE32.
-4. `aiex.npu.sync` lowers directly to a TCT record. `dma_wait` resolves its shim allocation to the exact tile, direction and channel and emits a 1x1 TCT wait.
-5. The DMA-task lowering rejects an await when its configured task does not issue a token. This is useful compiler-side validation, but the final TXN stream does not retain the original task SSA identity.
-
-### Phoenix NPU1 queue-register address map used by the analyzer
-
-The pinned AIE2 target model derives the queue register as the DMA control register plus four bytes. For shim/core tiles, the control-register base is `0x1D200`, channel stride `0x8`, with MM2S offset `0x10`. For memtiles, the base is `0xA0600`, channel stride `0x8`, with MM2S offset `0x30`. Therefore the queue-register offsets are:
-
-| Tile bank | Direction | Queue-register offset |
-|---|---|---|
-| Shim/core | S2MM | `0x1D204 + channel * 0x8` |
-| Shim/core | MM2S | `0x1D214 + channel * 0x8` |
-| Memtile | S2MM | `0xA0604 + channel * 0x8` |
-| Memtile | MM2S | `0xA0634 + channel * 0x8` |
-
-The tile coordinates are encoded in the NPU1 AIE2 address fields (column shift 25, row shift 20). These are queue-register addresses, not the BD register addresses (`0x1D000 + bd_id * 0x20` for shim/core and `0xA0000 + bd_id * 0x20` for memtile).
-
-### ZERO's conservative static analyzer
-
-`zero-phoenix-artifact::analyze_npu1_tct_sync` now scans each parsed instruction run in operation order:
-
-- Recognizes only WRITE32 operations at the pinned NPU1 S2MM/MM2S queue-register offsets.
-- Uses command bit 31 to distinguish queue pushes requesting a completion token from pushes that do not.
-- Matches a TCT only to an earlier token-requesting queue push with the same tile, direction and channel.
-- Consumes one candidate token per 1x1 TCT wait, preserving stream order.
-- Reports a prior queue push without the token bit separately from a wait with no recognized earlier push.
-- Reports ControlMM2S/TraceS2MM, non-1x1 ranges and out-of-header coordinates as unsupported rather than guessing.
-
-The inspector now prints the candidate queue WRITE operation and BD-id low bits for each match. This is intentionally a **candidate correlation**, not a firmware-level proof: the analyzer does not yet validate that the BD id belongs to the channel's pool, that the preceding BLOCKWRITE configured that exact BD, that the hardware emitted/delivered the token, or that a token may not originate in another instruction run or pre-existing device state. A wait with no earlier push in this run is therefore not automatically an invalid executable.
-
-The current user-provided PDIR summary reports 12 WRITE and 3 TCT operations, but it does not include the individual WRITE addresses/values or TCT fields. Consequently, no conclusion about those three actual waits is recorded here until the updated inspector is run against the user's real PDIR file.
-
 ## Current ZERO coverage and remaining gaps
 
 - Structural decoding and bounded record sizes: implemented for the five supported operations.
