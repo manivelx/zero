@@ -536,3 +536,12 @@ Research reports:
 ## 2026-12-03 — Phoenix NPU1 IREE command contract
 
 The pinned IREE AMD-AIE producer/runtime source identifies the default npu1_4col dispatch as ERT_START_CU with XAie transaction ctrlcode, selector 3, a DEV-BO address and word count, then I/O binding addresses. The optional ERT_START_NPU command-chain path is documented for NPU4/AIE2P Strix only. ZERO now has a host-only parser for the IREE NPU1 packet contract; CI #327 passed 70 workspace tests and all configured checks. This does not authorize or prove hardware execution. See docs/research/IREE-PHOENIX-NPU1-COMMAND-ABI.md.
+
+
+## 2026-12-03 continuation evidence update
+
+The current remote `development` head reviewed for this session is `cdc0df8a2181a758d79a010d7ea89f4849e66f76`. Its latest push workflow run is CI #329 (`47135574263`), completed successfully with its configured Rust policy job passing. The latest XAie source-pin commit records IREE parent `fddfec1be6ceefbdb890079d957947dfa1fe0848` and the `Xilinx/aie-rt` submodule gitlink `a6196ebd905ceaf92cabc2e594017fa11b9e4323`.
+
+The next evidence gate is owner-local, read-only inspection of (1) the updated IREE/Bootgen provenance collector output, including archive/object hashes and compact linker inputs, and (2) the actual compile-only Phoenix `npu1_4col` VMFB transaction runlist plus local IREE/aie-rt submodule revision and dirty state. Source pins and synthetic parser tests are insufficient to establish the local compiled artifact's provenance or complete transaction operation set.
+
+Until those inputs are reviewed, keep the bounded Rust TXN reader fail-closed for unsupported opcodes and opaque payloads; do not start an emitter based on inferred records. The exact Bootgen replay, per-NOP alignment attribution, CDO semantic equivalence, and Rust-only complete AIE2 emitter/compiler remain open. Hardware submission and inference remain blocked; no host/system changes are authorized by this documentation update.
