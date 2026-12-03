@@ -1,6 +1,6 @@
 # ZERO Development Checklist
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 Target branch: `development`
 Status convention: unchecked until verified; never infer completion from intent or third-party claims.
 
@@ -27,6 +27,8 @@ Status convention: unchecked until verified; never infer completion from intent 
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
 | NPU metadata probe | HARDWARE QUERY PASSED | Local Rust probe identified `0000:14:00.1` / `1022:1502` / `amdxdna`; one AIE metadata GET_INFO succeeded and returned 5×6, AIE 1.1; no BO/HWCTX/EXEC_CMD |
 | Rust-only compiler/toolchain | BLOCKED | No fully Rust-only AIE emitter/compiler path demonstrated; workload manifest contract v0.1 is specified but no parser/compiler/artifact is implemented |
+| Phoenix CDO/PDI accounting | AGGREGATE DELTA RECONCILED; SEMANTICS OPEN | Owner inventory: 540 WRITE64 and 300 MASK_WRITE64 compactions (−840 words), 35 NOPs (+67 words), net −773 with zero aggregate residual; per-NOP alignment mapping, byte replay and semantic equivalence remain open |
+| IREE/Bootgen provenance | PARTIAL | IREE executable and standalone Bootgen hashes recorded; exact linked `libIREECompiler.so`/Bootgen object provenance not yet captured; current dirty submodule diff SHA recorded but semantic review pending |
 | Complete NPU classifier | NOT STARTED | No end-to-end model proof; NPU argmax/rejection unproven |
 | ZERO voice pipeline | NOT STARTED | No production audio-to-intent path |
 | Skills / release | NOT STARTED | No v1 release acceptance |
@@ -596,3 +598,17 @@ Current status: **PARTIAL — arithmetic and decode/re-encode stage verified; th
 - [ ] Keep all work offline/read-only; no device ioctl, BO/HWCTX/CU configuration, firmware load, command submission or inference.
 
 **Evidence boundary:** generated compile-only artefact and Bootgen source analysis do not prove firmware acceptance or physical NPU execution. ZERO production remains Rust-only; Bootgen/IREE/Peano remain research-only.
+
+
+## 2026-12-03 Phoenix CDO and Bootgen provenance update
+
+- [x] Aggregate CDO word accounting. **PASS (owner read-only inventory):** 11,488 input payload words → 10,715 output payload words; 540 WRITE64 conversions (−540), 300 MASK_WRITE64 conversions (−300), 35 additional NOP commands (+67); net −773, residual 0.
+- [x] Verify pinned Bootgen ParseCdos post-process call. **PASS (owner local source inspection):** pinned commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c`; `ParseCdos` line 2176 → `cdoseq_to_binary` line 2268 → `cdocmd_post_process_cdo` line 2279; auto_align enabled by the post-process pass.
+- [ ] Map each of the 35 added NOP commands / 67 words to its exact alignment cause. **OPEN:** current inventory establishes count and total words only.
+- [ ] Replay the pinned Bootgen decode/re-encode path and compare output bytes. **OPEN:** no byte-for-byte replay supplied.
+- [x] Record IREE executable and standalone Bootgen binary hashes. **PASS:** see cross-compilation report §15.
+- [ ] Hash the resolved build-tree `libIREECompiler.so`, inspect Bootgen symbols and recover linked static archive/object inputs. **OPEN:** current `ldd` shows the shared-library path; it has not yet been hashed or inspected.
+- [x] Record current Bootgen submodule state hash. **PASS:** tracked diff SHA-256 `95dcde671c20411290ad1af9bd55da75c3d52d54eac2e0d996feb86298c40ea7`; current tracked-file contents still require review before semantic classification.
+- [ ] Review current modified files `cdo-alloc.c`, `cdo-driver/cdo_driver.c`, `cdo-npi.c`, `main.cpp` and lock-file creation provenance. **OPEN:** do not reuse the earlier audit's different modified-file list as evidence for this state.
+
+**Evidence boundary:** all work remains offline and read-only. PDI firmware acceptance, NPU command submission and inference are not established. ZERO's production Rust-only and NPU-only decisions are unchanged.
