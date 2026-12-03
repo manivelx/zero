@@ -354,6 +354,20 @@ impl<'a> TxnStream<'a> {
                     check_fixed_size(record_index, 16, size)?;
                     let coordinates = read_word(bytes, offset + 8, Some(record_index))?;
                     let route = read_word(bytes, offset + 12, Some(record_index))?;
+                    if coordinates & 0xff00_0000 != 0 {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "TCT reserved coordinate bits",
+                            value: coordinates,
+                        });
+                    }
+                    if route & 0x0000_00ff != 0 {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "TCT reserved route bits",
+                            value: route,
+                        });
+                    }
                     let direction = (coordinates & 0xff) as u8;
                     if direction > 3 {
                         return Err(TxnError::InvalidRecord {
@@ -658,6 +672,35 @@ mod tests {
                 argument_plus: 0x0123_4567_89ab_cdef,
             }
         );
+    }
+
+    #[test]
+    fn rejects_nonzero_tct_reserved_coordinate_bits() {
+        let mut bytes = fixture_subset();
+        let coordinates_word = TXN_HEADER_SIZE + 24 + 24 + 28 + 8;
+        bytes[coordinates_word..coordinates_word + 4]
+            .copy_from_slice(&0x0102_0100u32.to_le_bytes());
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::InvalidRecord {
+                field: "TCT reserved coordinate bits",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_nonzero_tct_reserved_route_bits() {
+        let mut bytes = fixture_subset();
+        let route_word = TXN_HEADER_SIZE + 24 + 24 + 28 + 12;
+        bytes[route_word..route_word + 4].copy_from_slice(&0x0304_0501u32.to_le_bytes());
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::InvalidRecord {
+                field: "TCT reserved route bits",
+                ..
+            })
+        ));
     }
 
     #[test]
