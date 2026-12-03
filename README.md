@@ -1,6 +1,6 @@
-# ZERO — Personal Linux Assistant
+# ZERO — Personal Cross-Platform Assistant
 
-ZERO is a local-first, modular voice assistant. The first release is a direct voice-command assistant for Linux, not a conversational AI.
+ZERO is a local-first, modular, cross-platform voice assistant built around one shared Rust core. The current implementation target is CachyOS/Linux; Windows is reserved as a future platform and its adapter will not be built until the owner requests it. ZERO v1 is a direct voice-command assistant, not a conversational AI.
 
 ## Non-negotiable implementation and inference policy
 
@@ -37,13 +37,17 @@ The recorded hardware diagnostics confirmed the NPU PCI device, loaded amdxdna m
 
 ## Architecture direction
 
-- Rust ZERO Core and Rust NPU Worker
-- Versioned Unix-domain IPC and typed skill contracts
+- One shared Rust ZERO Core with OS-neutral intent, skill, authorization, audio, IPC and capability contracts
+- Implement CachyOS/Linux only for now; keep the Windows adapter boundary ready, but do not implement Windows until the owner requests it
+- Keep Linux APIs (PipeWire, D-Bus, Polkit, systemd/logind, Unix sockets, X11/Wayland) inside Linux-specific adapters
+- Use portable, versioned configuration, model manifests, skill schemas and persisted state so the core and user data are not tied to Linux
+- Versioned worker-transport contract and typed skill contracts; Linux may use Unix-domain sockets, while a future Windows adapter may use named pipes or another appropriate transport
+- AMD Phoenix XDNA1 is the only active NPU target; other NPU backends are future work
+- A future Windows port must separately verify Windows AMD NPU driver/runtime support; the cross-platform core does not guarantee NPU access on Windows
 - XRT C API source audit completed: no-go for the current MLIR_AIE overlay executor; XRT's C++ runtime is not approved for production
 - Direct Rust `amdxdna` ioctl path is the next runtime research candidate; Phoenix execution remains unproven
 - Rust-only model emitter/compiler required; no C++ or Python runtime/compiler dependency is approved
-- Desktop and distribution adapters behind stable interfaces
-- All final neural classification remains on the NPU
+- All final neural classification remains on the NPU, with no CPU/GPU fallback
 
 ## Read-only NPU metadata probe
 
