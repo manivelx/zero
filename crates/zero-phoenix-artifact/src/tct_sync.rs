@@ -87,9 +87,9 @@ pub fn analyze_npu1_tct_sync<'a>(
                 };
                 let push = QueuePush {
                     operation_index,
-                    bd_id_low_bits: (value & 0x3F) as u8,
+                    bd_id_low_bits: (*value & 0x3F) as u8,
                 };
-                let target = if value & ISSUE_TOKEN_BIT != 0 {
+                let target = if *value & ISSUE_TOKEN_BIT != 0 {
                     &mut token_pushes
                 } else {
                     &mut non_token_pushes
