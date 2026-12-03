@@ -5,6 +5,14 @@ The detailed source of truth for execution order and task state is:
 - `docs/development/PLAN.md`
 - `docs/development/CHECKLIST.md`
 
+## Cross-platform architecture commitment
+
+- Shared Rust core and OS-neutral contracts are part of the architecture now.
+- CachyOS/Linux is the only active OS implementation target.
+- Windows is reserved future work: keep adapter boundaries and portable state/configuration formats, but do not implement or package a Windows adapter until the owner explicitly requests it.
+- Future Windows work must reuse the shared core and independently validate AMD Phoenix XDNA1 driver/runtime support.
+- AMD Phoenix XDNA1 is the only active NPU target. Other NPU vendors/generations are deferred future work.
+
 ## P0 — Rust/XDNA feasibility and proof
 
 - Rust-only production implementation; Rust NPU worker.
