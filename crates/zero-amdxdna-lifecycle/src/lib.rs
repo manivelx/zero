@@ -55,6 +55,7 @@ pub enum LifecycleError {
     DeviceHeapAlreadyExists,
     TooManyConfiguredCus,
     TooManyArguments,
+    ContextNotConfigured,
     JobStillInFlight,
     ContextMustBeDestroyed,
     HasDependents,
@@ -325,9 +326,20 @@ impl ResourceLedger {
         if arguments.len() > MAX_EXEC_ARG_BO_COUNT as usize {
             return Err(LifecycleError::TooManyArguments);
         }
-        let device = self
-            .require_active(context, ResourceKind::HardwareContext)?
-            .device;
+        let context_node = self.require_active(context, ResourceKind::HardwareContext)?;
+        let device = context_node.device;
+        let configured_cus = context_node
+            .dependencies
+            .iter()
+            .filter(|id| {
+                self.nodes
+                    .get(*id)
+                    .is_some_and(|node| node.kind == ResourceKind::DeviceBuffer)
+            })
+            .count();
+        if configured_cus == 0 {
+            return Err(LifecycleError::ContextNotConfigured);
+        }
         let command_node = self.require_active(command, ResourceKind::CommandBuffer)?;
         if command_node.device != device {
             return Err(LifecycleError::CrossDeviceResource);
@@ -538,6 +550,21 @@ mod tests {
         assert_eq!(f.ledger.state(job), Ok(ResourceState::Canceled));
         f.ledger.release(job).unwrap();
         f.ledger.release(f.context).unwrap();
+    }
+
+    #[test]
+    fn rejects_submission_before_a_cu_pdi_is_configured() {
+        let mut ledger = ResourceLedger::new();
+        let device = ledger.open_device_session().unwrap();
+        let heap = ledger.create_device_heap(device).unwrap();
+        let mapping = ledger.map_device_heap(heap).unwrap();
+        let context = ledger.create_hardware_context(mapping).unwrap();
+        let command = ledger.create_command_buffer(device).unwrap();
+
+        assert_eq!(
+            ledger.submit_job(context, command, &[]),
+            Err(LifecycleError::ContextNotConfigured)
+        );
     }
 
     #[test]
