@@ -116,10 +116,11 @@ pub fn inspect_entrypoint(
             bytes.extend_from_slice(&word.to_le_bytes());
         }
         let txn = TxnStream::parse(&bytes)?;
-        let patches = match patch_runs {
-            Some(all_runs) => all_runs.get(run_index).ok_or(
-                ArtifactError::MissingPatchRun { run: run_index }
-            )?,
+        let patches: &[u32] = match patch_runs {
+            Some(all_runs) => all_runs
+                .get(run_index)
+                .ok_or(ArtifactError::MissingPatchRun { run: run_index })?
+                .as_slice(),
             None => &[],
         };
 
