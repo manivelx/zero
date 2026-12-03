@@ -552,3 +552,16 @@ Until those inputs are reviewed, keep the bounded Rust TXN reader fail-closed fo
 A source audit of the pinned aie-rt revision identified a parser mismatch: WRITE32 and MASKWRITE32 store `RegOff` as a 64-bit field, not a 32-bit address followed by a reserved word. The Rust reader has been corrected to preserve all 64 bits and its synthetic fixtures now exercise non-zero high words. BLOCKWRITE32 retains its separate 32-bit offset layout.
 
 The correction is committed as `0037cdb287d27c3519888cd13af3bbdcde3c9cb5`; CI #332 / run `47148157591` passed the complete configured host-only suite. Actual VMFB runlist validation and local aie-rt checkout verification remain pending. No hardware operation is part of this step.
+
+## 2026-12-03 — current continuation checkpoint after TXN serializer audit
+
+- Current implementation commit before this documentation update: `09d1ad43408fe96035ab0b111da5e1f2274847d6`; CI #340 / run `47150509832` passed the complete configured workflow.
+- The bounded `zero-aie-txn` reader now has 11 synthetic tests. It preserves 64-bit WRITE32/MASKWRITE32 register offsets, validates zero-filled padding for the supported compiler-emitted layouts, and rejects non-zero upper 16 bits in the BLOCKWRITE coordinate word.
+- Source reconciliation is recorded in `docs/research/PHOENIX-TXN-SERIALIZER-RECONCILIATION.md`. The MLIR-AIE compiler encoder and its pinned aie-codegen serializer are the producer references for this artifact path; the separately pinned aie-rt serializer can populate coordinate bytes differently. Do not describe the current bounded parser as a generic decoder for all XAie producers.
+- The pinned IREE `pdi_executable_def.fbs` schema uses file identifier `PDIR`; `asm_instr_runlists` is a nested array of u32 instruction runs, while PDI payloads are stored separately. This gives the next host-only artifact extraction target.
+- The existing owner evidence documents a compile-only NPU1 PDI and VMFB, but the actual files and current full provenance output are not present in this conversation. Do not treat stored hashes or the previous 112-record parser walk as validation of the latest parser against the exact current artifact.
+
+**Next exact action:** collect the owner's current `output-compile` artifact directory, including any dumped `PDIR` executable, the VMFB, PDI/CDO/ELF outputs, updated IREE/Bootgen provenance report, and local submodule HEAD/dirty-state evidence in one read-only archive. Inspect the PDIR FlatBuffer and extract the exact `asm_instr_runlists`; then rerun the Rust parser against that real runlist and reconcile every record with the pinned producer.
+
+**Further work after the artifact gate:** exact Bootgen archive/object hashes and compact link references; lock-file origin; per-NOP alignment attribution; byte-for-byte Bootgen CDO replay and semantic equivalence; then source-grounded Rust-only Phoenix AIE2 emitter research. Hardware command submission and inference remain blocked and require separate explicit owner approval.
+
