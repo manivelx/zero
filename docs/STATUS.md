@@ -43,7 +43,9 @@ The rerun does **not** close the remaining archive/object/linker-evidence gate. 
 
 Owner working tree also contains an unrelated untracked `run-phoenix-npu1-lab.sh`; it was not inspected, modified, staged or removed.
 
-**Current decision:** retain the already established IREE shared-library identity, local Bootgen symbols and Ninja dependency evidence recorded in §17. Keep exact `libiree-aie-bootgen.a` / object hashes and compact linker-argument evidence **OPEN**. Do not infer that the owner has run the newer collector. Resolve the script/repository revision discrepancy before asking for another provenance run. No hardware command, firmware action or inference occurred.
+**Revision discrepancy resolved:** the owner's local HEAD was `15e899343290c2285cd2a0a2e762f36f2c2b41b7`, whose collector blob is `fb71e4497416623c5f86d9dc3f825bc7c42e80bc` (4,872 bytes; `-version`; no 3b/3c). The current remote `development` HEAD is now `7068bbab8d111552700bb0236bf325224b125f0a`; its collector blob is `f8ccca7347ea5bb84eb6476d452200be73297e9c` (6,134 bytes) and contains the archive/object inventory, compact link-reference section, and `-help` probe. The owner ran before the later commits were available locally.
+
+**Current decision:** retain the already established IREE shared-library identity, local Bootgen symbols and Ninja dependency evidence recorded in §17. Keep exact `libiree-aie-bootgen.a` / object hashes and compact linker-argument evidence **OPEN** until the owner pulls `7068bbab8d111552700bb0236bf325224b125f0a` and runs the updated collector. No hardware command, firmware action or inference occurred.
 
 ## Safety and product invariants
 
