@@ -81,3 +81,4 @@ The active engineering branch is `development`.
 - [Roadmap](docs/ROADMAP.md)
 - [Confirmed product decisions](docs/USER-DECISIONS.md)
 - [Development and diagnostic-output workflow](docs/DEVELOPMENT-WORKFLOW.md)
+- [Phoenix NPU feasibility collector and weekly timer](docs/diagnostics/PHOENIX-NPU-FEASIBILITY-COLLECTOR.md)
