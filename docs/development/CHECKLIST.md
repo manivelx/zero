@@ -640,3 +640,13 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [ ] Run collector on the owner host and review the complete timestamped report. **PENDING OWNER RUN.**
 - [ ] Classify installed runtime and compiler options from actual host evidence; do not install packages or download toolchains as part of inventory.
 - [ ] Keep P0-C hardware command submission and all inference tests behind separate explicit owner approval.
+
+## 2026-12-03 — owner Phoenix feasibility inventory reviewed
+
+- [x] Run consolidated read-only P0-A collector and review complete report. **PASS for discovery, report:** `zero-npu-feasibility-20261203-175127.log`; Phoenix `0000:14:00.1` / `1022:1502`, `amdxdna` bound, firmware `1.5.2.380`, `RyzenAI-npu1`, device node present.
+- [x] Record installed XRT/XDNA userspace absence. **NOT PRESENT:** no XRT packages, utilities or matching libraries. This does not invalidate the separately researched direct Rust ioctl approach; do not install XRT as an assumed fix.
+- [x] Record device-node access policy observation. **REVIEW REQUIRED:** `/dev/accel/accel0` is `root:render 0666`; current user is not in `render`, but world read/write bits grant access. No permission changes made.
+- [x] Correct collector kernel-log matching so generic `input` lines do not appear as NPU matches.
+- [ ] Complete direct Rust execution-path review against exact running CachyOS kernel `6.18.66-1-cachyos-lts`, including GEM mmap and scheduler lifecycle differences from 6.18.65.
+- [ ] Establish minimal Rust-only command/PDI artifact readiness before any hardware submission.
+- [ ] Obtain separate explicit owner approval before BO/HWCTX/CU setup, command submission or inference.
