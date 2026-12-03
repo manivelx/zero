@@ -95,7 +95,7 @@ Before extending the parser to additional opcodes or alternate producer variants
 - BLOCKWRITE's separate auxiliary coordinate word still rejects non-zero upper 16 reserved bits.
 - Added regression coverage for coordinate-bearing WRITE32 and BLOCKWRITE headers, alignment-byte rejection, and unsupported low-byte opcodes.
 - Existing WRITE32/MASKWRITE32 64-bit register-offset behavior remains unchanged.
-- GitHub Actions run 360 passed formatting, Rust-only policy, fail-closed NPU policy, Clippy, shell syntax, and the workspace tests (including all 16 `zero-aie-txn` tests).
+- GitHub Actions run 366 passed on code commit `28d55fd425eff0c2561be52683ce494bcf73fec5`: formatting, Rust-only policy, fail-closed NPU policy, Clippy, shell syntax, and all workspace tests (77 tests total, including all 17 `zero-aie-txn` tests).
 - No device node was opened, no BO/HWCTX/CU was created, no command was submitted, and no firmware or inference behavior was tested.
 
 ## Remaining evidence
