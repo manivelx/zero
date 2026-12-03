@@ -635,8 +635,8 @@ mod tests {
                 direction: 0,
                 row: 1,
                 column: 2,
-                row_count: 4,
-                column_count: 5,
+                row_count: 5,
+                column_count: 4,
                 channel: 3,
             }
         );
