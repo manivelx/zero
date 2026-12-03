@@ -246,7 +246,7 @@ LOG="$OUT_DIR/zero-npu-feasibility-$STAMP.log"
 
   section "8. RECENT NPU KERNEL MESSAGES"
   if have journalctl; then
-    journalctl -k -b --no-pager 2>&1 | grep -Ei 'amdxdna|xdna|accel|npu|aie' | tail -n 120 || true
+    journalctl -k -b --no-pager 2>&1 | grep -Ei '(^|[^[:alpha:]])(amdxdna|xdna|accel|npu|aie)([^[:alpha:]]|$)' | tail -n 120 || true
   else
     echo "journalctl: not found"
   fi
