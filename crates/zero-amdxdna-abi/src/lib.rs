@@ -13,4 +13,5 @@ compile_error!("zero-amdxdna-abi currently targets the Linux x86_64 DRM ioctl AB
 pub mod aie2;
 pub mod ert;
 pub mod iree;
+pub mod sync;
 pub mod uapi;
