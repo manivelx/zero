@@ -146,8 +146,11 @@ pub fn validate_start_cu_packet(
         return Err(StartCuValidationError::InvalidWordCount);
     }
     let command_bytes = size_of::<u32>()
-        .checked_add(count_words.checked_mul(size_of::<u32>())
-            .ok_or(StartCuValidationError::InvalidWordCount)?)
+        .checked_add(
+            count_words
+                .checked_mul(size_of::<u32>())
+                .ok_or(StartCuValidationError::InvalidWordCount)?,
+        )
         .ok_or(StartCuValidationError::InvalidWordCount)?;
     if command_bytes > command_bo.len() {
         return Err(StartCuValidationError::TruncatedCommand);
