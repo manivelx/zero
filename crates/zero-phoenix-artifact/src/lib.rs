@@ -108,7 +108,6 @@ pub struct ExecutableReport {
     pub runs: Vec<TxnRunReport>,
 }
 
-
 /// Function index used by the pinned IREE AMD-XDNA NPU1 hardware-context
 /// constructor. This is source-derived from hwctx.cpp, where m_func is
 /// initialized to zero for the one-PDI/one-CU context path.
@@ -141,11 +140,13 @@ pub fn plan_npu1_cu_artifact(
             count,
         },
     )?;
-    let pdi_index = *executable.pdi_indices.get(entry_point_index).ok_or(
-        ArtifactError::MissingPdi {
-            entry_point: entry_point_index,
-        },
-    )?;
+    let pdi_index =
+        *executable
+            .pdi_indices
+            .get(entry_point_index)
+            .ok_or(ArtifactError::MissingPdi {
+                entry_point: entry_point_index,
+            })?;
     if pdi_index < 0 {
         return Err(ArtifactError::MissingPdi {
             entry_point: entry_point_index,
