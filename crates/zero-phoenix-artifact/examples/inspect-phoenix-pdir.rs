@@ -3,8 +3,14 @@ use zero_pdir::PdirExecutable;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = env::args().skip(1);
-    let pdir_path = args.next().ok_or("usage: inspect-phoenix-pdir <raw-pdir> [entry-point-index]")?;
-    let entry_point_index = args.next().map(|value| value.parse()).transpose()?.unwrap_or(0usize);
+    let pdir_path = args
+        .next()
+        .ok_or("usage: inspect-phoenix-pdir <raw-pdir> [entry-point-index]")?;
+    let entry_point_index = args
+        .next()
+        .map(|value| value.parse())
+        .transpose()?
+        .unwrap_or(0usize);
     if args.next().is_some() {
         return Err("too many arguments".into());
     }
@@ -21,7 +27,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("Instruction runlist: {}", report.instruction_runlist_index);
     for (index, run) in report.runs.iter().enumerate() {
         println!("Run {index}:");
-        println!("  Instructions: {} u32 words ({} bytes)", run.instruction_words, run.instruction_bytes);
+        println!(
+            "  Instructions: {} u32 words ({} bytes)",
+            run.instruction_words, run.instruction_bytes
+        );
         println!("  TXN operations: {}", run.operation_count);
         println!("  WRITE: {}", run.write_count);
         println!("  BLOCKWRITE: {}", run.blockwrite_count);
