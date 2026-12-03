@@ -516,8 +516,30 @@ mod tests {
     use zero_pdir::PdirExecutable;
 
     fn fixture(patch_words: Vec<u32>) -> PdirExecutable {
-        // TXN v0.1 header followed by one 24-byte WRITE32 operation.
-        let words = vec![0x0603_0100, 0x0000_0104, 1, 40, 0, 0, 0x1000, 0, 0x1234, 24];
+        // TXN v0.1 header, one BLOCKWRITE BD payload, and one DDR_PATCH.
+        let words = vec![
+            0x0603_0100,
+            0x0000_0104,
+            2,
+            84,
+            1,
+            1,
+            0x0200_9000,
+            20,
+            0xaabb_ccdd,
+            129,
+            48,
+            0,
+            0,
+            0,
+            0,
+            0x0200_9004,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ];
         PdirExecutable {
             entry_points: vec!["test_entry".into()],
             pdi_indices: vec![0],
@@ -612,11 +634,12 @@ mod tests {
 
     #[test]
     fn validates_txn_run_and_patch_word_offsets() {
-        let report = inspect_entrypoint(&fixture(vec![16, 0, 0]), 0).unwrap();
+        let report = inspect_entrypoint(&fixture(vec![32, 0, 0]), 0).unwrap();
         assert_eq!(report.entry_point, "test_entry");
         assert_eq!(report.pdi_bytes, 16);
-        assert_eq!(report.runs[0].operation_count, 1);
-        assert_eq!(report.runs[0].write_count, 1);
+        assert_eq!(report.runs[0].operation_count, 2);
+        assert_eq!(report.runs[0].blockwrite_count, 1);
+        assert_eq!(report.runs[0].ddr_patch_count, 1);
         assert_eq!(report.runs[0].patch_triple_count, 1);
         assert_eq!(report.runs[0].checked_patch_offsets, 1);
     }
@@ -624,7 +647,7 @@ mod tests {
     #[test]
     fn rejects_unaligned_patch_offsets() {
         assert!(matches!(
-            inspect_entrypoint(&fixture(vec![17, 0, 0]), 0),
+            inspect_entrypoint(&fixture(vec![33, 0, 0]), 0),
             Err(ArtifactError::InvalidPatchOffset { .. })
         ));
     }
@@ -632,7 +655,7 @@ mod tests {
     #[test]
     fn rejects_patch_run_with_incomplete_triple() {
         assert!(matches!(
-            inspect_entrypoint(&fixture(vec![16, 0]), 0),
+            inspect_entrypoint(&fixture(vec![32, 0]), 0),
             Err(ArtifactError::InvalidPatchRunLength {
                 run: 0,
                 word_count: 2
@@ -643,15 +666,80 @@ mod tests {
     #[test]
     fn rejects_patch_offsets_outside_instruction_run() {
         assert!(matches!(
-            inspect_entrypoint(&fixture(vec![40, 0, 0]), 0),
+            inspect_entrypoint(&fixture(vec![84, 0, 0]), 0),
             Err(ArtifactError::InvalidPatchOffset { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_patch_table_offset_that_does_not_match_ddr_patch() {
+        assert!(matches!(
+            inspect_entrypoint(&fixture(vec![36, 0, 0]), 0),
+            Err(ArtifactError::PatchTripleMismatch {
+                field: "payload offset",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_patch_table_argument_index_mismatch() {
+        assert!(matches!(
+            inspect_entrypoint(&fixture(vec![32, 1, 0]), 0),
+            Err(ArtifactError::PatchTripleMismatch {
+                field: "argument index",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_patch_table_argument_addend_mismatch() {
+        assert!(matches!(
+            inspect_entrypoint(&fixture(vec![32, 0, 4]), 0),
+            Err(ArtifactError::PatchTripleMismatch {
+                field: "argument addend",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_patch_table_count_mismatch() {
+        assert!(matches!(
+            inspect_entrypoint(&fixture(vec![]), 0),
+            Err(ArtifactError::PatchTripleCountMismatch {
+                expected: 1,
+                actual: 0,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_ddr_patch_without_covering_blockwrite() {
+        let mut executable = fixture(vec![32, 0, 0]);
+        executable.asm_instr_runlists[0][0][15] = 0x0300_9004;
+        assert!(matches!(
+            inspect_entrypoint(&executable, 0),
+            Err(ArtifactError::DdrPatchWithoutBlockWrite { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_ddr_patch_addend_wider_than_host_patch_table_field() {
+        let mut executable = fixture(vec![32, 0, 0]);
+        executable.asm_instr_runlists[0][0][20] = 1;
+        assert!(matches!(
+            inspect_entrypoint(&executable, 0),
+            Err(ArtifactError::DdrPatchArgumentPlusTooWide { .. })
         ));
     }
 
     #[test]
     fn rejects_invalid_transaction_run() {
         let mut executable = fixture(vec![]);
-        executable.asm_instr_runlists[0][0][3] = 39;
+        executable.asm_instr_runlists[0][0][3] = 83;
         assert!(matches!(
             inspect_entrypoint(&executable, 0),
             Err(ArtifactError::Transaction(_))
