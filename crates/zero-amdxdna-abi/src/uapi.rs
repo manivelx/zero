@@ -26,6 +26,7 @@ pub const AMDXDNA_BO_CMD: u32 = 4;
 pub const DRM_AMDXDNA_HWCTX_CONFIG_CU: u32 = 0;
 pub const AMDXDNA_CMD_SUBMIT_EXEC_BUF: u32 = 0;
 pub const DRM_AMDXDNA_QUERY_AIE_METADATA: u32 = 1;
+pub const DRM_AMDXDNA_QUERY_HW_CONTEXTS: u32 = 5;
 pub const AMDXDNA_INVALID_ADDR: u64 = u64::MAX;
 
 const IOC_READ_WRITE: u64 = 3;
@@ -148,6 +149,22 @@ pub struct GetInfo {
     pub buffer: u64,
 }
 
+/// Read-only firmware/runtime counters for one hardware context.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct QueryHwctx {
+    pub context_id: u32,
+    pub start_col: u32,
+    pub num_col: u32,
+    pub pad: u32,
+    pub pid: i64,
+    pub command_submissions: u64,
+    pub command_completions: u64,
+    pub migrations: u64,
+    pub preemptions: u64,
+    pub errors: u64,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AieVersion {
@@ -224,6 +241,7 @@ const _: [(); 16] = [(); size_of::<GetInfo>()];
 const _: [(); 8] = [(); size_of::<AieVersion>()];
 const _: [(); 16] = [(); size_of::<AieTileMetadata>()];
 const _: [(); 64] = [(); size_of::<AieMetadata>()];
+const _: [(); 64] = [(); size_of::<QueryHwctx>()];
 const _: [(); 8] = [(); align_of::<CreateHwctx>()];
 const _: [(); 8] = [(); align_of::<ExecCmd>()];
 const _: [(); 8] = [(); align_of::<GetInfo>()];
@@ -248,6 +266,7 @@ mod tests {
         assert_eq!(size_of::<AieVersion>(), 8);
         assert_eq!(size_of::<AieTileMetadata>(), 16);
         assert_eq!(size_of::<AieMetadata>(), 64);
+        assert_eq!(size_of::<QueryHwctx>(), 64);
     }
 
     #[test]
@@ -271,6 +290,7 @@ mod tests {
         assert_eq!(DRM_AMDXDNA_HWCTX_CONFIG_CU, 0);
         assert_eq!(AMDXDNA_CMD_SUBMIT_EXEC_BUF, 0);
         assert_eq!(DRM_AMDXDNA_QUERY_AIE_METADATA, 1);
+        assert_eq!(DRM_AMDXDNA_QUERY_HW_CONTEXTS, 5);
         assert_eq!(AMDXDNA_INVALID_ADDR, u64::MAX);
     }
 }
