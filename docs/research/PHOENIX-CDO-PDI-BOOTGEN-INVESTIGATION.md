@@ -120,6 +120,8 @@ construct one Versal CDO v2.0 header
 AIE CDO partition in design.pdi
 ```
 
+The owner inspected the exact pinned Bootgen checkout `Xilinx/bootgen@92e09bf37ea17d7b1f0e102a2548f27fb768651c`. In that pinned source, `ParseCdos()` is at `imageheadertable-versal.cpp:2176`; it calls `cdoseq_to_binary()` at line 2268 and `cdocmd_post_process_cdo()` at line 2279 for each input. The latter post-process pass sets `auto_align=1` before its decode/re-encode operation. This is a pinned-source finding, not merely a HEAD observation.
+
 The inspected `ParseCdos()` implementation constructs a single header with:
 
 - `remaining_words = 4`
@@ -130,15 +132,18 @@ The inspected `ParseCdos()` implementation constructs a single header with:
 
 The BIF order is the order to preserve when reproducing this merge. The exact per-input byte offsets and command boundaries still need to be reconciled.
 
-### Important correction to the earlier ledger
+### Pinned-call-path correction (verified 2026-12-03)
 
-An earlier checklist note described the ordinary `ParseCdos()` path as post-processing with auto-alignment. That is **not established by the source trace currently in hand**.
+The earlier ledger's correction was itself wrong. The owner inspected the exact pinned Bootgen source at `92e09bf37ea17d7b1f0e102a2548f27fb768651c` and verified:
 
-The inspected `cdocmd_post_process_cdo()` path sets auto-alignment and decodes/re-encodes a CDO, but it is reached through a separate post-processing call path. The special `ParseSlaveSlrConfigCdos()` path also has its own merge logic and is not automatically the path used by this ordinary AIE `type=cdo` BIF.
+- `VersalImageHeader::ParseCdos()` begins at `imageheadertable-versal.cpp:2176`.
+- It calls `cdoseq_to_binary()` at line 2268.
+- It then calls `cdocmd_post_process_cdo()` at line 2279 for each input.
+- That post-processing path sets `auto_align=1` and performs another decode/re-encode.
 
-Do not attribute auto-alignment or `cdocmd_post_process_cdo()` to the ordinary AIE `ParseCdos()` path unless the exact call graph proves it. Keep the special SLR/NoC-marker flow separate.
+Therefore auto-alignment is on the ordinary pinned AIE `type=cdo` path for this build. The prior claim that it was not established is withdrawn. Keep the special `ParseSlaveSlrConfigCdos()` SLR/NoC-marker path distinct; it is not needed to explain this ordinary AIE merge.
 
-The AIE ELF import/partition-building functions are another distinct path. They must not be conflated with merging these four precompiled CDO files.
+The AIE ELF import/partition-building functions remain a separate path and must not be conflated with merging these four precompiled CDO files.
 
 ## 4. Encoder transformations confirmed so far
 
@@ -147,48 +152,66 @@ The inspected CDO binary encoder has separate version-specific handling and comm
 Confirmed source-level behaviour:
 
 - Comment commands are omitted by the inspected encoder branches.
-- Write commands may use compact command encodings depending on count/address constraints.
+- `WRITE64` and `MASK_WRITE64` are emitted in their 32-bit forms when their high address word is zero, saving one word per command.
+- The pinned post-processing path enables `auto_align`; alignment can add NOP words around eligible commands, including DMA-related commands.
 - Mask-write, keyhole-write, scatter-write and related commands have dedicated serialization paths.
 - PSM sequence commands have specialised encoding logic and can be regenerated rather than copied as opaque bytes.
 - Generic command payloads are handled through their own serialization branch.
 
-These observations prove that decode/re-encode can change representation and size. They do **not** prove the quantitative contribution of any transformation to the 773-word delta.
+The owner's aggregate inventory below measures the two write compactions and the NOP growth. It does not yet map every added NOP to the alignment requirement of its following command.
 
-## 5. Unresolved questions
+## 5. Remaining questions
 
-1. How many comment commands and payload words exist in each of the four input CDOs?
-2. Does the decoder retain every command and payload, or normalise/drop any forms before encoding?
-3. Which commands are compacted, expanded, rewritten, or regenerated, and by how many words?
-4. Are there command-specific padding or alignment effects in the ordinary path?
-5. Are command end markers duplicated, inserted, or normalised?
-6. Are all input command bodies preserved in their original BIF order?
-7. Can every output command be mapped back to one or more input byte ranges?
-8. Does the output preserve the exact semantics of every input command?
-9. Are there malformed-input, integer-overflow, length-validation, checksum, or allocation edge cases in the decoder/encoder?
-10. Which CDO v2 details are backed by authoritative AMD documentation versus reverse-engineered Bootgen behaviour?
+1. Which exact output NOPs correspond to each `auto_align` insertion, and what alignment boundary caused each insertion?
+2. Can the pinned Bootgen decode/re-encode path be replayed byte-for-byte against the retained PDI partition?
+3. Do the `WRITE64` and `MASK_WRITE64` decoder bodies preserve the expected address/data fields in every observed case? The aggregate word counts strongly support the model, but those decoder bodies and all command parameters still need a direct semantic comparison.
+4. Are all input command bodies preserved in original BIF order after normalisation?
+5. Does the output preserve the exact semantics of every input command?
+6. Are there malformed-input, integer-overflow, length-validation, checksum, or allocation edge cases in the decoder/encoder?
+7. Which CDO v2 details are backed by authoritative AMD documentation versus reverse-engineered Bootgen behaviour?
 
-## 6. Required next forensic work
+## 6. Exact 773-word accounting — owner inventory (2026-12-03)
 
-The next analysis should be a reproducible command-level reconciliation, not another broad grep dump.
+The owner ran the read-only `cdo_inventory.py` against the four generated CDO inputs and the extracted `aie_image.0.0.bin` output. The inventory reported:
 
-1. Pin the exact Bootgen source revision and verify the source tree used to build the local binary.
-2. Extract the exact ordinary `ImportCdo -> ParseCdos` implementation and its direct callees.
-3. Build an input inventory for each source file:
-   - header fields and checksum;
-   - command byte offset;
-   - command opcode/version;
-   - header word count and extended-count use;
-   - payload length;
-   - decoder output command type;
-   - encoded output length.
-4. Build the same inventory for the extracted output CDO.
-5. Match commands across inputs and output, preserving input provenance and ordering.
-6. Account for every byte/word removed, inserted, compacted, or rewritten. The sum must reconcile exactly to 773 payload words.
-7. Add semantic checks for command parameters and payload bytes, not only matching opcodes.
-8. Run malformed-input tests against the offline parser/encoder code paths where practical.
-9. Keep the analysis read-only and host-only. Do not load firmware, open the accelerator device, create BO/HWCTX, configure a CU, submit commands, or run inference.
+| Input | Payload words | Commands |
+|---|---:|---:|
+| `aie_cdo_elfs.bin` | 5,887 | 49 |
+| `aie_cdo_enable.bin` | 81 | 17 |
+| `aie_cdo_init.bin` | 4,115 | 797 |
+| `aie_cdo_switches.bin` | 1,405 | 349 |
+| **Combined inputs** | **11,488** | **1,212** |
+| Extracted output | **10,715** | **1,247** |
 
-A small temporary forensic utility outside the ZERO production tree may be justified if Bootgen's existing diagnostic output cannot expose command boundaries. Any such utility is research-only; do not introduce C/C++/Python into ZERO's production chain.
+The measured command/word delta is:
+
+| Transformation | Count | Word delta |
+|---|---:|---:|
+| `WRITE64` (4 words) → 32-bit write (3 words, observed opcode `0x103`) | 540 | −540 |
+| `MASK_WRITE64` (5 words) → 32-bit masked write (4 words, observed opcode `0x102`) | 300 | −300 |
+| NOP growth (188 → 223 commands; 412 → 479 words) | +35 commands | +67 |
+| `DMA_WRITE` (184 commands, 7,416 words) | unchanged | 0 |
+| **Net payload delta** | | **−773 words** |
+
+Arithmetic: `−540 − 300 + 67 = −773`. The output command count is 1,247, which equals 1,212 input commands plus 35 NOP commands. The aggregate accounting therefore has **zero unexplained words**.
+
+### Evidence qualification
+
+- The 540 and 300 reductions match the one-word compact-form rule for the observed 64-bit writes with zero high address words.
+- The +67 words are consistent with the pinned `auto_align=1` pass. They are **not yet individually proven** to be padding before specific DMA_WRITE commands; the inventory counted NOP growth but did not verify each NOP's position/alignment cause.
+- The exact aggregate match supports the decoder/encoder model, but byte-for-byte replay and full command-parameter equivalence have not been run.
+- Firmware acceptance and hardware execution remain untested.
+
+### Inventory-tool correction
+
+The uploaded `cdo_inventory.py` copy still has stale opcode names in its `NAMES` table: it labels `0x102` as a plain 32-bit write and `0x106` as a masked write. The owner's observed output identifies `0x102` as the 32-bit masked write and `0x103` as the 32-bit plain write. The local script must correct that table before reuse. Its current model correctly uses the input opcodes `0x108` (`WRITE64`) and `0x107` (`MASK_WRITE64`), but its label table must not be treated as authoritative until fixed.
+
+### Next forensic work
+
+1. Verify each added NOP against the next eligible command's alignment requirement in the merged output.
+2. Read and compare the pinned `WRITE64` and `MASK_WRITE64` decoder bodies and verify address/data fields, not just word counts.
+3. Replay the pinned Bootgen `ParseCdos -> cdoseq_to_binary -> cdocmd_post_process_cdo` sequence in the exact input order and compare output bytes with the extracted partition.
+4. Keep the test host-only and read-only; no NPU device operation or firmware acceptance test is part of this phase.
 
 ## 7. Evidence boundaries
 
@@ -198,12 +221,13 @@ A small temporary forensic utility outside the ZERO production tree may be justi
 - The four input file sizes, their payload word counts, and their SHA-256 values were measured.
 - One extracted AIE CDO partition is 42,880 bytes with a CDO 2.0 header and 10,715 payload words.
 - The payload delta is exactly 773 words / 3,092 bytes.
-- Bootgen's ordinary CDO import path decodes and re-serializes CDO command sequences before constructing the merged partition.
+- The owner's command inventory reconciles all 773 words at aggregate count level: 840 words removed by write compaction, offset by 67 additional NOP words; residual 0.
+- At pinned Bootgen commit `92e09bf`, ordinary `ParseCdos()` calls `cdocmd_post_process_cdo()` for each input; the post-process pass enables `auto_align=1`.
 - The inspected encoder omits comments and applies command-specific encodings.
 
 ### Not established
 
-- Exact command-by-command accounting of the 773 words.
+- Per-NOP alignment attribution and byte-for-byte replay of the pinned Bootgen output.
 - Complete semantic equivalence between the four inputs and merged output.
 - Firmware acceptance of the generated PDI.
 - Successful NPU command execution or inference.
