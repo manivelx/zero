@@ -245,7 +245,7 @@ impl ResourceLedger {
                 .find(|id| {
                     self.nodes
                         .get(*id)
-                        .map_or(false, |node| node.kind == ResourceKind::HeapMapping)
+                        .is_some_and(|node| node.kind == ResourceKind::HeapMapping)
                 })
                 .copied()
                 .ok_or(LifecycleError::InvalidDependencySet)?;
@@ -255,7 +255,7 @@ impl ResourceLedger {
                 .filter(|id| {
                     self.nodes
                         .get(*id)
-                        .map_or(false, |node| node.kind == ResourceKind::DeviceBuffer)
+                        .is_some_and(|node| node.kind == ResourceKind::DeviceBuffer)
                 })
                 .count();
             (
