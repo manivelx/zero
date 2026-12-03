@@ -80,7 +80,7 @@ The parser was corrected to:
 
 Synthetic regression tests now cover non-zero XAie row metadata and rejection of a non-zero alignment byte. The owner-generated 39-record stream was independently walked against the pinned XAie record layouts and all records end exactly at the declared 1,504-byte boundary. The same 376 u32 words were extracted from the embedded PDIR runlist and match the complete compiler-generated `.npu_inst.txt` word-for-word. The updated Rust parser has not yet been run locally against this uploaded fixture, and the fixture is not yet committed. CI is required before treating the parser change as verified. No NPU execution was performed.
 
-**Producer provenance caveat:** the owner bundle reports modified local `aie-rt`, `bootgen`, and `mlir-air` submodule worktrees. The source-derived ABI references remain pinned to the recorded upstream revisions, but the complete local dirty diffs must be reconciled before claiming byte-for-byte reproducibility from a clean source tree.
+**Producer provenance caveat:** the owner bundle reports the local `aie-rt` worktree at the pinned commit `a6196ebd905ceaf92cabc2e594017fa11b9e4323`, with one tracked modification (`driver/src/io_backend/ext/xaie_cdo.c`) and an empty lock file. The transaction serializer used for the documented `XAie_OpHdr` fields is in `driver/src/common/xaie_helper.c`, which is not listed as modified. The `bootgen` and `mlir-air` worktrees also contain tracked modifications. Therefore the observed `aie-rt` serializer source matches the pin, but the complete compile/PDI generation is not yet reproducible from a clean source tree; retain that qualification until the local diffs are reviewed.
 
 ## Producer-scope boundary
 
