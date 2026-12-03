@@ -500,6 +500,22 @@ mod tests {
     }
 
     #[test]
+    fn compiler_hex_text_round_trips_into_the_supported_txn_parser() {
+        let original = fixture_subset();
+        let text = original
+            .chunks_exact(4)
+            .map(|bytes| {
+                let word = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+                format!("{word:08x}")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let decoded = decode_hex_words(&text).expect("compiler text should decode");
+        assert_eq!(decoded, original);
+        let parsed = TxnStream::parse(&decoded).expect("decoded stream should parse");
+        assert_eq!(parsed.operations.len(), 5);
+    }
+    #[test]
     fn rejects_invalid_hex_word_lines() {
         for text in ["", "not-hex\n", "100000000\n", "1234\n\n5678\n"] {
             assert!(matches!(
