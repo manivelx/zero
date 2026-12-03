@@ -173,3 +173,34 @@ cargo run -p zero-aie-txn --example inspect-txn -- /path/to/<entry-point>.npu_in
 
 It converts each hexadecimal u32 to little-endian bytes and then runs the same bounded TXN parser used for binary inputs. It performs no device or runtime operation. A successful structural parse is not a firmware-acceptance or hardware-execution result.
 
+## 6. Owner hardware metadata baseline (2026-12-03)
+
+The owner ran the Rust `zero-npu-probe` against the local Phoenix device after the read-only PCI discovery passed. The probe verified PCI BDF `0000:14:00.1`, PCI ID `1022:1502`, and driver `amdxdna`, then issued only the acknowledged `DRM_IOCTL_AMDXDNA_GET_INFO` AIE metadata query.
+
+Reported live metadata:
+
+| Field | Value |
+|---|---:|
+| AIE array columns | 5 |
+| AIE array rows | 6 |
+| Column size | 504 bytes |
+| AIE version | 1.1 |
+| Core tile rows | 4 |
+| Core row start | 2 |
+| Core DMA channels | 2 |
+| Core locks | 16 |
+| Core events | 4 |
+| Memory tile rows | 1 |
+| Memory row start | 1 |
+| Memory DMA channels | 6 |
+| Memory locks | 64 |
+| Memory events | 6 |
+| Shim tile rows | 1 |
+| Shim row start | 0 |
+| Shim DMA channels | 2 |
+| Shim locks | 16 |
+| Shim events | 4 |
+
+The row partition is internally consistent: shim row 0, memory row 1, and four core rows beginning at row 2 account for all six reported rows. The physical metadata reports five columns. The previously compiled `npu1_4col` artifact is a four-column target; do not silently equate that artifact target width with the physical array width or assume all five columns are allocatable by the runtime.
+
+**Hardware evidence boundary:** the GET_INFO query completed successfully. No BO was created, no hardware context or CU was configured, no PDI/firmware was loaded, and no EXEC_CMD was submitted. This validates device discovery and metadata retrieval only; it is not a firmware-acceptance or inference result.
