@@ -230,8 +230,16 @@ impl<'a> TxnStream<'a> {
                     require_record(bytes, offset, record_size, record_index)?;
                     let payload_start = offset + 16;
                     let payload_end = offset + record_size;
+                    let tile_coordinates = read_word(bytes, offset + 4, Some(record_index))?;
+                    if tile_coordinates & 0xffff_0000 != 0 {
+                        return Err(TxnError::InvalidRecord {
+                            record_index,
+                            field: "BLOCKWRITE reserved coordinate bits",
+                            value: tile_coordinates,
+                        });
+                    }
                     let value = TxnOperation::BlockWrite {
-                        tile_coordinates: read_word(bytes, offset + 4, Some(record_index))?,
+                        tile_coordinates,
                         address: read_word(bytes, offset + 8, Some(record_index))?,
                         payload: &bytes[payload_start..payload_end],
                     };
@@ -492,6 +500,21 @@ mod tests {
                 argument_plus: 0x0123_4567_89ab_cdef,
             }
         );
+    }
+
+    #[test]
+    fn rejects_nonzero_blockwrite_reserved_coordinate_bits() {
+        let mut bytes = fixture_subset();
+        let coordinate_word = TXN_HEADER_SIZE + 24 + 4;
+        bytes[coordinate_word..coordinate_word + 4]
+            .copy_from_slice(&0x0001_0201u32.to_le_bytes());
+        assert!(matches!(
+            TxnStream::parse(&bytes),
+            Err(TxnError::InvalidRecord {
+                field: "BLOCKWRITE reserved coordinate bits",
+                ..
+            })
+        ));
     }
 
     #[test]
