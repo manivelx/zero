@@ -73,7 +73,7 @@ Before a context is usable, the driver:
 6. Maps the complete heap's host buffer into the firmware context.
 7. Creates a timeline sync object.
 
-The four internal buffers are additional to the application's PDI, instruction buffers, operand buffers and userspace ERT command BO. Because DEV BO placements are 32 KiB aligned, the heap planner must account for alignment gaps as well as payload bytes.
+The four internal buffers are additional to the application's PDI, instruction buffers, operand buffers and userspace ERT command BO. Each is a 4 KiB DEV BO, but every DEV BO placement is 32 KiB aligned. The host-side heap plan therefore exposes both the 16 KiB internal payload total (count × BO size) and a conservative 128 KiB alignment-quantized capacity budget (four 32 KiB slots). This is a budgeting aid, not a claim that the kernel reserves the gaps as BO payload or that the complete heap requirement is known; PDI, ctrlcode, operands and fragmentation must still be included.
 
 The driver's NPU1 context limit is six. The lifecycle model's resource ownership rules do not yet represent every internal kernel allocation or firmware-side resource reservation; they must not be treated as proof that a real HWCTX creation will succeed.
 
