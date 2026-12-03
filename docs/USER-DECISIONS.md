@@ -1,6 +1,6 @@
 # ZERO Product Decisions
 
-These decisions were confirmed by the project owner on 2026-11-30.
+These decisions were confirmed by the project owner on 2026-11-30, with later dated confirmations called out in the relevant sections.
 
 ## Voice and language
 
@@ -30,10 +30,18 @@ These decisions were confirmed by the project owner on 2026-11-30.
 ## Music
 
 - Default 'play music' behaviour: open Spotify Web Player in Firefox.
-- 'Play <song>' searches Spotify for the requested title.
 - Pause, resume, next and previous use MPRIS/media-session integration where available.
 - Avoid opening duplicate Spotify tabs when an existing player session can be reused.
 - Report success only after playback state is verified.
+- **Owner confirmation gap (2026-12-03):** the earlier wording that 'Play <song>' searches Spotify for the requested title is present in the project decision record, but the available owner-confirmation history does not establish an explicit approval for this exact parameterized command. Treat it as **pending owner confirmation**; do not implement or advertise it as a confirmed v1 requirement until the owner confirms it. This does not block the separately recorded 'play music' and MPRIS transport behaviours.
+
+## Voice response assets
+
+- 'Nova' is the current project label for the prerecorded response voice; it is not a commitment to use an OpenAI service, API, or specific OpenAI voice asset.
+- The actual speaker/source, recording provenance, redistribution rights and licence of each clip are **unresolved**.
+- Before any voice clips are committed or distributed, maintain an asset manifest recording the source/creator, exact licence and version/terms, attribution requirements, allowed modification/redistribution, and each asset's content hash.
+- The selected voice and recordings must support the Indian-English v1 requirement and local/offline playback. No external TTS/API dependency is approved for v1.
+- Do not describe any existing clip as OpenAI Nova or assume it is OpenAI-generated unless its provenance is independently established.
 
 ## Desktop and distribution portability
 
@@ -52,3 +60,11 @@ Confirmed by the project owner on 2026-12-01:
 - No CPU/GPU inference fallback is permitted. NPU failure must fail closed.
 - Third-party C++/Python libraries or compiler binaries are not automatically exempt. Any such dependency requires a separate explicit owner exception; none is currently approved.
 - The existing operating-system kernel driver is a platform dependency and must not be modified without explicit approval.
+
+## Audit resolution — 2026-12-03
+
+- **NPU-only inference is a hard product/release requirement, not a research preference.** Any audit recommendation to add CPU inference fallback is rejected. CPU remains permitted only for deterministic signal processing, feature extraction, orchestration and OS actions as specified above.
+- The exact Bootgen source dependency pinned by the IREE AMD-AIE source tree is Xilinx/bootgen commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c` (v2024.1), under the pinned IREE AMD-AIE producer commit `fddfec1be6ceefbdb890079d957947dfa1fe0848`.
+- The standalone Bootgen executable was built separately from that same source commit. Its binary hash is not the hash of an executable embedded in IREE.
+- The IREE compiler executable hashes are recorded, but the exact resolved `libIREECompiler.so` hash and Bootgen object/archive/link provenance remain open. Do not claim the embedded Bootgen binary/object is fully identified until those are captured.
+- The pinned Bootgen `ParseCdos()` path calls `cdocmd_post_process_cdo()`; that path enables `auto_align=1`. The prior contrary call-path statement is withdrawn. Per-NOP alignment attribution, byte-for-byte replay and semantic equivalence remain open.
