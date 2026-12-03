@@ -1,0 +1,72 @@
+# Phoenix AIE2 TXN semantic audit
+
+Date: 2026-12-03  
+Target: AMD Phoenix XDNA1 / AIE2, TXN v0.1  
+Status: **source-backed record-layout audit; no firmware replay or NPU execution**
+
+## Pinned sources
+
+- MLIR-AIE compiler and TXN encoder: [`Xilinx/mlir-aie@04e049f3e6e60fb77b9fe3a759e9315bab105610`](https://github.com/Xilinx/mlir-aie/tree/04e049f3e6e60fb77b9fe3a759e9315bab105610)
+  - [`include/aie/Runtime/TxnEncoding.h`](https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/include/aie/Runtime/TxnEncoding.h)
+  - [`lib/Targets/AIETargetNPU.cpp`](https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/lib/Targets/AIETargetNPU.cpp)
+- XAie TXN consumer structures: [`Xilinx/aie-codegen@3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf`](https://github.com/Xilinx/aie-codegen/tree/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf)
+  - [`src/common/xaie_txn.h`](https://github.com/Xilinx/aie-codegen/blob/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf/src/common/xaie_txn.h)
+  - [`src/common/xaie_txn.c`](https://github.com/Xilinx/aie-codegen/blob/3be6b59c8d89b9b82cf3289f4097dfdcd1a43edf/src/common/xaie_txn.c)
+
+## Header and opcode boundary
+
+The compiler's `TxnDeviceInfo` declares TXN major 0, minor 1 and device generation 3 for NPU (Phoenix/Hawk). The header carries rows, columns, memory-tile rows, operation count and total byte size. The parser checks the supported version, nonzero geometry, reserved geometry bits, declared total size, operation count and exact stream consumption.
+
+The pinned encoder defines standard opcodes 0–15 and custom opcodes beginning at 128. ZERO currently accepts only WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH. Other opcodes remain rejected; this is an intentionally bounded parser subset, not a complete TXN implementation.
+
+## Record layouts confirmed by producer and consumer
+
+### WRITE32
+
+The XAie `XAie_Write32Hdr` consists of the 4-byte operation header, a 64-bit register offset, a 32-bit value and a 32-bit byte-size field (24 bytes total). The operation header is `Op, Col, Row` plus one alignment byte. The pinned MLIR-AIE static encoder currently writes the low 32-bit address and zero in the upper register-offset word; the XAie ABI field itself is 64-bit. ZERO preserves the full 64-bit field rather than assuming all producers must leave its upper half zero.
+
+### BLOCKWRITE
+
+The source layout is a 16-byte header followed by 32-bit payload words. The header contains operation header, destination column, destination row, 32-bit register offset and total record size in bytes. The producer documents that the destination tile is encoded both in the address and in the dedicated column/row fields when a tile-relative absolute address is used; flat-address callers use column/row zero.
+
+ZERO retains the dedicated coordinate word and payload bytes. It checks that the upper 16 bits of the packed column/row word are zero and that the byte size is at least 16 and divisible by four. It does not yet prove that the duplicated tile coordinates agree with the address because that requires target-specific address decoding.
+
+### MASKWRITE32
+
+The source layout is 28 bytes: operation header, 64-bit register offset, value, mask and byte-size. The parser preserves the full register offset and validates the fixed record size and reserved alignment byte.
+
+### TCT
+
+The producer emits a 16-byte custom record. Word 0 is opcode 128; word 1 is the record byte size. Word 2 packs direction in bits 0–7, row in bits 8–15 and column in bits 16–23. Word 3 packs row-count in bits 8–15, column-count in bits 16–23 and channel in bits 24–31; bits 0–7 are unused by this producer and must be zero.
+
+ZERO currently preserves the two packed words raw and validates the unused low byte of word 3. It does not assign semantic meaning to direction values or validate route topology.
+
+### DDR_PATCH
+
+The custom operation has a 48-byte total record: an 8-byte XAie custom header followed by the naturally aligned `patch_op_t`. The pinned XAie definition is:
+
+- `op_base b`: 8 bytes (`type` and `size_in_bytes`)
+- `action`: 32-bit value at record word 4
+- alignment padding: word 5
+- `regaddr`: 64-bit value at words 6–7
+- `argidx`: 64-bit value at words 8–9
+- `argplus`: 64-bit value at words 10–11
+
+The pinned MLIR-AIE producer emits the action as zero, leaves words 2–4 zero in its current builder, writes register address at word 6, argument index at word 8 and the 64-bit addend at words 10–11. The producer comment explicitly notes the action field is inert while zero. The argument index is emitted from a 32-bit compiler value, although the XAie structure stores it as 64-bit.
+
+**Parser correction:** the action is word 4 (byte offset 16), not word 5 (byte offset 20). Word 5 is alignment padding and must be zero. ZERO now decodes the action from offset 16 and validates word 5 as reserved. A regression test covers both the nonzero action field and rejection of nonzero alignment padding.
+
+The producer also documents a runtime-dependent DDR aperture adjustment: some xclbin/insts.bin paths add `0x80000000` for the first five arguments in firmware, while other paths fold the adjustment into `argplus` differently. This is not a universal TXN rule. ZERO must not synthesize or rewrite `argplus` until the exact selected runtime path and argument-address convention are proven.
+
+## Current ZERO coverage and remaining gaps
+
+- Structural decoding and bounded record sizes: implemented for the five supported operations.
+- TXN header and exact stream consumption: implemented.
+- DDR_PATCH action/padding field offset: corrected and regression-tested.
+- TCT bit packing: producer layout documented; route semantics and topology validation remain open.
+- BLOCKWRITE coordinate/address agreement: remains open pending exact Phoenix address decoder semantics.
+- DDR_PATCH firmware effects and address-aperture translation: remain open.
+- Full opcode coverage, firmware acceptance, PDI/TXN compatibility and byte-for-byte CDO replay: not established.
+- No firmware replay, BO creation, HWCTX creation, CU configuration, `EXEC_CMD` or NPU execution was performed.
+
+The Rust parser remains read-only. Unknown opcodes and unsupported versions fail closed. This audit establishes producer/consumer layout correspondence for the inspected source pins; it is not a claim that the sample instruction stream is safe to execute.
