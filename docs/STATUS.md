@@ -162,3 +162,18 @@ Owner ran the one-shot collector from local branch `development`; report: `~/zer
 - **Next exact task:** inspect the owner-supplied updated collector output and `npu1_4col` VMFB runlist; compare all TXN records against the pinned aie-rt source and confirm the actual local submodule revision/cleanliness.
 - **Other open work:** hash exact embedded Bootgen archive/object inputs and link evidence; establish lock-file origin; map every Bootgen-added NOP to following-command alignment; replay the pinned CDO transformation byte-for-byte and compare command semantics; research a fully Rust-only Phoenix AIE2 emitter/compiler.
 - **Evidence boundary:** no device open, BO/HWCTX/CU/EXEC_CMD, firmware operation or inference. No host configuration or system files changed. IREE/Bootgen/Peano are isolated research tooling only; ZERO production remains Rust-only and inference remains Phoenix NPU-only with no fallback.
+ 
+
+## 2026-12-03 — XAie TXN 64-bit register-offset correction
+
+A source audit of the pinned `Xilinx/aie-rt@a6196ebd905ceaf92cabc2e594017fa11b9e4323` found that `XAie_Write32Hdr` and `XAie_MaskWrite32Hdr` both declare `RegOff` as `uint64_t`. Their serializer functions assign the complete `Cmd->RegOff` value directly. ZERO's earlier read-only parser had incorrectly treated the upper 32 bits as a reserved-zero word and exposed the address as `u32`.
+
+Corrected `crates/zero-aie-txn/src/lib.rs`:
+- WRITE32 and MASKWRITE32 now decode and preserve the full 64-bit `RegOff`.
+- Removed the invalid upper-half zero checks; the record-size and actual padding checks remain.
+- Synthetic fixture tests now use non-zero upper 32-bit register offsets for both record types and assert exact 64-bit values.
+- BLOCKWRITE remains a distinct source-defined layout with a 32-bit `RegOff`; it was not changed.
+
+Commit `c6de6b382f6ca1021f14365eb982b861d3bce75b` contained an intermediate malformed edit and its CI #331 attempt failed at formatting/parsing. This was corrected in `0037cdb287d27c3519888cd13af3bbdcde3c9cb5`. CI #332 / run `47148157591` passed all configured checks: Rust-only policy, `cargo fmt`, `cargo test --workspace --locked`, Clippy with warnings denied, and shell syntax. This verifies host code only, not the owner's actual VMFB stream or firmware behavior.
+
+The correction is grounded in the pinned aie-rt struct definitions and serializer assignment. The actual compile-only VMFB and local submodule cleanliness are still required before claiming the local emitted transaction stream has been fully validated.
