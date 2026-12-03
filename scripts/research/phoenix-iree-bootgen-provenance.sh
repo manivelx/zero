@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Read-only IREE/Bootgen provenance collector for the isolated ZERO Phoenix lab.
+# Writes only its report log under $HOME/zero-diagnostics (or ZERO_DIAGNOSTICS_DIR).
+set -u
+
+LAB="${ZERO_PHOENIX_LAB:-$HOME/Downloads/zero-npu-lab/phoenix}"
+OUT_DIR="${ZERO_DIAGNOSTICS_DIR:-$HOME/zero-diagnostics}"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+LOG="$OUT_DIR/phoenix-iree-bootgen-provenance-$STAMP.log"
+mkdir -p "$OUT_DIR" || exit 2
+
+{
+  echo "===== ZERO Phoenix IREE/Bootgen provenance audit ====="
+  echo "Started: $(date --iso-8601=seconds 2>/dev/null || date)"
+  echo "Host: $(hostname 2>/dev/null || printf unknown)"
+  echo "Kernel: $(uname -a 2>&1)"
+  echo "Lab: $LAB"
+  echo "Log: $LOG"
+  echo
+
+  section() { printf '\n===== %s =====\n' "$1"; }
+  command_info() {
+    printf '\n--- command:'
+    printf ' %q' "$@"
+    printf ' ---\n'
+    "$@"
+    rc=$?
+    printf '[exit=%s]\n' "$rc"
+    return 0
+  }
+
+  section "1. Lab path and candidate compiler executables"
+  if [[ ! -d "$LAB" ]]; then
+    echo "ERROR: lab directory does not exist: $LAB"
+  else
+    for exe in "$LAB/source/iree-build/tools/iree-compile" "$LAB/iree-install/bin/iree-compile" "$LAB/python-bindings/iree-compile"; do
+      if [[ -e "$exe" ]]; then
+        ls -l "$exe"
+        sha256sum "$exe"
+        readelf -n "$exe" 2>&1 | grep -E 'Build ID|Displaying notes' || true
+        echo "Dynamic dependencies:"
+        ldd "$exe" 2>&1 || true
+      else
+        echo "NOT FOUND: $exe"
+      fi
+    done
+  fi
+
+  section "2. Locate libIREECompiler.so candidates"
+  if [[ -d "$LAB" ]]; then
+    find "$LAB" -type f -name 'libIREECompiler.so*' -print 2>&1 | sort
+    while IFS= read -r lib; do
+      [[ -f "$lib" ]] || continue
+      echo
+      echo "--- LIBRARY: $lib ---"
+      ls -l "$lib"
+      sha256sum "$lib"
+      readelf -n "$lib" 2>&1 | grep -E 'Build ID|Displaying notes' || true
+      echo "Bootgen-related dynamic symbols:"
+      nm -D -C "$lib" 2>&1 | grep -iE 'bootgen|bootgen::|cdo-alloc|cdo_driver|cdocmd|ParseCdos' || echo "(no matching dynamic symbols found)"
+      echo "Bootgen-related full symbol-table entries:"
+      readelf -Ws "$lib" 2>&1 | grep -iE 'bootgen|cdo-alloc|cdo_driver|cdocmd|ParseCdos' || echo "(no matching symbol-table entries found)"
+    done < <(find "$LAB" -type f -name 'libIREECompiler.so*' -print 2>/dev/null | sort)
+  fi
+
+  section "3. Compiler link metadata and Bootgen references"
+  BUILD="$LAB/source/iree-build"
+  if [[ -d "$BUILD" ]]; then
+    find "$BUILD" -type f \( -name 'build.ninja' -o -name 'link.txt' -o -name '*.ninja' \) -print 2>/dev/null | sort
+    while IFS= read -r meta; do
+      [[ -f "$meta" ]] || continue
+      matches="$(grep -nEi 'bootgen|cdo-alloc|cdo_driver|cdo-npi|bootgen.*\.a|\.a.*bootgen' "$meta" 2>/dev/null || true)"
+      if [[ -n "$matches" ]]; then
+        echo
+        echo "--- MATCHES IN $meta ---"
+        printf '%s\n' "$matches"
+      fi
+    done < <(find "$BUILD" -type f \( -name 'build.ninja' -o -name 'link.txt' -o -name '*.ninja' \) -print 2>/dev/null | sort)
+  else
+    echo "NOT FOUND: $BUILD"
+  fi
+
+  section "4. Bootgen submodule identity and working-tree status"
+  BOOTGEN="$LAB/source/third_party/bootgen"
+  if [[ -d "$BOOTGEN/.git" || -f "$BOOTGEN/.git" ]]; then
+    command_info git -C "$BOOTGEN" rev-parse HEAD
+    command_info git -C "$BOOTGEN" status --short
+    command_info git -C "$BOOTGEN" diff --stat HEAD
+    echo "Tracked diff SHA-256:"
+    git -C "$BOOTGEN" diff HEAD --binary 2>&1 | sha256sum
+    echo
+    echo "Complete tracked diff (read-only):"
+    git -C "$BOOTGEN" --no-pager diff --no-ext-diff --unified=3 HEAD -- cdo-alloc.c cdo-driver/cdo_driver.c cdo-npi.c main.cpp 2>&1
+    echo
+    echo "Untracked lock-file metadata:"
+    find "$BOOTGEN" -maxdepth 3 -type f -name '*.lock' -printf '%p %s bytes\n' 2>&1 | sort
+    while IFS= read -r lock; do
+      [[ -f "$lock" ]] && sha256sum "$lock"
+    done < <(find "$BOOTGEN" -maxdepth 3 -type f -name '*.lock' -print 2>/dev/null | sort)
+  else
+    echo "NOT FOUND: Bootgen submodule at $BOOTGEN"
+  fi
+
+  section "5. Standalone Bootgen executable provenance"
+  for exe in "$LAB/bootgen-cli.Lkc94V/bootgen-src/bootgen" "$LAB/bootgen/bootgen" "$LAB/source/third_party/bootgen/bootgen"; do
+    if [[ -f "$exe" && -x "$exe" ]]; then
+      echo "--- $exe ---"
+      sha256sum "$exe"
+      readelf -n "$exe" 2>&1 | grep -E 'Build ID|Displaying notes' || true
+      "$exe" -version 2>&1 || true
+    fi
+  done
+
+  section "6. End of report"
+  echo "Finished: $(date --iso-8601=seconds 2>/dev/null || date)"
+  echo "No build, install, source edit, driver operation, ioctl, firmware action, command submission or inference was performed by this collector."
+} >"$LOG" 2>&1
+STATUS=$?
+
+echo "Phoenix provenance collector exit code: $STATUS"
+echo "Complete report: $LOG"
+echo "----- report tail (last 35 lines) -----"
+tail -n 35 "$LOG"
+exit "$STATUS"
