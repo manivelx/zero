@@ -37,9 +37,7 @@ pub enum TctSyncStatus {
         bd_id_low_bits: u8,
     },
     /// A matching queue write occurred earlier, but did not set issue_token.
-    EarlierQueuePushWithoutToken {
-        queue_write_operation: usize,
-    },
+    EarlierQueuePushWithoutToken { queue_write_operation: usize },
     /// No recognized earlier queue push exists in this instruction run.
     NoEarlierQueuePush,
     /// ControlMM2S and TraceS2MM are intentionally outside this first decoder.
@@ -116,16 +114,14 @@ pub fn analyze_npu1_tct_sync<'a>(
                     TctSyncStatus::UnsupportedTileRange
                 } else if *column >= header.columns || *row >= header.rows {
                     TctSyncStatus::TileOutsideHeaderGeometry
-                } else if let Some(push) =
-                    token_pushes.get_mut(&key).and_then(VecDeque::pop_front)
+                } else if let Some(push) = token_pushes.get_mut(&key).and_then(VecDeque::pop_front)
                 {
                     TctSyncStatus::MatchedCandidate {
                         queue_write_operation: push.operation_index,
                         bd_id_low_bits: push.bd_id_low_bits,
                     }
-                } else if let Some(push) = non_token_pushes
-                    .get(&key)
-                    .and_then(|pushes| pushes.back())
+                } else if let Some(push) =
+                    non_token_pushes.get(&key).and_then(|pushes| pushes.back())
                 {
                     TctSyncStatus::EarlierQueuePushWithoutToken {
                         queue_write_operation: push.operation_index,
@@ -241,10 +237,7 @@ mod tests {
 
     #[test]
     fn matches_prior_shim_s2mm_token_push() {
-        let operations = vec![
-            push(0x0201_D204, ISSUE_TOKEN_BIT | 3),
-            wait(1, 0, 0, 0),
-        ];
+        let operations = vec![push(0x0201_D204, ISSUE_TOKEN_BIT | 3), wait(1, 0, 0, 0)];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
         assert_eq!(
             reports[0].status,
@@ -257,10 +250,7 @@ mod tests {
 
     #[test]
     fn matches_prior_shim_mm2s_token_push() {
-        let operations = vec![
-            push(0x0201_D214, ISSUE_TOKEN_BIT | 7),
-            wait(1, 0, 1, 0),
-        ];
+        let operations = vec![push(0x0201_D214, ISSUE_TOKEN_BIT | 7), wait(1, 0, 1, 0)];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
         assert!(matches!(
             reports[0].status,
@@ -280,10 +270,9 @@ mod tests {
             wait(1, 1, 1, 1),
         ];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
-        assert!(reports.iter().all(|report| matches!(
-            report.status,
-            TctSyncStatus::MatchedCandidate { .. }
-        )));
+        assert!(reports
+            .iter()
+            .all(|report| matches!(report.status, TctSyncStatus::MatchedCandidate { .. })));
     }
 
     #[test]
@@ -300,10 +289,7 @@ mod tests {
 
     #[test]
     fn does_not_match_a_push_that_occurs_after_the_wait() {
-        let operations = vec![
-            wait(1, 0, 0, 0),
-            push(0x0201_D204, ISSUE_TOKEN_BIT | 3),
-        ];
+        let operations = vec![wait(1, 0, 0, 0), push(0x0201_D204, ISSUE_TOKEN_BIT | 3)];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
         assert_eq!(reports[0].status, TctSyncStatus::NoEarlierQueuePush);
     }
@@ -345,9 +331,6 @@ mod tests {
     fn reports_tct_coordinates_outside_header_geometry() {
         let operations = vec![wait(5, 0, 0, 0)];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
-        assert_eq!(
-            reports[0].status,
-            TctSyncStatus::TileOutsideHeaderGeometry
-        );
+        assert_eq!(reports[0].status, TctSyncStatus::TileOutsideHeaderGeometry);
     }
 }
