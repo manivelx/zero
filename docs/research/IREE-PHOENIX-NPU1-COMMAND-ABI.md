@@ -75,6 +75,42 @@ The existing generic ZERO ERT_START_CU validator enforces the fixed-copy and zer
 
 The pinned IREE source adds an opt-in amdxdna_cmd_chain mode. Its comments say each chain slot is ERT_START_NPU with the XAie TXN selector, but the path's AIE aperture/BD patch logic is validated for npu4 / AIE2P_STRIX_B0 only. The source explicitly says the default ERT_START_CU path is unchanged. ZERO must not use this optional chain path as the Phoenix NPU1 packet contract.
 
+### 2.5 Pinned XAie transaction ABI submodule
+
+The pinned parent IREE commit's Git tree records the aie-rt submodule at commit **a6196ebd905ceaf92cabc2e594017fa11b9e4323** (Xilinx/aie-rt). Relevant source:
+
+- [Opcode enumeration](https://github.com/Xilinx/aie-rt/blob/a6196ebd905ceaf92cabc2e594017fa11b9e4323/driver/src/common/xaie_txn.h#L23-L56)
+- [Transaction header and operation record structures](https://github.com/Xilinx/aie-rt/blob/a6196ebd905ceaf92cabc2e594017fa11b9e4323/driver/src/global/xaiegbl.h#L521-L605)
+- [Header initialization and record serialization](https://github.com/Xilinx/aie-rt/blob/a6196ebd905ceaf92cabc2e594017fa11b9e4323/driver/src/common/xaie_helper.c#L1023-L1175)
+- [Serialized transaction allocation/export](https://github.com/Xilinx/aie-rt/blob/a6196ebd905ceaf92cabc2e594017fa11b9e4323/driver/src/common/xaie_helper.c#L1452-L1615)
+
+The 16-byte XAie_TxnHeader is laid out as:
+
+| Offset | Field | Width |
+|---:|---|---:|
+| 0 | Major | u8 |
+| 1 | Minor | u8 |
+| 2 | DevGen | u8 |
+| 3 | NumRows | u8 |
+| 4 | NumCols | u8 |
+| 5 | NumMemTileRows | u8 |
+| 6 | padding | u16 |
+| 8 | NumOps | u32 |
+| 12 | TxnSize | u32 |
+
+The pinned opcode enum includes WRITE (0), BLOCKWRITE (1), BLOCKSET (2), MASKWRITE (3), MASKPOLL (4), NOOP (5), PREEMPT (6), MASKPOLL_BUSY (7), additional PDI/power/state operations, and custom operations beginning at 128. TCT is 128 and DDR_PATCH is 129.
+
+The serializer confirms these record forms:
+- WRITE32: 24-byte fixed record; its RegOff field is u64.
+- MASKWRITE32 and MASKPOLL32: 28-byte fixed records; RegOff is u64.
+- BLOCKWRITE32: 16-byte header followed by u32 payload; RegOff is u32.
+- Custom operation: 8-byte header followed by the declared byte payload.
+- BLOCKSET is serialized using the BLOCKWRITE opcode and the same block-write header/payload layout.
+
+The serializer allocates zero-initialized transaction and block-write buffers before populating records. The Rust reader currently accepts the five record encodings used by its bounded research contract (WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH) and rejects unsupported opcodes. This does not prove those are the only operations present in the actual compiled VMFB.
+
+**Provenance limitation:** the parent repository's gitlink pins the aie-rt commit above. The local IREE build's actual aie-rt checkout/dirty state has not yet been confirmed from the full owner-side provenance report. The owner fixture parser result (112/112 records) is useful structural evidence, but it does not replace verification that the fixture was emitted by this exact clean submodule revision.
+
 ## 3. ZERO host-only implementation
 
 Added zero-amdxdna-abi::iree with:

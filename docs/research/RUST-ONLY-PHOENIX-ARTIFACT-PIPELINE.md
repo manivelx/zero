@@ -119,3 +119,7 @@ The reviewed package is MIT OR Apache-2.0 licensed. No code was copied and no de
 **Current conclusion:** a Rust-only host runtime is structurally plausible, but the direct Phoenix NPU1 completion behavior is a material risk and the Rust-only compiler/emitter remains unproven. No hardware command submission or inference is authorized by this research.
 
 See also: [IREE Phoenix NPU1 command and ctrlcode ABI](IREE-PHOENIX-NPU1-COMMAND-ABI.md).
+
+### 2.5 XAie transaction source pin
+
+The pinned IREE parent commit fddfec1 records third_party/aie-rt at Xilinx/aie-rt commit a6196ebd905ceaf92cabc2e594017fa11b9e4323. That source defines the 16-byte XAie_TxnHeader, the 0.1-era opcode family and the serialized record headers. The Rust reader currently accepts WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH and rejects unknown operations. BLOCKSET is serialized as BLOCKWRITE. The parent gitlink is known, but the actual local build's submodule checkout/dirty state still requires the full owner-side provenance report. The 112/112 fixture walk is not by itself proof of exact source provenance.

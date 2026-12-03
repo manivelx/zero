@@ -144,3 +144,10 @@ Owner ran the one-shot collector from local branch `development`; report: `~/zer
 - Full evidence: [IREE-PHOENIX-NPU1-COMMAND-ABI.md](research/IREE-PHOENIX-NPU1-COMMAND-ABI.md).
 
 **Next gate:** decode the full XAie TXN operation semantics used by the compiled VMFB and complete the Rust-only TXN/ELF/CDO/PDI emitter research. Hardware submission remains blocked.
+
+## 2026-12-03 — XAie TXN source revision pinned
+
+- The IREE parent source commit fddfec1 records the aie-rt submodule gitlink at a6196ebd905ceaf92cabc2e594017fa11b9e4323.
+- The pinned aie-rt source confirms the 16-byte XAie_TxnHeader field layout, the opcode family, and WRITE32/MASKWRITE32/BLOCKWRITE32/custom record headers. BLOCKSET is serialized as BLOCKWRITE.
+- ZERO's bounded reader currently supports WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH; unsupported opcodes remain rejected. The source pin does not prove that the local build used a clean copy of this submodule.
+- Remaining evidence: verify the local aie-rt submodule checkout/dirty state and inspect the actual compiled VMFB transaction runlist. The owner-side full provenance report has not yet been reviewed in this conversation.
