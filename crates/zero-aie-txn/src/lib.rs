@@ -106,7 +106,7 @@ pub struct TxnHeader {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TxnOperation<'a> {
     /// Source-defined 24-byte WRITE32 record.
-    Write { address: u32, value: u32 },
+    Write { address: u64, value: u32 },
     /// BLOCKWRITE payload is retained verbatim; tile/address semantics are not inferred.
     BlockWrite {
         tile_coordinates: u32,
@@ -114,7 +114,7 @@ pub enum TxnOperation<'a> {
         payload: &'a [u8],
     },
     /// Source-defined 28-byte MASKWRITE32 record.
-    MaskWrite { address: u32, value: u32, mask: u32 },
+    MaskWrite { address: u64, value: u32, mask: u32 },
     /// Packed TCT fields are retained raw pending an independently sourced semantic decoder.
     Tct { coordinates: u32, route: u32 },
     /// DDR patch action and arguments are retained; firmware effects are not interpreted.
@@ -202,11 +202,10 @@ impl<'a> TxnStream<'a> {
                 OP_WRITE => {
                     require_record(bytes, offset, 24, record_index)?;
                     expect_zero(bytes, offset + 4, record_index, "WRITE reserved word 1")?;
-                    expect_zero(bytes, offset + 12, record_index, "WRITE reserved word 3")?;
                     let size = read_word(bytes, offset + 20, Some(record_index))?;
                     check_fixed_size(record_index, 24, size)?;
                     let value = TxnOperation::Write {
-                        address: read_word(bytes, offset + 8, Some(record_index))?,
+                        address: read_u64(bytes, offset + 8, Some(record_index))?,
                         value: read_word(bytes, offset + 16, Some(record_index))?,
                     };
                     offset += 24;
@@ -244,14 +243,10 @@ impl<'a> TxnStream<'a> {
                     expect_zero(bytes, offset + 4, record_index, "MASKWRITE reserved word 1")?;
                     expect_zero(
                         bytes,
-                        offset + 12,
-                        record_index,
-                        "MASKWRITE reserved word 3",
-                    )?;
                     let size = read_word(bytes, offset + 24, Some(record_index))?;
                     check_fixed_size(record_index, 28, size)?;
                     let value = TxnOperation::MaskWrite {
-                        address: read_word(bytes, offset + 8, Some(record_index))?,
+                        address: read_u64(bytes, offset + 8, Some(record_index))?,
                         value: read_word(bytes, offset + 16, Some(record_index))?,
                         mask: read_word(bytes, offset + 20, Some(record_index))?,
                     };
@@ -339,6 +334,12 @@ fn read_word(bytes: &[u8], offset: usize, record_index: Option<usize>) -> Result
     Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
+fn read_u64(bytes: &[u8], offset: usize, record_index: Option<usize>) -> Result<u64, TxnError> {
+    let low = read_word(bytes, offset, record_index)? as u64;
+    let high = read_word(bytes, offset + 4, record_index)? as u64;
+    Ok(low | (high << 32))
+}
+
 fn require_record(
     bytes: &[u8],
     offset: usize,
@@ -412,7 +413,8 @@ mod tests {
         let mut bytes = header(5, 16 + 24 + 24 + 28 + 16 + 48);
 
         // WRITE32
-        for word in [0, 0, 0x1000, 0, 0xfeed_beef, 24] {
+        // RegOff is u64 in the pinned XAie ABI; non-zero upper words are valid data.
+        for word in [0, 0, 0x0000_1000, 0x1234_5678, 0xfeed_beef, 24] {
             push_word(&mut bytes, word);
         }
         // BLOCKWRITE: four-word header plus two opaque payload words.
@@ -420,7 +422,7 @@ mod tests {
             push_word(&mut bytes, word);
         }
         // MASKWRITE32
-        for word in [3, 0, 0x2000, 0, 0xa5a5_5a5a, 0xffff_0000, 28] {
+        for word in [3, 0, 0x0000_2000, 0x8765_4321, 0xa5a5_5a5a, 0xffff_0000, 28] {
             push_word(&mut bytes, word);
         }
         // TCT sync; packed fields remain opaque.
@@ -456,7 +458,7 @@ mod tests {
         assert_eq!(
             parsed.operations[0],
             TxnOperation::Write {
-                address: 0x1000,
+                address: 0x1234_5678_0000_1000,
                 value: 0xfeed_beef
             }
         );
@@ -471,7 +473,7 @@ mod tests {
         assert_eq!(
             parsed.operations[2],
             TxnOperation::MaskWrite {
-                address: 0x2000,
+                address: 0x8765_4321_0000_2000,
                 value: 0xa5a5_5a5a,
                 mask: 0xffff_0000,
             }
