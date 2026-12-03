@@ -119,6 +119,8 @@ pub enum TxnOperation<'a> {
     /// BLOCKWRITE payload is retained verbatim; tile/address semantics are not inferred.
     /// `op_header` preserves the XAie opcode/column/row bytes exactly.
     BlockWrite {
+        record_offset: usize,
+        payload_offset: usize,
         op_header: u32,
         tile_coordinates: u32,
         address: u32,
@@ -144,6 +146,7 @@ pub enum TxnOperation<'a> {
     },
     /// DDR patch action and arguments are retained; firmware effects are not interpreted.
     DdrPatch {
+        record_offset: usize,
         action: u32,
         register_address: u32,
         argument_index: u32,
@@ -307,6 +310,8 @@ impl<'a> TxnStream<'a> {
                         });
                     }
                     let value = TxnOperation::BlockWrite {
+                        record_offset: offset,
+                        payload_offset: payload_start,
                         op_header: opcode_word,
                         tile_coordinates,
                         address: read_word(bytes, offset + 8, Some(record_index))?,
@@ -391,6 +396,7 @@ impl<'a> TxnStream<'a> {
                     let low = read_word(bytes, offset + 40, Some(record_index))? as u64;
                     let high = read_word(bytes, offset + 44, Some(record_index))? as u64;
                     let value = TxnOperation::DdrPatch {
+                        record_offset: offset,
                         action: read_word(bytes, offset + 16, Some(record_index))?,
                         register_address: read_word(bytes, offset + 24, Some(record_index))?,
                         argument_index: read_word(bytes, offset + 32, Some(record_index))?,
@@ -614,6 +620,8 @@ mod tests {
         assert_eq!(
             parsed.operations[1],
             TxnOperation::BlockWrite {
+                record_offset: 40,
+                payload_offset: 56,
                 op_header: 0x0020_0001,
                 tile_coordinates: 0x0000_0201,
                 address: 0x1d000,
@@ -643,6 +651,7 @@ mod tests {
         assert_eq!(
             parsed.operations[4],
             TxnOperation::DdrPatch {
+                record_offset: 108,
                 action: 0,
                 register_address: 0x3000,
                 argument_index: 7,
@@ -689,6 +698,8 @@ mod tests {
         assert_eq!(
             parsed.operations[1],
             TxnOperation::BlockWrite {
+                record_offset: 40,
+                payload_offset: 56,
                 op_header: 0x0020_0001,
                 tile_coordinates: 0x0000_0201,
                 address: 0x1d000,
