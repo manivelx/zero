@@ -20,6 +20,16 @@ printf '%s\n' '/usr/bin/c++ @CMakeFiles/libIREECompiler.so.rsp -o lib/libIREECom
 NINJA
 chmod +x "$BIN/ninja"
 
+cat >"$BIN/llvm-mc" <<'TOOL'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "--version" ]]; then
+  echo "LLVM version synthetic-provenance-test"
+  exit 0
+fi
+exit 1
+TOOL
+chmod +x "$BIN/llvm-mc"
+
 cat >"$RSP" <<'RESPONSE'
 -Wl,--whole-archive
 /fixture/lib/libiree-aie-bootgen.a
@@ -39,5 +49,7 @@ grep -Fq "LINK RESPONSE FILE $RSP" "$LOG" || { echo "FAIL: final-link response f
 grep -Fq "/fixture/lib/libiree-aie-bootgen.a" "$LOG" || { echo "FAIL: Bootgen archive argument not extracted" >&2; exit 1; }
 grep -Fq "/fixture/lib/cdo_driver.c.o" "$LOG" || { echo "FAIL: Bootgen object argument not extracted" >&2; exit 1; }
 grep -Fq "response_files_resolved=1" "$LOG" || { echo "FAIL: response-file count incorrect" >&2; exit 1; }
+grep -Fq "PATH_TOOL: llvm-mc" "$LOG" || { echo "FAIL: PATH compiler tool not inventoried" >&2; exit 1; }
+grep -Fq "LLVM version synthetic-provenance-test" "$LOG" || { echo "FAIL: compiler tool version not captured" >&2; exit 1; }
 
-echo "PASS: final-link response-file path, hash and Bootgen archive/object arguments captured"
+echo "PASS: response-file chain, Bootgen archive/object arguments and PATH compiler identity captured"
