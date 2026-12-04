@@ -49,8 +49,11 @@ impl Aie2ShimBd {
         if self.d0_size == 0 || self.d1_size == 0 {
             return None;
         }
-        let d0d1 = self.d0_size * self.d1_size;
-        if d0d1 == 0 || self.buffer_length % d0d1 != 0 {
+        let d0d1 = match self.d0_size.checked_mul(self.d1_size) {
+            Some(value) if value != 0 => value,
+            _ => return None,
+        };
+        if self.buffer_length % d0d1 != 0 {
             return None;
         }
         Some(self.buffer_length / d0d1)
@@ -216,6 +219,25 @@ mod tests {
         assert!(decode_aie2_shim_bd_words(&[0; 6]).is_none());
         assert!(decode_aie2_shim_bd_words(&[0; 7]).is_none());
         assert!(decode_aie2_shim_bd_words(&[0; 9]).is_none());
+    }
+
+    #[test]
+    fn rejects_overflowing_d0_d1_product_when_inferring_d2_extent() {
+        let bd = decode_aie2_shim_bd_words(&[
+            0xffff_ffff,
+            0,
+            0,
+            (0x3ff << 20),
+            (0x3ff << 20),
+            0,
+            0,
+            0,
+        ])
+        .unwrap();
+        assert_eq!(bd.d0_size, 0x3ff);
+        assert_eq!(bd.d1_size, 0x3ff);
+        assert_eq!(bd.implied_d2_size(), None);
+        assert_eq!(bd.d2_stride_granules(), None);
     }
 
     #[test]
