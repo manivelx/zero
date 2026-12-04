@@ -7,8 +7,8 @@
 //! Its defaults are an experimental feature-contract candidate; they must be
 //! frozen together with training data and golden vectors before model release.
 
-use std::error::Error;
 use std::collections::VecDeque;
+use std::error::Error;
 use std::fmt;
 
 pub const FEATURE_CONTRACT_VERSION: &str = "zero-logmel-experimental-v0";
@@ -323,8 +323,8 @@ impl VadConfig {
     }
 
     fn max_segment_frames(&self) -> usize {
-        ((self.sample_rate as u128 * self.max_segment_seconds as u128)
-            / self.frame_samples as u128) as usize
+        ((self.sample_rate as u128 * self.max_segment_seconds as u128) / self.frame_samples as u128)
+            as usize
     }
 }
 
@@ -430,9 +430,7 @@ impl VoiceActivityDetector {
         }
 
         if self.speech_run_frames >= self.config.min_speech_frames {
-            let mut active = Vec::with_capacity(
-                self.pre_roll.len() * self.config.frame_samples,
-            );
+            let mut active = Vec::with_capacity(self.pre_roll.len() * self.config.frame_samples);
             for buffered_frame in self.pre_roll.drain(..) {
                 active.extend_from_slice(&buffered_frame);
             }
@@ -638,8 +636,8 @@ mod tests {
         assert!(vad.push_samples(&[0.0; 4]).unwrap().is_empty());
         let segments = vad
             .push_samples(&[
-                0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5,
-                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0,
             ])
             .unwrap();
         assert_eq!(segments.len(), 1);
@@ -661,9 +659,7 @@ mod tests {
         };
         let mut vad = VoiceActivityDetector::new(config).unwrap();
         let segments = vad
-            .push_samples(&[
-                0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0,
-            ])
+            .push_samples(&[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0])
             .unwrap();
         assert!(segments.is_empty());
         assert!(vad.finish().is_empty());
@@ -691,10 +687,7 @@ mod tests {
             max_segment_seconds: 2,
         };
         let mut vad = VoiceActivityDetector::new(config).unwrap();
-        assert!(vad
-            .push_samples(&[0.5; 12])
-            .unwrap()
-            .is_empty());
+        assert!(vad.push_samples(&[0.5; 12]).unwrap().is_empty());
         let segments = vad.finish();
         assert_eq!(segments.len(), 1);
         assert_eq!(segments[0].samples.len(), 12);
