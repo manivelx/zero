@@ -129,7 +129,7 @@ The pinned AIE2 target model derives the queue register as the DMA control regis
 | Core row(s) | S2MM | `0x1DE04 + channel * 0x8` |
 | Core row(s) | MM2S | `0x1DE14 + channel * 0x8` |
 
-The tile coordinates are encoded in the NPU1 AIE2 address fields (column shift 25, row shift 20). These are queue-register addresses, not the BD register addresses (`0x1D000 + bd_id * 0x20` for shim, `0x1DE00 + bd_id * 0x20` for core, and `0xA0000 + bd_id * 0x20` for memtile).
+The tile coordinates are encoded in the NPU1 AIE2 address fields (column shift 25, row shift 20). These are queue-register addresses, not the BD register addresses. The pinned AIE2 model currently resolves shim and core BD bases to `0x1D000 + bd_id * 0x20` (its source comment flags the shared base for hardware-team confirmation), and memtile BD bases to `0xA0000 + bd_id * 0x20`.
 
 ### ZERO's conservative static analyzer
 
