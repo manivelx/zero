@@ -53,6 +53,7 @@ A prior compile-only IREE AMD-AIE lab produced Phoenix PDI/PDIR artifacts, and a
 - [Owner decisions](docs/USER-DECISIONS.md)
 - [ADR-0001: hybrid first build](docs/decisions/ADR-0001-hybrid-npu-toolchain.md)
 - [Existing Phoenix toolchain research](docs/research/EXISTING-PHOENIX-TOOLCHAIN.md)
+- [Phoenix IREE known-answer NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
 - [Rust-only artifact research (preserved branch)](https://github.com/manivelx/zero/tree/rust-only)
 - [Development checklist](docs/development/CHECKLIST.md)
 - [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
