@@ -433,9 +433,7 @@ pub fn encode_aie2_elf32_exec(input: Aie2Elf32ExecInput<'_>) -> Result<Vec<u8>, 
     let names_offset_u32 = u32::try_from(names_offset).map_err(|_| ElfError::SizeOverflow)?;
     let section_offset_u32 = u32::try_from(section_offset).map_err(|_| ElfError::SizeOverflow)?;
     let names_size_u32 = u32::try_from(SECTION_NAMES.len()).map_err(|_| ElfError::SizeOverflow)?;
-    if text_offset_u32.checked_add(text_size).is_none()
-        || u32::try_from(output_size).is_err()
-    {
+    if text_offset_u32.checked_add(text_size).is_none() || u32::try_from(output_size).is_err() {
         return Err(ElfError::SizeOverflow);
     }
 
