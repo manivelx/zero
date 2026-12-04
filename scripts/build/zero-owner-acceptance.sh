@@ -73,12 +73,30 @@ fi
 echo "NATIVE_BINDING_GENERATION=$NATIVE_BINDING_RESULT"
 [[ "$NATIVE_BINDING_RESULT" != "FAIL" ]] || exit 1
 
+NATIVE_RUNTIME_API_RESULT=SKIPPED
+if [[ "$NATIVE_BINDING_RESULT" == "PASS" ]]; then
+  echo "===== Compile native Rust adapter against pinned IREE headers ====="
+  if cargo check -p zero-iree-runtime --features native-api --locked; then
+    NATIVE_RUNTIME_API_RESULT=PASS
+  else
+    NATIVE_RUNTIME_API_RESULT=FAIL
+  fi
+else
+  echo "NATIVE_RUNTIME_API=SKIPPED (bindgen or pinned IREE headers unavailable)"
+fi
+echo "NATIVE_RUNTIME_API=$NATIVE_RUNTIME_API_RESULT"
+[[ "$NATIVE_RUNTIME_API_RESULT" != "FAIL" ]] || exit 1
+
 NATIVE_RUNTIME_LINK_RESULT=SKIPPED
+if [[ "$NATIVE_BINDING_RESULT" == "PASS" && ! -f "$IREE_INSTALL_DIR/lib/libiree_runtime_unified.so" ]]; then
+  echo "===== Build the pinned shared IREE runtime for Rust linking ====="
+  bash scripts/build/zero-build-iree-runtime-shared.sh
+fi
 if [[ "$NATIVE_BINDING_RESULT" == "PASS" && -f "$IREE_INSTALL_DIR/lib/libiree_runtime_unified.so" ]]; then
   export ZERO_IREE_LIB_DIR="$IREE_INSTALL_DIR/lib"
   echo "===== Link and resolve the generated bindings against the shared IREE runtime ====="
   if cargo test -p zero-iree-sys --features link-runtime --locked \
-    && cargo check -p zero-iree-runtime --features native-iree --locked; then
+    && cargo test -p zero-iree-runtime --features native-iree --locked; then
     NATIVE_RUNTIME_LINK_RESULT=PASS
   else
     NATIVE_RUNTIME_LINK_RESULT=FAIL
