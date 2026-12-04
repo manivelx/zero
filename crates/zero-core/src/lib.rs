@@ -87,7 +87,7 @@ impl ConfirmationGate {
             return DispatchDecision::NeedsConfirmation(intent);
         }
         self.pending = None;
-        DispatchDecision::Dispatch(intent)
+        DispatchDecision::Dispatch(AuthorizedIntent { intent })
     }
 
     pub fn confirm(&mut self, confirmed_intent: Intent) -> DispatchDecision {
