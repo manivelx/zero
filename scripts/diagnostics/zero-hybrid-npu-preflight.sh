@@ -22,7 +22,19 @@ grep -E '^(NAME|PRETTY_NAME|ID|BUILD_ID)=' /etc/os-release 2>/dev/null || true
 printf 'memlock_kib=%s\n' "$(ulimit -l 2>/dev/null || echo unknown)"
 printf 'IREE_AMD_AIE_ROOT=%s\n' "${IREE_AMD_AIE_ROOT:-unset}"
 printf 'IREE_INSTALL=%s\n' "${IREE_INSTALL:-unset}"
-printf 'IREE_BUILD_DIR=%s\n' "${IREE_BUILD_DIR:-unset}"
+printf 'IREE_BUILD_DIR=%s\n' "${IREE_BUILD_DIR:-unset}"\nprintf 'PEANO_INSTALL_DIR=%s\n' "${PEANO_INSTALL_DIR:-unset}"
+
+section "Existing IREE AMD-AIE source provenance"
+if [[ -n "\${IREE_AMD_AIE_ROOT:-}" && -d "$IREE_AMD_AIE_ROOT/.git" ]]; then
+  printf 'source_root=%s\n' "$IREE_AMD_AIE_ROOT"
+  printf 'source_commit=%s\n' "$(git -C "$IREE_AMD_AIE_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+  printf 'source_dirty_files=\n'
+  git -C "$IREE_AMD_AIE_ROOT" status --short 2>&1 || true
+  printf 'submodule_status=\n'
+  git -C "$IREE_AMD_AIE_ROOT" submodule status --recursive 2>&1 || true
+else
+  echo "IREE_AMD_AIE_ROOT unset or not a git checkout"
+fi
 
 section "Required development and IREE commands"
 for cmd in cargo rustc python3 uv cmake ninja clang clang++ llc llvm-objdump iree-compile iree-benchmark-module iree-run-module iree-e2e-matmul-test iree-import-onnx iree-dump-module xrt-smi xclbinutil; do
