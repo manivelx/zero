@@ -128,9 +128,7 @@ pub fn analyze_npu1_tct_sync<'a>(
                 } else {
                     let column_end = u16::from(*column) + u16::from(*column_count);
                     let row_end = u16::from(*row) + u16::from(*row_count);
-                    if column_end > u16::from(header.columns)
-                        || row_end > u16::from(header.rows)
-                    {
+                    if column_end > u16::from(header.columns) || row_end > u16::from(header.rows) {
                         TctSyncStatus::TileRangeOutsideHeaderGeometry
                     } else {
                         let mut candidates = Vec::new();
@@ -296,7 +294,13 @@ mod tests {
         }
     }
 
-    fn analyzed(report: &TctSyncReport) -> (&[TctQueueCandidate], &[TctMissingTile], &[TctQueueCandidate]) {
+    fn analyzed(
+        report: &TctSyncReport,
+    ) -> (
+        &[TctQueueCandidate],
+        &[TctMissingTile],
+        &[TctQueueCandidate],
+    ) {
         match &report.status {
             TctSyncStatus::AnalyzedRange {
                 candidates,
@@ -347,7 +351,10 @@ mod tests {
         let (candidates, missing, no_token) = analyzed(&reports[0]);
         assert_eq!(candidates.len(), 4);
         assert_eq!(
-            candidates.iter().map(|c| (c.column, c.row, c.bd_id)).collect::<Vec<_>>(),
+            candidates
+                .iter()
+                .map(|c| (c.column, c.row, c.bd_id))
+                .collect::<Vec<_>>(),
             vec![(0, 0, 0), (1, 0, 1), (2, 0, 2), (3, 0, 3)]
         );
         assert!(missing.is_empty());
@@ -369,10 +376,7 @@ mod tests {
 
     #[test]
     fn reports_prior_queue_push_without_issue_token() {
-        let operations = vec![
-            push(0x0201_D204, 3),
-            wait(1, 0, 0, 0, 1, 1),
-        ];
+        let operations = vec![push(0x0201_D204, 3), wait(1, 0, 0, 0, 1, 1)];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
         let (candidates, missing, no_token) = analyzed(&reports[0]);
         assert!(candidates.is_empty());
@@ -419,10 +423,7 @@ mod tests {
 
     #[test]
     fn rejects_unsupported_direction_and_invalid_range() {
-        let operations = vec![
-            wait(1, 0, 2, 0, 1, 1),
-            wait(1, 0, 0, 0, 0, 1),
-        ];
+        let operations = vec![wait(1, 0, 2, 0, 1, 1), wait(1, 0, 0, 0, 0, 1)];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
         assert_eq!(reports[0].status, TctSyncStatus::UnsupportedDirection);
         assert_eq!(reports[1].status, TctSyncStatus::InvalidTileRange);
