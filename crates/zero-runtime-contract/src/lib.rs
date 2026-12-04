@@ -346,6 +346,16 @@ mod tests {
     }
 
     #[test]
+    fn rejects_unqualified_iree_entry_point() {
+        let mut spec = model();
+        spec.entry_point = "zero_command_classifier".into();
+        assert_eq!(
+            spec.validate(),
+            Err(ModelContractError::UnqualifiedEntryPoint)
+        );
+    }
+
+    #[test]
     fn rejects_host_side_classification_or_postprocessing() {
         let mut spec = model();
         spec.argmax_on_npu = false;
