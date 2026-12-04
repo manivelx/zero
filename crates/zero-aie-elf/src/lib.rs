@@ -5,6 +5,8 @@
 
 use std::{error::Error, fmt, ops::Range};
 
+use zero_aie2_encode::{Aie2Instruction, RegisterOutOfRange};
+
 pub const ELF32_HEADER_SIZE: usize = 52;
 pub const ELF32_PROGRAM_HEADER_SIZE: usize = 32;
 pub const ELF32_SECTION_HEADER_SIZE: usize = 40;
@@ -49,6 +51,7 @@ pub enum ElfError {
     MisalignedLoadAddress(u32),
     SizeOverflow,
     AllocationFailed,
+    InstructionEncoding(RegisterOutOfRange),
 }
 
 impl fmt::Display for ElfError {
@@ -97,6 +100,7 @@ impl fmt::Display for ElfError {
             }
             Self::SizeOverflow => write!(f, "ELF32 output size or address range overflow"),
             Self::AllocationFailed => write!(f, "unable to reserve ELF32 output buffer"),
+            Self::InstructionEncoding(error) => write!(f, "AIE2 instruction encoding failed: {error}"),
         }
     }
 }
@@ -495,6 +499,41 @@ pub fn encode_aie2_elf32_exec(input: Aie2Elf32ExecInput<'_>) -> Result<Vec<u8>, 
     Ok(bytes)
 }
 
+/// Build the bounded ELF32 executable directly from ZERO's typed AIE2
+/// single-slot instruction subset. Every instruction currently contributes
+/// exactly one standalone 32-bit packet; VLIW bundles and scheduling are not
+/// performed by this helper.
+pub fn encode_aie2_elf32_exec_from_instructions(
+    load_address: u32,
+    entry_field: u32,
+    instructions: &[Aie2Instruction],
+) -> Result<Vec<u8>, ElfError> {
+    if instructions.is_empty() {
+        return Err(ElfError::EmptyText);
+    }
+    let text_size = instructions
+        .len()
+        .checked_mul(4)
+        .ok_or(ElfError::SizeOverflow)?;
+    u32::try_from(text_size).map_err(|_| ElfError::SizeOverflow)?;
+
+    let mut text = Vec::new();
+    text.try_reserve_exact(text_size)
+        .map_err(|_| ElfError::AllocationFailed)?;
+    for instruction in instructions {
+        let encoded = instruction
+            .encode_standalone()
+            .map_err(ElfError::InstructionEncoding)?;
+        text.extend_from_slice(&encoded);
+    }
+
+    encode_aie2_elf32_exec(Aie2Elf32ExecInput {
+        load_address,
+        entry_field,
+        text: &text,
+    })
+}
+
 fn align_up(value: usize, alignment: usize) -> Option<usize> {
     value
         .checked_add(alignment.checked_sub(1)?)
@@ -869,6 +908,43 @@ mod tests {
         assert_eq!(elf.program_headers()[0].segment_type, PT_LOAD);
         assert_eq!(elf.program_headers()[0].virtual_address, 0x1000);
         assert_eq!(elf.program_headers()[0].file_size, text.len() as u32);
+    }
+
+    #[test]
+    fn builds_aie2_elf32_directly_from_typed_instructions() {
+        let instructions = [
+            Aie2Instruction::Add { dst: 5, src0: 3, src1: 2 },
+            Aie2Instruction::Vlda128 { dst: 3, dst_high: false, pointer: 2 },
+            Aie2Instruction::Vldb128Indexed { dst: 3, dst_high: false, pointer: 2, index: 4 },
+            Aie2Instruction::Vst128Indexed { src: 3, src_high: false, pointer: 2, index: 0 },
+        ];
+        let bytes = encode_aie2_elf32_exec_from_instructions(0x2000, 0, &instructions).unwrap();
+        let elf = Elf32File::parse(&bytes).unwrap();
+        elf.validate_aie2_executable().unwrap();
+        let text_index = elf.find_section(".text").unwrap();
+        assert_eq!(
+            elf.section_data(text_index).unwrap(),
+            &[
+                0x99, 0x20, 0xca, 0x10, 0xd9, 0x0d, 0x80, 0x02, 0x19, 0xd8, 0x80, 0x3a,
+                0xd9, 0x8c, 0x10, 0x0a,
+            ]
+        );
+    }
+
+    #[test]
+    fn instruction_to_elf_builder_rejects_empty_or_invalid_instruction_streams() {
+        assert_eq!(
+            encode_aie2_elf32_exec_from_instructions(0x2000, 0, &[]),
+            Err(ElfError::EmptyText)
+        );
+        assert!(matches!(
+            encode_aie2_elf32_exec_from_instructions(
+                0x2000,
+                0,
+                &[Aie2Instruction::Add { dst: 32, src0: 3, src1: 2 }]
+            ),
+            Err(ElfError::InstructionEncoding(_))
+        ));
     }
 
     #[test]
