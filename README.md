@@ -45,7 +45,7 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 
 - Rust NPU identity/fail-closed contract.
 - Rust Phoenix backend bridge into the fail-closed NPU engine, with explicit `amdxdna`, `npu1_4col`, 4×4 geometry, model-contract checks, input-shape/class-range validation, and NPU-side final class selection.
-- Rust typed intent mapping, command router and exact-action confirmation gate.
+- Rust typed intent mapping, command router, exact-action confirmation and an authorization-token boundary for future Linux skills.
 - Native Rust-to-IREE C API adapter, trained model, audio capture/features and Linux skill execution remain in progress.
 
 ## Development

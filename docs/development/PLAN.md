@@ -25,7 +25,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Owner ran a BF16 256×256×256 matmul through explicit IREE `amdxdna` HAL on Phoenix `npu1_4col`; runner returned `RESULT=PASS` and `NPU_EXECUTION=SUCCESS` (exit 0).
 - [x] Add fail-closed Rust NPU identity contract.
 - [x] Add Rust Phoenix backend bridge into the fail-closed NPU engine, with input-shape and class-ID bounds checks.
-- [x] Add typed command routing and exact-action confirmation gate.
+- [x] Add typed command routing, exact-action confirmation and authorization-token skill executor interface.
 
 ### Important limits
 The pinned IREE test utility explicitly defines `--max_elements_to_check=0` as checking all elements. The owner's run therefore validated every output element against the generated reference. This proves numerical correctness for the matmul workload, but does not prove the native Rust C-API adapter, trained model, voice pipeline, or assistant is complete.
