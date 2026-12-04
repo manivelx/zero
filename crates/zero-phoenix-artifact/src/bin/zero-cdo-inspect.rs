@@ -1,7 +1,7 @@
 //! Host-only CDO v2 fixture inspector and semantic comparator.
 //! This tool reads ordinary files only; it never opens an NPU device.
 
-use std::{collections::BTreeMap, env, error::Error, fs, path::PathBuf, process};
+use std::{collections::BTreeMap, env, error::Error, fs, path::{Path, PathBuf}, process};
 
 use zero_phoenix_artifact::{compare_cdo_semantics, parse_cdo_v2, CdoCommandKind, CdoV2};
 
@@ -13,7 +13,7 @@ fn histogram(cdo: &CdoV2) -> BTreeMap<u16, usize> {
     counts
 }
 
-fn print_summary(label: &str, path: &PathBuf, bytes: &[u8], cdo: &CdoV2) {
+fn print_summary(label: &str, path: &Path, bytes: &[u8], cdo: &CdoV2) {
     let counts = histogram(cdo);
     let nop_words: BTreeMap<usize, usize> = cdo
         .commands
