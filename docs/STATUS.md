@@ -17,6 +17,14 @@ Owner report: `zero-pdi-hardware-20261204-162836.log` (owner-local path `~/Downl
 - The initial exact kernel package revision guard was corrected to accept numeric rebuild revisions within the pinned `6.18.66-*-cachyos-lts` family. The host's 8 MiB shell memlock was handled with a temporary 64 MiB limit on this one test process only. No persistent host configuration changed.
 - **Strict boundary:** no command BO, `EXEC_CMD`, instruction dispatch, DMA or inference was performed. Phase 5A (PDI context/configuration) is closed; Phase 5 command execution and Phase 4 Rust-only artifact generation remain open.
 
+## 2026-12-04 — Phoenix NPU1 operand BO source trace and host validator
+
+- Source-traced the pinned IREE default ERT_START_CU producer path: tensor bindings are allocated as SHMEM BOs, each effective address includes root-subview and binding offsets, and the KMQ shim binds the BO range into the EXEC_CMD argument list.
+- Confirmed the shim's address-selection rule: use GET_BO_INFO's XDNA address when valid, otherwise the mapped host virtual address. SHMEM cache maintenance and HAL host/device synchronization are explicit in the pinned producer source.
+- Extended `zero-amdxdna-abi::iree` to retain parsed operand addresses, reject zero addresses, and validate each address against a caller-supplied live SHMEM BO range. Ctrlcode DEV-BO range validation remains separate.
+- **CI #710 PASS** on commit `3992d5e3e606a280369941b88d554e1c3fb78343`: Rust-only policy, formatting, workspace tests (178 passed), Clippy, shell checks, provenance response-file regression and AIE2 reference-encoding regressions.
+- **Remaining boundary:** this closes the pinned producer-side source trace and adds host-only structural validation. The actual SHMEM GET_BO_INFO address on the owner's Phoenix host and firmware interpretation remain unverified. No BO was created and no NPU command was submitted.
+
 ## Executive status
 
 ZERO remains a research-stage project, not a usable voice assistant. The existing Rust workspace contains NPU diagnostics and bounded ELF/TXN research readers. Audio capture, VAD, command recognition, intent mapping, policy, skills, IPC runtime and response playback are not yet implemented as an end-to-end product.
@@ -28,7 +36,7 @@ The preserved compile-only Phoenix PDI has now passed a narrowly scoped owner ha
 | Workstream | Current status |
 |---|---|
 | Rust workspace and read-only NPU probe | Shared 6.18.66 ABI declarations and metadata probe; CI #327 passed 70 workspace tests plus policy, format, Clippy and shell checks; no NPU inference |
-| Phoenix direct Rust ABI | Host-only UAPI, separate ERT validators, IREE NPU1 packet parser, ctrlcode BO-range check, metadata geometry and lifecycle model; guarded Rust PDI context-smoke binary owner hardware PASS: exact fixture accepted through CREATE_HWCTX and CONFIG_HWCTX(CU), then context teardown; no ERT command/EXEC_CMD/inference |
+| Phoenix direct Rust ABI | Host-only UAPI, separate ERT validators, IREE NPU1 packet parser with operand-address extraction and SHMEM-range validation, separate ctrlcode DEV-BO range check, metadata geometry and lifecycle model; guarded Rust PDI context-smoke binary owner hardware PASS: exact fixture accepted through CREATE_HWCTX and CONFIG_HWCTX(CU), then context teardown; no ERT command/EXEC_CMD/inference |
 | Phoenix NPU1 cross-compile | Compile-only NPU1 artifact generation completed in isolated research lab |
 | CDO payload accounting | 11,488 input words → 10,715 output words; −773 reconciled at aggregate command-count level with zero residual |
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
