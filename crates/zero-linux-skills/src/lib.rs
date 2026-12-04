@@ -144,13 +144,15 @@ impl<R: ProcessRunner> LinuxSkillExecutor<R> {
                 self.runner.run("playerctl", &["play-pause"]).map(|_| None)
             }
             LinuxSkill::VolumeUp => {
-                self.runner.run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"])?;
+                self.runner
+                    .run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"])?;
                 self.runner
                     .run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])
                     .map(Some)
             }
             LinuxSkill::VolumeDown => {
-                self.runner.run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"])?;
+                self.runner
+                    .run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"])?;
                 self.runner
                     .run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])
                     .map(Some)
@@ -241,7 +243,10 @@ mod tests {
             calls.borrow().as_slice(),
             &[("date".into(), vec!["+%H:%M".into()], false)]
         );
-        assert_eq!(executor.last_status().unwrap().output.as_deref(), Some("20:15"));
+        assert_eq!(
+            executor.last_status().unwrap().output.as_deref(),
+            Some("20:15")
+        );
     }
 
     #[test]
@@ -255,8 +260,20 @@ mod tests {
         assert_eq!(
             calls.borrow().as_slice(),
             &[
-                ("wpctl".into(), vec!["set-volume".into(), "@DEFAULT_AUDIO_SINK@".into(), "5%+".into()], false),
-                ("wpctl".into(), vec!["get-volume".into(), "@DEFAULT_AUDIO_SINK@".into()], false),
+                (
+                    "wpctl".into(),
+                    vec![
+                        "set-volume".into(),
+                        "@DEFAULT_AUDIO_SINK@".into(),
+                        "5%+".into()
+                    ],
+                    false
+                ),
+                (
+                    "wpctl".into(),
+                    vec!["get-volume".into(), "@DEFAULT_AUDIO_SINK@".into()],
+                    false
+                ),
             ]
         );
         assert_eq!(
@@ -310,7 +327,10 @@ mod tests {
         let mut router = CommandRouter::default();
         let pending = router.route_class_id(ClassId(8));
         let authorized = router.confirm(Intent::Restart);
-        assert_eq!(pending, DispatchDecision::NeedsConfirmation(Intent::Restart));
+        assert_eq!(
+            pending,
+            DispatchDecision::NeedsConfirmation(Intent::Restart)
+        );
         execute_decision(authorized, &mut executor).unwrap();
         assert_eq!(
             calls.borrow().as_slice(),
