@@ -102,7 +102,7 @@ impl fmt::Display for ElfError {
             Self::AllocationFailed => write!(f, "unable to reserve ELF32 output buffer"),
             Self::InstructionEncoding(error) => {
                 write!(f, "AIE2 instruction encoding failed: {error}")
-            },
+            }
         }
     }
 }
@@ -945,8 +945,8 @@ mod tests {
         assert_eq!(
             elf.section_data(text_index).unwrap(),
             &[
-                0x99, 0x20, 0xca, 0x10, 0xd9, 0x0d, 0x80, 0x02, 0x19, 0xd8, 0x80, 0x3a, 0xd9,
-                0x8c, 0x10, 0x0a,
+                0x99, 0x20, 0xca, 0x10, 0xd9, 0x0d, 0x80, 0x02, 0x19, 0xd8, 0x80, 0x3a, 0xd9, 0x8c,
+                0x10, 0x0a,
             ]
         );
     }
