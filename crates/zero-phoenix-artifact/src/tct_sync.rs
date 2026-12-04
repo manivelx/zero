@@ -380,11 +380,9 @@ fn inspect_prior_bd_configuration(
                         *word = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                     }
                     let decoded = if row == 0 {
-                        decode_aie2_shim_bd_words(&raw_words)
-                            .map(TctBdDescriptor::Shim)
+                        decode_aie2_shim_bd_words(&raw_words).map(TctBdDescriptor::Shim)
                     } else if row <= header.memory_tile_rows {
-                        decode_aie2_memtile_bd_words(&raw_words)
-                            .map(TctBdDescriptor::MemTile)
+                        decode_aie2_memtile_bd_words(&raw_words).map(TctBdDescriptor::MemTile)
                     } else {
                         decode_aie2_core_bd_words(&raw_words[..descriptor_words])
                             .map(TctBdDescriptor::Core)
