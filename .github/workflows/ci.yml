@@ -46,17 +46,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang libclang-dev cmake ninja-build
           cargo install bindgen-cli --locked
-      - name: Fetch pinned IREE headers and generate build configuration
+      - name: Fetch pinned IREE C headers
         run: |
           git clone https://github.com/iree-org/iree.git "$RUNNER_TEMP/iree"
           git -C "$RUNNER_TEMP/iree" checkout 26083307b8753a11870b8caf590afea15c9429fa
-          bash "$RUNNER_TEMP/iree/build_tools/scripts/git/update_runtime_submodules.sh"
-          cmake -S "$RUNNER_TEMP/iree" -B "$RUNNER_TEMP/iree-build" -G Ninja \
-            -DIREE_BUILD_COMPILER=OFF \
-            -DIREE_BUILD_TESTS=OFF \
-            -DIREE_BUILD_PYTHON_BINDINGS=OFF \
-            -DIREE_HAL_DRIVER_DEFAULTS=OFF
       - name: Compile native Rust adapter against pinned C headers
         env:
-          ZERO_IREE_INCLUDE_DIRS: ${{ runner.temp }}/iree/runtime/src:${{ runner.temp }}/iree-build/runtime/src
+          ZERO_IREE_INCLUDE_DIRS: ${{ runner.temp }}/iree/runtime/src
         run: cargo check -p zero-iree-runtime --features native-api --locked
