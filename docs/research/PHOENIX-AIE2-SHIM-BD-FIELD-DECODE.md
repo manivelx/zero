@@ -69,9 +69,24 @@ GitHub Actions ZERO CI #502 passed on commit `e267c540b8b27d6409e0ae9ea54573b85b
 
 The shared `BdLowering.cpp::encodeBdCommon` formula was traced at the same pinned source revision. For non-linear shim descriptors with nonzero d0/d1 sizes and an exact quotient, the decoder now reports `implied_d2_size = buffer_length / (d0_size * d1_size)` and reports d2 stride in granules only when that inferred extent is greater than one. This is explicitly a lowering-derived inference, not a separately stored BD field. Expected real-PDIR values are 1 (S2MM ch0), 2 (MM2S ch0), and 1 (MM2S ch1). New unit assertions cover all three patterns; CI and owner rerun are pending.
 
-CI update: ZERO CI #508 passed on code commit `d8ad0319a62d3e2fe81989d66e5848125f0a0752` with 143 workspace tests, formatting, Rust-only policy, Clippy and shell syntax. Owner-side real-PDIR validation of the new inferred d2 fields is still pending.
+CI update: ZERO CI #508 passed on code commit `d8ad0319a62d3e2fe81989d66e5848125f0a0752` with 143 workspace tests, formatting, Rust-only policy, Clippy and shell syntax. Owner-side real-PDIR validation of the inferred d2 fields passed on 2026-12-04; see the owner-validation section below.
 
 
 ## Complete field reporting and CI #517
 
-The inspector now prints all decoded shim fields, including packet enable/type/IDs, iteration current/size/stride, next-BD controls, validity and lock release/acquire values. A synthetic regression test sets and checks every packet, AXI-cache, iteration and lock bitfield. ZERO CI #517 passed on `3cebc4159a7029a312ee4fbef9322de6553ac50e` with 144 workspace tests, formatting, Rust-only policy, Clippy and diagnostic shell syntax. Owner-side validation against the recovered PDIR remains pending for the updated complete `BD_FIELDS` line and inferred d2 fields.
+The inspector now prints all decoded shim fields, including packet enable/type/IDs, iteration current/size/stride, next-BD controls, validity and lock release/acquire values. A synthetic regression test sets and checks every packet, AXI-cache, iteration and lock bitfield. ZERO CI #517 passed on `3cebc4159a7029a312ee4fbef9322de6553ac50e` with 144 workspace tests, formatting, Rust-only policy, Clippy and diagnostic shell syntax. Owner-side validation against the recovered PDIR passed for the updated complete `BD_FIELDS` line and inferred d2 fields on 2026-12-04; see the owner-validation section below.
+
+## Owner validation against the recovered PDIR — 2026-12-04
+
+Owner pulled development to `bd29018cf7095cd59f64fa57f6360a471d4c25fd` and reran the Rust inspector against the unchanged 45,112-byte recovered PDIR (SHA-256 `224f46842dd731d78065ec1506caccdceca2bbb1f6565275b958e947be444037`). The owner report confirms:
+
+- 12/12 queue-push candidates have valid shim BD pool IDs, exact preceding BLOCKWRITE associations, 32-byte/eight-word raw descriptors and complete `BD_FIELDS` output.
+- S2MM channel 0: four descriptors each report `buffer_length=1024`, d0 size 16, d1 size 64, inferred d2 extent 1, and no used d2 stride.
+- MM2S channel 0: four descriptors each report `buffer_length=512`, d0 size 16, d1 size 16, inferred d2 extent 2, and d2 stride 16 address-generation granules.
+- MM2S channel 1: four descriptors each report `buffer_length=512`, d0 size 8, d1 size 64, inferred d2 extent 1, and no used d2 stride.
+- All 12 descriptors map burst encoding 2 to 256 bytes; packet, iteration and lock fields are zero in these real descriptors. All three TCT ranges report zero missing tiles and zero missing token pushes.
+- Formatting, locked workspace tests, all-features Clippy, Rust-only policy and diagnostic shell syntax passed. The existing local lab script hash was unchanged.
+
+Owner report: `zero-aie2-shim-bd-fields-validation-20261204-120311.txt`.
+
+**Interpretation boundary:** this closes static owner-side validation of the decoded fields for this PDIR. The inferred d2 extent remains derived from the pinned lowering equation, not directly encoded. The report explicitly performed no BO/HWCTX creation, firmware command, command submission or NPU execution; structural validation is not proof of firmware acceptance or execution safety.
