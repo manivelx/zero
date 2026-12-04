@@ -687,7 +687,7 @@ mod tests {
                 blockwrite_operation: 0,
                 payload_bytes: 32,
                 descriptor_words: 8,
-                raw_words: [0; 8],
+                raw_words: [0, 0, 0, 0, 0, 0, 0, 0],
                 decoded: TctBdDescriptor::MemTile(_),
             }
         ));
@@ -697,7 +697,7 @@ mod tests {
                 blockwrite_operation: 3,
                 payload_bytes: 24,
                 descriptor_words: 6,
-                raw_words: [0; 8],
+                raw_words: [0, 0, 0, 0, 0, 0, 0, 0],
                 decoded: TctBdDescriptor::Core(_),
             }
         ));
