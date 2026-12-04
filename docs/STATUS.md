@@ -37,8 +37,8 @@ The owner successfully ran the IREE AMD-AIE end-to-end matmul test on the actual
 | Component | Status |
 |---|---|
 | Rust NPU identity/fail-closed contract | Implemented with unit tests |
-| IREE runtime/model contract | Rust Phoenix backend bridge, model contract, input-shape/class-range validation and fail-closed NPU engine integration implemented; concrete native IREE FFI adapter still pending |
-| Typed ZERO Core intent boundary | Provisional class mapping, command router, exact-action confirmation gate and authorization-token skill executor interface implemented; no trained model or Linux skill implementation yet |
+| IREE runtime/model contract | Rust Phoenix backend bridge and fail-closed model contract implemented; concrete native FFI adapter is now implemented behind native-api/native-iree features, with pinned-header compile and owner-side link/dispatch validation pending |
+| Typed ZERO Core intent boundary | Provisional class mapping, command router, exact-action confirmation gate and authorization-token boundary implemented; fixed-allowlist Linux executor is in place, but no trained model or voice-to-skill integration exists yet |
 | IREE AMD-AIE Phoenix matmul dispatch | Owner hardware PASS; all matmul output elements checked against generated reference |
 | Native Rust-to-IREE C runtime integration | Concrete feature-gated Rust adapter added: explicit amdxdna driver/device, persistent session/call, VMFB load, input buffer dispatch and scalar i32 class-ID readback. Pinned-header compile CI and local shared-runtime link/hardware dispatch are pending |
 | ZERO trained command model | Not yet present or trained |
