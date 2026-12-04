@@ -210,7 +210,7 @@ Preconditions:
 - Phase 4 produces a valid minimal Rust-generated artifact.
 - The owner explicitly approves the hardware command test. Metadata queries alone do not authorize context creation or command submission.
 
-**Earlier hardware sub-gate (Phase 5A):** a narrowly scoped PDI context smoke may use the preserved compile-only PDI as a lab-only fixture, without treating it as a production artifact. The Rust-only `zero-npu-pdi-smoke` binary verifies the exact fixture hash and host identity, creates/maps the 64 MiB heap, creates one context, configures one CU/PDI and tears the context down. This is only a driver/firmware PDI-configuration acceptance test; it does not submit a command or waive the Phase-4 Rust-only artifact gate. See `docs/research/PHOENIX-NPU1-PDI-CONTEXT-SMOKE.md`.
+**Earlier hardware sub-gate (Phase 5A) — OWNER HARDWARE PASS 2026-12-04:** a narrowly scoped PDI context smoke used the preserved compile-only PDI as a lab-only fixture, without treating it as a production artifact. Owner report `zero-pdi-hardware-20261204-162836.log` confirms exact fixture SHA, 7/7 crate tests, formatting, Clippy, build and dry-run; hardware returned AIE 1.1 / 16 core tiles, created one context, configured one CU/PDI and tore the context down (`PDI_CONTEXT_CONFIGURED_AND_DESTROYED`). This proves PDI context/CU configuration acceptance on this host only. It does not submit a command, execute an instruction, prove DMA/inference, or waive the Phase-4 Rust-only artifact gate. The temporary 64 MiB memlock limit applied only to this process. See `docs/research/PHOENIX-NPU1-PDI-CONTEXT-SMOKE.md`.
 
 Work:
 - Implement the smallest Rust-only direct `amdxdna` ioctl transport layer.
