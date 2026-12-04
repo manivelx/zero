@@ -260,6 +260,8 @@ The `zero-aie-elf` crate now includes a bounded writer for a structurally valid 
 
 **Boundary:** this is a generic one-segment ELF32 serialization primitive, not a proven Phoenix tile-loader contract. It emits no symbols, relocations, BSS, overlay/stream-switch metadata, or firmware-specific sections. The caller-supplied `e_entry` is serialized raw; ZERO does not infer start-address semantics from it. No owner-produced ELF fixture or hardware loader acceptance has been demonstrated. No NPU operation occurred.
 
+An owner-side research example and validation script are now available: `cargo run --locked -p zero-aie-elf --example build-aie2-demo -- <output.elf>` or `bash scripts/research/validate-aie2-elf-writer.sh`. The script builds the six-form demo ELF and checks it with the owner's existing Peano LLVM-AIE `llvm-objdump` against all six pinned byte sequences. **Owner validation is now the next gate**; CI verifies the Rust writer and parser, but not the local disassembler's interpretation of this generated ELF.
+
 ## 2026-12-04 — bounded source-backed Phoenix TXN v0.1 writer
 
 The `zero-aie-txn` crate now has a matching encoder for the same five source-backed TXN v0.1 record types already supported by its parser: WRITE32, BLOCKWRITE, MASKWRITE32, TCT and DDR_PATCH. It serializes the 16-byte header, recomputes operation count and total byte size, preserves the source-defined operation-header bytes for standard records, packs TCT fields, preserves opaque BLOCKWRITE payload bytes, and writes DDR_PATCH reserved words as zero.
