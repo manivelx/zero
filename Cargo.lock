@@ -30,6 +30,13 @@ name = "zero-npu-contract"
 version = "0.1.0"
 
 [[package]]
+name = "zero-npu-pdi-smoke"
+version = "0.1.0"
+dependencies = [
+ "zero-amdxdna-abi",
+]
+
+[[package]]
 name = "zero-npu-probe"
 version = "0.1.0"
 dependencies = [
