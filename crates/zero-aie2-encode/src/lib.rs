@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! A deliberately narrow, dependency-free encoder for five verified AIE2
+//! A deliberately narrow, dependency-free encoder for six verified AIE2
 //! single-slot instruction forms. This crate does not schedule instructions,
 //! construct composite VLIW packets, emit relocations or ELF, or access NPU
 //! hardware. Encoded words are returned in the target's little-endian byte order.
@@ -470,5 +470,8 @@ mod tests {
         assert_eq!(encode_add(0, 0, 0).unwrap().len(), 4);
         assert_eq!(encode_vadd_16(0, 0, 0).unwrap().len(), 4);
         assert_eq!(encode_vmac_dense(0, 0, 0, 0, 0).unwrap().len(), 4);
+        assert_eq!(encode_vlda_128(0, false, 0).unwrap().len(), 4);
+        assert_eq!(encode_vldb_128_indexed(0, false, 0, 0).unwrap().len(), 4);
+        assert_eq!(encode_vst_128_indexed(0, false, 0, 0).unwrap().len(), 4);
     }
 }
