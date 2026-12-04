@@ -205,7 +205,7 @@ fn encode_one_input(
     let mut source_nops = 0usize;
 
     for command in &input.commands {
-        match command.kind {
+        match &command.kind {
             CdoCommandKind::Write { address, value } => {
                 push_write(&mut words, *address, *value)?;
             }
