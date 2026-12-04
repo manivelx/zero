@@ -10,7 +10,9 @@ use std::{
     process,
 };
 
-use zero_phoenix_artifact::{compare_cdo_semantics, parse_cdo_v2, CdoCommandKind, CdoV2};
+use zero_phoenix_artifact::{
+    compare_cdo_semantics, parse_cdo_v2, replay_bootgen_cdo_v2, CdoCommandKind, CdoV2,
+};
 
 fn histogram(cdo: &CdoV2) -> BTreeMap<u16, usize> {
     let mut counts = BTreeMap::new();
@@ -95,13 +97,54 @@ fn run() -> Result<(), Box<dyn Error>> {
         println!("  first_difference={difference:?}");
     }
     println!("  nop_records_are_excluded=true");
-    println!("  nop_placement_and_generated_padding_attribution=NOT_PROVEN");
-    println!("  bootgen_byte_exact_replay=NOT_IMPLEMENTED");
-    println!("  hardware_access=NONE");
 
     if !comparison.is_equivalent() {
         return Err("input/output semantic streams differ".into());
     }
+
+    let replay = replay_bootgen_cdo_v2(&input_refs)?;
+    println!();
+    println!("BOOTGEN_AUTO_ALIGN_REPLAY:");
+    for input in &replay.inputs {
+        println!(
+            "  input[{}]: source_commands={} source_nops={} generated_padding_records={} generated_padding_words={} encoded_bytes={}",
+            input.input_file_index,
+            input.source_commands,
+            input.source_nop_records,
+            input.generated_padding_records,
+            input.generated_padding_words,
+            input.encoded_bytes
+        );
+    }
+    println!("  generated_padding_events={}", replay.padding_events.len());
+    for event in &replay.padding_events {
+        println!(
+            "  padding: input={} source_offset_words={} nop_words={} pos_before={} pos_after_dma_header={} destination_lane={}",
+            event.input_file_index,
+            event.source_command_offset_words,
+            event.padding_words,
+            event.position_before_padding,
+            event.position_after_dma_header,
+            event.destination_word_lane
+        );
+    }
+    println!("  replay_bytes={}", replay.merged_bytes.len());
+    println!("  expected_bytes={}", output_bytes.len());
+    let byte_exact = replay.merged_bytes == output_bytes;
+    println!("  byte_exact={byte_exact}");
+    if !byte_exact {
+        let first_difference = replay
+            .merged_bytes
+            .iter()
+            .zip(output_bytes.iter())
+            .position(|(left, right)| left != right);
+        println!("  first_byte_difference={first_difference:?}");
+        println!("  replay_sha256_requires_external_hash_tool=true");
+        return Err("Bootgen replay differs from the extracted merged CDO".into());
+    }
+    println!("  nop_placement_and_generated_padding_attribution=PROVEN_BY_EXACT_REPLAY");
+    println!("  bootgen_byte_exact_replay=PASS");
+    println!("  hardware_access=NONE");
     Ok(())
 }
 
