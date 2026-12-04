@@ -93,15 +93,55 @@ mkdir -p "$OUT_DIR" || exit 2
     done < <(find "$BUILD" -type f \( -name 'libiree-aie-bootgen.a' -o -name 'libcdo_driver.a' -o -name 'cdo_driver.c.o' -o -path '*/iree-aie-bootgen.dir/*.o' \) -print 2>/dev/null | sort)
   fi
 
-  section "3c. Compact final shared-library link references"
+  section "3c. Final shared-library link command and response-file provenance"
   if command -v ninja >/dev/null 2>&1 && [[ -d "$BUILD" ]]; then
-    ninja -C "$BUILD" -t commands 2>/dev/null | grep 'libIREECompiler.so' | while IFS= read -r line; do
+    link_count=0
+    while IFS= read -r line; do
+      [[ "$line" == *"libIREECompiler.so"* ]] || continue
+      link_count=$((link_count + 1))
+      echo "--- FINAL LINK COMMAND $link_count ---"
       printf 'command_length=%s command_sha256=' "${#line}"
       printf '%s' "$line" | sha256sum | awk '{print $1}'
-      printf 'Bootgen archive/object arguments: '
-      printf '%s\n' "$line" | grep -oE '[^ ]*(libiree-aie-bootgen\.a|libcdo_driver\.a|iree_aie_bootgen_main)[^ ]*' | sort -u | tr '\n' ' '
-      printf '\n'
-    done
+      printf 'Direct Bootgen archive/object arguments: '
+      direct_args="$(printf '%s\\n' "$line" | grep -oE '[^[:space:]"]*(libiree-aie-bootgen\\.a|libcdo_driver\\.a|iree_aie_bootgen_main)[^[:space:]"]*' | sort -u || true)"
+      if [[ -n "$direct_args" ]]; then printf '%s\\n' "$direct_args"; else echo "(none in command text)"; fi
+
+      rsp_count=0
+      while IFS= read -r token; do
+        rsp="${token#@}"
+        rsp="${rsp#\\\"}"
+        rsp="${rsp%\\\"}"
+        [[ -n "$rsp" ]] || continue
+        [[ "$rsp" == /* ]] || rsp="$BUILD/$rsp"
+        if [[ -f "$rsp" ]]; then
+          rsp_count=$((rsp_count + 1))
+          echo "--- LINK RESPONSE FILE $rsp ---"
+          stat -c 'size=%s mtime=%y inode=%i' "$rsp" 2>&1 || true
+          sha256sum "$rsp" 2>&1 || true
+          matches="$(grep -nEi 'bootgen|cdo-alloc|cdo_driver|cdo-npi|libcdo_driver|iree_aie_bootgen_main' "$rsp" 2>/dev/null || true)"
+          if [[ -n "$matches" ]]; then printf '%s\\n' "$matches"; else echo "(no Bootgen token in this response file)"; fi
+        else
+          echo "RESPONSE FILE NOT FOUND: $rsp"
+        fi
+      done < <(printf '%s\\n' "$line" | grep -oE '@("[^"]+"|[^[:space:]]+)' | sort -u || true)
+      echo "response_files_resolved=$rsp_count"
+    done < <(ninja -C "$BUILD" -t commands 2>/dev/null)
+    if [[ "$link_count" -eq 0 ]]; then
+      echo "No command containing libIREECompiler.so was emitted by ninja -t commands."
+    fi
+
+    echo "--- Build-tree response files containing Bootgen references (cross-check) ---"
+    while IFS= read -r rsp; do
+      matches="$(grep -nEi 'bootgen|cdo-alloc|cdo_driver|cdo-npi|libcdo_driver|iree_aie_bootgen_main' "$rsp" 2>/dev/null || true)"
+      if [[ -n "$matches" ]]; then
+        echo "RESPONSE FILE: $rsp"
+        stat -c 'size=%s mtime=%y inode=%i' "$rsp" 2>&1 || true
+        sha256sum "$rsp" 2>&1 || true
+        printf '%s\\n' "$matches"
+      fi
+    done < <(find "$BUILD" -type f \( -name '*.rsp' -o -name '*.response' \) -print 2>/dev/null | sort)
+  else
+    echo "ninja or build directory unavailable; final link command not inspected."
   fi
 
   section "4. Bootgen submodule identity and working-tree status"
