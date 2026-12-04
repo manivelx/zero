@@ -100,7 +100,9 @@ impl fmt::Display for ElfError {
             }
             Self::SizeOverflow => write!(f, "ELF32 output size or address range overflow"),
             Self::AllocationFailed => write!(f, "unable to reserve ELF32 output buffer"),
-            Self::InstructionEncoding(error) => write!(f, "AIE2 instruction encoding failed: {error}"),
+            Self::InstructionEncoding(error) => {
+                write!(f, "AIE2 instruction encoding failed: {error}")
+            },
         }
     }
 }
@@ -913,10 +915,28 @@ mod tests {
     #[test]
     fn builds_aie2_elf32_directly_from_typed_instructions() {
         let instructions = [
-            Aie2Instruction::Add { dst: 5, src0: 3, src1: 2 },
-            Aie2Instruction::Vlda128 { dst: 3, dst_high: false, pointer: 2 },
-            Aie2Instruction::Vldb128Indexed { dst: 3, dst_high: false, pointer: 2, index: 4 },
-            Aie2Instruction::Vst128Indexed { src: 3, src_high: false, pointer: 2, index: 0 },
+            Aie2Instruction::Add {
+                dst: 5,
+                src0: 3,
+                src1: 2,
+            },
+            Aie2Instruction::Vlda128 {
+                dst: 3,
+                dst_high: false,
+                pointer: 2,
+            },
+            Aie2Instruction::Vldb128Indexed {
+                dst: 3,
+                dst_high: false,
+                pointer: 2,
+                index: 4,
+            },
+            Aie2Instruction::Vst128Indexed {
+                src: 3,
+                src_high: false,
+                pointer: 2,
+                index: 0,
+            },
         ];
         let bytes = encode_aie2_elf32_exec_from_instructions(0x2000, 0, &instructions).unwrap();
         let elf = Elf32File::parse(&bytes).unwrap();
@@ -925,8 +945,8 @@ mod tests {
         assert_eq!(
             elf.section_data(text_index).unwrap(),
             &[
-                0x99, 0x20, 0xca, 0x10, 0xd9, 0x0d, 0x80, 0x02, 0x19, 0xd8, 0x80, 0x3a,
-                0xd9, 0x8c, 0x10, 0x0a,
+                0x99, 0x20, 0xca, 0x10, 0xd9, 0x0d, 0x80, 0x02, 0x19, 0xd8, 0x80, 0x3a, 0xd9,
+                0x8c, 0x10, 0x0a,
             ]
         );
     }
@@ -941,7 +961,11 @@ mod tests {
             encode_aie2_elf32_exec_from_instructions(
                 0x2000,
                 0,
-                &[Aie2Instruction::Add { dst: 32, src0: 3, src1: 2 }]
+                &[Aie2Instruction::Add {
+                    dst: 32,
+                    src0: 3,
+                    src1: 2,
+                }]
             ),
             Err(ElfError::InstructionEncoding(_))
         ));
