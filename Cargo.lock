@@ -3,6 +3,10 @@
 version = 3
 
 [[package]]
+name = "zero-aie2-encode"
+version = "0.1.0"
+
+[[package]]
 name = "zero-aie-elf"
 version = "0.1.0"
 
