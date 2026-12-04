@@ -2,8 +2,8 @@ use std::{env, error::Error, fs, path::PathBuf, process};
 
 use zero_pdir::PdirExecutable;
 use zero_phoenix_artifact::{
-    decode_aie2_shim_bd_words, inspect_entrypoint, plan_npu1_cu_artifact,
-    BlockWriteCoordinateConsistency, TctBdConfigurationStatus, TctBdPoolStatus, TctSyncStatus,
+    inspect_entrypoint, plan_npu1_cu_artifact, BlockWriteCoordinateConsistency,
+    TctBdConfigurationStatus, TctBdDescriptor, TctBdPoolStatus, TctSyncStatus,
 };
 
 fn run() -> Result<(), Box<dyn Error>> {
@@ -149,6 +149,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                                 payload_bytes,
                                 descriptor_words,
                                 raw_words,
+                                decoded,
                             } => {
                                 println!(
                                     "      BD_CONFIG: BLOCKWRITE[op {blockwrite_operation}] payload={payload_bytes} bytes descriptor_words={descriptor_words}"
@@ -159,23 +160,40 @@ fn run() -> Result<(), Box<dyn Error>> {
                                     .collect::<Vec<_>>()
                                     .join(" ");
                                 println!("      BD_WORDS: {words}");
-                                if candidate.row == 0 {
-                                    if let Some(bd) = decode_aie2_shim_bd_words(&raw_words[..descriptor_words]) {
-                                        println!(
-                                            "      BD_FIELDS: buffer_length={} buffer_offset={} d0_size={} d0_stride_encoded={} d1_size={} d1_stride_encoded={} d1_stride_granules={:?} implied_d2_size={:?} d2_stride_encoded={} d2_stride_granules={:?} burst_encoding={} burst_bytes={:?} axcache={} valid_bd={} next_bd={} use_next_bd={} packet_enable={} out_of_order_id={} packet_id={} packet_type={} iteration_current={} iteration_size={} iteration_stride_encoded={} lock_release_value={} lock_release_id={} lock_acquire_enable={} lock_acquire_value={} lock_acquire_id={}",
-                                            bd.buffer_length, bd.buffer_offset, bd.d0_size,
-                                            bd.d0_stride_encoded, bd.d1_size, bd.d1_stride_encoded,
-                                            bd.d1_stride_granules(), bd.implied_d2_size(), bd.d2_stride_encoded,
-                                            bd.d2_stride_granules(), bd.burst_length_encoding,
-                                            bd.burst_length_bytes(),
-                                            bd.axcache, bd.valid_bd, bd.next_bd, bd.use_next_bd,
-                                            bd.enable_packet, bd.out_of_order_id, bd.packet_id,
-                                            bd.packet_type, bd.iteration_current, bd.iteration_size,
-                                            bd.iteration_stride_encoded, bd.lock_release_value,
-                                            bd.lock_release_id, bd.lock_acquire_enable,
-                                            bd.lock_acquire_value, bd.lock_acquire_id
-                                        );
-                                    }
+                                match decoded {
+                                    TctBdDescriptor::Shim(bd) => println!(
+                                        "      BD_FIELDS[shim]: length={} offset={} d0={} d0_stride={} d1={} d1_stride={} burst_bytes={:?} d2_stride={} axcache={} valid={} next_bd={} use_next_bd={} packet={} packet_id={} packet_type={} ooo={} iter_current={} iter_size={} iter_stride={} lock_release=({},{}) lock_acquire=({},{},{})",
+                                        bd.buffer_length, bd.buffer_offset, bd.d0_size,
+                                        bd.d0_stride_encoded, bd.d1_size, bd.d1_stride_encoded,
+                                        bd.burst_length_bytes(), bd.d2_stride_encoded, bd.axcache,
+                                        bd.valid_bd, bd.next_bd, bd.use_next_bd, bd.enable_packet,
+                                        bd.packet_id, bd.packet_type, bd.out_of_order_id,
+                                        bd.iteration_current, bd.iteration_size, bd.iteration_stride_encoded,
+                                        bd.lock_release_value, bd.lock_release_id, bd.lock_acquire_enable,
+                                        bd.lock_acquire_value, bd.lock_acquire_id
+                                    ),
+                                    TctBdDescriptor::MemTile(bd) => println!(
+                                        "      BD_FIELDS[memtile]: length={} offset={} d0={} d0_stride={} d1={} d1_stride={} d2_stride={} zero_before=({},{},{}) zero_after=({},{},{}) valid={} next_bd={} use_next_bd={} packet={} packet_id={} packet_type={} ooo={} iter=({},{},{}) lock_release=({},{}) lock_acquire=({},{},{})",
+                                        bd.buffer_length, bd.buffer_offset, bd.d0_size, bd.d0_stride_encoded,
+                                        bd.d1_size, bd.d1_stride_encoded, bd.d2_stride_encoded,
+                                        bd.d0_zero_before, bd.d1_zero_before, bd.d2_zero_before,
+                                        bd.d0_zero_after, bd.d1_zero_after, bd.d2_zero_after,
+                                        bd.valid_bd, bd.next_bd, bd.use_next_bd, bd.enable_packet,
+                                        bd.packet_id, bd.packet_type, bd.out_of_order_id,
+                                        bd.iteration_current, bd.iteration_size, bd.iteration_stride_encoded,
+                                        bd.lock_release_value, bd.lock_release_id, bd.lock_acquire_enable,
+                                        bd.lock_acquire_value, bd.lock_acquire_id
+                                    ),
+                                    TctBdDescriptor::Core(bd) => println!(
+                                        "      BD_FIELDS[core]: length={} offset_words={} d0={} d0_stride={} d1={} d1_stride={} d2_stride={} valid={} next_bd={} use_next_bd={} packet={} packet_id={} packet_type={} ooo={} iter=({},{},{}) lock_release=({},{}) lock_acquire=({},{},{})",
+                                        bd.buffer_length, bd.buffer_offset_words, bd.d0_size,
+                                        bd.d0_stride_encoded, bd.d1_size, bd.d1_stride_encoded,
+                                        bd.d2_stride_encoded, bd.valid_bd, bd.next_bd, bd.use_next_bd,
+                                        bd.enable_packet, bd.packet_id, bd.packet_type, bd.out_of_order_id,
+                                        bd.iteration_current, bd.iteration_size, bd.iteration_stride_encoded,
+                                        bd.lock_release_value, bd.lock_release_id, bd.lock_acquire_enable,
+                                        bd.lock_acquire_value, bd.lock_acquire_id
+                                    ),
                                 }
                             },
                             TctBdConfigurationStatus::MissingPriorBlockWrite => println!(
@@ -187,6 +205,11 @@ fn run() -> Result<(), Box<dyn Error>> {
                                 expected_bytes,
                             } => println!(
                                 "      BD_CONFIG: BLOCKWRITE[op {blockwrite_operation}] INVALID payload={payload_bytes} bytes expected={expected_bytes}"
+                            ),
+                            TctBdConfigurationStatus::InvalidDescriptorEncoding {
+                                blockwrite_operation,
+                            } => println!(
+                                "      BD_CONFIG: BLOCKWRITE[op {blockwrite_operation}] INVALID descriptor encoding"
                             ),
                         }
                     }
