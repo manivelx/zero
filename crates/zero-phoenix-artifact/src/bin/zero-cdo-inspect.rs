@@ -62,14 +62,12 @@ fn run() -> Result<(), Box<dyn Error>> {
     let output_path = PathBuf::from(output_path);
     let output_bytes = fs::read(&output_path)?;
     let output = parse_cdo_v2(&output_bytes)?;
-    let mut input_bytes = Vec::with_capacity(input_paths.len());
     let mut inputs = Vec::with_capacity(input_paths.len());
 
     for path in &input_paths {
         let bytes = fs::read(path)?;
         let parsed = parse_cdo_v2(&bytes)?;
         print_summary("INPUT", path, &bytes, &parsed);
-        input_bytes.push(bytes);
         inputs.push(parsed);
     }
 
