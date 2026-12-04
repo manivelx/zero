@@ -7,3 +7,4 @@ description = "Allowlisted CachyOS/Linux skill executor for ZERO"
  
 [dependencies]
 zero-core = { path = "../zero-core" }
+zero-npu-contract = { path = "../zero-npu-contract" }

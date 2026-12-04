@@ -5,9 +5,6 @@
 //! Commands are fixed by typed Intent values. No recognized audio, model output
 //! or caller-provided text is ever interpreted as a shell command.
 
-use std::error::Error;
-use std::fmt;
-
 use zero_core::{AuthorizedIntent, Intent, SkillError, SkillExecutor};
 
 pub trait ProcessRunner {
@@ -110,29 +107,10 @@ impl TryFrom<Intent> for LinuxSkill {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SkillErrorKind {
-    Process,
-    Unsupported,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillStatus {
     pub skill: LinuxSkill,
     pub output: Option<String>,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SkillBuildError {
-    pub message: String,
-}
-
-impl fmt::Display for SkillBuildError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.message)
-    }
-}
-
-impl Error for SkillBuildError {}
 
 pub struct LinuxSkillExecutor<R: ProcessRunner> {
     runner: R,

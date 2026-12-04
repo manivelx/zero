@@ -48,6 +48,7 @@ name = "zero-linux-skills"
 version = "0.1.0"
 dependencies = [
  "zero-core",
+ "zero-npu-contract",
 ]
 
 [[package]]
