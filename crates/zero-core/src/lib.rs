@@ -97,6 +97,28 @@ impl ConfirmationGate {
     }
 }
 
+
+/// Converts a final NPU class ID into a typed decision and applies the
+/// confirmation gate before any platform skill is allowed to receive it.
+#[derive(Debug, Default)]
+pub struct CommandRouter {
+    confirmation: ConfirmationGate,
+}
+
+impl CommandRouter {
+    pub fn route_class_id(&mut self, class_id: ClassId) -> DispatchDecision {
+        self.confirmation.request(resolve_class(class_id).intent)
+    }
+
+    pub fn confirm(&mut self, intent: Intent) -> DispatchDecision {
+        self.confirmation.confirm(intent)
+    }
+
+    pub fn cancel(&mut self) -> DispatchDecision {
+        self.confirmation.cancel()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,6 +166,34 @@ mod tests {
             gate.confirm(Intent::Restart),
             DispatchDecision::Dispatch(Intent::Restart)
         );
+    }
+
+
+    #[test]
+    fn router_routes_npu_class_through_confirmation_gate() {
+        let mut router = CommandRouter::default();
+        assert_eq!(
+            router.route_class_id(ClassId(7)),
+            DispatchDecision::NeedsConfirmation(Intent::Shutdown)
+        );
+        assert_eq!(
+            router.confirm(Intent::Shutdown),
+            DispatchDecision::Dispatch(Intent::Shutdown)
+        );
+    }
+
+    #[test]
+    fn router_rejects_unknown_and_can_cancel_pending_power_action() {
+        let mut router = CommandRouter::default();
+        assert_eq!(
+            router.route_class_id(ClassId(65535)),
+            DispatchDecision::RejectedUnknown
+        );
+        assert_eq!(
+            router.route_class_id(ClassId(8)),
+            DispatchDecision::NeedsConfirmation(Intent::Restart)
+        );
+        assert_eq!(router.cancel(), DispatchDecision::Cancelled);
     }
 
     #[test]
