@@ -49,8 +49,19 @@ pub fn resolve_class(class_id: ClassId) -> RecognizedIntent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AuthorizedIntent {
+    intent: Intent,
+}
+
+impl AuthorizedIntent {
+    pub const fn intent(self) -> Intent {
+        self.intent
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DispatchDecision {
-    Dispatch(Intent),
+    Dispatch(AuthorizedIntent),
     NeedsConfirmation(Intent),
     RejectedUnknown,
     ConfirmationMismatch,
@@ -81,7 +92,7 @@ impl ConfirmationGate {
 
     pub fn confirm(&mut self, confirmed_intent: Intent) -> DispatchDecision {
         match self.pending.take() {
-            Some(expected) if expected == confirmed_intent => DispatchDecision::Dispatch(expected),
+            Some(expected) if expected == confirmed_intent => DispatchDecision::Dispatch(AuthorizedIntent { intent: expected }),
             Some(_) => DispatchDecision::ConfirmationMismatch,
             None => DispatchDecision::NoPendingConfirmation,
         }
@@ -115,6 +126,45 @@ impl CommandRouter {
 
     pub fn cancel(&mut self) -> DispatchDecision {
         self.confirmation.cancel()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExecutionOutcome {
+    Executed(Intent),
+    AwaitingConfirmation(Intent),
+    Rejected,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillError {
+    pub message: String,
+}
+
+pub trait SkillExecutor {
+    /// Receives an unforgeable intent token created only by ConfirmationGate.
+    fn execute(&mut self, authorized: AuthorizedIntent) -> Result<(), SkillError>;
+}
+
+/// Platform adapters accept only authorized typed intents; arbitrary shell
+/// strings and unconfirmed power actions never cross this boundary.
+pub fn execute_decision<E: SkillExecutor>(
+    decision: DispatchDecision,
+    executor: &mut E,
+) -> Result<ExecutionOutcome, SkillError> {
+    match decision {
+        DispatchDecision::Dispatch(authorized) => {
+            let intent = authorized.intent();
+            executor.execute(authorized)?;
+            Ok(ExecutionOutcome::Executed(intent))
+        }
+        DispatchDecision::NeedsConfirmation(intent) => {
+            Ok(ExecutionOutcome::AwaitingConfirmation(intent))
+        }
+        DispatchDecision::RejectedUnknown
+        | DispatchDecision::ConfirmationMismatch
+        | DispatchDecision::NoPendingConfirmation
+        | DispatchDecision::Cancelled => Ok(ExecutionOutcome::Rejected),
     }
 }
 
@@ -163,8 +213,39 @@ mod tests {
         );
         assert_eq!(
             gate.confirm(Intent::Restart),
-            DispatchDecision::Dispatch(Intent::Restart)
+            DispatchDecision::Dispatch(AuthorizedIntent { intent: Intent::Restart })
         );
+    }
+
+
+    struct RecordingExecutor {
+        executed: Vec<Intent>,
+    }
+
+    impl SkillExecutor for RecordingExecutor {
+        fn execute(&mut self, authorized: AuthorizedIntent) -> Result<(), SkillError> {
+            self.executed.push(authorized.intent());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn skill_executor_receives_only_authorized_typed_intents() {
+        let mut router = CommandRouter::default();
+        let mut executor = RecordingExecutor { executed: Vec::new() };
+        let pending = router.route_class_id(ClassId(7));
+        assert_eq!(
+            execute_decision(pending, &mut executor).unwrap(),
+            ExecutionOutcome::AwaitingConfirmation(Intent::Shutdown)
+        );
+        assert!(executor.executed.is_empty());
+
+        let authorized = router.confirm(Intent::Shutdown);
+        assert_eq!(
+            execute_decision(authorized, &mut executor).unwrap(),
+            ExecutionOutcome::Executed(Intent::Shutdown)
+        );
+        assert_eq!(executor.executed, vec![Intent::Shutdown]);
     }
 
     #[test]
@@ -176,7 +257,7 @@ mod tests {
         );
         assert_eq!(
             router.confirm(Intent::Shutdown),
-            DispatchDecision::Dispatch(Intent::Shutdown)
+            DispatchDecision::Dispatch(AuthorizedIntent { intent: Intent::Shutdown })
         );
     }
 
