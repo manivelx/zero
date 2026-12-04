@@ -28,11 +28,7 @@ impl fmt::Display for RegisterOutOfRange {
 impl std::error::Error for RegisterOutOfRange {}
 
 #[inline]
-fn check_register(
-    operand: &'static str,
-    value: u8,
-    max: u8,
-) -> Result<u32, RegisterOutOfRange> {
+fn check_register(operand: &'static str, value: u8, max: u8) -> Result<u32, RegisterOutOfRange> {
     if value > max {
         return Err(RegisterOutOfRange {
             operand,
@@ -51,11 +47,7 @@ fn little_endian(word: u32) -> [u8; 4] {
 /// Encode `add rD, rS0, rS1` using the AIE2 scalar ALU slot.
 ///
 /// All three GPR operands use the architectural r0..r31 encoding.
-pub fn encode_add(
-    dst: u8,
-    src0: u8,
-    src1: u8,
-) -> Result<[u8; 4], RegisterOutOfRange> {
+pub fn encode_add(dst: u8, src0: u8, src1: u8) -> Result<[u8; 4], RegisterOutOfRange> {
     let dst = check_register("dst GPR", dst, 31)?;
     let src0 = check_register("src0 GPR", src0, 31)?;
     let src1 = check_register("src1 GPR", src1, 31)?;
@@ -77,11 +69,7 @@ pub fn encode_add(
 /// Encode `vadd.16 xD, xS0, xS1` in the AIE2 move slot.
 ///
 /// Vector register indices use the four-bit x0..x15 hardware encoding.
-pub fn encode_vadd_16(
-    dst: u8,
-    src0: u8,
-    src1: u8,
-) -> Result<[u8; 4], RegisterOutOfRange> {
+pub fn encode_vadd_16(dst: u8, src0: u8, src1: u8) -> Result<[u8; 4], RegisterOutOfRange> {
     let dst = check_register("dst X", dst, 15)?;
     let src0 = check_register("src0 X", src0, 15)?;
     let src1 = check_register("src1 X", src1, 15)?;
@@ -140,10 +128,7 @@ mod tests {
 
     #[test]
     fn vector_vadd_16_matches_pinned_aie2_golden_bytes() {
-        assert_eq!(
-            encode_vadd_16(4, 5, 6).unwrap(),
-            [0x39, 0x2b, 0x00, 0x1a]
-        );
+        assert_eq!(encode_vadd_16(4, 5, 6).unwrap(), [0x39, 0x2b, 0x00, 0x1a]);
     }
 
     #[test]
@@ -158,7 +143,11 @@ mod tests {
     fn add_rejects_each_gpr_operand_above_r31() {
         assert_eq!(
             encode_add(32, 3, 2),
-            Err(RegisterOutOfRange { operand: "dst GPR", value: 32, max: 31 })
+            Err(RegisterOutOfRange {
+                operand: "dst GPR",
+                value: 32,
+                max: 31
+            })
         );
         assert!(encode_add(5, 32, 2).is_err());
         assert!(encode_add(5, 3, 32).is_err());
