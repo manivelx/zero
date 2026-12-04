@@ -28,7 +28,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 
 ## Open gates
 
-1. **Embedded Bootgen link chain:** archive/object hashes are now recorded, but the final shared-library link command did not expose archive/object arguments in the initial collector output. The collector has been enhanced to inspect link response files; owner rerun is pending.
+1. **Embedded Bootgen link chain:** archive/object hashes are now recorded, but the final shared-library link command did not expose archive/object arguments in the initial collector output. The collector has been enhanced to inspect link response files; synthetic response-file regression CI #610 passed, and owner rerun is pending.
 2. **Lock-file origin:** four zero-byte `.lock` files remain unexplained. Current metadata and no-live-holder observations cannot identify their historical creator. Preserve them unchanged.
 3. **Rust-only compiler:** no complete Rust-native AIE2 emitter/compiler path is demonstrated. Continue bounded, source-backed research; do not introduce IREE, Bootgen, Peano, Python or C/C++ into ZERO production.
 4. **Hardware acceptance:** firmware acceptance, command submission and inference remain unproven and require a separate explicit owner-approved test gate.
