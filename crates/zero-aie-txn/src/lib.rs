@@ -804,7 +804,8 @@ mod tests {
 
     #[test]
     fn txn_writer_rejects_unaligned_blockwrite_payload_and_invalid_tct_direction() {
-        let parsed = TxnStream::parse(&fixture_subset()).unwrap();
+        let bytes = fixture_subset();
+        let parsed = TxnStream::parse(&bytes).unwrap();
         let mut operations = parsed.operations.clone();
         operations[1] = TxnOperation::BlockWrite {
             record_offset: 0,
