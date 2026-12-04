@@ -1,0 +1,399 @@
+#![forbid(unsafe_code)]
+
+//! Deterministic CPU-side audio preparation and log-Mel feature extraction.
+//!
+//! This crate performs signal processing only. It contains no learned model,
+//! classifier, confidence calculation, rejection policy or class selection.
+//! Its defaults are an experimental feature-contract candidate; they must be
+//! frozen together with training data and golden vectors before model release.
+
+use std::error::Error;
+use std::fmt;
+
+pub const FEATURE_CONTRACT_VERSION: &str = "zero-logmel-experimental-v0";
+pub const TARGET_SAMPLE_RATE: u32 = 16_000;
+pub const DEFAULT_FRAME_SAMPLES: usize = 400;
+pub const DEFAULT_HOP_SAMPLES: usize = 160;
+pub const DEFAULT_FFT_SIZE: usize = 512;
+pub const DEFAULT_MEL_BANDS: usize = 40;
+pub const MAX_AUDIO_SECONDS: usize = 8;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioConfig {
+    pub target_sample_rate: u32,
+    pub frame_samples: usize,
+    pub hop_samples: usize,
+    pub fft_size: usize,
+    pub mel_bands: usize,
+    pub min_frequency_hz: f32,
+    pub max_frequency_hz: f32,
+    pub pre_emphasis: f32,
+    pub energy_floor: f32,
+    pub max_audio_seconds: usize,
+}
+
+impl Default for AudioConfig {
+    fn default() -> Self {
+        Self {
+            target_sample_rate: TARGET_SAMPLE_RATE,
+            frame_samples: DEFAULT_FRAME_SAMPLES,
+            hop_samples: DEFAULT_HOP_SAMPLES,
+            fft_size: DEFAULT_FFT_SIZE,
+            mel_bands: DEFAULT_MEL_BANDS,
+            min_frequency_hz: 80.0,
+            max_frequency_hz: 7_600.0,
+            pre_emphasis: 0.97,
+            energy_floor: 1.0e-10,
+            max_audio_seconds: MAX_AUDIO_SECONDS,
+        }
+    }
+}
+
+impl AudioConfig {
+    pub fn validate(&self) -> Result<(), AudioError> {
+        if self.target_sample_rate == 0
+            || self.frame_samples == 0
+            || self.hop_samples == 0
+            || self.fft_size < self.frame_samples
+            || !self.fft_size.is_power_of_two()
+            || self.mel_bands == 0
+            || self.max_audio_seconds == 0
+        {
+            return Err(AudioError::InvalidConfig("invalid sample, frame, FFT, or band dimensions"));
+        }
+        if !self.min_frequency_hz.is_finite()
+            || !self.max_frequency_hz.is_finite()
+            || self.min_frequency_hz < 0.0
+            || self.max_frequency_hz <= self.min_frequency_hz
+            || self.max_frequency_hz > self.target_sample_rate as f32 / 2.0
+        {
+            return Err(AudioError::InvalidConfig("invalid mel frequency bounds"));
+        }
+        if !self.pre_emphasis.is_finite() || !(0.0..=1.0).contains(&self.pre_emphasis) {
+            return Err(AudioError::InvalidConfig("pre-emphasis must be finite and between 0 and 1"));
+        }
+        if !self.energy_floor.is_finite() || self.energy_floor <= 0.0 {
+            return Err(AudioError::InvalidConfig("energy floor must be positive and finite"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AudioError {
+    InvalidConfig(&'static str),
+    InvalidSampleRate,
+    InvalidChannelCount,
+    MisalignedInterleavedSamples,
+    EmptyAudio,
+    NonFiniteSample { index: usize },
+    AudioTooLong { samples: usize, maximum: usize },
+}
+
+impl fmt::Display for AudioError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidConfig(message) => write!(f, "invalid audio configuration: {message}"),
+            Self::InvalidSampleRate => write!(f, "input sample rate must be non-zero"),
+            Self::InvalidChannelCount => write!(f, "input channel count must be between 1 and 8"),
+            Self::MisalignedInterleavedSamples => {
+                write!(f, "interleaved sample count is not divisible by channel count")
+            }
+            Self::EmptyAudio => write!(f, "audio input is empty"),
+            Self::NonFiniteSample { index } => {
+                write!(f, "audio sample at index {index} is NaN or infinite")
+            }
+            Self::AudioTooLong { samples, maximum } => {
+                write!(f, "audio contains {samples} samples; maximum is {maximum}")
+            }
+        }
+    }
+}
+
+impl Error for AudioError {}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FeatureTensor {
+    pub frames: usize,
+    pub bands: usize,
+    /// Row-major frame-major log-Mel energies.
+    pub values: Vec<f32>,
+}
+
+impl FeatureTensor {
+    pub fn shape(&self) -> (usize, usize) {
+        (self.frames, self.bands)
+    }
+}
+
+/// Downmix interleaved float audio to mono and linearly resample it to the
+/// configured target rate. This is deterministic preprocessing, not inference.
+pub fn prepare_mono(
+    interleaved: &[f32],
+    input_sample_rate: u32,
+    channels: u16,
+    config: &AudioConfig,
+) -> Result<Vec<f32>, AudioError> {
+    config.validate()?;
+    if input_sample_rate == 0 {
+        return Err(AudioError::InvalidSampleRate);
+    }
+    if !(1..=8).contains(&channels) {
+        return Err(AudioError::InvalidChannelCount);
+    }
+    if interleaved.is_empty() {
+        return Err(AudioError::EmptyAudio);
+    }
+    if interleaved.len() % channels as usize != 0 {
+        return Err(AudioError::MisalignedInterleavedSamples);
+    }
+    for (index, sample) in interleaved.iter().enumerate() {
+        if !sample.is_finite() {
+            return Err(AudioError::NonFiniteSample { index });
+        }
+    }
+
+    let input_frames = interleaved.len() / channels as usize;
+    let maximum_input = input_sample_rate as usize * config.max_audio_seconds;
+    if input_frames > maximum_input {
+        return Err(AudioError::AudioTooLong {
+            samples: input_frames,
+            maximum: maximum_input,
+        });
+    }
+
+    let mut mono = Vec::with_capacity(input_frames);
+    for frame in interleaved.chunks_exact(channels as usize) {
+        let sum: f32 = frame.iter().copied().sum();
+        mono.push(sum / channels as f32);
+    }
+
+    if input_sample_rate == config.target_sample_rate {
+        return Ok(mono);
+    }
+
+    let output_len = ((input_frames as u128 * config.target_sample_rate as u128
+        + input_sample_rate as u128 / 2)
+        / input_sample_rate as u128) as usize;
+    let mut output = Vec::with_capacity(output_len);
+    for output_index in 0..output_len {
+        let source_position =
+            output_index as f64 * input_sample_rate as f64 / config.target_sample_rate as f64;
+        let left = (source_position.floor() as usize).min(input_frames - 1);
+        let right = (left + 1).min(input_frames - 1);
+        let fraction = (source_position - left as f64) as f32;
+        output.push(mono[left] + (mono[right] - mono[left]) * fraction);
+    }
+    Ok(output)
+}
+
+/// Extract frame-major log-Mel energies using a Hann window and a direct
+/// real-spectrum DFT. The simple DFT keeps this first implementation
+/// dependency-free and easy to reproduce; replace only with golden-vector
+/// equivalence if a faster FFT implementation is introduced.
+pub fn extract_log_mel(
+    mono: &[f32],
+    config: &AudioConfig,
+) -> Result<FeatureTensor, AudioError> {
+    config.validate()?;
+    if mono.is_empty() {
+        return Err(AudioError::EmptyAudio);
+    }
+    let maximum = config.target_sample_rate as usize * config.max_audio_seconds;
+    if mono.len() > maximum {
+        return Err(AudioError::AudioTooLong {
+            samples: mono.len(),
+            maximum,
+        });
+    }
+    for (index, sample) in mono.iter().enumerate() {
+        if !sample.is_finite() {
+            return Err(AudioError::NonFiniteSample { index });
+        }
+    }
+
+    let frames = if mono.len() <= config.frame_samples {
+        1
+    } else {
+        1 + (mono.len() - config.frame_samples) / config.hop_samples
+    };
+    let filters = mel_filterbank(config);
+    let mut values = Vec::with_capacity(frames * config.mel_bands);
+    let mut frame = vec![0.0_f64; config.fft_size];
+
+    for frame_index in 0..frames {
+        frame.fill(0.0);
+        let start = frame_index * config.hop_samples;
+        for index in 0..config.frame_samples {
+            let sample_index = start + index;
+            let current = mono.get(sample_index).copied().unwrap_or(0.0) as f64;
+            let previous = if sample_index == 0 {
+                0.0
+            } else {
+                mono.get(sample_index - 1).copied().unwrap_or(0.0) as f64
+            };
+            let emphasized = current - config.pre_emphasis as f64 * previous;
+            let window = if config.frame_samples == 1 {
+                1.0
+            } else {
+                0.5 - 0.5
+                    * (2.0 * std::f64::consts::PI * index as f64
+                        / (config.frame_samples - 1) as f64)
+                        .cos()
+            };
+            frame[index] = emphasized * window;
+        }
+
+        let power = real_power_spectrum(&frame);
+        for filter in &filters {
+            let mut energy = 0.0_f64;
+            for (bin, weight) in filter.iter().enumerate() {
+                energy += power[bin] * weight;
+            }
+            let logged = energy.max(config.energy_floor as f64).ln() as f32;
+            values.push(logged);
+        }
+    }
+
+    Ok(FeatureTensor {
+        frames,
+        bands: config.mel_bands,
+        values,
+    })
+}
+
+fn hz_to_mel(hz: f64) -> f64 {
+    2595.0 * (1.0 + hz / 700.0).log10()
+}
+
+fn mel_to_hz(mel: f64) -> f64 {
+    700.0 * (10.0_f64.powf(mel / 2595.0) - 1.0)
+}
+
+fn mel_filterbank(config: &AudioConfig) -> Vec<Vec<f64>> {
+    let bins = config.fft_size / 2 + 1;
+    let low_mel = hz_to_mel(config.min_frequency_hz as f64);
+    let high_mel = hz_to_mel(config.max_frequency_hz as f64);
+    let points: Vec<f64> = (0..config.mel_bands + 2)
+        .map(|index| {
+            let mel = low_mel
+                + (high_mel - low_mel) * index as f64 / (config.mel_bands + 1) as f64;
+            mel_to_hz(mel)
+        })
+        .collect();
+
+    (0..config.mel_bands)
+        .map(|band| {
+            let left = points[band];
+            let center = points[band + 1];
+            let right = points[band + 2];
+            (0..bins)
+                .map(|bin| {
+                    let hz = bin as f64 * config.target_sample_rate as f64
+                        / config.fft_size as f64;
+                    if hz < left || hz > right {
+                        0.0
+                    } else if hz <= center {
+                        (hz - left) / (center - left)
+                    } else {
+                        (right - hz) / (right - center)
+                    }
+                    .max(0.0)
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn real_power_spectrum(frame: &[f64]) -> Vec<f64> {
+    let bins = frame.len() / 2 + 1;
+    (0..bins)
+        .map(|bin| {
+            let mut real = 0.0;
+            let mut imaginary = 0.0;
+            for (sample_index, sample) in frame.iter().enumerate() {
+                let angle = 2.0 * std::f64::consts::PI * bin as f64 * sample_index as f64
+                    / frame.len() as f64;
+                real += sample * angle.cos();
+                imaginary -= sample * angle.sin();
+            }
+            (real * real + imaginary * imaginary) / frame.len() as f64
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn downmixes_stereo_and_resamples_48khz_to_16khz() {
+        let stereo = [1.0, -1.0, 0.5, 0.5, 0.0, 0.0, -0.5, 0.5, 1.0, 1.0, 0.0, 0.0];
+        let mono = prepare_mono(&stereo, 48_000, 2, &AudioConfig::default()).unwrap();
+        assert_eq!(mono.len(), 2);
+        assert!((mono[0] - 0.0).abs() < 1.0e-6);
+        assert!((mono[1] - 0.0).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn preserves_mono_samples_at_target_rate() {
+        let samples = vec![0.0, 0.25, -0.5, 0.75];
+        assert_eq!(
+            prepare_mono(&samples, 16_000, 1, &AudioConfig::default()).unwrap(),
+            samples
+        );
+    }
+
+    #[test]
+    fn extracts_finite_deterministic_log_mel_features() {
+        let samples: Vec<f32> = (0..800)
+            .map(|index| (index as f32 * 0.031).sin() * 0.2)
+            .collect();
+        let first = extract_log_mel(&samples, &AudioConfig::default()).unwrap();
+        let second = extract_log_mel(&samples, &AudioConfig::default()).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(first.shape(), (3, DEFAULT_MEL_BANDS));
+        assert!(first.values.iter().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn silence_has_finite_floor_features() {
+        let features = extract_log_mel(&vec![0.0; 400], &AudioConfig::default()).unwrap();
+        assert_eq!(features.shape(), (1, DEFAULT_MEL_BANDS));
+        assert!(features.values.iter().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn rejects_non_finite_input_before_processing() {
+        let error = prepare_mono(&[0.0, f32::NAN], 16_000, 1, &AudioConfig::default())
+            .unwrap_err();
+        assert_eq!(error, AudioError::NonFiniteSample { index: 1 });
+    }
+
+    #[test]
+    fn rejects_misaligned_stereo_samples() {
+        assert_eq!(
+            prepare_mono(&[0.0, 0.1, 0.2], 48_000, 2, &AudioConfig::default()),
+            Err(AudioError::MisalignedInterleavedSamples)
+        );
+    }
+
+    #[test]
+    fn rejects_oversized_audio() {
+        let samples = vec![0.0; 16_000 * (MAX_AUDIO_SECONDS + 1)];
+        assert!(matches!(
+            prepare_mono(&samples, 16_000, 1, &AudioConfig::default()),
+            Err(AudioError::AudioTooLong { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_fft_configuration() {
+        let mut config = AudioConfig::default();
+        config.fft_size = 500;
+        assert!(matches!(
+            config.validate(),
+            Err(AudioError::InvalidConfig(_))
+        ));
+    }
+}
