@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Read-only, dependency-free ELF32 parsing for ZERO's Phoenix AIE2 research.
+//! Dependency-free ELF32 parsing and bounded AIE2 executable serialization for ZERO's Phoenix research.
 //! Parsing proves structural consistency only, not firmware-loader acceptance.
 
 use std::{error::Error, fmt, ops::Range};
@@ -45,6 +45,10 @@ pub enum ElfError {
         file_size: u32,
         memory_size: u32,
     },
+    EmptyText,
+    MisalignedLoadAddress(u32),
+    SizeOverflow,
+    AllocationFailed,
 }
 
 impl fmt::Display for ElfError {
@@ -87,6 +91,12 @@ impl fmt::Display for ElfError {
                 f,
                 "PT_LOAD segment {index}: file size {file_size} exceeds memory size {memory_size}"
             ),
+            Self::EmptyText => write!(f, "AIE2 executable text section must not be empty"),
+            Self::MisalignedLoadAddress(value) => {
+                write!(f, "AIE2 text load address {value:#x} is not 2-byte aligned")
+            }
+            Self::SizeOverflow => write!(f, "ELF32 output size or address range overflow"),
+            Self::AllocationFailed => write!(f, "unable to reserve ELF32 output buffer"),
         }
     }
 }
@@ -368,6 +378,135 @@ impl<'a> Elf32File<'a> {
         }
         Ok(symbols)
     }
+}
+
+/// Inputs for the bounded one-segment AIE2 ELF32 executable writer.
+///
+/// `entry_field` is serialized as the raw ELF e_entry value. ZERO does not
+/// infer tile start semantics from this field; the observed Phoenix fixture
+/// uses e_entry=0 and loader interpretation remains an independent question.
+#[derive(Debug, Clone, Copy)]
+pub struct Aie2Elf32ExecInput<'a> {
+    pub load_address: u32,
+    pub entry_field: u32,
+    pub text: &'a [u8],
+}
+
+/// Build a structurally valid ELF32 little-endian AIE2 ET_EXEC containing one
+/// PT_LOAD segment and a .text/.shstrtab section table.
+///
+/// This is a bounded serialization primitive, not a Phoenix loader contract:
+/// no symbols, relocations, BSS, tile metadata or firmware-specific sections
+/// are emitted, and successful parsing does not prove loader acceptance.
+pub fn encode_aie2_elf32_exec(input: Aie2Elf32ExecInput<'_>) -> Result<Vec<u8>, ElfError> {
+    if input.text.is_empty() {
+        return Err(ElfError::EmptyText);
+    }
+    if input.load_address & 1 != 0 {
+        return Err(ElfError::MisalignedLoadAddress(input.load_address));
+    }
+    let text_size = u32::try_from(input.text.len()).map_err(|_| ElfError::SizeOverflow)?;
+    input
+        .load_address
+        .checked_add(text_size)
+        .ok_or(ElfError::SizeOverflow)?;
+
+    const PROGRAM_OFFSET: usize = ELF32_HEADER_SIZE;
+    const TEXT_OFFSET: usize = ELF32_HEADER_SIZE + ELF32_PROGRAM_HEADER_SIZE;
+    const SECTION_NAMES: &[u8] = b"\0.text\0.shstrtab\0";
+    const SECTION_NAMES_TEXT_OFFSET: u32 = 1;
+    const SECTION_NAMES_STRTAB_OFFSET: u32 = 7;
+
+    let names_offset = TEXT_OFFSET
+        .checked_add(input.text.len())
+        .ok_or(ElfError::SizeOverflow)?;
+    let names_end = names_offset
+        .checked_add(SECTION_NAMES.len())
+        .ok_or(ElfError::SizeOverflow)?;
+    let section_offset = align_up(names_end, 4).ok_or(ElfError::SizeOverflow)?;
+    let output_size = section_offset
+        .checked_add(3 * ELF32_SECTION_HEADER_SIZE)
+        .ok_or(ElfError::SizeOverflow)?;
+
+    let program_offset_u32 =
+        u32::try_from(PROGRAM_OFFSET).map_err(|_| ElfError::SizeOverflow)?;
+    let text_offset_u32 = u32::try_from(TEXT_OFFSET).map_err(|_| ElfError::SizeOverflow)?;
+    let names_offset_u32 = u32::try_from(names_offset).map_err(|_| ElfError::SizeOverflow)?;
+    let section_offset_u32 =
+        u32::try_from(section_offset).map_err(|_| ElfError::SizeOverflow)?;
+    let names_size_u32 =
+        u32::try_from(SECTION_NAMES.len()).map_err(|_| ElfError::SizeOverflow)?;
+
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(output_size)
+        .map_err(|_| ElfError::AllocationFailed)?;
+    bytes.resize(output_size, 0);
+
+    // ELF identification and ELF32 little-endian ET_EXEC header.
+    bytes[0..4].copy_from_slice(b"\x7fELF");
+    bytes[4] = 1; // ELFCLASS32
+    bytes[5] = 1; // ELFDATA2LSB
+    bytes[6] = 1; // EV_CURRENT
+    put16(&mut bytes, 16, ET_EXEC);
+    put16(&mut bytes, 18, EM_AIE);
+    put32(&mut bytes, 20, 1);
+    put32(&mut bytes, 24, input.entry_field);
+    put32(&mut bytes, 28, program_offset_u32);
+    put32(&mut bytes, 32, section_offset_u32);
+    put32(&mut bytes, 36, EF_AIE_AIE2);
+    put16(&mut bytes, 40, ELF32_HEADER_SIZE as u16);
+    put16(&mut bytes, 42, ELF32_PROGRAM_HEADER_SIZE as u16);
+    put16(&mut bytes, 44, 1);
+    put16(&mut bytes, 46, ELF32_SECTION_HEADER_SIZE as u16);
+    put16(&mut bytes, 48, 3);
+    put16(&mut bytes, 50, 2);
+
+    // One executable/readable PT_LOAD segment containing the exact .text bytes.
+    put32(&mut bytes, PROGRAM_OFFSET, PT_LOAD);
+    put32(&mut bytes, PROGRAM_OFFSET + 4, text_offset_u32);
+    put32(&mut bytes, PROGRAM_OFFSET + 8, input.load_address);
+    put32(&mut bytes, PROGRAM_OFFSET + 12, input.load_address);
+    put32(&mut bytes, PROGRAM_OFFSET + 16, text_size);
+    put32(&mut bytes, PROGRAM_OFFSET + 20, text_size);
+    put32(&mut bytes, PROGRAM_OFFSET + 24, 0x5); // PF_R | PF_X
+    put32(&mut bytes, PROGRAM_OFFSET + 28, 2);
+
+    bytes[TEXT_OFFSET..TEXT_OFFSET + input.text.len()].copy_from_slice(input.text);
+    bytes[names_offset..names_end].copy_from_slice(SECTION_NAMES);
+
+    // Section 0 is the required null section (already zero-filled).
+    let text_section = section_offset + ELF32_SECTION_HEADER_SIZE;
+    put32(&mut bytes, text_section, SECTION_NAMES_TEXT_OFFSET);
+    put32(&mut bytes, text_section + 4, 1); // SHT_PROGBITS
+    put32(&mut bytes, text_section + 8, 0x6); // SHF_ALLOC | SHF_EXECINSTR
+    put32(&mut bytes, text_section + 12, input.load_address);
+    put32(&mut bytes, text_section + 16, text_offset_u32);
+    put32(&mut bytes, text_section + 20, text_size);
+    put32(&mut bytes, text_section + 32, 2);
+
+    let names_section = section_offset + 2 * ELF32_SECTION_HEADER_SIZE;
+    put32(&mut bytes, names_section, SECTION_NAMES_STRTAB_OFFSET);
+    put32(&mut bytes, names_section + 4, SHT_STRTAB);
+    put32(&mut bytes, names_section + 16, names_offset_u32);
+    put32(&mut bytes, names_section + 20, names_size_u32);
+    put32(&mut bytes, names_section + 32, 1);
+
+    Ok(bytes)
+}
+
+fn align_up(value: usize, alignment: usize) -> Option<usize> {
+    value
+        .checked_add(alignment.checked_sub(1)?)
+        .map(|adjusted| adjusted & !(alignment - 1))
+}
+
+fn put16(bytes: &mut [u8], offset: usize, value: u16) {
+    bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+}
+
+fn put32(bytes: &mut [u8], offset: usize, value: u32) {
+    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 }
 
 fn parse_sections(
@@ -709,6 +848,55 @@ mod tests {
         put32(&mut bytes, shstrtab + 20, names.len() as u32);
         put32(&mut bytes, shstrtab + 32, 1);
         bytes
+    }
+
+    #[test]
+    fn writes_and_reparses_minimal_aie2_elf32_executable() {
+        let text = [0x99, 0x20, 0xca, 0x10, 0xd9, 0x0d, 0x80, 0x02];
+        let bytes = encode_aie2_elf32_exec(Aie2Elf32ExecInput {
+            load_address: 0x1000,
+            entry_field: 0,
+            text: &text,
+        })
+        .unwrap();
+        let elf = Elf32File::parse(&bytes).unwrap();
+        elf.validate_aie2_executable().unwrap();
+        assert_eq!(elf.header().entry, 0);
+        let text_index = elf.find_section(".text").unwrap();
+        assert_eq!(elf.section_data(text_index).unwrap(), &text);
+        assert_eq!(elf.sections()[text_index].address, 0x1000);
+        assert_eq!(elf.program_headers().len(), 1);
+        assert_eq!(elf.program_headers()[0].segment_type, PT_LOAD);
+        assert_eq!(elf.program_headers()[0].virtual_address, 0x1000);
+        assert_eq!(elf.program_headers()[0].file_size, text.len() as u32);
+    }
+
+    #[test]
+    fn rejects_empty_text_misaligned_load_and_address_overflow() {
+        assert_eq!(
+            encode_aie2_elf32_exec(Aie2Elf32ExecInput {
+                load_address: 0x1000,
+                entry_field: 0,
+                text: &[],
+            }),
+            Err(ElfError::EmptyText)
+        );
+        assert_eq!(
+            encode_aie2_elf32_exec(Aie2Elf32ExecInput {
+                load_address: 0x1001,
+                entry_field: 0,
+                text: &[0, 0],
+            }),
+            Err(ElfError::MisalignedLoadAddress(0x1001))
+        );
+        assert_eq!(
+            encode_aie2_elf32_exec(Aie2Elf32ExecInput {
+                load_address: u32::MAX - 1,
+                entry_field: 0,
+                text: &[0, 0, 0, 0],
+            }),
+            Err(ElfError::SizeOverflow)
+        );
     }
 
     #[test]
