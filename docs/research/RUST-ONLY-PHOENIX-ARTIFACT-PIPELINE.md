@@ -223,10 +223,20 @@ A new owner-side script `scripts/research/probe-phoenix-aie2-clang-integrated-as
 The Peano tools remain research references only. They are not added to ZERO production or its dependency graph; the production compiler/emitter remains Rust-only. No NPU/device operation is part of this probe.
 
 
+## 2026-12-04 — source-pinned shim, memtile and core BD decoders
+
+The pinned MLIR-AIE AIE2 target model's `makeAIE2ShimBdLayout`, `makeAIE2MemTileBdLayout`, and `makeAIE2CoreTileBdLayout` were read directly from `AIETargetModel.cpp` at commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` (lines 892–984). ZERO now has separate dependency-free Rust decoders for the exact 8-word shim, 8-word memtile and 6-word core descriptor layouts.
+
+The TCT queue-push analyzer now attaches the correct decoded descriptor variant to each matched earlier BLOCKWRITE while retaining all raw descriptor words. The CLI prints decoded fields for all three tile classes. The descriptor decoders preserve encoded values; they do not infer tensor shape, validate DMA addresses, claim queue execution or establish firmware semantics. Wrong payload size and an invalid descriptor decode are reported separately.
+
+The descriptor arithmetic helper was also hardened to use checked multiplication when inferring a shim descriptor's implicit d2 extent from caller-constructed values.
+
+**Verification:** CI run #710 had already passed the operand-range parser change. The follow-on descriptor-decoder change passed the full workspace CI on commit `9082907432762fed429d02fe5f9b485dbc1f2ec9`: formatting, Rust-only policy, fail-closed NPU policy, all 182 workspace tests, Clippy, shell checks, provenance regression and AIE2 golden-byte regressions. This is host-only source/fixture validation; no NPU operation occurred.
+
 ## 2026-12-04 — first guarded hardware-context bring-up path
 
 The new `zero-npu-pdi-smoke` Rust binary is an isolated Phase-5A hardware gate. It consumes only the previously preserved compile-only PDI fixture (43,216 bytes; SHA-256 `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`) and checks its exact hash before touching the device. The fixture remains outside the repository and is not a production artifact.
 
 The binary transcribes the pinned IREE AMD-XDNA KMQ setup parameters: 64 MiB DEV_HEAP, 64 MiB mapping alignment, 2048 max operations per cycle, Phoenix core tile geometry derived from metadata, one PDI DEV BO and one CU with function index 0. It requires an explicit `--confirm-pdi-load` argument, checks the existing memlock limit without changing it, and tears down the context. It never creates a command BO or calls EXEC_CMD.
 
-This allows a bounded driver/PDI-configuration test before the full Rust-only artifact compiler is complete. It does **not** validate the AIE instruction stream, transaction execution, DMA, command completion or inference, and it does not close the Phase-4 Rust-only compiler gate. Owner hardware execution is pending.
+This allows a bounded driver/PDI-configuration test before the full Rust-only artifact compiler is complete. It does **not** validate the AIE instruction stream, transaction execution, DMA, command completion or inference, and it does not close the Phase-4 Rust-only compiler gate. The owner subsequently completed the narrowly scoped PDI context smoke successfully on 2026-12-04; see `docs/STATUS.md` and `PHOENIX-NPU1-PDI-CONTEXT-SMOKE.md`.
