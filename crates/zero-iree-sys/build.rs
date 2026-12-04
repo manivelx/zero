@@ -1,0 +1,68 @@
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+fn main() {
+    println!("cargo:rerun-if-env-changed=ZERO_IREE_INCLUDE_DIRS");
+
+    if env::var_os("CARGO_FEATURE_NATIVE_IREE").is_none() {
+        return;
+    }
+
+    let include_dirs = env::var_os("ZERO_IREE_INCLUDE_DIRS")
+        .unwrap_or_else(|| panic!("native-iree requires ZERO_IREE_INCLUDE_DIRS"));
+    let include_dirs = env::split_paths(&include_dirs).collect::<Vec<_>>();
+    if include_dirs.is_empty() {
+        panic!("ZERO_IREE_INCLUDE_DIRS must contain at least one include directory");
+    }
+    for directory in &include_dirs {
+        if !directory.is_dir() {
+            panic!("IREE include directory does not exist: {}", directory.display());
+        }
+    }
+
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo must set OUT_DIR"));
+    let wrapper = out_dir.join("iree_wrapper.h");
+    let bindings = out_dir.join("iree_bindings.rs");
+    let wrapper_contents = r#"
+#include "iree/runtime/api.h"
+#include "iree/runtime/call.h"
+#include "iree/runtime/instance.h"
+#include "iree/runtime/session.h"
+#include "iree/hal/driver_registry.h"
+#include "iree/hal/driver.h"
+#include "iree/hal/buffer_view_util.h"
+#include "iree/hal/buffer.h"
+"#;
+    fs::write(&wrapper, wrapper_contents).expect("write generated IREE wrapper header");
+
+    let mut command = Command::new("bindgen");
+    command
+        .arg(&wrapper)
+        .arg("--output")
+        .arg(&bindings)
+        .arg("--no-layout-tests")
+        .arg("--allowlist-function")
+        .arg("^iree_.*")
+        .arg("--allowlist-type")
+        .arg("^iree_.*")
+        .arg("--allowlist-var")
+        .arg("^IREE_.*")
+        .arg("--")
+        .arg("-x")
+        .arg("c");
+    for directory in &include_dirs {
+        command.arg(format!("-I{}", directory.display()));
+    }
+
+    let status = command
+        .status()
+        .unwrap_or_else(|error| panic!("failed to start bindgen CLI: {error}"));
+    if !status.success() {
+        panic!("bindgen failed while generating bindings from the pinned IREE headers");
+    }
+
+    println!("cargo:rerun-if-changed={}", wrapper.display());
+    println!("cargo:rustc-cfg=zero_native_iree");
+}

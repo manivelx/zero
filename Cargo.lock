@@ -36,6 +36,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "zero-iree-sys"
+version = "0.1.0"
+
+[[package]]
 name = "zero-npu-contract"
 version = "0.1.0"
 
