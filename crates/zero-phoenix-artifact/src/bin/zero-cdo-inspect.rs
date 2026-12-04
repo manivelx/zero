@@ -1,7 +1,14 @@
 //! Host-only CDO v2 fixture inspector and semantic comparator.
 //! This tool reads ordinary files only; it never opens an NPU device.
 
-use std::{collections::BTreeMap, env, error::Error, fs, path::{Path, PathBuf}, process};
+use std::{
+    collections::BTreeMap,
+    env,
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
+    process,
+};
 
 use zero_phoenix_artifact::{compare_cdo_semantics, parse_cdo_v2, CdoCommandKind, CdoV2};
 
