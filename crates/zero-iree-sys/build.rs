@@ -58,7 +58,7 @@ fn main() {
 #include "iree/hal/buffer.h"
 "#;
     let wrapper_contents = format!(
-        "{}\nIREE_API_EXPORT iree_status_t iree_allocator_libc_ctl(void* self, iree_allocator_command_t command, const void* params, void** inout_ptr);\n",
+        "{}\niree_status_t iree_allocator_libc_ctl(void* self, iree_allocator_command_t command, const void* params, void** inout_ptr);\nstatic inline iree_allocator_t zero_iree_allocator_system(void) {{ iree_allocator_t allocator = {{NULL, iree_allocator_libc_ctl}}; return allocator; }}\n",
         wrapper_contents
     );
     fs::write(&wrapper, wrapper_contents).expect("write generated IREE wrapper header");
@@ -72,14 +72,15 @@ fn main() {
         .arg("--generate-inline-functions")
         .arg("--allowlist-function")
         .arg("^iree_.*")
+        .arg("--allowlist-function")
+        .arg("^zero_iree_.*")
         .arg("--allowlist-type")
         .arg("^iree_.*")
         .arg("--allowlist-var")
         .arg("^IREE_.*")
         .arg("--")
         .arg("-x")
-        .arg("c")
-        .arg("-DIREE_ALLOCATOR_SYSTEM_CTL=iree_allocator_libc_ctl");
+        .arg("c");
     for directory in &include_dirs {
         command.arg(format!("-I{}", directory.display()));
     }

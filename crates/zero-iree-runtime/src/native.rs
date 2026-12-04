@@ -51,7 +51,7 @@ impl PhoenixIreeRuntime {
             detail: error.to_string(),
         })?;
 
-        let allocator = unsafe { sys::iree_allocator_system() };
+        let allocator = unsafe { sys::zero_iree_allocator_system() };
         let mut options = MaybeUninit::<sys::iree_runtime_instance_options_t>::uninit();
         unsafe {
             sys::iree_runtime_instance_options_initialize(options.as_mut_ptr());
@@ -130,7 +130,7 @@ impl PhoenixIreeRuntime {
         let c_path = CString::new(path)
             .map_err(|_| runtime_error("MODEL_PATH", "VMFB path contains an interior NUL"))?;
 
-        let allocator = unsafe { sys::iree_allocator_system() };
+        let allocator = unsafe { sys::zero_iree_allocator_system() };
         let mut session_options = MaybeUninit::<sys::iree_runtime_session_options_t>::uninit();
         unsafe {
             sys::iree_runtime_session_options_initialize(session_options.as_mut_ptr());
