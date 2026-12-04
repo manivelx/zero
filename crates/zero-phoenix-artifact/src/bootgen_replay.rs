@@ -358,8 +358,8 @@ mod tests {
 
     #[test]
     fn resets_alignment_position_for_each_input_before_merging_bodies() {
-        let first = fixture(&[(2 << 16) | CMD_WRITE64 as u32, 0, 0x1000, 1]);
-        let second = fixture(&[(2 << 16) | CMD_WRITE64 as u32, 0, 0x2000, 2]);
+        let first = fixture(&[(3 << 16) | CMD_WRITE64 as u32, 0, 0x1000, 1]);
+        let second = fixture(&[(3 << 16) | CMD_WRITE64 as u32, 0, 0x2000, 2]);
         let replay = replay_bootgen_cdo_v2(&[&first, &second]).unwrap();
         let parsed = parse_cdo_v2(&replay.merged_bytes).unwrap();
         assert_eq!(parsed.commands.len(), 2);
