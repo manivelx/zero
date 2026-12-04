@@ -49,6 +49,9 @@ export IREE_INSTALL_DIR="${IREE_INSTALL_DIR:-$LAB/iree-install}"
 export PEANO_INSTALL_DIR="${PEANO_INSTALL_DIR:-$LAB/peano/llvm-aie}"
 export IREE_PYTHON3_EXECUTABLE="${IREE_PYTHON3_EXECUTABLE:-$LAB/venv/bin/python}"
 
+echo "===== Read-only native IREE runtime prerequisites ====="
+bash scripts/diagnostics/zero-iree-runtime-prerequisites.sh
+
 echo "===== Phoenix IREE NPU correctness smoke ====="
 echo "IREE_AMD_AIE_ROOT=$IREE_AMD_AIE_ROOT"
 echo "IREE_INSTALL_DIR=$IREE_INSTALL_DIR"
