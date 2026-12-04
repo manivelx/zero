@@ -469,7 +469,7 @@ mod tests {
     fn parses_64_bit_write_and_compact_32_bit_write_as_same_semantics() {
         let wide = parse_cdo_v2(&fixture(&[
             (3 << 16) | CMD_WRITE64 as u32,
-            1,
+            0,
             0x2345_6789,
             0xaabb_ccdd,
         ]))
