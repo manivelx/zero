@@ -751,3 +751,12 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [ ] CI and owner rerun of the new `BD_FIELDS` inspector output. **PENDING.**
 
 **Evidence boundary:** static field decoding only. No proof of descriptor acceptance, buffer mapping, firmware token delivery, DMA execution or inference. No device operation was performed.
+
+
+## 2026-12-04 — Implicit shim d2 extent
+
+- [x] Trace the pinned MLIR-AIE `BdLowering.cpp::encodeBdCommon` formula: `buffer_length = hwS[0] * inputSize[1] * inputSize[2]`.
+- [x] Add a clearly labelled inferred d2 extent (`buffer_length / (d0_size * d1_size)`) only for nonzero, exactly divisible values; no d2-size register is claimed.
+- [x] Decode d2 stride to granules only when the inferred d2 extent exceeds one.
+- [x] Add real-artifact fixture assertions: S2MM ch0 d2 extent 1; MM2S ch0 extent 2 and d2 stride 16 granules; MM2S ch1 extent 1.
+- [ ] CI and owner real-PDIR validation of updated `BD_FIELDS`. **PENDING.**
