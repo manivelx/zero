@@ -147,17 +147,9 @@ mod tests {
 
     #[test]
     fn decodes_real_mm2s_channel_one_shim_descriptor_words() {
-        let bd = decode_aie2_shim_bd_words(&[
-            0x200,
-            0,
-            0,
-            0x0080_0000,
-            0x8400_001f,
-            0,
-            0,
-            0x0200_0000,
-        ])
-        .unwrap();
+        let bd =
+            decode_aie2_shim_bd_words(&[0x200, 0, 0, 0x0080_0000, 0x8400_001f, 0, 0, 0x0200_0000])
+                .unwrap();
         assert_eq!(bd.buffer_length, 512);
         assert_eq!(bd.d0_size, 8);
         assert_eq!(bd.d1_size, 64);
