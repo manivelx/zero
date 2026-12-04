@@ -141,7 +141,11 @@ pub struct Aie2CoreTileBd {
 }
 
 fn extract_field(word: u32, shift: u32, width: u32) -> u32 {
-    let mask = if width == 32 { u32::MAX } else { (1u32 << width) - 1 };
+    let mask = if width == 32 {
+        u32::MAX
+    } else {
+        (1u32 << width) - 1
+    };
     (word >> shift) & mask
 }
 
@@ -361,10 +365,9 @@ mod tests {
         let word5 = (0xb << 28) | (0x15 << 23) | (0x2a << 17);
         let word6 = (0x2d << 23) | (0x12 << 17) | 0x12345;
         let word7 = (1 << 31) | (0x55 << 24) | (0xaa << 16) | (1 << 15) | (0x35 << 8) | 0xcc;
-        let bd = decode_aie2_memtile_bd_words(&[
-            word0, word1, word2, word3, word4, word5, word6, word7,
-        ])
-        .unwrap();
+        let bd =
+            decode_aie2_memtile_bd_words(&[word0, word1, word2, word3, word4, word5, word6, word7])
+                .unwrap();
         assert_eq!(bd.buffer_length, 0x12345);
         assert_eq!(bd.buffer_offset, 0x45678);
         assert_eq!(bd.d0_size, 0x155);
@@ -388,8 +391,14 @@ mod tests {
         let word2 = (0x123 << 13) | 0x456;
         let word3 = (0x55 << 21) | (0x66 << 13) | 0x789;
         let word4 = (0x2d << 19) | (0x12 << 13) | 0x1234;
-        let word5 = (0x9 << 27) | (1 << 26) | (1 << 25) | (0x55 << 18)
-            | (0xa << 13) | (1 << 12) | (0x35 << 5) | 0xc;
+        let word5 = (0x9 << 27)
+            | (1 << 26)
+            | (1 << 25)
+            | (0x55 << 18)
+            | (0xa << 13)
+            | (1 << 12)
+            | (0x35 << 5)
+            | 0xc;
         let bd = decode_aie2_core_bd_words(&[word0, word1, word2, word3, word4, word5]).unwrap();
         assert_eq!(bd.buffer_offset_words, 0x2345);
         assert_eq!(bd.buffer_length, 0x1234);
