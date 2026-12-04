@@ -655,3 +655,19 @@ The owner's read-only audit `zero-aie2-toolchain-audit-20261204-142252.log` chan
 - No `llvm-mc` executable was found. Generic LLVM 23.0.0git tools under `source/llvm-build` and `source/llvm-install` register only x86/x86-64 and are not AIE reference tools.
 
 Next: use the already-existing Peano `clang` integrated assembler with target triple `aie2-none-unknown-elf`, then disassemble using the AIE-enabled LLVM 19 `llvm-objdump`. This is a bounded, read-only research probe. Assembly success alone is not a golden-byte pass; compare all three raw instruction words against pinned LLVM-AIE BinaryOutput fixtures. No external tool is added to ZERO production and no NPU/hardware operation is allowed.
+
+
+## 2026-12-04 — first Rust-native AIE2 encoding slice
+
+The owner's local Peano integrated assembler and AIE-enabled disassembler now pass exact byte comparisons for three pinned LLVM-AIE BinaryOutput fixtures. Begin a minimal in-tree Rust encoder in a new dependency-free `zero-aie2-encode` crate.
+
+**Initial supported forms only**
+1. Scalar `add rD, rS0, rS1`, GPR indices 0..31.
+2. Vector `vadd.16 xD, xS0, xS1`, X register indices 0..15.
+3. Dense integer `vmac cmD, cmA, xS0, xS1, rC`, CM indices 0..8, X indices 0..15, GPR indices 0..31.
+
+Encoding layouts are transcribed from the pinned LLVM-AIE TableGen source at `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64`; output is exactly one little-endian 32-bit word per call. Every operand is range-checked. No dependencies are added.
+
+**Validation gate:** owner must run formatting, crate tests, locked workspace tests, Clippy and the synthetic probe regression. If any golden test fails, stop expansion and reconcile the encoding formula against TableGen and the local assembler.
+
+**Not included:** generic assembler/parser, arbitrary instruction set, multi-slot VLIW packet construction, scheduler, memory operations, relocations, object/ELF writer, CDO/PDI generation, runtime integration, device operations or inference. These are separate future gates and cannot be inferred from three successful instruction encodings.
