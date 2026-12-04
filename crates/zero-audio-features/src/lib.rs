@@ -59,7 +59,9 @@ impl AudioConfig {
             || self.mel_bands == 0
             || self.max_audio_seconds == 0
         {
-            return Err(AudioError::InvalidConfig("invalid sample, frame, FFT, or band dimensions"));
+            return Err(AudioError::InvalidConfig(
+                "invalid sample, frame, FFT, or band dimensions",
+            ));
         }
         if !self.min_frequency_hz.is_finite()
             || !self.max_frequency_hz.is_finite()
@@ -70,10 +72,14 @@ impl AudioConfig {
             return Err(AudioError::InvalidConfig("invalid mel frequency bounds"));
         }
         if !self.pre_emphasis.is_finite() || !(0.0..=1.0).contains(&self.pre_emphasis) {
-            return Err(AudioError::InvalidConfig("pre-emphasis must be finite and between 0 and 1"));
+            return Err(AudioError::InvalidConfig(
+                "pre-emphasis must be finite and between 0 and 1",
+            ));
         }
         if !self.energy_floor.is_finite() || self.energy_floor <= 0.0 {
-            return Err(AudioError::InvalidConfig("energy floor must be positive and finite"));
+            return Err(AudioError::InvalidConfig(
+                "energy floor must be positive and finite",
+            ));
         }
         Ok(())
     }
@@ -97,7 +103,10 @@ impl fmt::Display for AudioError {
             Self::InvalidSampleRate => write!(f, "input sample rate must be non-zero"),
             Self::InvalidChannelCount => write!(f, "input channel count must be between 1 and 8"),
             Self::MisalignedInterleavedSamples => {
-                write!(f, "interleaved sample count is not divisible by channel count")
+                write!(
+                    f,
+                    "interleaved sample count is not divisible by channel count"
+                )
             }
             Self::EmptyAudio => write!(f, "audio input is empty"),
             Self::NonFiniteSample { index } => {
@@ -188,13 +197,10 @@ pub fn prepare_mono(
 }
 
 /// Extract frame-major log-Mel energies using a Hann window and a direct
-/// real-spectrum DFT. The simple DFT keeps this first implementation
-/// dependency-free and easy to reproduce; replace only with golden-vector
-/// equivalence if a faster FFT implementation is introduced.
-pub fn extract_log_mel(
-    mono: &[f32],
-    config: &AudioConfig,
-) -> Result<FeatureTensor, AudioError> {
+/// real-spectrum radix-2 FFT. This dependency-free implementation is
+/// reproducible and suitable for correctness testing; benchmark it on-device
+/// before selecting it for a real-time microphone path.
+pub fn extract_log_mel(mono: &[f32], config: &AudioConfig) -> Result<FeatureTensor, AudioError> {
     config.validate()?;
     if mono.is_empty() {
         return Err(AudioError::EmptyAudio);
@@ -276,8 +282,7 @@ fn mel_filterbank(config: &AudioConfig) -> Vec<Vec<f64>> {
     let high_mel = hz_to_mel(config.max_frequency_hz as f64);
     let points: Vec<f64> = (0..config.mel_bands + 2)
         .map(|index| {
-            let mel = low_mel
-                + (high_mel - low_mel) * index as f64 / (config.mel_bands + 1) as f64;
+            let mel = low_mel + (high_mel - low_mel) * index as f64 / (config.mel_bands + 1) as f64;
             mel_to_hz(mel)
         })
         .collect();
@@ -289,8 +294,7 @@ fn mel_filterbank(config: &AudioConfig) -> Vec<Vec<f64>> {
             let right = points[band + 2];
             (0..bins)
                 .map(|bin| {
-                    let hz = bin as f64 * config.target_sample_rate as f64
-                        / config.fft_size as f64;
+                    let hz = bin as f64 * config.target_sample_rate as f64 / config.fft_size as f64;
                     if hz < left || hz > right {
                         0.0
                     } else if hz <= center {
@@ -404,8 +408,7 @@ mod tests {
 
     #[test]
     fn rejects_non_finite_input_before_processing() {
-        let error = prepare_mono(&[0.0, f32::NAN], 16_000, 1, &AudioConfig::default())
-            .unwrap_err();
+        let error = prepare_mono(&[0.0, f32::NAN], 16_000, 1, &AudioConfig::default()).unwrap_err();
         assert_eq!(error, AudioError::NonFiniteSample { index: 1 });
     }
 

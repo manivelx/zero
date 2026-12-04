@@ -46,7 +46,8 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - Rust NPU identity/fail-closed contract.
 - Rust Phoenix backend bridge into the fail-closed NPU engine, with explicit `amdxdna`, `npu1_4col`, 4×4 geometry, model-contract checks, input-shape/class-range validation, and NPU-side final class selection.
 - Rust typed intent mapping, command router, exact-action confirmation and an authorization-token boundary for future Linux skills.
-- Native Rust-to-IREE C API adapter, trained model, audio capture/features and Linux skill execution remain in progress.
+- Deterministic Rust audio preprocessing candidate (mono downmix, resampling, framing and log-Mel features); PipeWire capture and VAD remain pending.
+- Native Rust-to-IREE C API adapter, trained model, NPU-side class/rejection graph and Linux skill execution remain in progress.
 
 ## Development
 
@@ -58,6 +59,7 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - [ADR-0001: hybrid first build](docs/decisions/ADR-0001-hybrid-npu-toolchain.md)
 - [IREE C API integration audit](docs/research/IREE-C-API-RUST-INTEGRATION.md)
 - [Command model plan](docs/models/COMMAND-MODEL-PLAN.md)
+- [Experimental audio feature contract](docs/models/AUDIO-FEATURE-CONTRACT.md)
 - [Phoenix IREE NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
 - [One-shot owner acceptance script](scripts/build/zero-owner-acceptance.sh)
 - [Read-only native IREE runtime audit](scripts/diagnostics/zero-iree-runtime-prerequisites.sh)

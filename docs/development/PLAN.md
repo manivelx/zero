@@ -1,26 +1,50 @@
-# ZERO Hybrid Build Plan
+# ZERO Development Plan — Hybrid First Build
 
-## Verified foundation
-- [x] Phoenix XDNA1 device and amdxdna driver identified.
-- [x] IREE AMD-AIE / Peano toolchain pinned.
-- [x] Real BF16 256×256×256 Phoenix NPU matmul passed full element-by-element numerical validation.
-- [x] Rust NPU identity and no-fallback policy contract.
-- [x] Typed intent boundary and exact-action confirmation gate.
-- [x] Optional generated IREE binding scaffold and C-API lifecycle audit.
-- [x] Deterministic CPU-side audio/log-Mel preprocessing candidate with unit tests.
+Last reviewed: 2026-12-04  
+Active branch: `development`  
+Preserved Rust-only branch: `rust-only`  
+Status: Phoenix IREE matmul dispatch proven on owner hardware; ZERO model/runtime integration remains in development.
 
-## Remaining release gates
-- [ ] Verify local IREE headers, runtime libraries and AMD XDNA HAL registration are from the same pinned build.
-- [ ] Implement and compile the native Rust IREE C-API adapter; persistent instance/session/device/call and validated buffer ownership.
-- [ ] Execute a deterministic ZERO VMFB through the Rust adapter on the physical Phoenix NPU.
-- [ ] Implement NPU-side confidence/rejection and final class selection; verify no host-side logits or argmax.
-- [ ] Freeze the audio feature contract using golden waveform/feature vectors and the training pipeline.
-- [ ] Review public dataset licences and collect/approve real Indian-English recordings; no synthetic dataset masquerading as real recordings.
-- [ ] Train, evaluate and version the first command classifier with speaker/session-separated metrics.
-- [ ] Implement PipeWire microphone capture and bounded push-to-talk/endpointing.
-- [ ] Implement typed Linux skills with parameter allowlists, authorization, postcondition checks and exact destructive-action confirmation.
-- [ ] Add local audio confirmations with provenance/licence review.
-- [ ] Run complete owner-side acceptance, clean install/update/uninstall/rollback and hardware-in-loop fault tests.
+## Mission and fixed decisions
 
-## Non-negotiable
-No CPU/GPU/software inference fallback. If the Phoenix NPU, IREE runtime, model artifact or dispatch is unavailable or invalid, inference fails closed. No host-side class selection. No kernel, driver, firmware, boot, permissions, udev or desktop changes without separate owner approval. Windows and other NPUs remain future work.
+Build ZERO as a local-first, direct voice-command assistant, not conversational AI. ZERO's application, core, typed contracts, skills, safety policy, orchestration and Linux integration remain Rust. The first build uses IREE AMD-AIE/Peano and IREE's `amdxdna` HAL for the owner's AMD Phoenix XDNA1 NPU. The former all-Rust compiler/runtime research remains preserved on `rust-only`.
+
+- CachyOS/Linux now; Windows adapter is future work only.
+- Phoenix XDNA1 `npu1_4col` only.
+- All learned operations, confidence/rejection and final class selection execute on the NPU.
+- CPU is allowed for deterministic capture/DSP/features, policy, routing and OS actions.
+- No CPU/GPU/software inference fallback.
+- Do not change host kernel, driver, firmware, boot, permissions, udev or desktop settings without separate approval.
+
+## Evidence and current gates
+
+### Completed
+- [x] Preserve Rust-only research on `rust-only`.
+- [x] Accept hybrid-first architecture and record ADR-0001.
+- [x] Build IREE AMD-AIE Phoenix artifacts with Peano.
+- [x] Owner ran a BF16 256×256×256 matmul through explicit IREE `amdxdna` HAL on Phoenix `npu1_4col`; runner returned `RESULT=PASS` and `NPU_EXECUTION=SUCCESS` (exit 0).
+- [x] Add fail-closed Rust NPU identity contract.
+- [x] Add Rust Phoenix backend bridge into the fail-closed NPU engine, with input-shape and class-ID bounds checks.
+- [x] Add typed command routing, exact-action confirmation and authorization-token skill executor interface.
+- [x] Add deterministic CPU-side audio/log-Mel preprocessing candidate with unit tests.
+
+### Important limits
+The pinned IREE test utility explicitly defines `--max_elements_to_check=0` as checking all elements. The owner's run therefore validated every output element against the generated reference. This proves numerical correctness for the matmul workload, but does not prove the native Rust C-API adapter, trained model, voice pipeline, or assistant is complete.
+
+### Remaining work
+1. Pin IREE/Peano and verify exact installed headers, runtime libraries, `amdxdna` HAL registration and device URI contract.
+2. Implement safe Rust FFI for the IREE C runtime against those exact headers; no hand-written opaque struct layouts and no per-inference process launch.
+3. Build deterministic model fixtures; compile a complete graph with learned operations, confidence/rejection and argmax on NPU.
+4. Train the first Indian-English command model; version labels, data provenance, feature contract and golden vectors.
+5. Implement PipeWire audio capture, deterministic VAD/endpointing and fixed-shape feature tensor packaging; the current log-Mel candidate is not yet a frozen training contract.
+6. Implement a persistent native IREE NPU worker, typed intents, confirmation policy and Linux skills.
+7. Add speech confirmation and safe postcondition checks.
+8. Deliver one consolidated build/test script and pass repository plus actual Phoenix hardware acceptance.
+
+## Resource and performance rules
+
+Load one runtime instance/session and reuse it. Measure cold start, warm inference, transfer, dispatch, CPU/RSS separately. No speedup or latency claim without same-host measurements. Keep raw audio/transcripts out of logs by default.
+
+## Completion criteria
+
+"Build complete" means reproducible source/toolchain/model packaging and all repository tests pass. "NPU validated" additionally requires owner-side logs proving the trained ZERO model's complete graph executes on Phoenix with verified output. "Assistant complete" additionally requires end-to-end microphone-to-safe-skill-to-audio-confirmation testing.
