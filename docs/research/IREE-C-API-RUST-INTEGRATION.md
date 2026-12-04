@@ -1,83 +1,103 @@
 # IREE AMD-AIE Runtime Integration — C API Audit
 
 **Date:** 2026-12-04  
-**Status:** API path researched; no Rust adapter implemented or executed yet.  
-**Target:** IREE AMD-AIE pinned source candidate `fddfec1be6ceefbdb890079d957947dfa1fe0848`, Phoenix `npu1_4col`.
+**Status:** C API surface and driver-creation path audited against the exact IREE submodule commit; Rust adapter not yet implemented.  
+**IREE AMD-AIE source:** `fddfec1be6ceefbdb890079d957947dfa1fe0848`  
+**IREE submodule (`third_party/iree`):** `26083307b8753a11870b8caf590afea15c9429fa`  
+**Target:** Phoenix XDNA1 `npu1_4col`.
 
-## Confirmed API structure
+## Hardware evidence
 
-IREE exposes a C runtime API in `iree/runtime/api.h`, which aggregates:
-- `iree/base/api.h`
-- `iree/hal/api.h`
-- `iree/vm/api.h`
-- `iree/runtime/call.h`
-- `iree/runtime/instance.h`
-- `iree/runtime/session.h`
+The owner has now executed a BF16 256×256×256 matmul through IREE's explicit `amdxdna` HAL on the actual Phoenix NPU. The e2e runner returned `RESULT=PASS`, `NPU_EXECUTION=SUCCESS`, exit 0. The invocation used `--max_elements_to_check=0`, so the run proves dispatch/completion but not numerical output validation. It is not a ZERO model inference test.
 
-The high-level runtime supports one long-lived instance, a session containing loaded modules, and reusable calls. The API documentation recommends sharing instances/sessions to reuse caches and device resources. Sessions are thread-compatible rather than freely concurrent; one worker should serialize use of the NPU session.
+## Confirmed C API surface at the pinned IREE revision
 
-## Explicit AMD XDNA device selection
+The pinned IREE source exposes the following headers:
+- `runtime/src/iree/runtime/api.h`
+- `runtime/src/iree/runtime/instance.h`
+- `runtime/src/iree/runtime/session.h`
+- `runtime/src/iree/runtime/call.h`
+- `runtime/src/iree/hal/driver_registry.h`
+- `runtime/src/iree/hal/driver.h`
 
-Do not use an implicit default device or an all-device fallback. The IREE AMD-AIE plugin registers an `amdxdna` HAL driver. Its driver code parses these device parameters:
+The runtime API includes:
+- `iree_runtime_instance_options_initialize`
+- `iree_runtime_instance_options_use_all_available_drivers`
+- `iree_runtime_instance_create`
+- `iree_runtime_instance_driver_registry`
+- `iree_runtime_session_create_with_device`
+- `iree_runtime_session_append_bytecode_module_from_file`
+- `iree_runtime_session_lookup_function`
+- `iree_runtime_session_call`
+- `iree_runtime_call_initialize`, `iree_runtime_call_invoke`, `iree_runtime_call_reset`, and `iree_runtime_call_deinitialize`
+
+The HAL driver API includes:
+- `iree_hal_driver_registry_try_create` — create the named driver from the runtime instance's registry.
+- `iree_hal_driver_create_device_by_path` — create a device with explicit driver name, path and key/value parameters.
+- `iree_hal_driver_release` and `iree_hal_device_release` — explicit lifetime management.
+
+The allocator is a public `iree_allocator_t` value; `iree_allocator_system()` is an inline helper in the pinned header. Opaque runtime, driver, device, session and buffer-view handles must remain opaque pointers in Rust bindings. Public C struct layouts must come from generated bindings for this exact header revision, not hand-written guesses.
+
+## Confirmed AMD XDNA HAL parameters
+
+At the pinned IREE AMD-AIE source, `runtime/src/iree-amd-aie/driver/amdxdna/driver.cc` parses:
 - `amdxdna_n_core_rows`
 - `amdxdna_n_core_cols`
 - `amdxdna_cmd_chain`
 - `amdxdna_device_path`
 - `amdxdna_power_mode`
 
-The generic HAL API supports a device URI of the form `driver://path?params`. The intended Rust adapter should create the IREE runtime instance with available drivers registered, then explicitly create a device URI using the `amdxdna` driver and the validated 4×4 Phoenix compute geometry. The exact URI syntax and parameter propagation must be verified against the pinned IREE source/build before implementation. If device creation fails, return an error; never try `local-task`, `local-sync` or another HAL.
+The registration module documents `amdxdna_device_path` as the DRM accelerator path (example `/dev/accel/accel0`). The Phoenix test runner uses the `amdxdna` driver and explicit 4×4 core geometry. The Rust adapter must pass only this driver and the explicit `/dev/accel/accel0` path; it must not enumerate a different provider or retry another HAL. The device creation call should use the explicit driver path API with the parsed key/value options, rather than guessing an unverified URI encoding.
 
-The upstream IREE AMD-AIE e2e runner passes `--device=amdxdna` and explicit `--amdxdna_n_core_rows=4` / `--amdxdna_n_core_cols=4` on the Phoenix path. The smoke script uses that same runner contract.
+## Intended Rust adapter lifecycle
 
-## Intended C API lifecycle
+1. Generate Rust FFI bindings from the exact installed IREE headers matching submodule commit `26083307b8753a11870b8caf590afea15c9429fa`.
+2. Initialize runtime instance options and register the available drivers in the instance.
+3. Create the IREE runtime instance.
+4. Obtain its driver registry and call `iree_hal_driver_registry_try_create` with exactly `amdxdna`.
+5. Create a device through `iree_hal_driver_create_device_by_path`, explicitly passing the Phoenix accelerator path and 4×4 geometry parameters.
+6. Create one runtime session bound to that device.
+7. Load the VMFB once with `iree_runtime_session_append_bytecode_module_from_file`.
+8. Resolve and cache the exported function handle once.
+9. Allocate/copy input views through the IREE device allocator; invoke using a reusable call/session on one serialized NPU worker.
+10. Validate output type, shape and bounds; read only the final NPU-selected class ID.
+11. Release calls, buffers, session, device, driver and instance in reverse ownership order.
 
-1. Initialize `iree_runtime_instance_options_t`.
-2. Register available drivers in the instance.
-3. Create one `iree_runtime_instance_t`.
-4. Create the explicitly selected `amdxdna` HAL device with validated geometry.
-5. Create one `iree_runtime_session_t` bound to that device.
-6. Load the compiled VMFB model once with `iree_runtime_session_append_bytecode_module_from_file`.
-7. Resolve the exported model entry point once with `iree_runtime_session_lookup_function` or `iree_runtime_call_initialize_by_name`.
-8. Allocate/copy input buffer views through the session's IREE device allocator.
-9. Invoke the reusable `iree_runtime_call_t`; obtain the output buffer view.
-10. Validate output shape/type/size, copy only the final small NPU-selected class ID to ZERO, and reuse buffers/call state.
-11. Release buffers, call, session, device and instance in a well-defined reverse order.
+The session and call are documented as thread-compatible, not freely concurrent. ZERO will serialize access through one dedicated worker. Reuse instance/session/device and buffers; do not launch a process or Python interpreter per inference.
 
-## Rust binding strategy
+## Rust binding and build strategy
 
-Preferred integration is a small Rust crate isolating all unsafe FFI:
-- Bind against the exact headers installed by the pinned IREE AMD-AIE build.
-- Use bindgen or generated bindings tied to that exact header revision; do not hand-copy opaque struct layouts.
-- Link only to the exact IREE runtime libraries produced with the `amdxdna` external HAL.
-- Make runtime initialization fail if the AMD XDNA driver is not registered.
-- Do not load or enable CPU execution providers for model graphs.
-- Keep one dedicated NPU worker thread because the IREE runtime session is thread-compatible, not generally thread-safe.
-- Reuse instance, device, session, executable cache and buffers. Avoid a process or Python interpreter per inference.
+- Keep all unsafe FFI in a dedicated adapter crate.
+- Generate bindings from the pinned local headers; do not hand-copy opaque struct layouts.
+- Link only against the matching IREE runtime libraries that include the AMD XDNA HAL.
+- Do not add CPU execution providers or generic fallback selection.
+- Build/test the policy and product contracts without requiring IREE on CI; gate native linking/integration tests behind explicit local IREE build paths.
+- Verify the local headers and runtime shared libraries belong to the same build before enabling the adapter.
 
-## Buffer and placement requirements
+## Model and buffer requirements
 
-- Model VMFB must be compiled for `amd-aie`, `npu1_4col`, and `amdxdna`.
-- Input features may be copied to device buffers; deterministic preprocessing remains CPU-allowed.
-- Every learned operation, including confidence/rejection/argmax/final class selection, must be in the compiled NPU graph.
-- The host must not reconstruct logits or choose the class. It may read a small final class/intent ID.
-- Device-buffer allocation/copy success alone is not evidence of NPU execution. Preserve runtime dispatch and completion evidence.
+- VMFB target must be `amd-aie`, `npu1_4col`, `amdxdna`.
+- CPU may supply deterministic audio features.
+- Every learned operation, confidence/rejection calculation and argmax/final class selection must be in the NPU graph.
+- Host receives only a final small class/intent ID; it must not reconstruct logits or select the class.
+- Buffer allocation/copy alone is not proof of NPU dispatch; preserve dispatch completion and output-validation evidence.
 
-## Unresolved items before implementation
+## Remaining blockers
 
-- Confirm the exact IREE submodule commit and build identity in the owner's existing local tree.
-- Confirm installed C headers and exported shared-library names from that build.
-- Confirm the `amdxdna` HAL is present in the runtime registry and that the exact device URI parameter syntax works.
-- Verify the HAL's actual buffer memory behavior and output mapping for the pinned release.
-- Verify the IREE runtime C API headers match the local binary build.
-- Prove successful dispatch on firmware 1.5.2.380 before treating the path as supported.
+- The owner's exact IREE headers and matching runtime library paths must be verified from the local build.
+- The runtime library must be shown to contain/register the AMD XDNA HAL in the exact installed binary.
+- The generated bindings and native Rust adapter still need implementation and compile/link validation.
+- The adapter must load a deterministic VMFB, execute a real NPU dispatch and validate output on the owner's firmware 1.5.2.380.
+- No trained ZERO command model currently exists in the repository inventory.
 
 ## Source references
 
-- IREE C API: https://iree.dev/reference/bindings/c-api/
-- IREE runtime instance/session/call API: https://github.com/iree-org/iree/tree/main/runtime/src/iree/runtime
-- IREE AMD-AIE pinned driver: https://github.com/nod-ai/iree-amd-aie/tree/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna
-- IREE AMD-AIE pinned matmul e2e runner: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/build_tools/ci/run_matmul_test.sh
+- Pinned IREE submodule: https://github.com/iree-org/iree/tree/26083307b8753a11870b8caf590afea15c9429fa
+- Pinned AMD XDNA driver: https://github.com/nod-ai/iree-amd-aie/tree/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna
+- Pinned AMD XDNA driver options: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/driver.cc
+- IREE runtime API: https://github.com/iree-org/iree/tree/26083307b8753a11870b8caf590afea15c9429fa/runtime/src/iree/runtime
+- IREE HAL driver API: https://github.com/iree-org/iree/tree/26083307b8753a11870b8caf590afea15c9429fa/runtime/src/iree/hal
 
 ## Explicit non-claims
 
-No Rust FFI crate has been implemented or built. No IREE runtime C API device was created on the owner's host by this research. No model or inference was executed. This document is an API integration plan, not a runtime acceptance result.
+No native Rust FFI adapter has been implemented or built. No trained ZERO command model has been compiled or executed. The successful owner-side hardware run is a matmul smoke with element checking disabled, not voice-model inference. This document records the verified C API surface and implementation plan; it is not runtime integration acceptance.
