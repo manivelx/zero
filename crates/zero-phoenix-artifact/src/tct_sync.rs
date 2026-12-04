@@ -203,10 +203,7 @@ pub fn analyze_npu1_tct_sync<'a>(
                                         queue_write_operation: push.operation_index,
                                         bd_id: push.bd_id,
                                         bd_pool: inspect_bd_pool(
-                                            tile_row,
-                                            *channel,
-                                            push.bd_id,
-                                            header,
+                                            tile_row, *channel, push.bd_id, header,
                                         ),
                                         bd_configuration: inspect_prior_bd_configuration(
                                             operations,
