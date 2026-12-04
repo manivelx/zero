@@ -1,14 +1,7 @@
 //! Host-only CDO v2 fixture inspector and semantic comparator.
 //! This tool reads ordinary files only; it never opens an NPU device.
 
-use std::{
-    collections::BTreeMap,
-    env,
-    error::Error,
-    fs,
-    path::PathBuf,
-    process,
-};
+use std::{collections::BTreeMap, env, error::Error, fs, path::PathBuf, process};
 
 use zero_phoenix_artifact::{compare_cdo_semantics, parse_cdo_v2, CdoCommandKind, CdoV2};
 
@@ -38,7 +31,12 @@ fn print_summary(label: &str, path: &PathBuf, bytes: &[u8], cdo: &CdoV2) {
         .sum();
 
     println!("{label}: {}", path.display());
-    println!("  bytes={} commands={} payload_words={}", bytes.len(), cdo.commands.len(), cdo.declared_payload_words);
+    println!(
+        "  bytes={} commands={} payload_words={}",
+        bytes.len(),
+        cdo.commands.len(),
+        cdo.declared_payload_words
+    );
     println!("  opcode_counts={counts:?}");
     println!("  nop_argument_word_histogram={nop_words:?}");
     println!("  dma_write_payload_words={dma_payload_words}");
@@ -77,8 +75,14 @@ fn run() -> Result<(), Box<dyn Error>> {
     let comparison = compare_cdo_semantics(&input_refs, &output);
     println!();
     println!("SEMANTIC_COMPARISON:");
-    println!("  input_semantic_commands={}", comparison.input_semantic_commands);
-    println!("  output_semantic_commands={}", comparison.output_semantic_commands);
+    println!(
+        "  input_semantic_commands={}",
+        comparison.input_semantic_commands
+    );
+    println!(
+        "  output_semantic_commands={}",
+        comparison.output_semantic_commands
+    );
     println!("  equivalent={}", comparison.is_equivalent());
     if let Some(difference) = comparison.first_difference {
         println!("  first_difference={difference:?}");
