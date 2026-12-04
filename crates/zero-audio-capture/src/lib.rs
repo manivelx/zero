@@ -54,13 +54,19 @@ impl fmt::Display for CaptureError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidConfig => write!(f, "invalid PipeWire capture configuration"),
-            Self::PipeWireUnavailable => write!(f, "pw-cat was not found; install the PipeWire utilities"),
+            Self::PipeWireUnavailable => {
+                write!(f, "pw-cat was not found; install the PipeWire utilities")
+            }
             Self::Spawn(detail) => write!(f, "failed to start pw-cat: {detail}"),
             Self::Read(detail) => write!(f, "failed to read PipeWire audio: {detail}"),
             Self::NonFiniteSample => write!(f, "PipeWire produced a non-finite audio sample"),
-            Self::QueueOverflow => write!(f, "audio capture queue overflowed; capture was rejected"),
+            Self::QueueOverflow => {
+                write!(f, "audio capture queue overflowed; capture was rejected")
+            }
             Self::StreamEnded => write!(f, "PipeWire capture stream ended unexpectedly"),
-            Self::UnexpectedExit(code) => write!(f, "pw-cat exited unexpectedly with status {code:?}"),
+            Self::UnexpectedExit(code) => {
+                write!(f, "pw-cat exited unexpectedly with status {code:?}")
+            }
             Self::ReaderPanicked => write!(f, "PipeWire capture reader thread panicked"),
         }
     }
@@ -108,7 +114,9 @@ impl PipeWireCapture {
             None => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(CaptureError::Spawn("pw-cat stdout pipe was unavailable".into()));
+                return Err(CaptureError::Spawn(
+                    "pw-cat stdout pipe was unavailable".into(),
+                ));
             }
         };
         let (sender, receiver) = mpsc::sync_channel(config.queue_chunks);
@@ -143,10 +151,7 @@ impl PipeWireCapture {
 
     /// Returns a chunk, None on timeout, or an error if capture ended or
     /// the bounded queue overflowed. Chunks contain complete interleaved frames.
-    pub fn read_chunk_timeout(
-        &self,
-        timeout: Duration,
-    ) -> Result<Option<Vec<f32>>, CaptureError> {
+    pub fn read_chunk_timeout(&self, timeout: Duration) -> Result<Option<Vec<f32>>, CaptureError> {
         if self.overflowed.load(Ordering::Acquire) {
             return Err(CaptureError::QueueOverflow);
         }
