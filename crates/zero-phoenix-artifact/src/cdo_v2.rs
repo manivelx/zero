@@ -89,15 +89,6 @@ fn read_words(bytes: &[u8]) -> Result<Vec<u32>, CdoParseError> {
     }).collect())
 }
 
-fn require_args(opcode: u16, offset_words: usize, actual: usize, expected: usize) -> Result<(), CdoParseError> {
-    if actual != expected {
-        return Err(CdoParseError::InvalidArgumentCount {
-            opcode, offset_words, expected: "the exact fixed count", actual,
-        });
-    }
-    Ok(())
-}
-
 /// Parse a CDO v2.0 file using the little-endian representation emitted by
 /// the retained Phoenix fixture. Only WRITE, MASK_WRITE, DMA_WRITE and NOP
 /// families are admitted. Any other command is rejected rather than skipped.
@@ -207,7 +198,6 @@ pub fn parse_cdo_v2(bytes: &[u8]) -> Result<CdoV2, CdoParseError> {
             }
             _ => return Err(CdoParseError::UnsupportedOpcode { opcode, offset_words: command_offset }),
         };
-        require_args(opcode, command_offset, args.len(), args.len())?;
         commands.push(CdoCommand {
             offset_words: command_offset,
             opcode,
