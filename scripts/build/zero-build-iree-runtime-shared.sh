@@ -28,6 +28,8 @@ actual_amd="$(git -C "$SOURCE_ROOT" rev-parse HEAD)"
 actual_iree="$(git -C "$SOURCE_ROOT/third_party/iree" rev-parse HEAD)"
 [[ "$actual_amd" == "$EXPECTED_AMD_AIE" ]] || die "unexpected IREE AMD-AIE commit: $actual_amd"
 [[ "$actual_iree" == "$EXPECTED_IREE" ]] || die "unexpected IREE submodule commit: $actual_iree"
+EXTERNAL_DRIVERS="$(sed -n 's/^IREE_EXTERNAL_HAL_DRIVERS:STRING=//p' "$BUILD_ROOT/CMakeCache.txt" | tail -n 1)"
+[[ ";$EXTERNAL_DRIVERS;" == *";amdxdna;"* ]] || die "configured IREE build does not list amdxdna in IREE_EXTERNAL_HAL_DRIVERS (found: ${EXTERNAL_DRIVERS:-unset})"
 
 RUNTIME_CMAKE="$SOURCE_ROOT/third_party/iree/runtime/src/iree/runtime/CMakeLists.txt"
 [[ -f "$RUNTIME_CMAKE" ]] || die "pinned IREE runtime CMakeLists not found"
