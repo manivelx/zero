@@ -7,10 +7,6 @@ fn main() {
     println!("cargo:rerun-if-env-changed=ZERO_IREE_INCLUDE_DIRS");
     println!("cargo:rerun-if-env-changed=ZERO_IREE_LIB_DIR");
 
-    if env::var_os("CARGO_FEATURE_LINK_RUNTIME").is_some() {
-        // Linking requires the generated declarations below as well.
-    }
-
     if env::var_os("CARGO_FEATURE_NATIVE_IREE").is_none() {
         return;
     }
