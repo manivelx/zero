@@ -92,7 +92,9 @@ impl ConfirmationGate {
 
     pub fn confirm(&mut self, confirmed_intent: Intent) -> DispatchDecision {
         match self.pending.take() {
-            Some(expected) if expected == confirmed_intent => DispatchDecision::Dispatch(AuthorizedIntent { intent: expected }),
+            Some(expected) if expected == confirmed_intent => {
+                DispatchDecision::Dispatch(AuthorizedIntent { intent: expected })
+            }
             Some(_) => DispatchDecision::ConfirmationMismatch,
             None => DispatchDecision::NoPendingConfirmation,
         }
@@ -213,7 +215,9 @@ mod tests {
         );
         assert_eq!(
             gate.confirm(Intent::Restart),
-            DispatchDecision::Dispatch(AuthorizedIntent { intent: Intent::Restart })
+            DispatchDecision::Dispatch(AuthorizedIntent {
+                intent: Intent::Restart,
+            })
         );
     }
 
@@ -232,7 +236,9 @@ mod tests {
     #[test]
     fn skill_executor_receives_only_authorized_typed_intents() {
         let mut router = CommandRouter::default();
-        let mut executor = RecordingExecutor { executed: Vec::new() };
+        let mut executor = RecordingExecutor {
+            executed: Vec::new(),
+        };
         let pending = router.route_class_id(ClassId(7));
         assert_eq!(
             execute_decision(pending, &mut executor).unwrap(),
@@ -257,7 +263,9 @@ mod tests {
         );
         assert_eq!(
             router.confirm(Intent::Shutdown),
-            DispatchDecision::Dispatch(AuthorizedIntent { intent: Intent::Shutdown })
+            DispatchDecision::Dispatch(AuthorizedIntent {
+                intent: Intent::Shutdown,
+            })
         );
     }
 
