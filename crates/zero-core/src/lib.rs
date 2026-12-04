@@ -221,7 +221,6 @@ mod tests {
         );
     }
 
-
     struct RecordingExecutor {
         executed: Vec<Intent>,
     }
