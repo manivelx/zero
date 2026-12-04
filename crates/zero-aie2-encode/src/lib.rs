@@ -159,10 +159,22 @@ mod tests {
 
     #[test]
     fn vlda_128_matches_pinned_vector_load_golden_bytes() {
-        assert_eq!(encode_vlda_128(3, false, 2).unwrap(), [0xd9, 0x0d, 0x80, 0x02]);
-        assert_eq!(encode_vlda_128(7, false, 2).unwrap(), [0xd9, 0x1d, 0x80, 0x02]);
-        assert_eq!(encode_vlda_128(4, true, 5).unwrap(), [0xd9, 0x13, 0x80, 0x05]);
-        assert_eq!(encode_vlda_128(6, true, 5).unwrap(), [0xd9, 0x1b, 0x80, 0x05]);
+        assert_eq!(
+            encode_vlda_128(3, false, 2).unwrap(),
+            [0xd9, 0x0d, 0x80, 0x02]
+        );
+        assert_eq!(
+            encode_vlda_128(7, false, 2).unwrap(),
+            [0xd9, 0x1d, 0x80, 0x02]
+        );
+        assert_eq!(
+            encode_vlda_128(4, true, 5).unwrap(),
+            [0xd9, 0x13, 0x80, 0x05]
+        );
+        assert_eq!(
+            encode_vlda_128(6, true, 5).unwrap(),
+            [0xd9, 0x1b, 0x80, 0x05]
+        );
     }
 
     #[test]
