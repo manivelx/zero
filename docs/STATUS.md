@@ -291,3 +291,15 @@ Pinned-source inspection of `cdo-binary.c::encode_v2_cmd` found a concrete repla
 **Next owner gate:** pull current `development` and rerun `bash scripts/research/compare-phoenix-cdo-fixture.sh`. Check the 42,880-byte target, NOP histogram, and `byte_exact=true`. Do not claim exact replay until the real output matches byte-for-byte.
 
 No device, ioctl, firmware, BO/HWCTX, command submission, DMA execution or inference was performed.
+
+
+## 2026-12-04 — latest owner compiler provenance and AIE2 reference probe
+
+Owner ran the combined validation at `07edcacc8b41ad290c0e5be49e60fc3ec45c5dcf`.
+
+- **Provenance collector:** exit 0; report `phoenix-iree-bootgen-provenance-20261204-141023.log`. Review individual sections before considering final-link provenance fully closed.
+- **AIE2 reference probe:** BLOCKED, not an encoding mismatch. The selected `/usr/bin/llvm-mc` is LLVM 23.1.5 and lists only AArch64 as a registered target. It rejects `aie2` before assembling any instruction. No ADD/VADD/VMAC local object bytes or disassembly were generated.
+- **Next:** inspect the full provenance report's local LLVM/Peano checkout inventory and locate an already-built AIE-enabled `llvm-mc` plus matching `llvm-objdump`. Verify revision, hashes, build IDs and version; do not install or rebuild. If no such tools exist, retain the local-reference gate as blocked and develop the bounded Rust encoder against immutable public LLVM-AIE golden fixtures, clearly labelled as source-verified rather than local-toolchain-verified.
+- **Safety:** no system/lab changes, device access, ioctl, firmware action, BO/HWCTX, command submission or inference.
+
+The existing CDO fixture gate remains closed for the preserved 42,880-byte compile-produced fixture at report `zero-phoenix-cdo-fixture-comparison-20261204-134431.log`; this new probe does not reopen it.
