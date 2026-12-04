@@ -1,6 +1,6 @@
 # ZERO Development Plan
 
-Last structured review: 2026-12-03
+Last structured review: 2026-12-04
 Status: active; hardware inference is not yet proven
 Target branch: `development`
 
@@ -189,6 +189,7 @@ Work:
 - Implement AIE representation emission and the required compiler/assembler path in Rust.
 - Do not invoke C++-implemented Peano/aiecc, Python IRON, Python wrappers or vendor C++ binaries.
 - Record source provenance, toolchain hashes and licences for all Rust dependencies.
+- **2026-12-04 real-artifact progress (host-only):** the owner recovered and inspected the original compiler-produced Phoenix PDIR (45,112 bytes; embedded PDI 43,216 bytes; 39 TXN operations; 12 host-patch triples validated). The ranged TCT analyzer correlated 12/12 per-tile queue-push candidates. A follow-up statically associates each candidate with the latest earlier BLOCKWRITE at its exact tile/BD register address and checks the source-pinned descriptor payload size (shim/memtile 8 words; core 6 words). CI #469 passed 134 workspace tests plus formatting, Rust-only policy, Clippy and shell syntax. The updated inspector still requires an owner rerun against the real PDIR; firmware acceptance, descriptor-field semantics, command submission and inference remain unproven.
 - Keep training/data preparation offline and outside the production runtime; no C++ or Python tool/runtime is permitted in the ZERO pipeline.
 
 Acceptance gate:
