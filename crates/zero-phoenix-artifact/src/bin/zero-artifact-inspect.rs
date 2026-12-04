@@ -162,13 +162,18 @@ fn run() -> Result<(), Box<dyn Error>> {
                                 if candidate.row == 0 {
                                     if let Some(bd) = decode_aie2_shim_bd_words(&raw_words[..descriptor_words]) {
                                         println!(
-                                            "      BD_FIELDS: buffer_length={} buffer_offset={} d0_size={} d0_stride_encoded={} d1_size={} d1_stride_encoded={} d1_stride_granules={:?} implied_d2_size={:?} d2_stride_encoded={} d2_stride_granules={:?} burst_encoding={} burst_bytes={:?} axcache={} valid_bd={} next_bd={} use_next_bd={}",
+                                            "      BD_FIELDS: buffer_length={} buffer_offset={} d0_size={} d0_stride_encoded={} d1_size={} d1_stride_encoded={} d1_stride_granules={:?} implied_d2_size={:?} d2_stride_encoded={} d2_stride_granules={:?} burst_encoding={} burst_bytes={:?} axcache={} valid_bd={} next_bd={} use_next_bd={} packet_enable={} out_of_order_id={} packet_id={} packet_type={} iteration_current={} iteration_size={} iteration_stride_encoded={} lock_release_value={} lock_release_id={} lock_acquire_enable={} lock_acquire_value={} lock_acquire_id={}",
                                             bd.buffer_length, bd.buffer_offset, bd.d0_size,
                                             bd.d0_stride_encoded, bd.d1_size, bd.d1_stride_encoded,
                                             bd.d1_stride_granules(), bd.implied_d2_size(), bd.d2_stride_encoded,
                                             bd.d2_stride_granules(), bd.burst_length_encoding,
                                             bd.burst_length_bytes(),
-                                            bd.axcache, bd.valid_bd, bd.next_bd, bd.use_next_bd
+                                            bd.axcache, bd.valid_bd, bd.next_bd, bd.use_next_bd,
+                                            bd.enable_packet, bd.out_of_order_id, bd.packet_id,
+                                            bd.packet_type, bd.iteration_current, bd.iteration_size,
+                                            bd.iteration_stride_encoded, bd.lock_release_value,
+                                            bd.lock_release_id, bd.lock_acquire_enable,
+                                            bd.lock_acquire_value, bd.lock_acquire_id
                                         );
                                     }
                                 }
