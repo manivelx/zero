@@ -341,10 +341,8 @@ fn real_power_spectrum(frame: &[f64]) -> Vec<f64> {
                 let twiddle_imaginary = angle.sin();
                 let even = start + offset;
                 let odd = even + half;
-                let odd_real = real[odd] * twiddle_real
-                    - imaginary[odd] * twiddle_imaginary;
-                let odd_imaginary = real[odd] * twiddle_imaginary
-                    + imaginary[odd] * twiddle_real;
+                let odd_real = real[odd] * twiddle_real - imaginary[odd] * twiddle_imaginary;
+                let odd_imaginary = real[odd] * twiddle_imaginary + imaginary[odd] * twiddle_real;
                 let even_real = real[even];
                 let even_imaginary = imaginary[even];
                 real[even] = even_real + odd_real;
@@ -359,9 +357,7 @@ fn real_power_spectrum(frame: &[f64]) -> Vec<f64> {
     real.iter()
         .zip(imaginary.iter())
         .take(size / 2 + 1)
-        .map(|(real, imaginary)| {
-            (real * real + imaginary * imaginary) / size as f64
-        })
+        .map(|(real, imaginary)| (real * real + imaginary * imaginary) / size as f64)
         .collect()
 }
 
