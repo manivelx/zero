@@ -505,12 +505,7 @@ pub fn encode_txn_stream(
                 validate_op_header(*op_header, OP_MASKWRITE, record_index, "MASKWRITE")?;
                 28usize
             }
-            TxnOperation::Tct {
-                direction,
-                row_count: _,
-                column_count: _,
-                ..
-            } => {
+            TxnOperation::Tct { direction, .. } => {
                 if *direction > 3 {
                     return Err(TxnError::InvalidRecord {
                         record_index,
