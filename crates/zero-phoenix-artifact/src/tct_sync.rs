@@ -295,13 +295,20 @@ fn inspect_prior_bd_configuration(
     };
     let expected_bytes = descriptor_words * 4;
     let local_offset = base + u32::from(bd_id) * 0x20;
-    let expected_address =
-        (u32::from(column) << TILE_COLUMN_SHIFT)
-            | (u32::from(row) << TILE_ROW_SHIFT)
-            | local_offset;
+    let expected_address = (u32::from(column) << TILE_COLUMN_SHIFT)
+        | (u32::from(row) << TILE_ROW_SHIFT)
+        | local_offset;
 
-    for (operation_index, operation) in operations.iter().enumerate().take(before_operation).rev() {
-        if let TxnOperation::BlockWrite { address, payload, .. } = operation {
+    for (operation_index, operation) in operations
+        .iter()
+        .enumerate()
+        .take(before_operation)
+        .rev()
+    {
+        if let TxnOperation::BlockWrite {
+            address, payload, ..
+        } = operation
+        {
             if *address == expected_address {
                 return if payload.len() == expected_bytes {
                     TctBdConfigurationStatus::Matched {
@@ -395,7 +402,6 @@ mod tests {
             other => panic!("expected analyzed range, got {other:?}"),
         }
     }
-
 
     fn blockwrite(address: u32, payload_bytes: usize) -> TxnOperation<'static> {
         let payload = Box::leak(vec![0u8; payload_bytes].into_boxed_slice());
