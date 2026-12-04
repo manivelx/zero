@@ -197,6 +197,26 @@ mkdir -p "$OUT_DIR" || exit 2
     done < <(find "$LAB" -type f -name '*.bif' -print0 2>/dev/null | sort -z)
   fi
 
+  section "4d. IREE, MLIR-AIE and compiler submodule revision inventory"
+  if [[ -d "$LAB/source" ]]; then
+    echo "--- Source checkout root ---"
+    command_info git -C "$LAB/source" rev-parse --show-toplevel
+    command_info git -C "$LAB/source" rev-parse HEAD
+    command_info git -C "$LAB/source" status --short
+    echo "--- Recursive submodule gitlinks ---"
+    command_info git -C "$LAB/source" submodule status --recursive
+    echo "--- Every nested Git checkout under the lab (read-only) ---"
+    while IFS= read -r -d '' gitdir; do
+      checkout="${gitdir%/.git}"
+      echo "CHECKOUT: $checkout"
+      git -C "$checkout" rev-parse --show-toplevel 2>&1 || true
+      git -C "$checkout" rev-parse HEAD 2>&1 || true
+      git -C "$checkout" status --short 2>&1 || true
+      git -C "$checkout" diff --stat HEAD 2>&1 || true
+      git -C "$checkout" diff HEAD --binary 2>/dev/null | sha256sum
+    done < <(find "$LAB" -type d -name .git -prune -print0 2>/dev/null | sort -z)
+  fi
+
   section "5. Standalone Bootgen executable provenance"
   for exe in "$LAB/bootgen-cli.Lkc94V/bootgen-src/bootgen" "$LAB/bootgen/bootgen" "$LAB/source/third_party/bootgen/bootgen"; do
     if [[ -f "$exe" && -x "$exe" ]]; then
@@ -206,6 +226,17 @@ mkdir -p "$OUT_DIR" || exit 2
       "$exe" -help 2>&1 | head -n 12 || true
     fi
   done
+
+  section "5b. AIE/LLVM compiler tool binary identities"
+  if [[ -d "$LAB" ]]; then
+    while IFS= read -r -d '' tool; do
+      echo "--- TOOL: $tool ---"
+      stat -c 'size=%s bytes mode=%a mtime=%y' "$tool" 2>&1 || true
+      sha256sum "$tool" 2>&1 || true
+      file "$tool" 2>&1 || true
+      readelf -n "$tool" 2>&1 | grep -E 'Build ID|Displaying notes' || true
+    done < <(find "$LAB" -type f \( -name clang -o -name llc -o -name llvm-mc -o -name llvm-objdump -o -name llvm-readobj -o -name llvm-ar -o -name llvm-nm -o -name aie-opt -o -name aie-translate -o -name aiecc \) -perm /111 -print0 2>/dev/null | sort -z)
+  fi
 
   section "6. End of report"
   echo "Finished: $(date --iso-8601=seconds 2>/dev/null || date)"
