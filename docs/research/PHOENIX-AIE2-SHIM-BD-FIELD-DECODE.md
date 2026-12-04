@@ -56,3 +56,8 @@ These are field values, not a byte-count or tensor-shape conclusion. The artifac
 `zero-phoenix-artifact::decode_aie2_shim_bd_words` accepts exactly eight words and returns named fields. It is read-only and has no hardware access. Three regression fixtures are copied from the three descriptor patterns above. The inspector emits `BD_FIELDS` for shim-row candidates only; memtile and core descriptors require their own layouts.
 
 Not established: descriptor acceptance, DMA buffer-object creation/mapping, firmware token delivery, BO/HWCTX setup, command submission, hardware DMA, or inference. These remain separate gates.
+
+
+## CI verification
+
+GitHub Actions ZERO CI #502 passed on commit `e267c540b8b27d6409e0ae9ea54573b85b2e9965`: 143 workspace tests, formatting, Rust-only source/dependency policy, Clippy and diagnostic shell syntax. This is host CI evidence only; the owner must still rerun the inspector against the recovered PDIR to verify the new `BD_FIELDS` output.
