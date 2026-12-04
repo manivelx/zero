@@ -145,7 +145,7 @@ The tile coordinates are encoded in the NPU1 AIE2 address fields (column shift 2
 - Reports missing tiles and earlier queue pushes without the token bit separately.
 - Reports ControlMM2S/TraceS2MM, zero-sized ranges and ranges outside TXN header geometry explicitly.
 
-The inspector now prints each candidate tile, queue WRITE operation and decoded BD id. This is intentionally a **candidate correlation**, not a firmware-level proof: the analyzer does not yet validate that the BD id belongs to the channel's pool, that the preceding BLOCKWRITE configured that exact BD, that the hardware emitted/delivered the token, or that a token may not originate in another instruction run or pre-existing device state. A wait with no earlier push in this run is therefore not automatically an invalid executable.
+The inspector prints each candidate tile, queue WRITE operation and decoded BD id. The 2026-12-04 follow-up also correlates each candidate with the latest earlier BLOCKWRITE at the exact tile/BD register address, using the source-pinned descriptor stride and tile-specific descriptor word count. It reports the BLOCKWRITE operation index, payload length and descriptor word count, or a missing/incorrect-size status. This remains a static record association: it does not decode every descriptor field, prove that the BD id belongs to the channel's pool, prove firmware acceptance or token delivery, or exclude tokens from another instruction run or pre-existing device state. A wait with no earlier push in this run is therefore not automatically an invalid executable.
 
 ### Recovered compiler-produced Phoenix PDIR evidence (2026-12-04)
 
@@ -165,13 +165,28 @@ The 12 earlier queue writes form four pushes for each awaited channel/direction,
 
 The restored artifact was inspected read-only. No BOs, HWCTX objects, firmware commands, or NPU execution were performed.
 
+### TCT queue-push to BLOCKWRITE descriptor association (2026-12-04)
+
+The analyzer now associates each queue-push candidate with the latest earlier BLOCKWRITE whose resolved address equals the candidate tile's descriptor register block:
+
+- Shim row 0: base `0x1D000`, 8 words (32-byte payload).
+- Memtile row(s): base `0xA0000`, 8 words (32-byte payload).
+- Core row(s): base `0x1D000`, 6 words (24-byte payload).
+- All three layouts use a `0x20`-byte BD address stride.
+
+The tile address fields are combined with the tile-kind base and decoded BD id. The search is restricted to operations before the queue WRITE and selects the latest matching BLOCKWRITE, because a descriptor may be reprogrammed. A wrong-sized matching record is reported separately from no matching earlier record. This behavior is source-pinned to MLIR-AIE `04e049f3e6e60fb77b9fe3a759e9315bab105610`, specifically `AIE2TargetModel::getDmaBdAddress`, `makeAIE2ShimBdLayout`, `makeAIE2MemTileBdLayout`, `makeAIE2CoreTileBdLayout` and the shared `DmaBdLayout::numWords` definitions.
+
+The implementation adds synthetic regressions for exact shim address association, wrong tile/BD rejection, wrong payload size, memtile/core descriptor sizes, and ignoring BLOCKWRITEs that occur after the queue push. The PDIR owner report establishes that its 12 BLOCKWRITE records are 48-byte TXN records (8-byte TXN header plus 32-byte descriptor payload) and that the queue writes use BD IDs 2, 0 and 1. The new code still requires CI verification and a rerun against the owner's preserved PDIR before claiming all 12 real-artifact descriptor associations pass.
+
+This association does **not** interpret the descriptor payload words, validate per-channel BD pool membership, infer channel ownership from the descriptor, or prove that the device applied the descriptor. Those are separate follow-up checks. No hardware operation is involved.
+
 ## Current ZERO coverage and remaining gaps
 
 - Structural decoding and bounded record sizes: implemented for the five supported operations.
 - PDIR patch-table / TXN DDR_PATCH-to-BLOCKWRITE association: cross-validated when the compiler host patch table is present.
 - TXN header and exact stream consumption: implemented.
 - DDR_PATCH action/padding field offset: corrected and regression-tested.
-- TCT field layout and DMA direction values: source-backed and decoded; candidate correlation to earlier S2MM/MM2S queue pushes is implemented for rectangular tile ranges. Firmware token delivery, tile-specific channel limits, BD-id pool membership, exact BD-configuration association and cross-run synchronization remain open.
+- TCT field layout and DMA direction values: source-backed and decoded; candidate correlation to earlier S2MM/MM2S queue pushes is implemented for rectangular tile ranges. Firmware token delivery, tile-specific channel limits, channel-specific BD-pool membership and cross-run synchronization remain open; exact prior BLOCKWRITE address/size association is implemented but awaits CI and owner-artifact rerun.
 - BLOCKWRITE address resolution and Phoenix NPU1 address-field layout: source-backed; unconditional coordinate/address equality remains intentionally unenforced because the TXN record loses the producer's address-resolution branch.
 - DDR_PATCH firmware effects and Phoenix PDI/ERT_START_CU argument-aperture translation: remain open; NPU4 cmd-chain host-patching is explicitly out of scope.
 - Full opcode coverage, firmware acceptance, PDI/TXN compatibility and byte-for-byte CDO replay: not established.
