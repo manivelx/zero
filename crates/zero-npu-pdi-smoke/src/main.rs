@@ -10,6 +10,7 @@
 
 use std::error::Error;
 use std::fs;
+use std::fs::OpenOptions;
 use std::io;
 use std::mem::{size_of, MaybeUninit};
 use std::os::fd::{AsRawFd, RawFd};
@@ -17,16 +18,13 @@ use std::os::raw::{c_int, c_ulong, c_void};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::ptr;
-use std::fs::OpenOptions;
 
 use zero_amdxdna_abi::uapi::{
-    AieMetadata, ConfigHwctx, CreateBo, CreateHwctx, CuConfigEntry, CuConfigHeader,
-    DestroyHwctx, GetBoInfo, GetInfo, QosInfo, SyncBo, AMDXDNA_BO_DEV,
-    AMDXDNA_BO_DEV_HEAP, AMDXDNA_INVALID_ADDR, DRM_AMDXDNA_HWCTX_CONFIG_CU,
-    DRM_AMDXDNA_QUERY_AIE_METADATA, DRM_IOCTL_AMDXDNA_CONFIG_HWCTX,
-    DRM_IOCTL_AMDXDNA_CREATE_BO, DRM_IOCTL_AMDXDNA_CREATE_HWCTX,
-    DRM_IOCTL_AMDXDNA_DESTROY_HWCTX, DRM_IOCTL_AMDXDNA_GET_BO_INFO,
-    DRM_IOCTL_AMDXDNA_GET_INFO, DRM_IOCTL_AMDXDNA_SYNC_BO,
+    AieMetadata, ConfigHwctx, CreateBo, CreateHwctx, CuConfigEntry, CuConfigHeader, DestroyHwctx,
+    GetBoInfo, GetInfo, QosInfo, SyncBo, AMDXDNA_BO_DEV, AMDXDNA_BO_DEV_HEAP, AMDXDNA_INVALID_ADDR,
+    DRM_AMDXDNA_HWCTX_CONFIG_CU, DRM_AMDXDNA_QUERY_AIE_METADATA, DRM_IOCTL_AMDXDNA_CONFIG_HWCTX,
+    DRM_IOCTL_AMDXDNA_CREATE_BO, DRM_IOCTL_AMDXDNA_CREATE_HWCTX, DRM_IOCTL_AMDXDNA_DESTROY_HWCTX,
+    DRM_IOCTL_AMDXDNA_GET_BO_INFO, DRM_IOCTL_AMDXDNA_GET_INFO, DRM_IOCTL_AMDXDNA_SYNC_BO,
 };
 
 #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
@@ -39,7 +37,8 @@ const EXPECTED_VENDOR: u16 = 0x1022;
 const EXPECTED_DEVICE: u16 = 0x1502;
 const EXPECTED_DRIVER: &str = "amdxdna";
 const EXPECTED_PDI_BYTES: usize = 43_216;
-const EXPECTED_PDI_SHA256: &str = "22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0";
+const EXPECTED_PDI_SHA256: &str =
+    "22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0";
 const HEAP_SIZE: usize = 64 * 1024 * 1024;
 const HEAP_ALIGNMENT: usize = 64 * 1024 * 1024;
 const DEFAULT_MAX_OPC: u32 = 2048;
@@ -144,7 +143,11 @@ fn run() -> Result<(), Box<dyn Error>> {
     let heap_handle = create_bo(fd, HEAP_SIZE as u64, AMDXDNA_BO_DEV_HEAP)?;
     let heap_info = get_bo_info(fd, heap_handle)?;
     if heap_info.map_offset == AMDXDNA_INVALID_ADDR {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "DEV_HEAP returned an invalid mmap offset").into());
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "DEV_HEAP returned an invalid mmap offset",
+        )
+        .into());
     }
     let heap_mapping = HeapMapping::new(fd, heap_info.map_offset, HEAP_SIZE)?;
     println!("DEV_HEAP: 64 MiB mapped at 64 MiB alignment");
@@ -163,9 +166,18 @@ fn run() -> Result<(), Box<dyn Error>> {
         handle: INVALID_HANDLE,
         syncobj_handle: INVALID_HANDLE,
     };
-    ioctl_call(fd, DRM_IOCTL_AMDXDNA_CREATE_HWCTX, &mut create_context, "CREATE_HWCTX")?;
+    ioctl_call(
+        fd,
+        DRM_IOCTL_AMDXDNA_CREATE_HWCTX,
+        &mut create_context,
+        "CREATE_HWCTX",
+    )?;
     if create_context.handle == INVALID_HANDLE {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "CREATE_HWCTX returned an invalid context handle").into());
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "CREATE_HWCTX returned an invalid context handle",
+        )
+        .into());
     }
     let mut context = HardwareContext {
         fd,
@@ -176,21 +188,25 @@ fn run() -> Result<(), Box<dyn Error>> {
     let pdi_handle = create_bo(fd, pdi.len() as u64, AMDXDNA_BO_DEV)?;
     let pdi_info = get_bo_info(fd, pdi_handle)?;
     if pdi_info.vaddr == 0 || pdi_info.vaddr == AMDXDNA_INVALID_ADDR {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "PDI DEV BO did not return a usable host mapping").into());
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "PDI DEV BO did not return a usable host mapping",
+        )
+        .into());
     }
     if pdi_info.xdna_addr == AMDXDNA_INVALID_ADDR || pdi_info.xdna_addr % (1 << 15) != 0 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "PDI DEV BO returned an invalid or unaligned XDNA address").into());
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "PDI DEV BO returned an invalid or unaligned XDNA address",
+        )
+        .into());
     }
 
     // SAFETY: GET_BO_INFO returned the mapped host address for this DEV BO.
     // The PDI allocation is at least pdi.len() bytes and remains live until
     // the file descriptor is closed after context teardown.
     unsafe {
-        ptr::copy_nonoverlapping(
-            pdi.as_ptr(),
-            pdi_info.vaddr as usize as *mut u8,
-            pdi.len(),
-        );
+        ptr::copy_nonoverlapping(pdi.as_ptr(), pdi_info.vaddr as usize as *mut u8, pdi.len());
     }
 
     let mut sync = SyncBo {
@@ -219,7 +235,12 @@ fn run() -> Result<(), Box<dyn Error>> {
         param_val_size: size_of::<CuConfigParam>() as u32,
         pad: 0,
     };
-    ioctl_call(fd, DRM_IOCTL_AMDXDNA_CONFIG_HWCTX, &mut config, "CONFIG_HWCTX(CU)")?;
+    ioctl_call(
+        fd,
+        DRM_IOCTL_AMDXDNA_CONFIG_HWCTX,
+        &mut config,
+        "CONFIG_HWCTX(CU)",
+    )?;
     println!("CONFIG_HWCTX(CU): one PDI configured, function index 0");
 
     context.destroy()?;
@@ -241,7 +262,10 @@ fn validate_pdi_fixture(pdi: &[u8]) -> io::Result<()> {
     if pdi.len() != EXPECTED_PDI_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("PDI size mismatch: expected {EXPECTED_PDI_BYTES}, got {}", pdi.len()),
+            format!(
+                "PDI size mismatch: expected {EXPECTED_PDI_BYTES}, got {}",
+                pdi.len()
+            ),
         ));
     }
     let actual_hash = sha256_hex(pdi);
@@ -356,7 +380,10 @@ fn verify_host_identity() -> io::Result<()> {
     if kernel.trim() != EXPECTED_KERNEL {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("kernel mismatch: expected {EXPECTED_KERNEL}, found {}", kernel.trim()),
+            format!(
+                "kernel mismatch: expected {EXPECTED_KERNEL}, found {}",
+                kernel.trim()
+            ),
         ));
     }
 
@@ -364,7 +391,10 @@ fn verify_host_identity() -> io::Result<()> {
     let vendor = parse_hex_id(&fs::read_to_string(device_path.join("vendor"))?)?;
     let device = parse_hex_id(&fs::read_to_string(device_path.join("device"))?)?;
     let driver_path = fs::canonicalize(device_path.join("driver"))?;
-    let driver = driver_path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    let driver = driver_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
 
     if vendor != EXPECTED_VENDOR || device != EXPECTED_DEVICE || driver != EXPECTED_DRIVER {
         return Err(io::Error::new(
@@ -408,7 +438,12 @@ fn query_metadata(fd: RawFd) -> io::Result<AieMetadata> {
         buffer_size: size_of::<AieMetadata>() as u32,
         buffer: (&mut metadata as *mut AieMetadata) as usize as u64,
     };
-    ioctl_call(fd, DRM_IOCTL_AMDXDNA_GET_INFO, &mut request, "GET_INFO(AIE_METADATA)")?;
+    ioctl_call(
+        fd,
+        DRM_IOCTL_AMDXDNA_GET_INFO,
+        &mut request,
+        "GET_INFO(AIE_METADATA)",
+    )?;
     Ok(metadata)
 }
 
@@ -438,7 +473,10 @@ fn create_bo(fd: RawFd, size: u64, bo_type: u32) -> io::Result<u32> {
     };
     ioctl_call(fd, DRM_IOCTL_AMDXDNA_CREATE_BO, &mut request, "CREATE_BO")?;
     if request.handle == INVALID_HANDLE {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "CREATE_BO returned an invalid handle"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "CREATE_BO returned an invalid handle",
+        ));
     }
     Ok(request.handle)
 }
@@ -453,7 +491,12 @@ fn get_bo_info(fd: RawFd, handle: u32) -> io::Result<GetBoInfo> {
         vaddr: 0,
         xdna_addr: 0,
     };
-    ioctl_call(fd, DRM_IOCTL_AMDXDNA_GET_BO_INFO, &mut request, "GET_BO_INFO")?;
+    ioctl_call(
+        fd,
+        DRM_IOCTL_AMDXDNA_GET_BO_INFO,
+        &mut request,
+        "GET_BO_INFO",
+    )?;
     Ok(request)
 }
 
@@ -461,13 +504,7 @@ fn ioctl_call<T>(fd: RawFd, request: u64, argument: &mut T, operation: &str) -> 
     // SAFETY: each call site supplies the exact repr(C) UAPI structure and
     // request number pinned to Linux v6.18.66 x86_64. The pointer remains live
     // for the duration of the synchronous ioctl call.
-    let result = unsafe {
-        ioctl(
-            fd,
-            request as c_ulong,
-            argument as *mut T,
-        )
-    };
+    let result = unsafe { ioctl(fd, request as c_ulong, argument as *mut T) };
     if result < 0 {
         Err(io::Error::new(
             io::Error::last_os_error().kind(),
@@ -488,14 +525,26 @@ struct HeapMapping {
 impl HeapMapping {
     fn new(fd: RawFd, map_offset: u64, size: usize) -> io::Result<Self> {
         if size != HEAP_SIZE || size % HEAP_ALIGNMENT != 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "unexpected heap size/alignment"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "unexpected heap size/alignment",
+            ));
         }
-        let offset = i64::try_from(map_offset)
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "heap mmap offset exceeds off_t"))?;
+        let offset = i64::try_from(map_offset).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "heap mmap offset exceeds off_t",
+            )
+        })?;
         let parent_size = size
             .checked_mul(2)
             .and_then(|value| value.checked_sub(1))
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "heap reservation size overflow"))?;
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "heap reservation size overflow",
+                )
+            })?;
 
         // SAFETY: anonymous private reservation; no existing mapping is replaced.
         let parent = unsafe {
@@ -518,7 +567,10 @@ impl HeapMapping {
             None => {
                 // SAFETY: parent is a successful mapping of parent_size bytes.
                 unsafe { munmap(parent, parent_size) };
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, "heap address alignment overflow"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "heap address alignment overflow",
+                ));
             }
         };
 
@@ -546,7 +598,10 @@ impl HeapMapping {
                 munmap(mapped, size);
                 munmap(parent, parent_size);
             }
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "DEV_HEAP mapping is not 64 MiB aligned"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "DEV_HEAP mapping is not 64 MiB aligned",
+            ));
         }
 
         Ok(Self {
