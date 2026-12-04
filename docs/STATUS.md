@@ -1,6 +1,6 @@
 # ZERO — Current Project Status
 
-**Updated:** 2026-12-03  
+**Updated:** 2026-12-04  
 **Repository:** `manivelx/zero`  
 **Active branch:** `development`  
 **Product policy:** shared cross-platform Rust core; CachyOS/Linux adapter only for now; AMD Phoenix XDNA1 only; final neural classification remains on the NPU with no CPU/GPU fallback.
@@ -217,3 +217,12 @@ The owner validated the complete source-pinned shim BD decoder and inferred d2 e
 The inferred d2 extents are 1 for S2MM channel 0, 2 for MM2S channel 0 and 1 for MM2S channel 1; only MM2S channel 0 has a d2 stride of 16 address-generation granules. This remains a lowering-derived inference, not an explicit BD field. Formatting, locked workspace tests, all-features Clippy, Rust-only policy and diagnostic shell syntax passed. The recovered PDIR SHA-256 and the existing untracked local lab script SHA-256 were unchanged.
 
 Owner report: `zero-aie2-shim-bd-fields-validation-20261204-120311.txt`. This closes static owner-side descriptor-field validation only. No BO/HWCTX, firmware command, command submission, DMA execution or NPU inference occurred; firmware acceptance and execution safety remain unproven.
+
+
+## 2026-12-04 — strict Rust CDO v2 parser foundation
+
+Added `zero-phoenix-artifact::parse_cdo_v2`, a dependency-free, host-only parser for the fixture's observed WRITE, MASK_WRITE, DMA_WRITE and NOP command subset. It validates the CDO v2.0 header, length/checksum, command bounds and write-family arities; retains source offsets/opcodes/raw arguments; and normalises 32-/64-bit write variants for later semantic comparison. Unknown opcodes fail closed.
+
+**Status: IMPLEMENTED; CI VALIDATION PENDING.** The parser is not a general CDO implementation and does not yet replay Bootgen's per-input auto-alignment or classify generated NOPs. The owner-supplied collector report from 2026-12-04 is still required to verify the exact fixture hashes, BIF order and output identity before running the parser against the real artifacts. No PDI/CDO binary was added to the repository and no hardware operation was performed.
+
+Latest parser/docs commit: `468f15424ccea97aa28f9ad517f5cc4783f5bdfe`.
