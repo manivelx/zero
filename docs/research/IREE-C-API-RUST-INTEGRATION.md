@@ -8,7 +8,7 @@
 
 ## Hardware evidence
 
-The owner has now executed a BF16 256×256×256 matmul through IREE's explicit `amdxdna` HAL on the actual Phoenix NPU. The e2e runner returned `RESULT=PASS`, `NPU_EXECUTION=SUCCESS`, exit 0. The invocation used `--max_elements_to_check=0`, so the run proves dispatch/completion but not numerical output validation. It is not a ZERO model inference test.
+The owner has executed a BF16 256×256×256 matmul through IREE's explicit `amdxdna` HAL on the actual Phoenix NPU. The e2e runner returned `RESULT=PASS`, `NPU_EXECUTION=SUCCESS`, exit 0. At the pinned IREE source revision, `tools/testing/e2e/test_utils.c` documents that `--max_elements_to_check=0` checks all tensor elements. The owner's run therefore performed full element-by-element comparison against the generated reference and passed. It is not a ZERO model inference test.
 
 ## Confirmed C API surface at the pinned IREE revision
 
@@ -100,4 +100,4 @@ The session and call are documented as thread-compatible, not freely concurrent.
 
 ## Explicit non-claims
 
-No native Rust FFI adapter has been implemented or built. No trained ZERO command model has been compiled or executed. The successful owner-side hardware run is a matmul smoke with element checking disabled, not voice-model inference. This document records the verified C API surface and implementation plan; it is not runtime integration acceptance.
+No native Rust FFI adapter has been implemented or built. No trained ZERO command model has been compiled or executed. The successful owner-side hardware run is a numerically validated matmul smoke, not voice-model inference. This document records the verified C API surface and implementation plan; it is not runtime integration acceptance.

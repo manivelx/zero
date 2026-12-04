@@ -27,7 +27,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Add initial Rust runtime/model contract and typed intent boundary.
 
 ### Important limits
-The successful matmul run used `--max_elements_to_check=0`, so output elements were not compared against a reference. It proves NPU dispatch/completion only. It does not prove the native Rust C-API adapter, trained model, voice pipeline, or assistant is complete.
+The pinned IREE test utility explicitly defines `--max_elements_to_check=0` as checking all elements. The owner's run therefore validated every output element against the generated reference. This proves numerical correctness for the matmul workload, but does not prove the native Rust C-API adapter, trained model, voice pipeline, or assistant is complete.
 
 ### Remaining work
 1. Pin IREE/Peano and verify exact installed headers, runtime libraries, `amdxdna` HAL registration and device URI contract.

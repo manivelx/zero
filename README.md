@@ -29,7 +29,7 @@ The previous fully Rust-only compiler/runtime research is preserved on branch `r
 
 The owner successfully executed a deterministic BF16 256×256×256 matrix multiplication through IREE's explicit `amdxdna` HAL on the actual Phoenix NPU (`1022:1502`, BDF `0000:14:00.1`, driver `amdxdna`). The e2e runner returned `RESULT=PASS`, `NPU_EXECUTION=SUCCESS`, exit code 0, targeting `npu1_4col` with a 4×4 grid.
 
-**Qualification:** the successful run used `--max_elements_to_check=0`; it proves real NPU dispatch/completion, but not numerical output validation. It is not yet a ZERO model inference or end-to-end voice assistant test. The repository smoke script has since been strengthened to check up to all 65,536 output elements on the next owner-side run.
+**Numerical validation:** at the pinned IREE revision, `iree_test_utils_max_elements_to_check()` explicitly documents that a value of `0` checks all elements. Therefore the owner's `--max_elements_to_check=0` run performed full element-by-element comparison against the generated reference and passed. This proves the matmul workload's NPU execution and numerical correctness. It is not yet a ZERO command-model inference or end-to-end voice assistant test.
 
 Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.18.66-*-cachyos-lts.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compile and run a deterministic IREE AMD-AIE matmul test on Phoenix.
 # This performs real NPU work and checks every output element against the
-# generated reference (65,536 maximum elements). No CPU HAL fallback is used.
+# generated reference (0 means check all elements). No CPU HAL fallback is used.
 set -Eeuo pipefail
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -126,7 +126,7 @@ RUN_START_MS="$(date +%s%3N)"
   --module="$MATMUL_VMFB" \
   --module="$CALLS_VMFB" \
   --device=amdxdna \
-  --max_elements_to_check=65536 \
+  --max_elements_to_check=0 \
   --amdxdna_n_core_rows=4 \
   --amdxdna_n_core_cols=4
 RUN_MS=$(( $(date +%s%3N) - RUN_START_MS ))
@@ -135,7 +135,7 @@ echo "===== Artifact hashes ====="
 find "$OUT_DIR" -maxdepth 1 -type f -print0 | sort -z | xargs -0 -r sha256sum
 echo "COMPILE_MS=$COMPILE_MS"
 echo "EXECUTION_AND_REFERENCE_MS=$RUN_MS"
-echo "MAX_ELEMENTS_CHECKED=65536"
+echo "MAX_ELEMENTS_CHECKED=ALL"
 echo "NPU_TARGET=npu1_4col"
 echo "NPU_HAL=amdxdna"
 echo "RESULT=PASS"
