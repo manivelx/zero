@@ -191,8 +191,8 @@ mod tests {
         ModelContract {
             target: PHOENIX_TARGET.into(),
             entry_point: "zero_command_classifier".into(),
-            input_feature_count: 40 * 96,
-            class_count: 12,
+            input_feature_count: 1,
+            class_count: 9,
             output: ModelOutput::NpuSelectedClassId,
             learned_ops_on_npu: true,
             confidence_and_rejection_on_npu: true,
