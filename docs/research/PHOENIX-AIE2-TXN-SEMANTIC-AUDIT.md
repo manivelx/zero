@@ -19,6 +19,12 @@ The compiler's `TxnDeviceInfo` declares TXN major 0, minor 1 and device generati
 
 The pinned encoder defines standard opcodes 0–15 and custom opcodes beginning at 128. ZERO currently accepts only WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH. Other opcodes remain rejected; this is an intentionally bounded parser subset, not a complete TXN implementation.
 
+## ZERO bounded encoder boundary (2026-12-04)
+
+ZERO now encodes the same five source-backed record types that its parser accepts: WRITE32, BLOCKWRITE, MASKWRITE32, TCT and DDR_PATCH. The writer recomputes header operation count and total byte size, preserves raw standard operation headers, packs the decoded TCT fields, retains opaque BLOCKWRITE payloads, and emits reserved DDR_PATCH words as zero. Its synthetic all-five-record round-trip test is byte-exact.
+
+This does not make the writer a complete XAie TXN compiler: address resolution, descriptor generation, all other standard/custom opcodes, and compiler-side transaction semantics remain outside its scope. See `docs/research/RUST-ONLY-PHOENIX-ARTIFACT-PIPELINE.md` for the implementation and CI evidence.
+
 ## Record layouts confirmed by producer and consumer
 
 ### WRITE32
