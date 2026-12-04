@@ -609,3 +609,16 @@ The same pinned source decodes WRITE64/MASK_WRITE64 into the same internal comma
 The updated read-only collector now gathers exact archive/object hashes, compact final-link references, lock-file metadata and live holders, CDO/PDI hashes/file metadata, and BIF contents. Current script blob: `cde400b793db01e4652fd411eda87e66f09fcedd` (commit `ff9c12520b98ad442967e9c0ae2ea9e739a49488`); default report directory is `~/Downloads/zero-diagnostics/`. The owner must pull current `development` and run `bash scripts/research/phoenix-iree-bootgen-provenance.sh`, then upload the complete report. Preserve all lock files and source artifacts; no cleanup or regeneration is authorized.
 
 After reviewing the report, build the Rust-only read-only CDO record comparator/replay harness against the actual four ordered inputs and extracted output. The comparator must preserve nested command boundaries and raw argument words, distinguish original NOPs from generated alignment NOPs, verify the pinned source's alignment predicates, compare WRITE64/MASK_WRITE64 address/value semantics and BIF order, and fail closed on unsupported command types. Do not infer semantics from command counts alone. No device access or hardware command submission.
+
+
+## 2026-12-04 — actual CDO semantic match; bounded Bootgen replay implemented
+
+The owner executed the real fixture parser/comparator against the compile-produced BIF's four inputs in exact order and the extracted 42,880-byte merged partition. The four inputs contain 1,024 semantic commands; the output contains 1,024; the Rust comparator reports `equivalent=true`. DMA payload words total 6,848 on each side. The comparison deliberately excludes NOP records, so this is semantic-stream evidence, not proof of alignment or byte-exact output.
+
+The remaining NOP delta is 35 records / 67 words (188 input NOPs versus 223 output NOPs). Added a bounded Rust replay of the pinned Bootgen v2024.1 CDO v2 auto-align path. It models each BIF input from its own five-word header position, strips the per-input header, concatenates bodies in BIF order, compacts wide writes, preserves original NOP records, handles DMA_WRITE alignment and the source-confirmed NPI-window scalarization, and reports each generated NOP with its source command offset and alignment positions.
+
+CI #586 / run 47294504399 passed at `ced0f0fd0da31a4cd7bef0f75965b8c16e42f521`: formatting, locked workspace tests, all-target/all-feature Clippy, Rust-only policy and diagnostic shell syntax. Synthetic tests cover padding, NPI head/tail handling, per-input position reset and replay idempotence.
+
+**Next exact owner gate:** pull current `development` and rerun `bash scripts/research/compare-phoenix-cdo-fixture.sh`. The inspector now performs the replay and prints every generated padding event, then compares the complete replay bytes with the extracted merged partition. Require `byte_exact=true` before claiming exact Bootgen reproduction or closing NOP attribution.
+
+No NPU device, ioctl, firmware, BO/HWCTX, command submission, DMA execution or inference is part of this stage.
