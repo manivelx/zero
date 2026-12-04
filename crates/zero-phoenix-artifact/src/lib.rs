@@ -12,7 +12,7 @@ mod bd_descriptor;
 mod cdo_v2;
 mod tct_sync;
 pub use bd_descriptor::{decode_aie2_shim_bd_words, Aie2ShimBd};
-pub use cdo_v2::{parse_cdo_v2, CdoCommand, CdoCommandKind, CdoParseError, CdoV2};
+pub use cdo_v2::{\n    compare_cdo_semantics, parse_cdo_v2, CdoCommand, CdoCommandKind,\n    CdoParseError, CdoSemanticComparison, CdoSemanticDifference, CdoV2,\n};
 pub use tct_sync::{
     analyze_npu1_tct_sync, TctBdConfigurationStatus, TctBdPoolStatus, TctMissingTile,
     TctQueueCandidate, TctSyncReport, TctSyncStatus,
