@@ -29,13 +29,32 @@ struct QueuePush {
     bd_id: u8,
 }
 
-/// One earlier queue push that requested a completion token.
+/// Static association between a queue-push BD id and its latest earlier
+/// BLOCKWRITE record at the source-pinned NPU1 descriptor address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TctBdConfigurationStatus {
+    Matched {
+        blockwrite_operation: usize,
+        payload_bytes: usize,
+        descriptor_words: usize,
+    },
+    MissingPriorBlockWrite,
+    InvalidPayloadSize {
+        blockwrite_operation: usize,
+        payload_bytes: usize,
+        expected_bytes: usize,
+    },
+}
+
+/// One earlier queue push and its conservative descriptor-configuration
+/// correlation. A match identifies a TXN record only; it is not hardware proof.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TctQueueCandidate {
     pub column: u8,
     pub row: u8,
     pub queue_write_operation: usize,
     pub bd_id: u8,
+    pub bd_configuration: TctBdConfigurationStatus,
 }
 
 /// A tile in a TCT rectangle for which no earlier token-requesting push was
@@ -152,6 +171,14 @@ pub fn analyze_npu1_tct_sync<'a>(
                                         row: tile_row,
                                         queue_write_operation: push.operation_index,
                                         bd_id: push.bd_id,
+                                        bd_configuration: inspect_prior_bd_configuration(
+                                            operations,
+                                            push.operation_index,
+                                            tile_column,
+                                            tile_row,
+                                            push.bd_id,
+                                            header,
+                                        ),
                                     });
                                 } else if let Some(push) =
                                     non_token_pushes.get(&key).and_then(|pushes| pushes.back())
@@ -161,6 +188,14 @@ pub fn analyze_npu1_tct_sync<'a>(
                                         row: tile_row,
                                         queue_write_operation: push.operation_index,
                                         bd_id: push.bd_id,
+                                        bd_configuration: inspect_prior_bd_configuration(
+                                            operations,
+                                            push.operation_index,
+                                            tile_column,
+                                            tile_row,
+                                            push.bd_id,
+                                            header,
+                                        ),
                                     });
                                 } else {
                                     missing_tiles.push(TctMissingTile {
@@ -238,6 +273,56 @@ fn decode_npu1_dma_queue_address(address: u32, header: &TxnHeader) -> Option<Que
     None
 }
 
+/// Find the latest earlier BLOCKWRITE that targets the queue push's
+/// exact tile/BD register block. The descriptor register layout is pinned to
+/// MLIR-AIE 04e049f3; shim/memtile descriptors contain 8 words and core
+/// descriptors contain 6 words. This is record correlation, not validation
+/// of descriptor field semantics or hardware state.
+fn inspect_prior_bd_configuration(
+    operations: &[TxnOperation<'_>],
+    before_operation: usize,
+    column: u8,
+    row: u8,
+    bd_id: u8,
+    header: &TxnHeader,
+) -> TctBdConfigurationStatus {
+    let (base, descriptor_words) = if row == 0 {
+        (0x1D000u32, 8usize)
+    } else if row <= header.memory_tile_rows {
+        (0xA0000u32, 8usize)
+    } else {
+        (0x1D000u32, 6usize)
+    };
+    let expected_bytes = descriptor_words * 4;
+    let local_offset = base + u32::from(bd_id) * 0x20;
+    let expected_address =
+        (u32::from(column) << TILE_COLUMN_SHIFT)
+            | (u32::from(row) << TILE_ROW_SHIFT)
+            | local_offset;
+
+    for (operation_index, operation) in operations.iter().enumerate().take(before_operation).rev() {
+        if let TxnOperation::BlockWrite { address, payload, .. } = operation {
+            if *address == expected_address {
+                return if payload.len() == expected_bytes {
+                    TctBdConfigurationStatus::Matched {
+                        blockwrite_operation: operation_index,
+                        payload_bytes: payload.len(),
+                        descriptor_words,
+                    }
+                } else {
+                    TctBdConfigurationStatus::InvalidPayloadSize {
+                        blockwrite_operation: operation_index,
+                        payload_bytes: payload.len(),
+                        expected_bytes,
+                    }
+                };
+            }
+        }
+    }
+
+    TctBdConfigurationStatus::MissingPriorBlockWrite
+}
+
 /// The pinned AIE2 encoder derives the command's BD-id mask from
 /// ceil(log2(getNumBDs(tile_type))): 4 bits for shim/core (16 BDs), 6 bits
 /// for memtiles (48 BDs). This is the global tile BD-id field, not a check
@@ -309,6 +394,113 @@ mod tests {
             } => (candidates, missing_tiles, pushes_without_token),
             other => panic!("expected analyzed range, got {other:?}"),
         }
+    }
+
+
+    fn blockwrite(address: u32, payload_bytes: usize) -> TxnOperation<'static> {
+        let payload = Box::leak(vec![0u8; payload_bytes].into_boxed_slice());
+        TxnOperation::BlockWrite {
+            record_offset: 0,
+            payload_offset: 16,
+            op_header: 1,
+            tile_coordinates: 0,
+            address,
+            payload,
+        }
+    }
+
+    #[test]
+    fn correlates_queue_push_with_exact_prior_shim_bd_blockwrite() {
+        let operations = vec![
+            blockwrite(0x0201_D040, 32),
+            push(0x0201_D204, ISSUE_TOKEN_BIT | 2),
+            wait(1, 0, 0, 0, 1, 1),
+        ];
+        let reports = analyze_npu1_tct_sync(&header(), &operations);
+        let candidate = &analyzed(&reports[0]).0[0];
+        assert_eq!(
+            candidate.bd_configuration,
+            TctBdConfigurationStatus::Matched {
+                blockwrite_operation: 0,
+                payload_bytes: 32,
+                descriptor_words: 8,
+            }
+        );
+    }
+
+    #[test]
+    fn does_not_correlate_a_different_bd_or_tile_blockwrite() {
+        let operations = vec![
+            blockwrite(0x0001_D020, 32),
+            push(0x0201_D204, ISSUE_TOKEN_BIT | 2),
+            wait(1, 0, 0, 0, 1, 1),
+        ];
+        let reports = analyze_npu1_tct_sync(&header(), &operations);
+        assert_eq!(
+            analyzed(&reports[0]).0[0].bd_configuration,
+            TctBdConfigurationStatus::MissingPriorBlockWrite
+        );
+    }
+
+    #[test]
+    fn reports_wrong_descriptor_payload_size() {
+        let operations = vec![
+            blockwrite(0x0001_D000, 24),
+            push(0x0001_D214, ISSUE_TOKEN_BIT),
+            wait(0, 0, 1, 0, 1, 1),
+        ];
+        let reports = analyze_npu1_tct_sync(&header(), &operations);
+        assert_eq!(
+            analyzed(&reports[0]).0[0].bd_configuration,
+            TctBdConfigurationStatus::InvalidPayloadSize {
+                blockwrite_operation: 0,
+                payload_bytes: 24,
+                expected_bytes: 32,
+            }
+        );
+    }
+
+    #[test]
+    fn correlates_memtile_and_core_descriptor_sizes() {
+        let operations = vec![
+            blockwrite(0x001A_0020, 32),
+            push(0x001A_0604, ISSUE_TOKEN_BIT | 1),
+            wait(0, 1, 0, 0, 1, 1),
+            blockwrite(0x0021_D0E0, 24),
+            push(0x0021_DE04, ISSUE_TOKEN_BIT | 7),
+            wait(0, 2, 0, 0, 1, 1),
+        ];
+        let reports = analyze_npu1_tct_sync(&header(), &operations);
+        assert_eq!(
+            analyzed(&reports[0]).0[0].bd_configuration,
+            TctBdConfigurationStatus::Matched {
+                blockwrite_operation: 0,
+                payload_bytes: 32,
+                descriptor_words: 8,
+            }
+        );
+        assert_eq!(
+            analyzed(&reports[1]).0[0].bd_configuration,
+            TctBdConfigurationStatus::Matched {
+                blockwrite_operation: 3,
+                payload_bytes: 24,
+                descriptor_words: 6,
+            }
+        );
+    }
+
+    #[test]
+    fn ignores_blockwrite_records_after_the_queue_push() {
+        let operations = vec![
+            push(0x0001_D204, ISSUE_TOKEN_BIT | 2),
+            blockwrite(0x0001_D040, 32),
+            wait(0, 0, 0, 0, 1, 1),
+        ];
+        let reports = analyze_npu1_tct_sync(&header(), &operations);
+        assert_eq!(
+            analyzed(&reports[0]).0[0].bd_configuration,
+            TctBdConfigurationStatus::MissingPriorBlockWrite
+        );
     }
 
     #[test]
