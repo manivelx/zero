@@ -35,15 +35,36 @@ else
 fi
 
 HEADER_FOUND=0
-for header in \
-  "$SOURCE_ROOT/third_party/iree/runtime/src/iree/runtime/api.h" \
-  "$SOURCE_ROOT/runtime/src/iree/runtime/api.h" \
-  "$INSTALL_ROOT/include/iree/runtime/api.h"; do
-  if [[ -f "$header" ]]; then
-    echo "IREE_RUNTIME_HEADER=$header"
-    HEADER_FOUND=1
-  fi
+for relative in \
+  runtime/src/iree/runtime/api.h \
+  runtime/src/iree/runtime/instance.h \
+  runtime/src/iree/runtime/session.h \
+  runtime/src/iree/runtime/call.h \
+  runtime/src/iree/hal/driver_registry.h \
+  runtime/src/iree/hal/driver.h \
+  runtime/src/iree/hal/buffer_view_util.h \
+  runtime/src/iree/hal/buffer.h; do
+  found=0
+  for header in "$SOURCE_ROOT/third_party/iree/$relative" "$SOURCE_ROOT/$relative" "$INSTALL_ROOT/include/${relative#runtime/src/}"; do
+    if [[ -f "$header" ]]; then
+      echo "IREE_HEADER=$header"
+      found=1
+      [[ "$relative" == "runtime/src/iree/runtime/api.h" ]] && HEADER_FOUND=1
+      break
+    fi
+  done
+  [[ "$found" -eq 1 ]] || echo "IREE_HEADER_MISSING=$relative"
 done
+if command -v bindgen >/dev/null 2>&1; then
+  echo "BINDGEN=$(bindgen --version)"
+else
+  echo "BINDGEN=NOT_FOUND"
+fi
+if command -v clang >/dev/null 2>&1; then
+  echo "CLANG=$(clang --version | head -n 1)"
+else
+  echo "CLANG=NOT_FOUND"
+fi
 [[ "$HEADER_FOUND" -eq 1 ]] || echo "IREE_RUNTIME_HEADER=NOT_FOUND"
 
 LIBRARY_COUNT=0
