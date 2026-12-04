@@ -198,10 +198,12 @@ impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
             code: error.stage.into(),
             message: error.detail,
         })?;
-        identity.validate_phoenix_xdna1().map_err(|error| BackendError {
-            code: "DEVICE_IDENTITY".into(),
-            message: error.to_string(),
-        })?;
+        identity
+            .validate_phoenix_xdna1()
+            .map_err(|error| BackendError {
+                code: "DEVICE_IDENTITY".into(),
+                message: error.to_string(),
+            })?;
         runtime
             .load_vmfb(model_path, contract)
             .map_err(|error| BackendError {
