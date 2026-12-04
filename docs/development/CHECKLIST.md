@@ -934,3 +934,15 @@ The crate is a narrow instruction encoder only. It does not form multi-slot pack
 - [x] Owner hardware run PASS 2026-12-04: report `zero-pdi-hardware-20261204-162836.log`; format, 7/7 crate tests, Clippy, build, fixture SHA and dry-run passed. With temporary per-process 64 MiB memlock, owner hardware returned AIE 1.1, 16 core tiles, created context 1, configured one PDI/CU function 0, and destroyed the context. Final marker `PDI_CONTEXT_CONFIGURED_AND_DESTROYED`.
 - **Boundary:** this fixture-only test proves PDI context/CU configuration acceptance on this host. It does not prove AIE instruction execution, DMA, ERT completion or inference. Phase 5 command submission remains separately gated by the Rust-only Phase 4 artifact prerequisite and explicit owner approval.
 - **Evidence/guide:** `docs/research/PHOENIX-NPU1-PDI-CONTEXT-SMOKE.md`; owner report `zero-pdi-hardware-20261204-162836.log`.
+
+## 2026-12-04 — owner-side AIE2 ELF32 writer validation
+
+- [x] Owner ran `bash scripts/research/validate-aie2-elf-writer.sh` on 2026-12-04 at repository `development` HEAD `211ee40b5f38c9a4551d01a09a947ba7eb5176bd`.
+- [x] Focused tests: `zero-aie-elf` 18/18 and `zero-aie2-encode` 14/14 passed (32 total); Clippy passed.
+- [x] Generated ELF32 little-endian ET_EXEC: 248 bytes; SHA-256 `8c0e7d9ae2cc0e646b3e80deb65e8238b8238b9073fc66d8758b3f2f0c739483`; EM_AIE `0x108`; EF_AIE_AIE2 `0x02`; one PT_LOAD at `0x2000`; .text size 24 bytes.
+- [x] Existing Peano LLVM-AIE objdump recognized `elf32-aie` and decoded all six typed instruction encodings: ADD, VADD.16, dense VMAC, VLDA.128, indexed VLDB.128 and indexed VST.128. All six disassembled byte sequences matched the writer's golden-byte checks.
+- [x] Owner supplied the ELF, disassembly and complete timestamped report `zero-aie2-elf-writer-20261204-180209.log`; the uploaded ELF hash was independently recomputed and matched the report.
+- **Evidence boundary:** host-side artifact and toolchain validation only. This does not establish Phoenix firmware/tile-loader acceptance, a legal scheduled kernel, overlay generation, ERT execution, DMA or inference. The ELF entry field remains zero and loader entry semantics are not asserted.
+- [ ] Next: source-trace Phoenix per-tile ELF loader/entry semantics and compare against a license-safe reference ELF before expanding the writer. Keep hardware command submission gated on a complete Rust-generated overlay/package + ctrlcode/TXN artifact set and separate explicit approval.
+
+**Safety:** no NPU device node, ioctl, BO/HWCTX, firmware action, command submission, DMA or inference was performed by this validation.
