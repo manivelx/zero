@@ -18,7 +18,10 @@ fn main() {
     }
     for directory in &include_dirs {
         if !directory.is_dir() {
-            panic!("IREE include directory does not exist: {}", directory.display());
+            panic!(
+                "IREE include directory does not exist: {}",
+                directory.display()
+            );
         }
     }
 
@@ -64,5 +67,4 @@ fn main() {
     }
 
     println!("cargo:rerun-if-changed={}", wrapper.display());
-    println!("cargo:rustc-cfg=zero_native_iree");
 }
