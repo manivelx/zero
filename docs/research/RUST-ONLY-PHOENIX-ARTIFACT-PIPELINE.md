@@ -123,3 +123,24 @@ See also: [IREE Phoenix NPU1 command and ctrlcode ABI](IREE-PHOENIX-NPU1-COMMAND
 ### 2.5 XAie transaction source pin
 
 The pinned IREE parent commit fddfec1 records third_party/aie-rt at Xilinx/aie-rt commit a6196ebd905ceaf92cabc2e594017fa11b9e4323. That source defines the 16-byte XAie_TxnHeader, the 0.1-era opcode family and the serialized record headers. The Rust reader currently accepts WRITE, BLOCKWRITE, MASKWRITE, TCT and DDR_PATCH and rejects unknown operations. BLOCKSET is serialized as BLOCKWRITE. The parent gitlink is known, but the actual local build's submodule checkout/dirty state still requires the full owner-side provenance report. The 112/112 fixture walk is not by itself proof of exact source provenance.
+
+## 2026-12-04 — public AIE2 instruction-emission source audit
+
+**Reference source only — not yet matched to the owner's installed compiler.** A public source snapshot at `Xilinx/llvm-aie@92ac8eebf63aef08ef055b0a309cba7dbf4a8a64` was inspected to determine whether a constrained Rust-native instruction emitter is technically plausible. This commit is a current public reference snapshot (its commit adds AIE4); it must not be attributed to the local Phoenix compiler until the enhanced owner provenance collector records the local LLVM/Peano checkout and tool binary identities.
+
+### Source-grounded facts
+
+- The repository README identifies Phoenix/XDNA as the `aie2-none-unknown-elf` target and describes AI Engine processors as in-order, exposed-pipeline VLIW processors. The same README notes that the LLVM fork supplies target-specific code generation, assembler/disassembler and linker support. See [Xilinx/llvm-aie README at the inspected commit](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/README.md).
+- `AIE2Slots.td` defines the base slots and widths: ALU 20 bits, LDA 21, LDB 16, ST 21, MV 22, VEC 26, LNG 42 and NOP 1. The slot widths are not complete instruction widths; composite packet formats add format tags and combine multiple slots.
+- `AIE2CompositeFormats.td` defines composite packet widths from 16 through 128 bits. A standalone ALU packet is represented by `AIE2__instr32__alu`: the 20-bit ALU slot is embedded in a 32-bit composite with fixed format bits. Multi-slot combinations use distinct 48/64/80/96/112/128-bit layouts.
+- `AIE2GenInstrFormats.td` defines scalar ALU operand packing. The register-register `ADD` form uses `{mRx0, mRx, mRy, op, 1}`; `AIE2GenInstrInfo.td` selects `op=0b0000`. The `MUL` form uses `{mRx0, mRx, mRy, 0b1111, 1}`. The register file defines `r0..r31` with hardware encodings 0..31.
+- `AIE2AsmParser.cpp` uses generated TableGen matcher code and performs instruction-specific operand validation. `AIE2MCCodeEmitter.cpp` includes the TableGen-generated `AIE2GenMCCodeEmitter.inc`; the format tables are generated separately from the composite TableGen descriptions.
+- `AIE2Schedule.td` explicitly models the exposed pipeline and resource conflicts. The `ADD` itinerary occupies the R_WX write port for one stage with one-cycle operand latencies. The `MUL` itinerary has one empty cycle before the R_WX write stage and a two-cycle result latency. This is not a processor that can be treated as a generic scalar ISA with implicit hardware interlocks; instruction scheduling and VLIW resource constraints matter.
+
+### Engineering conclusion
+
+A **bounded single-slot scalar ALU encoder** is plausible in Rust because the register encodings, ALU slot fields and standalone 32-bit packet format are explicitly described in the source. It is a much smaller first proof than implementing the complete AIE2 backend. However, the encoding must be checked against the exact local compiler version and actual `llvm-mc` output before it is committed as authoritative. A successful scalar ADD/MUL encoding would prove only that narrow instruction subset; it would not prove vector instructions, multi-slot packets, memory operations, control flow, relocations, scheduling, ELF, TXN, CDO or PDI generation.
+
+The next evidence needed is the enhanced owner collector's inventory of all nested source checkouts plus the hashes/build IDs of the actual `clang`, `llvm-mc`, `llvm-objdump`, `llc` and AIE-specific tools present in the lab. Once the local compiler revision is pinned, add a read-only owner-side probe that assembles a tiny scalar-only fixture with that exact `llvm-mc`, records the emitted bytes and disassembly, and saves the complete report under `~/Downloads/zero-diagnostics/`. Only then should ZERO add a Rust encoder and compare its bytes with the local reference output.
+
+**Production boundary:** the LLVM/Peano C++/TableGen source is research material only. No C++, Python, LLVM library, Peano binary or external compiler dependency is being added to ZERO production. No NPU device operation or hardware execution was performed.
