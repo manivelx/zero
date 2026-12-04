@@ -261,7 +261,7 @@ This specification does not authorize BO creation, HW context creation, CU confi
 | Manifest contract v0.1 | Specified here; not implemented |
 | Rust manifest parser/validator | Not started |
 | ELF32 parser/writer | Bounded read-only ELF32/AIE2 parser exists; writer and loader/relocation rules remain unimplemented |
-| AIE2 encoder/scheduler | Five bounded single-slot encoders with pinned golden tests; packet composer and scheduler not implemented |
+| AIE2 encoder/scheduler | Typed instruction IR over five bounded single-slot encoders (ADD, VADD.16, dense VMAC, VLDA.128, indexed VLDB.128) with pinned golden tests; packet composer and scheduler not implemented; CI #755 passed 190 workspace tests |
 | Overlay/CDO/TXN/ctrlcode emitter | CDO v2 fixture replay and bounded five-opcode TXN writer exist; overlay/stream-switch, full TXN set and ERT ctrlcode wrapper remain unimplemented |
 | PDI/package emitter | Not started |
 | Complete Rust-only Phoenix compiler | Blocked / not demonstrated |
