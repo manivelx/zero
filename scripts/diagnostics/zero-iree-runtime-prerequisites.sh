@@ -3,14 +3,14 @@
 # implementing/enabling ZERO's native Rust C-API adapter.
 set -Eeuo pipefail
 
-SOURCE_ROOT="\${IREE_AMD_AIE_ROOT:-$HOME/Downloads/zero-npu-lab/phoenix/source}"
-INSTALL_ROOT="\${IREE_INSTALL_DIR:-$HOME/Downloads/zero-npu-lab/phoenix/iree-install}"
-BUILD_ROOT="\${IREE_BUILD_ROOT:-$SOURCE_ROOT/iree-build}"
+SOURCE_ROOT="${IREE_AMD_AIE_ROOT:-$HOME/Downloads/zero-npu-lab/phoenix/source}"
+INSTALL_ROOT="${IREE_INSTALL_DIR:-$HOME/Downloads/zero-npu-lab/phoenix/iree-install}"
+BUILD_ROOT="${IREE_BUILD_ROOT:-$SOURCE_ROOT/iree-build}"
 EXPECTED_AMD_AIE="fddfec1be6ceefbdb890079d957947dfa1fe0848"
 EXPECTED_IREE="26083307b8753a11870b8caf590afea15c9429fa"
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
-OUT_DIR="\${ZERO_IREE_AUDIT_DIR:-$HOME/Downloads/zero-iree-runtime-audit-$STAMP}"
+OUT_DIR="${ZERO_IREE_AUDIT_DIR:-$HOME/Downloads/zero-iree-runtime-audit-$STAMP}"
 mkdir -p "$OUT_DIR"
 REPORT="$OUT_DIR/iree-runtime-prerequisites.log"
 exec > >(tee "$REPORT") 2>&1
@@ -59,7 +59,7 @@ for relative in \
   for header in \
     "$SOURCE_ROOT/third_party/iree/$relative" \
     "$SOURCE_ROOT/$relative" \
-    "$INSTALL_ROOT/include/\${relative#runtime/src/}"; do
+    "$INSTALL_ROOT/include/${relative#runtime/src/}"; do
     if [[ -f "$header" ]]; then
       echo "IREE_HEADER=$header"
       found=1
@@ -92,12 +92,12 @@ SEARCH_ROOTS=()
 [[ -d "$INSTALL_ROOT" ]] && SEARCH_ROOTS+=("$INSTALL_ROOT")
 [[ -d "$BUILD_ROOT" ]] && SEARCH_ROOTS+=("$BUILD_ROOT")
 LIBRARY_COUNT=0
-if [[ "\${#SEARCH_ROOTS[@]}" -gt 0 ]]; then
+if [[ "${#SEARCH_ROOTS[@]}" -gt 0 ]]; then
   while IFS= read -r -d '' library; do
     echo "IREE_RUNTIME_LIBRARY=$library"
     LIBRARY_COUNT=$((LIBRARY_COUNT + 1))
   done < <(
-    find "\${SEARCH_ROOTS[@]}" -type f \
+    find "${SEARCH_ROOTS[@]}" -type f \
       \( -name 'libiree_runtime*.so*' -o -name 'libiree_runtime*.a' \
          -o -name 'libiree_hal*.so*' -o -name 'libiree*.so*' \
          -o -name 'libiree*.a' \) -print0 | sort -z
@@ -105,7 +105,7 @@ if [[ "\${#SEARCH_ROOTS[@]}" -gt 0 ]]; then
 fi
 echo "IREE_RUNTIME_LIBRARY_COUNT=$LIBRARY_COUNT"
 
-if command -v nm >/dev/null 2>&1 && [[ "\${#SEARCH_ROOTS[@]}" -gt 0 ]]; then
+if command -v nm >/dev/null 2>&1 && [[ "${#SEARCH_ROOTS[@]}" -gt 0 ]]; then
   while IFS= read -r -d '' library; do
     case "$library" in
       *.a)
@@ -120,7 +120,7 @@ if command -v nm >/dev/null 2>&1 && [[ "\${#SEARCH_ROOTS[@]}" -gt 0 ]]; then
       printf '%s\n' "$symbols"
     fi
   done < <(
-    find "\${SEARCH_ROOTS[@]}" -type f \( -name '*.so*' -o -name '*.a' \) -print0
+    find "${SEARCH_ROOTS[@]}" -type f \( -name '*.so*' -o -name '*.a' \) -print0
   )
 else
   echo "NM_SYMBOL_AUDIT=SKIPPED"
