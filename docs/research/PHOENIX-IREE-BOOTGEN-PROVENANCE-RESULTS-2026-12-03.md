@@ -127,3 +127,16 @@ Their creation mechanism is not established by this report. Do not delete them a
 This was an offline host-side inspection. No build, install, source edit, driver operation, ioctl, firmware action, command submission or inference was performed by the collector.
 
 IREE, Bootgen and Peano remain isolated research tooling. ZERO production remains Rust-only. Final neural classification remains NPU-only; no CPU/GPU inference fallback is approved. Compiler artifact generation and Bootgen parsing do not establish firmware acceptance or physical NPU execution.
+
+
+## 8. Updated owner collector — 2026-12-04
+
+The read-only collector has been extended on `development` to close the remaining owner-evidence gaps in one report. In addition to sections 3b/3c (archive/object hashes and compact final-link references), it now records:
+
+- lock-file inode, owner, permissions, mtime/ctime/birth-time metadata, extended attributes and current `lsof`/`fuser` holders when those tools are available;
+- hashes, sizes, timestamps and file-type identification for the original `aie_cdo_*.bin` inputs, `design.pdi` and extracted `aie_image.0.0.bin` files found under the lab directory;
+- the contents and SHA-256 of every `.bif` found under the lab directory, preserving the exact input file order as recorded by the BIF.
+
+Current collector: `scripts/research/phoenix-iree-bootgen-provenance.sh`, blob SHA-1 `0e45fcb35e1b4ea94bbaee873c6c4df4a024dd70`; commit `9821ec930ec416e887b35f38bae7d8969bbc8799`. CI run #529 is in progress at the time of this update. The collector is read-only and writes only its report under `~/zero-diagnostics/` (or `ZERO_DIAGNOSTICS_DIR`). It does not copy, modify or remove the lab artifacts or lock files.
+
+**Owner evidence still required:** pull the current `development` branch and run the updated collector once. A zero-holder `lsof`/`fuser` result only means no process held the file at collection time; it does not prove who originally created a lock file. Likewise, hashes and BIF text identify available CDO inputs but do not perform the still-required record-level comparison or Bootgen replay.
