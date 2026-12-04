@@ -5,9 +5,17 @@
 **Active branch:** `development`  
 **Product policy:** shared cross-platform Rust core; CachyOS/Linux adapter only for now; AMD Phoenix XDNA1 only; final neural classification remains on the NPU with no CPU/GPU fallback.
 
-## 2026-12-04 — Phoenix PDI smoke host preflight and compatibility correction
+## 2026-12-04 — Phoenix PDI context smoke owner hardware acceptance PASS
 
-The owner verified the 43,216-byte PDI fixture by SHA-256, passed all five smoke-crate unit tests, and passed the no-device dry-run. The first hardware attempt stopped before opening `/dev/accel/accel0` because the preflight pinned the package string `6.18.66-1-cachyos-lts`, while the host runs `6.18.66-2-cachyos-lts`. Read-only diagnostics confirmed PCI `0000:14:00.1` / `1022:1502`, driver `amdxdna`, matching module vermagic, and the accelerator node. The kernel guard is being narrowed to the same `6.18.66` CachyOS LTS ABI baseline while allowing numeric package rebuild revisions. The owner shell's memlock limit is 8 MiB; the smoke requires 64 MiB for its locked 64 MiB heap mapping. No NPU ioctl or context operation has yet occurred. Next owner run will apply a temporary 64 MiB memlock limit only to the smoke process; no persistent host configuration change.
+Owner report: `zero-pdi-hardware-20261204-162836.log` (owner-local path `~/Downloads/zero-pdi-hardware-20261204-162836.log`).
+
+- **PASS:** `cargo fmt --all -- --check`, all 7 `zero-npu-pdi-smoke` unit tests, Clippy, build, PDI SHA-256 verification and dry-run.
+- **PASS:** owner host accepted the exact 43,216-byte PDI fixture (SHA-256 `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`).
+- **PASS:** device identity `0000:14:00.1` / `1022:1502`, AIE 1.1, 4 core rows, 5 total columns, 16 core tiles.
+- **PASS:** 64 MiB aligned DEV_HEAP mapping, `CREATE_HWCTX` context 1, `CONFIG_HWCTX(CU)` with one PDI and function index 0, and context teardown.
+- **Final marker:** `PDI_CONTEXT_CONFIGURED_AND_DESTROYED`.
+- The initial exact kernel package revision guard was corrected to accept numeric rebuild revisions within the pinned `6.18.66-*-cachyos-lts` family. The host's 8 MiB shell memlock was handled with a temporary 64 MiB limit on this one test process only. No persistent host configuration changed.
+- **Strict boundary:** no command BO, `EXEC_CMD`, instruction dispatch, DMA or inference was performed. Phase 5A (PDI context/configuration) is closed; Phase 5 command execution and Phase 4 Rust-only artifact generation remain open.
 
 ## Executive status
 
@@ -20,7 +28,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 | Workstream | Current status |
 |---|---|
 | Rust workspace and read-only NPU probe | Shared 6.18.66 ABI declarations and metadata probe; CI #327 passed 70 workspace tests plus policy, format, Clippy and shell checks; no NPU inference |
-| Phoenix direct Rust ABI | Host-only UAPI, separate ERT validators, IREE NPU1 packet parser, ctrlcode BO-range check, metadata geometry and lifecycle model; guarded Rust PDI context-smoke binary now added, owner hardware run pending; no ERT command/EXEC_CMD/inference |
+| Phoenix direct Rust ABI | Host-only UAPI, separate ERT validators, IREE NPU1 packet parser, ctrlcode BO-range check, metadata geometry and lifecycle model; guarded Rust PDI context-smoke binary owner hardware PASS: exact fixture accepted through CREATE_HWCTX and CONFIG_HWCTX(CU), then context teardown; no ERT command/EXEC_CMD/inference |
 | Phoenix NPU1 cross-compile | Compile-only NPU1 artifact generation completed in isolated research lab |
 | CDO payload accounting | 11,488 input words → 10,715 output words; −773 reconciled at aggregate command-count level with zero residual |
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
@@ -35,7 +43,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 1. **Embedded Bootgen link chain:** archive/object hashes are now recorded, but the final shared-library link command did not expose archive/object arguments in the initial collector output. The collector now inspects link response files, nested source checkouts and compiler tool identities from both the lab and `PATH`; CI #610 and #622 passed the collector regressions; CI #636 passed both response-file discovery and the synthetic AIE2 reference-encoding probe. The enhanced owner rerun is pending.
 2. **Lock-file origin:** four zero-byte `.lock` files remain unexplained. Current metadata and no-live-holder observations cannot identify their historical creator. Preserve them unchanged.
 3. **Rust-only compiler:** the owner's existing Peano Clang integrated assembler successfully assembled scalar ADD, vector VADD.16 and dense VMAC, and the matching LLVM-AIE 19 disassembler decoded them. All three emitted byte sequences match the pinned public LLVM-AIE BinaryOutput golden fixtures exactly. The installed toolchain's full source/build provenance is still not matched to the pinned public source snapshot; the local LLVM-AIE checkout is dirty in two X86 files. A bounded Rust encoder can now be implemented against these immutable byte fixtures, while preserving provenance as an open gate. No IREE, Bootgen, Peano, Python or C/C++ production dependency is approved.
-4. **Hardware acceptance:** a guarded Rust PDI context smoke test is implemented against the exact preserved 43,216-byte lab PDI fixture; owner execution is pending. This tests CREATE_HWCTX and CONFIG_HWCTX(CU) only. ERT command submission, completion, DMA and inference remain unproven.
+4. **Hardware acceptance:** Phase 5A PDI context/configuration is **OWNER HARDWARE PASS** on 2026-12-04: exact 43,216-byte fixture accepted through CREATE_HWCTX and CONFIG_HWCTX(CU), with successful teardown. Phase 5 command submission/completion, DMA and inference remain unproven; Phase 4 Rust-only artifact generation remains an explicit prerequisite for the production execution path.
 
 ## 2026-12-03 — collector revision mismatch and latest owner rerun
 
