@@ -75,3 +75,17 @@ Confirmed by the project owner on 2026-12-01:
 - The standalone Bootgen executable was built separately from that same source commit. Its binary hash is not the hash of an executable embedded in IREE.
 - The IREE compiler executable hashes are recorded, but the exact resolved `libIREECompiler.so` hash and Bootgen object/archive/link provenance remain open. Do not claim the embedded Bootgen binary/object is fully identified until those are captured.
 - The pinned Bootgen `ParseCdos()` path calls `cdocmd_post_process_cdo()`; that path enables `auto_align=1`. The prior contrary call-path statement is withdrawn. Per-NOP alignment attribution, byte-for-byte replay and semantic equivalence remain open.
+
+## Superseding implementation decision — 2026-12-04
+
+The owner explicitly changed the implementation sequence:
+
+- Preserve the existing Rust-only compiler/runtime work on branch `rust-only`.
+- Build and complete the first ZERO product on `development` using existing compatible Phoenix XDNA1 compiler/runtime components.
+- Keep ZERO's own application, core, skills, safety policy, orchestration and Linux adapter in Rust.
+- Permit third-party compiler/runtime dependencies and build-time Python tooling for this first hybrid build, subject to version pinning, licence/provenance review and exact-host compatibility testing.
+- Prefer a Rust FFI integration to a documented native runtime C ABI for the final product path. Do not use a Python process per inference or make a Python server the default product runtime.
+- Keep NPU-only inference, no CPU/GPU fallback, Phoenix-only scope, Linux-first scope and all host-protection rules unchanged.
+- After the hybrid ZERO is complete and tested on the actual NPU, resume the fully Rust-only compiler/runtime project from `rust-only`.
+
+This decision supersedes the 2026-12-01 strict prohibition on third-party compiler/runtime language dependencies for the first hybrid build only. It does not authorize arbitrary host changes or weaken the NPU-only inference requirement. See [ADR-0001](decisions/ADR-0001-hybrid-npu-toolchain.md).
