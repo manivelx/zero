@@ -223,7 +223,7 @@ A new owner-side script `scripts/research/probe-phoenix-aie2-clang-integrated-as
 The Peano tools remain research references only. They are not added to ZERO production or its dependency graph; the production compiler/emitter remains Rust-only. No NPU/device operation is part of this probe.
 
 
-## 2026-12-04 — first source-pinned AIE2 vector-load encoder
+## 2026-12-04 — source-pinned AIE2 vector-load encoders
 
 Extended `zero-aie2-encode` with bounded standalone `VLDA.128` and indexed `VLDB.128` packet encoders. Both encode one 128-bit destination register from the lower (`wL0..wL7`) or upper (`wH0..wH7`) bank; VLDA takes one pointer (`p0..p7`), while indexed VLDB takes a pointer and DJ index register (`dj0..dj7`). The implementation follows the pinned `AIE2_dmv_lda_w_ptr_inst_lda` slot layout and standalone `I32_LDA` packet wrapper at LLVM-AIE commit `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64`.
 
@@ -233,7 +233,7 @@ Four independent `vector-loads-w128.mir` golden bytes are covered:
 - `vlda.128 wh4, [p5]` → `d9 13 80 05`
 - `vlda.128 wh6, [p5]` → `d9 1b 80 05`
 
-Both encoders reject destination, pointer and (for VLDB) DJ index values outside 0..7. The VLDB form follows the source-pinned `AIE2_ag_no_imm__ag_idx` address-generation field. Four independent indexed VLDB golden fixtures are also covered: `wl3,[p2,dj4]` → `19 d8 80 3a`; `wl7,[p2,dj3]` → `19 d8 61 3a`; `wh4,[p5,dj2]` → `19 38 41 3d`; `wh6,[p5,dj0]` → `19 b8 01 3d`. These remain single-slot instruction encoders only; they do not implement a load pipeline, memory addressing, scheduling, ELF, TXN, CDO or PDI. ZERO CI run #734 (`47326374260`) passed on commit `c8843809b7b75795b8de0f719c37625b83e8aabc`: all 184 workspace tests, Rust-only policy, formatting, Clippy, shell and research regressions passed.
+Both encoders reject destination, pointer and (for VLDB) DJ index values outside 0..7. The VLDB form follows the source-pinned `AIE2_ag_no_imm__ag_idx` address-generation field. Four independent indexed VLDB golden fixtures are also covered: `wl3,[p2,dj4]` → `19 d8 80 3a`; `wl7,[p2,dj3]` → `19 d8 61 3a`; `wh4,[p5,dj2]` → `19 38 41 3d`; `wh6,[p5,dj0]` → `19 b8 01 3d`. These remain single-slot instruction encoders only; they do not implement a load pipeline, memory addressing, scheduling, ELF, TXN, CDO or PDI. ZERO CI run #737 (`47326749546`) passed on commit `4e269d69d60dda1bc5c08e86343e3c641a701903`: all 186 workspace tests, Rust-only policy, formatting, Clippy, shell and research regressions passed.
 
 Pinned sources: [AIE2GenInstrFormats.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenInstrFormats.td#L148-L154), [AIE2CompositeFormats.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2CompositeFormats.td#L1081-L1090), [vector-loads-w128.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/BinaryOutput/vector-loads-w128.mir), [AIE2InstrInfo.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2InstrInfo.td#L131-L141), [AIE2GenRegisterInfo.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenRegisterInfo.td#L359-L364).
 
