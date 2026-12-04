@@ -109,8 +109,8 @@ mkdir -p "$OUT_DIR" || exit 2
       rsp_count=0
       while IFS= read -r token; do
         rsp="${token#@}"
-        rsp="${rsp#\\"}"
-        rsp="${rsp%\\"}"
+        rsp="${rsp#\"}"
+        rsp="${rsp%\"}"
         [[ -n "$rsp" ]] || continue
         [[ "$rsp" == /* ]] || rsp="$BUILD/$rsp"
         if [[ -f "$rsp" ]]; then
