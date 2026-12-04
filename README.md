@@ -1,48 +1,52 @@
 # ZERO — Personal Cross-Platform Voice Assistant
 
-ZERO is a local-first, direct voice-command assistant with a shared Rust application core. The first complete build targets CachyOS/Linux and AMD Phoenix XDNA1. Windows is reserved for future work; its adapter is not being implemented now.
+ZERO is a local-first, direct voice-command assistant with a shared Rust application core. The first product build targets CachyOS/Linux and AMD Phoenix XDNA1. Windows remains reserved future work; its adapter is not being implemented now.
 
 ## Development strategy
 
-The first complete ZERO build uses an existing NPU compiler/runtime while keeping ZERO's own application logic in Rust.
+The first complete ZERO build uses the existing IREE AMD-AIE compiler/runtime and Peano / LLVM-AIE while keeping ZERO's application, core, typed intents, safety policy, skills and orchestration in Rust.
 
-**Primary toolchain candidate for Phoenix:**
-- [IREE AMD-AIE](https://github.com/nod-ai/iree-amd-aie) compiler and runtime plugin.
-- Peano / LLVM-AIE for AIE2 tile code generation.
-- IREE's `amdxdna` HAL for the in-tree Linux `amdxdna` driver. The Phoenix target is `npu1_4col`.
-- Rust application integration through IREE's documented C runtime API, subject to ABI and lifetime audit.
+- IREE AMD-AIE source pin: `fddfec1be6ceefbdb890079d957947dfa1fe0848`.
+- IREE submodule pin: `26083307b8753a11870b8caf590afea15c9429fa`.
+- Phoenix target: `npu1_4col`.
+- Runtime HAL: explicit `amdxdna`.
+- Product integration: Rust FFI to IREE's native C runtime API; the safe Rust runtime contract exists, while the native FFI adapter is still pending exact local-header/library validation.
 
-This is the leading route because the repository already has IREE AMD-AIE compile-only Phoenix artifacts and extensive source/ABI research. The existing HAL is separate from the XRT C API path previously found insufficient for the MLIR-AIE executor. Existing Phoenix hardware reports provide a useful compatibility lead, but they do not prove compatibility with this owner's exact CachyOS kernel and firmware.
-
-**Alternative:** Xilinx MLIR-AIE / IRON + Peano. HRX / `libhrx` is an experimental alternate runtime candidate; its current runbook is XDNA2-oriented, so it is not assumed to support this Phoenix NPU.
-
-The previous fully Rust-only compiler/runtime implementation is preserved on branch `rust-only`. After the hybrid ZERO is complete and validated on the NPU, the Rust-only toolchain can be resumed as a separate phase. See [ADR-0001](docs/decisions/ADR-0001-hybrid-npu-toolchain.md).
+The previous fully Rust-only compiler/runtime research is preserved on branch `rust-only`. After the hybrid ZERO is complete and validated, the Rust-only toolchain can be resumed as a separate phase. See [ADR-0001](docs/decisions/ADR-0001-hybrid-npu-toolchain.md).
 
 ## Product and inference invariants
 
 - ZERO v1 is a direct command assistant, not a conversational AI.
 - Indian English first; Tamil is deferred.
 - AMD Phoenix XDNA1 / NPU1 is the only active inference device.
-- Every learned inference operation, including confidence/rejection and final class selection, must run on the NPU.
+- Every learned operation, including confidence/rejection and final class selection, must run on the NPU.
 - CPU is limited to deterministic audio capture/DSP/features, routing, policy, IPC and OS actions.
 - No CPU, NVIDIA GT 740, CUDA, ROCm, Vulkan or software-inference fallback. Missing NPU/runtime/model or failed dispatch must fail closed.
 - Windows adapter and other NPU backends are future work.
 - Do not change the host kernel, driver, firmware, boot, permissions, udev or desktop configuration without separate owner approval.
 
-## Hardware baseline and evidence
+## Hardware evidence — 2026-12-04
 
-Recorded owner hardware: Ryzen 7 8700F, PCI `1022:1502`, BDF `0000:14:00.1`, `RyzenAI-npu1`, in-tree `amdxdna`, `/dev/accel/accel0`, firmware `1.5.2.380`, CachyOS kernel family `6.18.66-*-cachyos-lts`.
+The owner successfully executed a deterministic BF16 256×256×256 matrix multiplication through IREE's explicit `amdxdna` HAL on the actual Phoenix NPU (`1022:1502`, BDF `0000:14:00.1`, driver `amdxdna`). The e2e runner returned `RESULT=PASS`, `NPU_EXECUTION=SUCCESS`, exit code 0, targeting `npu1_4col` with a 4×4 grid.
 
-A prior compile-only IREE AMD-AIE lab produced Phoenix PDI/PDIR artifacts, and a preserved PDI passed a narrow context-configuration smoke. That did not submit an ERT command, dispatch instructions, perform DMA or run inference. The existing IREE AMD-AIE `amdxdna` HAL must still be validated against the current host before model execution.
+**Qualification:** the successful run used `--max_elements_to_check=0`; it proves real NPU dispatch/completion, but not numerical output validation. It is not yet a ZERO model inference or end-to-end voice assistant test. The repository smoke script has since been strengthened to check up to all 65,536 output elements on the next owner-side run.
+
+Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.18.66-*-cachyos-lts.
 
 ## v1 product scope
 
-- Wake phrase: Hey Zero (separate NPU-only model).
-- Indian-English direct command classification; no transcript required.
-- Pre-recorded Nova voice confirmations, subject to asset provenance/licence checks.
-- System, application, desktop, media, network, file and developer skills.
+- Push-to-talk command flow first; wake phrase “Hey Zero” is a separate later NPU-only model.
+- Indian-English direct command classification; no transcript is required.
 - Typed allowlisted operations, exact-action confirmation for destructive/power operations, and OS-managed administrator authentication.
-- No LLM dependency in v1.
+- Local audio confirmations, subject to asset provenance/licence checks.
+- No LLM dependency or external API in v1.
+
+## Current implementation
+
+- Rust NPU identity/fail-closed contract.
+- Rust runtime/model contract for explicit Phoenix `amdxdna`, `npu1_4col`, 4×4 geometry, and NPU-side final class selection.
+- Rust typed intent mapping and exact-action confirmation gate.
+- Native Rust-to-IREE C API adapter, trained model, audio capture/features and Linux skill execution remain in progress.
 
 ## Development
 
@@ -52,8 +56,9 @@ A prior compile-only IREE AMD-AIE lab produced Phoenix PDI/PDIR artifacts, and a
 - [Architecture](docs/ARCHITECTURE.md)
 - [Owner decisions](docs/USER-DECISIONS.md)
 - [ADR-0001: hybrid first build](docs/decisions/ADR-0001-hybrid-npu-toolchain.md)
-- [Existing Phoenix toolchain research](docs/research/EXISTING-PHOENIX-TOOLCHAIN.md)
-- [Phoenix IREE known-answer NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
+- [IREE C API integration audit](docs/research/IREE-C-API-RUST-INTEGRATION.md)
+- [Command model plan](docs/models/COMMAND-MODEL-PLAN.md)
+- [Phoenix IREE NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
+- [One-shot owner acceptance script](scripts/build/zero-owner-acceptance.sh)
 - [Rust-only artifact research (preserved branch)](https://github.com/manivelx/zero/tree/rust-only)
-- [Development checklist](docs/development/CHECKLIST.md)
 - [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
