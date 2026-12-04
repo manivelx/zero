@@ -95,7 +95,7 @@ pub trait NpuModelRunner {
     fn identity(&self) -> Result<DeviceIdentity, BackendError>;
     /// Execute the complete model and final classification on the NPU.
     /// Only the final NPU-selected class ID may be returned to the CPU.
-    fn run_model(&mut self, input: &[u8]) -> Result<ClassId, BackendError>;
+    fn run_model(&mut self, input: &[f32]) -> Result<ClassId, BackendError>;
 }
 
 #[derive(Debug)]
@@ -140,7 +140,7 @@ impl<B: NpuModelRunner> NpuOnlyEngine<B> {
 
     /// Dispatch once to the configured XDNA backend. Any failure is returned
     /// to the caller; this method intentionally contains no retry/fallback.
-    pub fn infer(&mut self, input: &[u8]) -> Result<ClassId, InferenceError> {
+    pub fn infer(&mut self, input: &[f32]) -> Result<ClassId, InferenceError> {
         self.backend
             .run_model(input)
             .map_err(InferenceError::ExecutionFailed)
@@ -162,7 +162,7 @@ mod tests {
             self.identity.clone()
         }
 
-        fn run_model(&mut self, _input: &[u8]) -> Result<ClassId, BackendError> {
+        fn run_model(&mut self, _input: &[f32]) -> Result<ClassId, BackendError> {
             self.calls += 1;
             self.output.clone()
         }
@@ -223,7 +223,7 @@ mod tests {
         });
         let mut engine = NpuOnlyEngine::initialize(runner).unwrap();
         assert!(matches!(
-            engine.infer(&[0]),
+            engine.infer(&[0.0]),
             Err(InferenceError::ExecutionFailed(_))
         ));
         assert_eq!(
@@ -235,6 +235,6 @@ mod tests {
     #[test]
     fn returns_npu_output_on_success() {
         let mut engine = NpuOnlyEngine::initialize(ok_runner()).unwrap();
-        assert_eq!(engine.infer(&[0, 1]).unwrap(), ClassId(3));
+        assert_eq!(engine.infer(&[0.0, 1.0]).unwrap(), ClassId(3));
     }
 }

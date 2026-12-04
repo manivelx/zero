@@ -165,8 +165,66 @@ impl Error for ModelContractError {}
 
 /// Implemented only by the concrete IREE C-API adapter after its ABI is pinned.
 pub trait IreeNpuRuntime {
+    /// Initialize only the explicitly requested Phoenix device and return its
+    /// identity as observed by the native runtime.
+    fn initialize(&mut self, config: &RuntimeConfig) -> Result<DeviceIdentity, RuntimeError>;
     fn load_vmfb(&mut self, path: &str, contract: &ModelContract) -> Result<(), RuntimeError>;
     fn infer_class_id(&mut self, input: &[f32]) -> Result<ClassId, RuntimeError>;
+}
+
+/// Bridges the concrete IREE runtime into ZERO's single-provider inference
+/// contract. It performs no retries and exposes no logits to ZERO Core.
+pub struct PhoenixIreeBackend<R: IreeNpuRuntime> {
+    runtime: R,
+    identity: DeviceIdentity,
+}
+
+impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
+    pub fn initialize(
+        mut runtime: R,
+        model_path: &str,
+        contract: &ModelContract,
+    ) -> Result<Self, BackendError> {
+        let config = RuntimeConfig::phoenix();
+        config.validate().map_err(|error| BackendError {
+            code: "RUNTIME_POLICY".into(),
+            message: error.to_string(),
+        })?;
+        contract.validate().map_err(|error| BackendError {
+            code: "MODEL_POLICY".into(),
+            message: error.to_string(),
+        })?;
+        let identity = runtime.initialize(&config).map_err(|error| BackendError {
+            code: error.stage.into(),
+            message: error.detail,
+        })?;
+        identity.validate_phoenix_xdna1().map_err(|error| BackendError {
+            code: "DEVICE_IDENTITY".into(),
+            message: error.to_string(),
+        })?;
+        runtime
+            .load_vmfb(model_path, contract)
+            .map_err(|error| BackendError {
+                code: error.stage.into(),
+                message: error.detail,
+            })?;
+        Ok(Self { runtime, identity })
+    }
+}
+
+impl<R: IreeNpuRuntime> NpuModelRunner for PhoenixIreeBackend<R> {
+    fn identity(&self) -> Result<DeviceIdentity, BackendError> {
+        Ok(self.identity.clone())
+    }
+
+    fn run_model(&mut self, input: &[f32]) -> Result<ClassId, BackendError> {
+        self.runtime
+            .infer_class_id(input)
+            .map_err(|error| BackendError {
+                code: error.stage.into(),
+                message: error.detail,
+            })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,5 +298,95 @@ mod tests {
             spec.validate(),
             Err(ModelContractError::LearnedOperationOutsideNpu)
         );
+    }
+}
+
+#[cfg(test)]
+mod adapter_tests {
+    use super::*;
+
+    struct FakeRuntime {
+        identity: DeviceIdentity,
+        loads: usize,
+        inferences: usize,
+    }
+
+    impl IreeNpuRuntime for FakeRuntime {
+        fn initialize(&mut self, config: &RuntimeConfig) -> Result<DeviceIdentity, RuntimeError> {
+            config.validate().map_err(|error| RuntimeError {
+                stage: "CONFIG",
+                detail: error.to_string(),
+            })?;
+            Ok(self.identity.clone())
+        }
+
+        fn load_vmfb(&mut self, _path: &str, contract: &ModelContract) -> Result<(), RuntimeError> {
+            contract.validate().map_err(|error| RuntimeError {
+                stage: "MODEL",
+                detail: error.to_string(),
+            })?;
+            self.loads += 1;
+            Ok(())
+        }
+
+        fn infer_class_id(&mut self, _input: &[f32]) -> Result<ClassId, RuntimeError> {
+            self.inferences += 1;
+            Ok(ClassId(2))
+        }
+    }
+
+    fn identity() -> DeviceIdentity {
+        DeviceIdentity {
+            vendor_id: 0x1022,
+            device_id: 0x1502,
+            device_node: PHOENIX_ACCEL_NODE.into(),
+            architecture: "aie2".into(),
+            runtime_name: "RyzenAI-npu1".into(),
+            usable_rows: Some(4),
+            usable_columns: Some(4),
+        }
+    }
+
+    fn contract() -> ModelContract {
+        ModelContract {
+            target: PHOENIX_TARGET.into(),
+            entry_point: "zero_command_classifier".into(),
+            input_feature_count: 1,
+            class_count: 9,
+            output: ModelOutput::NpuSelectedClassId,
+            learned_ops_on_npu: true,
+            confidence_and_rejection_on_npu: true,
+            argmax_on_npu: true,
+        }
+    }
+
+    #[test]
+    fn phoenix_backend_loads_once_and_returns_only_class_id() {
+        let runtime = FakeRuntime {
+            identity: identity(),
+            loads: 0,
+            inferences: 0,
+        };
+        let backend = PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract()).unwrap();
+        let mut engine = NpuOnlyEngine::initialize(backend).unwrap();
+        assert_eq!(engine.infer(&[0.25, 0.5]).unwrap(), ClassId(2));
+        assert_eq!(engine.backend.runtime.loads, 1);
+        assert_eq!(engine.backend.runtime.inferences, 1);
+    }
+
+    #[test]
+    fn phoenix_backend_rejects_wrong_device_before_model_load() {
+        let mut wrong = identity();
+        wrong.device_id = 0x9999;
+        let runtime = FakeRuntime {
+            identity: wrong,
+            loads: 0,
+            inferences: 0,
+        };
+        let result = PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract());
+        assert!(matches!(
+            result,
+            Err(BackendError { code, .. }) if code == "DEVICE_IDENTITY"
+        ));
     }
 }
