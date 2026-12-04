@@ -118,29 +118,32 @@ Additional pinned producer sources inspected at the same MLIR-AIE commit:
 
 ### Phoenix NPU1 queue-register address map used by the analyzer
 
-The pinned AIE2 target model derives the queue register as the DMA control register plus four bytes. For shim/core tiles, the control-register base is `0x1D200`, channel stride `0x8`, with MM2S offset `0x10`. For memtiles, the base is `0xA0600`, channel stride `0x8`, with MM2S offset `0x30`. Therefore the queue-register offsets are:
+The pinned AIE2 target model derives the queue register as the DMA control register plus four bytes. Shim row 0 uses control-register base `0x1D200`; memtile row(s) use `0xA0600`; core row(s) use `0x1DE00`. Each has channel stride `0x8`; MM2S adds `0x10` on shim/core and `0x30` on memtiles. Therefore the queue-register offsets are:
 
 | Tile bank | Direction | Queue-register offset |
 |---|---|---|
-| Shim/core | S2MM | `0x1D204 + channel * 0x8` |
-| Shim/core | MM2S | `0x1D214 + channel * 0x8` |
-| Memtile | S2MM | `0xA0604 + channel * 0x8` |
-| Memtile | MM2S | `0xA0634 + channel * 0x8` |
+| Shim row 0 | S2MM | `0x1D204 + channel * 0x8` |
+| Shim row 0 | MM2S | `0x1D214 + channel * 0x8` |
+| Memtile row(s) | S2MM | `0xA0604 + channel * 0x8` |
+| Memtile row(s) | MM2S | `0xA0634 + channel * 0x8` |
+| Core row(s) | S2MM | `0x1DE04 + channel * 0x8` |
+| Core row(s) | MM2S | `0x1DE14 + channel * 0x8` |
 
-The tile coordinates are encoded in the NPU1 AIE2 address fields (column shift 25, row shift 20). These are queue-register addresses, not the BD register addresses (`0x1D000 + bd_id * 0x20` for shim/core and `0xA0000 + bd_id * 0x20` for memtile).
+The tile coordinates are encoded in the NPU1 AIE2 address fields (column shift 25, row shift 20). These are queue-register addresses, not the BD register addresses (`0x1D000 + bd_id * 0x20` for shim, `0x1DE00 + bd_id * 0x20` for core, and `0xA0000 + bd_id * 0x20` for memtile).
 
 ### ZERO's conservative static analyzer
 
 `zero-phoenix-artifact::analyze_npu1_tct_sync` now scans each parsed instruction run in operation order:
 
-- Recognizes only WRITE32 operations at the pinned NPU1 S2MM/MM2S queue-register offsets.
+- Recognizes WRITE32 operations at the pinned NPU1 shim, memtile and core S2MM/MM2S queue-register offsets.
 - Uses command bit 31 to distinguish queue pushes requesting a completion token from pushes that do not.
-- Matches a TCT only to an earlier token-requesting queue push with the same tile, direction and channel.
-- Consumes one candidate token per 1x1 TCT wait, preserving stream order.
-- Reports a prior queue push without the token bit separately from a wait with no recognized earlier push.
-- Reports ControlMM2S/TraceS2MM, non-1x1 ranges and out-of-header coordinates as unsupported rather than guessing.
+- Expands each constant TCT rectangle into its covered tile/channel keys, following the pinned compiler's `SyncCover` half-open range model.
+- Matches each covered tile only to an earlier token-requesting queue push with the same tile, direction and channel, consuming one candidate per covered tile and wait.
+- Decodes BD-id field width as 4 bits for shim/core (16 BDs) and 6 bits for memtiles (48 BDs); this does not validate channel-pool membership.
+- Reports missing tiles and earlier queue pushes without the token bit separately.
+- Reports ControlMM2S/TraceS2MM, zero-sized ranges and ranges outside TXN header geometry explicitly.
 
-The inspector now prints the candidate queue WRITE operation and BD-id low bits for each match. This is intentionally a **candidate correlation**, not a firmware-level proof: the analyzer does not yet validate that the BD id belongs to the channel's pool, that the preceding BLOCKWRITE configured that exact BD, that the hardware emitted/delivered the token, or that a token may not originate in another instruction run or pre-existing device state. A wait with no earlier push in this run is therefore not automatically an invalid executable.
+The inspector now prints each candidate tile, queue WRITE operation and decoded BD id. This is intentionally a **candidate correlation**, not a firmware-level proof: the analyzer does not yet validate that the BD id belongs to the channel's pool, that the preceding BLOCKWRITE configured that exact BD, that the hardware emitted/delivered the token, or that a token may not originate in another instruction run or pre-existing device state. A wait with no earlier push in this run is therefore not automatically an invalid executable.
 
 ### Recovered compiler-produced Phoenix PDIR evidence (2026-12-04)
 
