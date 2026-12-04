@@ -125,6 +125,38 @@ mkdir -p "$OUT_DIR" || exit 2
     echo "NOT FOUND: Bootgen submodule at $BOOTGEN"
   fi
 
+  section "4b. Lock-file metadata and live holders"
+  if [[ -d "$BOOTGEN" ]]; then
+    while IFS= read -r -d '' lock; do
+      echo
+      echo "--- LOCK: $lock ---"
+      stat -c 'path=%n size=%s inode=%i mode=%a owner=%U:%G uid=%u gid=%g mtime=%y ctime=%z birth=%w birth_epoch=%W' "$lock" 2>&1 || true
+      lsattr "$lock" 2>&1 || true
+      echo "lsof:"
+      if command -v lsof >/dev/null 2>&1; then lsof -nP -- "$lock" 2>&1 || true; else echo "NOT AVAILABLE"; fi
+      echo "fuser:"
+      if command -v fuser >/dev/null 2>&1; then fuser -v "$lock" 2>&1 || true; else echo "NOT AVAILABLE"; fi
+    done < <(find "$BOOTGEN" -maxdepth 3 -type f -name '*.lock' -print0 2>/dev/null | sort -z)
+  fi
+
+  section "4c. Compile-only CDO/PDI fixture inventory"
+  if [[ -d "$LAB" ]]; then
+    while IFS= read -r -d '' artifact; do
+      echo
+      echo "--- ARTIFACT: $artifact ---"
+      stat -c 'size=%s bytes mtime=%y ctime=%z inode=%i' "$artifact" 2>&1 || true
+      sha256sum "$artifact" 2>&1 || true
+      file "$artifact" 2>&1 || true
+    done < <(find "$LAB" -type f \\( -name 'aie_cdo_*.bin' -o -name 'design.pdi' -o -name 'aie_image.0.0.bin' \\) -print0 2>/dev/null | sort -z)
+
+    while IFS= read -r -d '' bif; do
+      echo
+      echo "--- BIF INPUT ORDER: $bif ---"
+      sha256sum "$bif" 2>&1 || true
+      sed -n '1,240p' "$bif" 2>&1
+    done < <(find "$LAB" -type f -name '*.bif' -print0 2>/dev/null | sort -z)
+  fi
+
   section "5. Standalone Bootgen executable provenance"
   for exe in "$LAB/bootgen-cli.Lkc94V/bootgen-src/bootgen" "$LAB/bootgen/bootgen" "$LAB/source/third_party/bootgen/bootgen"; do
     if [[ -f "$exe" && -x "$exe" ]]; then
