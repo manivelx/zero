@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Compile and run one deterministic IREE AMD-AIE matmul correctness test on Phoenix.
-# This performs real NPU work. It never selects a CPU backend and never resets/reloads the driver.
+# Compile and run a deterministic IREE AMD-AIE matmul test on Phoenix.
+# This performs real NPU work and checks every output element against the
+# generated reference (65,536 maximum elements). No CPU HAL fallback is used.
 set -Eeuo pipefail
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -32,19 +33,13 @@ if [[ ! -x "$TEST_RUNNER" ]]; then
   done
 fi
 [[ -x "$IREE_COMPILE" ]] || die "iree-compile not found in IREE_INSTALL_DIR/bin or PATH."
-[[ -x "$TEST_RUNNER" ]] || die "iree-e2e-matmul-test not found in IREE install. The IREE build must include the AMD-AIE runtime e2e test runner."
+[[ -x "$TEST_RUNNER" ]] || die "iree-e2e-matmul-test not found in IREE install."
 command -v "$PYTHON" >/dev/null 2>&1 || die "Python executable not found: $PYTHON"
 command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required."
 
 ACTUAL_COMMIT="$(git -C "$IREE_AMD_AIE_ROOT" rev-parse HEAD)"
-[[ "$ACTUAL_COMMIT" == "$EXPECTED_COMMIT" ]] || die "IREE AMD-AIE source commit mismatch: expected $EXPECTED_COMMIT, found $ACTUAL_COMMIT. Set IREE_AMD_AIE_EXPECTED_COMMIT only after reviewing the new pin."
-[[ -z "$(git -C "$IREE_AMD_AIE_ROOT" status --porcelain)" ]] || die "IREE AMD-AIE source checkout is dirty. Preserve it and resolve provenance before hardware execution."
-
-# Require the matching Phoenix target and AMD XDNA HAL in this compiler.
-echo "IREE compiler version:"
-"$IREE_COMPILE" --version 2>&1 || true
-echo "IREE test runner version:"
-"$TEST_RUNNER" --version 2>&1 || true
+[[ "$ACTUAL_COMMIT" == "$EXPECTED_COMMIT" ]] || die "IREE AMD-AIE source commit mismatch: expected $EXPECTED_COMMIT, found $ACTUAL_COMMIT."
+[[ -z "$(git -C "$IREE_AMD_AIE_ROOT" status --porcelain)" ]] || die "IREE AMD-AIE source checkout is dirty."
 
 "$PYTHON" - <<'PY'
 import sys
@@ -55,7 +50,6 @@ except Exception as exc:
     raise SystemExit(1)
 PY
 
-# Read-only identity guard. Do not open the accelerator here.
 SYSFS_DEVICE=/sys/class/accel/accel0/device
 [[ -e "$SYSFS_DEVICE" ]] || die "$SYSFS_DEVICE is missing."
 PCI_PATH="$(readlink -f "$SYSFS_DEVICE")"
@@ -73,14 +67,12 @@ LOG="$OUT_DIR/phoenix-iree-npu1-smoke.log"
 exec > >(tee "$LOG") 2>&1
 trap 'rc=$?; printf "\nSMOKE_EXIT=%s\n" "$rc"; printf "SMOKE_LOG=%s\n" "$LOG"; exit "$rc"' EXIT
 
-echo "ZERO Phoenix IREE AMD-AIE NPU1 smoke"
-echo "IREE_AMD_AIE_ROOT=$IREE_AMD_AIE_ROOT"
+echo "ZERO Phoenix IREE AMD-AIE NPU1 correctness smoke"
 echo "IREE_AMD_AIE_COMMIT=$ACTUAL_COMMIT"
 echo "IREE_INSTALL_DIR=$IREE_INSTALL_DIR"
 echo "PEANO_INSTALL_DIR=$PEANO_INSTALL_DIR"
 echo "IREE_COMPILE=$IREE_COMPILE"
 echo "TEST_RUNNER=$TEST_RUNNER"
-echo "PYTHON=$PYTHON"
 echo "NPU_BDF=$BDF"
 echo "NPU_PCI=$VENDOR:$DEVICE"
 echo "NPU_DRIVER=$DRIVER"
@@ -98,7 +90,6 @@ CALLS_MLIR="$OUT_DIR/phoenix-smoke-calls.mlir"
 MATMUL_VMFB="$OUT_DIR/phoenix-smoke-matmul.vmfb"
 CALLS_VMFB="$OUT_DIR/phoenix-smoke-calls.vmfb"
 
-echo
 echo "===== Generate deterministic BF16 matmul and reference calls ====="
 "$PYTHON" "$GENERATOR" \
   --lhs_rhs_type=bf16 --acc_type=f32 \
@@ -121,36 +112,30 @@ COMMON_FLAGS=(
   --iree-amd-aie-show-invoked-commands
 )
 
-echo
 echo "===== Compile NPU workload ====="
 START_MS="$(date +%s%3N)"
 "$IREE_COMPILE" "$MATMUL_MLIR" "${COMMON_FLAGS[@]}" -o "$MATMUL_VMFB"
 COMPILE_MS=$(( $(date +%s%3N) - START_MS ))
 
-echo
 echo "===== Compile host-side reference/test calls ====="
 "$IREE_COMPILE" "$CALLS_MLIR" -o "$CALLS_VMFB"
 
-echo
-echo "===== Execute only through explicit amdxdna HAL ====="
-echo "No local-task/local-sync/CPU device is permitted for this test."
+echo "===== Execute through explicit amdxdna HAL and check all output elements ====="
 RUN_START_MS="$(date +%s%3N)"
 "$TEST_RUNNER" \
   --module="$MATMUL_VMFB" \
   --module="$CALLS_VMFB" \
   --device=amdxdna \
-  --max_elements_to_check=0 \
+  --max_elements_to_check=65536 \
   --amdxdna_n_core_rows=4 \
   --amdxdna_n_core_cols=4
 RUN_MS=$(( $(date +%s%3N) - RUN_START_MS ))
 
-echo
 echo "===== Artifact hashes ====="
 find "$OUT_DIR" -maxdepth 1 -type f -print0 | sort -z | xargs -0 -r sha256sum
-echo
 echo "COMPILE_MS=$COMPILE_MS"
 echo "EXECUTION_AND_REFERENCE_MS=$RUN_MS"
+echo "MAX_ELEMENTS_CHECKED=65536"
 echo "NPU_TARGET=npu1_4col"
 echo "NPU_HAL=amdxdna"
 echo "RESULT=PASS"
-echo "A PASS means the IREE e2e runner returned success using the explicitly selected amdxdna HAL. Preserve the full log and artifact directory."

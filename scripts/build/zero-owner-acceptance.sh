@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# One-shot owner-side repository + Phoenix acceptance run.
+# It does not install packages or modify kernel/driver/firmware/permissions.
+set -Eeuo pipefail
+
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+cd "$ROOT"
+
+command -v git >/dev/null || die "git is required"
+command -v cargo >/dev/null || die "Rust/Cargo is required"
+[[ "$(git branch --show-current)" == "development" ]] || die "Switch to the development branch before running this script."
+[[ -z "$(git status --porcelain)" ]] || die "Working tree is not clean; commit or preserve local changes before updating."
+git fetch origin development
+git pull --ff-only origin development
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+REPORT_DIR="$HOME/Downloads/zero-owner-acceptance-$STAMP"
+mkdir -p "$REPORT_DIR"
+REPORT="$REPORT_DIR/acceptance.log"
+exec > >(tee "$REPORT") 2>&1
+trap 'rc=$?; printf "\nACCEPTANCE_EXIT=%s\nREPORT=%s\n" "$rc" "$REPORT"; exit "$rc"' EXIT
+
+echo "ZERO owner acceptance"
+echo "COMMIT=$(git rev-parse HEAD)"
+echo "KERNEL=$(uname -r)"
+echo "RUSTC=$(rustc --version)"
+echo "CARGO=$(cargo --version)"
+echo "DATE=$(date --iso-8601=seconds)"
+
+echo "===== Rust formatting ====="
+cargo fmt --all -- --check
+
+echo "===== Rust policy ====="
+bash scripts/check-rust-only-policy.sh
+
+echo "===== Workspace tests ====="
+cargo test --workspace --locked
+
+echo "===== Clippy ====="
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+echo "===== Shell syntax ====="
+while IFS= read -r -d '' script; do bash -n "$script"; done < <(find scripts -type f -name '*.sh' -print0)
+
+LAB="${ZERO_PHOENIX_LAB:-$HOME/Downloads/zero-npu-lab/phoenix}"
+export IREE_AMD_AIE_ROOT="${IREE_AMD_AIE_ROOT:-$LAB/source}"
+export IREE_INSTALL_DIR="${IREE_INSTALL_DIR:-$LAB/iree-install}"
+export PEANO_INSTALL_DIR="${PEANO_INSTALL_DIR:-$LAB/peano/llvm-aie}"
+export IREE_PYTHON3_EXECUTABLE="${IREE_PYTHON3_EXECUTABLE:-$LAB/venv/bin/python}"
+
+echo "===== Phoenix IREE NPU correctness smoke ====="
+echo "IREE_AMD_AIE_ROOT=$IREE_AMD_AIE_ROOT"
+echo "IREE_INSTALL_DIR=$IREE_INSTALL_DIR"
+echo "PEANO_INSTALL_DIR=$PEANO_INSTALL_DIR"
+bash scripts/npu/phoenix-iree-smoke.sh
+
+echo "REPOSITORY_VALIDATION=PASS"
+echo "PHOENIX_MATMUL_CORRECTNESS=PASS"
+echo "NOTE=This does not yet represent ZERO voice-model or Rust-IREE integration acceptance."
