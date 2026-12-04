@@ -170,9 +170,7 @@ pub fn validate_iree_npu1_operand_backing(
     operand_buffers: &[IreeNpu1OperandBufferRange],
 ) -> Result<(), IreeNpu1StartCuError> {
     for buffer in operand_buffers {
-        if buffer.size_bytes == 0
-            || buffer.base_address.checked_add(buffer.size_bytes).is_none()
-        {
+        if buffer.size_bytes == 0 || buffer.base_address.checked_add(buffer.size_bytes).is_none() {
             return Err(IreeNpu1StartCuError::InvalidBufferRange);
         }
     }
