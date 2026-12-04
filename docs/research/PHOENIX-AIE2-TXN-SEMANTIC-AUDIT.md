@@ -106,6 +106,8 @@ Additional pinned producer sources inspected at the same MLIR-AIE commit:
 - `lib/Dialect/AIEX/Transforms/AIEDMATasksToNPU.cpp`: DMA-task await verification and lowering.
 - `lib/Dialect/AIEX/Utils/BdLowering.cpp`: target-model BD register address calculation and descriptor packing.
 - `lib/Dialect/AIE/IR/AIETargetModel.cpp`: AIE2/NPU1 DMA BD and queue-register address layouts.
+- `include/aie/Dialect/AIE/IR/AIETargetModel.h`: AIE2 tile BD counts and BD-id mask derivation.
+- `include/aie/Dialect/AIEX/Utils/DmaQueueModel.h`: `SyncCover` rectangular tile expansion and per-channel token accounting.
 - `lib/Targets/AIETargetNPU.cpp` and `include/aie/Runtime/TxnEncoding.h`: static TXN record emission.
 
 ### Producer chain established by source
@@ -129,7 +131,7 @@ The pinned AIE2 target model derives the queue register as the DMA control regis
 | Core row(s) | S2MM | `0x1DE04 + channel * 0x8` |
 | Core row(s) | MM2S | `0x1DE14 + channel * 0x8` |
 
-The tile coordinates are encoded in the NPU1 AIE2 address fields (column shift 25, row shift 20). These are queue-register addresses, not the BD register addresses. The pinned AIE2 model currently resolves shim and core BD bases to `0x1D000 + bd_id * 0x20` (its source comment flags the shared base for hardware-team confirmation), and memtile BD bases to `0xA0000 + bd_id * 0x20`.
+The tile coordinates are encoded in the NPU1 AIE2 address fields (column shift 25, row shift 20). The pinned compiler's `SyncCover` expands each constant range to the half-open tile rectangle `[column, column + column_num)` × `[row, row + row_num)` and checks token accounting independently for every covered tile/channel. These are queue-register addresses, not the BD register addresses. The pinned AIE2 model currently resolves shim and core BD bases to `0x1D000 + bd_id * 0x20` (its source comment flags the shared base for hardware-team confirmation), and memtile BD bases to `0xA0000 + bd_id * 0x20`.
 
 ### ZERO's conservative static analyzer
 
