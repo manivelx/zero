@@ -96,7 +96,8 @@ fn push_generated_padding(words: &mut Vec<u32>, padding_words: usize) -> Result<
         return Err(format!("Bootgen padding width {padding_words} is outside 1..=3"));
     }
     push_header(words, CMD_NOP, padding_words - 1)?;
-    words.resize(words.len() + padding_words - 1, 0);
+    let new_len = words.len() + padding_words - 1;
+    words.resize(new_len, 0);
     Ok(())
 }
 
@@ -189,7 +190,7 @@ fn encode_dma_write(
             .ok_or("DMA_WRITE address overflow while scalarizing tail")?;
     }
 
-    Ok((usize::from(padding > 0), padding))
+    Ok((if padding > 0 { 1 } else { 0 }, padding))
 }
 
 fn encode_one_input(
@@ -206,14 +207,14 @@ fn encode_one_input(
     for command in &input.commands {
         match command.kind {
             CdoCommandKind::Write { address, value } => {
-                push_write(&mut words, address, value)?;
+                push_write(&mut words, *address, *value)?;
             }
             CdoCommandKind::MaskWrite {
                 address,
                 mask,
                 value,
             } => {
-                push_mask_write(&mut words, address, mask, value)?;
+                push_mask_write(&mut words, *address, *mask, *value)?;
             }
             CdoCommandKind::DmaWrite { .. } => {
                 let (records, padding_words) = encode_dma_write(
@@ -372,7 +373,7 @@ mod tests {
     #[test]
     fn scalarizes_npi_head_and_tail_words_before_alignment() {
         let input = fixture(&[
-            (7 << 16) | CMD_DMA_WRITE as u32,
+            (8 << 16) | CMD_DMA_WRITE as u32,
             0,
             0xf600_0004,
             10,
@@ -380,6 +381,7 @@ mod tests {
             12,
             13,
             14,
+            15,
         ]);
         let replay = replay_bootgen_cdo_v2(&[&input]).unwrap();
         let parsed = parse_cdo_v2(&replay.merged_bytes).unwrap();
