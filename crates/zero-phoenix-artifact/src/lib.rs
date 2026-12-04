@@ -10,7 +10,8 @@ use zero_pdir::PdirExecutable;
 
 mod tct_sync;
 pub use tct_sync::{
-    analyze_npu1_tct_sync, TctMissingTile, TctQueueCandidate, TctSyncReport, TctSyncStatus,
+    analyze_npu1_tct_sync, TctBdConfigurationStatus, TctMissingTile, TctQueueCandidate,
+    TctSyncReport, TctSyncStatus,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
