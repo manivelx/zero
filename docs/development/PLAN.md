@@ -581,3 +581,8 @@ Do not restart the IREE compiler build or regenerate artifacts unless the eviden
 ## 2026-12-04 — AIE2 shim BD decode
 
 A Rust-only decoder now extracts the exact eight-word AIE2 shim BD fields from the source-pinned MLIR-AIE layout. It retains encoded values, converts d1 stride only where size > 1, maps only the three source-defined shim burst encodings, and rejects non-eight-word layouts. Regression fixtures are based on the three descriptor patterns in the recovered PDIR. CI #502 passed 143 workspace tests, formatting, Rust-only policy, Clippy and shell syntax. Owner-side rerun of the new `BD_FIELDS` output remains pending; runtime acceptance and hardware execution remain separate gates.
+
+
+## 2026-12-04 — Implicit shim d2 extent
+
+The next offline refinement derives the shim's implicit d2 extent from the pinned shared lowering equation, not from a nonexistent d2-size register. `implied_d2_size` is emitted only when d0/d1 sizes are nonzero and `buffer_length` divides exactly by their product. d2 stride is interpreted only when that extent exceeds one. This inference must remain clearly distinguished from directly encoded fields; CI and owner-side artifact rerun are the acceptance gates.
