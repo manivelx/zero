@@ -69,7 +69,6 @@ fn main() {
         .arg("--output")
         .arg(&bindings)
         .arg("--no-layout-tests")
-        .arg("--generate-inline-functions")
         .arg("--allowlist-function")
         .arg("^iree_.*")
         .arg("--allowlist-type")
