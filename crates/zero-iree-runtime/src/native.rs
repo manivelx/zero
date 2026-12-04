@@ -51,7 +51,7 @@ impl PhoenixIreeRuntime {
             detail: error.to_string(),
         })?;
 
-        let allocator = unsafe { sys::zero_iree_allocator_system() };
+        let allocator = unsafe { system_allocator() };
         let mut options = MaybeUninit::<sys::iree_runtime_instance_options_t>::uninit();
         unsafe {
             sys::iree_runtime_instance_options_initialize(options.as_mut_ptr());
@@ -130,7 +130,7 @@ impl PhoenixIreeRuntime {
         let c_path = CString::new(path)
             .map_err(|_| runtime_error("MODEL_PATH", "VMFB path contains an interior NUL"))?;
 
-        let allocator = unsafe { sys::zero_iree_allocator_system() };
+        let allocator = unsafe { system_allocator() };
         let mut session_options = MaybeUninit::<sys::iree_runtime_session_options_t>::uninit();
         unsafe {
             sys::iree_runtime_session_options_initialize(session_options.as_mut_ptr());
@@ -390,7 +390,24 @@ fn string_view(value: &str) -> sys::iree_string_view_t {
 }
 
 fn string_pair(key: &str, value: &str) -> sys::iree_string_pair_t {
-    unsafe { sys::iree_make_string_pair(string_view(key), string_view(value)) }
+    let mut pair = unsafe { std::mem::zeroed::<sys::iree_string_pair_t>() };
+    debug_assert_eq!(
+        std::mem::size_of::<sys::iree_string_pair_t>(),
+        2 * std::mem::size_of::<sys::iree_string_view_t>()
+    );
+    let first = (&mut pair as *mut sys::iree_string_pair_t).cast::<sys::iree_string_view_t>();
+    unsafe {
+        first.write(string_view(key));
+        first.add(1).write(string_view(value));
+    }
+    pair
+}
+
+fn system_allocator() -> sys::iree_allocator_t {
+    sys::iree_allocator_t {
+        self_: std::ptr::null_mut(),
+        ctl: Some(sys::iree_allocator_libc_ctl),
+    }
 }
 
 fn check_status(stage: &'static str, status: sys::iree_status_t) -> Result<(), RuntimeError> {
