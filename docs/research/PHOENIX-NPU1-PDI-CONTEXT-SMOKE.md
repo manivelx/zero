@@ -79,7 +79,8 @@ cargo run --locked -p zero-npu-pdi-smoke -- "$PDI"
 The last command is dry-run only. Review its output before performing the hardware step:
 
 ```bash
-cargo build --locked -p zero-npu-pdi-smoke\nsudo prlimit --memlock=67108864:67108864 -- target/debug/zero-npu-pdi-smoke "$PDI" --confirm-pdi-load
+cargo build --locked -p zero-npu-pdi-smoke
+sudo prlimit --memlock=67108864:67108864 -- target/debug/zero-npu-pdi-smoke "$PDI" --confirm-pdi-load
 ```
 
 Expected success marker:
