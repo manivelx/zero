@@ -45,14 +45,14 @@ A prior IREE AMD-AIE lab produced compile-only Phoenix PDI/PDIR artifacts. A pre
 | PDI context acceptance | Narrow owner hardware PASS; not inference |
 | IREE AMD-AIE compile-only artifacts | Previously produced in owner's lab |
 | IREE `amdxdna` runtime execution | Not yet demonstrated on this exact host |
-| Known-answer NPU workload | Not yet demonstrated |
+| Known-answer NPU workload | IREE AMD-AIE smoke script added; actual NPU dispatch not yet demonstrated |
 | ZERO trained command model | No verified model artifact found in repository inventory |
 | Rust native runtime adapter | Not yet implemented |
 | Voice capture / wake word / command flow | Not end-to-end implemented |
 | Linux skills / safety orchestration | Not end-to-end implemented |
 | Complete ZERO build | Not complete |
 
-## Immediate next gates
+## Repository validation\n\n- GitHub Actions run for the hybrid documentation/script update completed successfully: Rust-only source/dependency policy, formatting, fail-closed NPU policy tests, Clippy, shell syntax for all scripts, and existing research regression tests passed. This is repository CI evidence only; it does not execute the Phoenix NPU.\n\n## Immediate next gates
 
 1. Run the read-only preflight and inventory the existing IREE/Peano build and lab artifacts.
 2. Pin the IREE AMD-AIE source commit, IREE submodules, Peano compiler, tool versions and hashes.
