@@ -632,7 +632,7 @@ mod tests {
                 blockwrite_operation: 0,
                 payload_bytes: 32,
                 descriptor_words: 8,
-                raw_words: [0; 8],
+                raw_words: [0, 0, 0, 0, 0, 0, 0, 0],
                 decoded: TctBdDescriptor::Shim(_),
             }
         ));
