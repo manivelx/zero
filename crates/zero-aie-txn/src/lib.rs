@@ -56,6 +56,8 @@ pub enum TxnError {
         offset: usize,
         file_size: usize,
     },
+    SizeOverflow,
+    AllocationFailed,
 }
 
 impl fmt::Display for TxnError {
@@ -441,6 +443,213 @@ impl<'a> TxnStream<'a> {
     }
 }
 
+/// Encode the source-backed Phoenix TXN v0.1 record subset.
+///
+/// This writes only the record formats decoded by `TxnStream::parse`. It is
+/// not a general XAie transaction encoder, does not synthesize AIE programs,
+/// and does not build ERT ctrlcode, PDI, or submit commands.
+pub fn encode_txn_stream(
+    header: &TxnHeader,
+    operations: &[TxnOperation<'_>],
+) -> Result<Vec<u8>, TxnError> {
+    if header.major != TXN_MAJOR
+        || header.minor != TXN_MINOR
+        || header.device_generation != TXN_DEVICE_GENERATION
+    {
+        return Err(TxnError::UnsupportedVersion {
+            major: header.major,
+            minor: header.minor,
+            device_generation: header.device_generation,
+        });
+    }
+    if header.rows == 0 || header.columns == 0 || header.memory_tile_rows > header.rows {
+        return Err(TxnError::InvalidHeader("geometry"));
+    }
+
+    let operation_count = u32::try_from(operations.len()).map_err(|_| TxnError::SizeOverflow)?;
+    let mut total_size = TXN_HEADER_SIZE;
+    for (record_index, operation) in operations.iter().enumerate() {
+        let record_size = match operation {
+            TxnOperation::Write { op_header, .. } => {
+                validate_op_header(*op_header, OP_WRITE, record_index, "WRITE")?;
+                24usize
+            }
+            TxnOperation::BlockWrite {
+                op_header,
+                tile_coordinates,
+                payload,
+                ..
+            } => {
+                validate_op_header(*op_header, OP_BLOCKWRITE, record_index, "BLOCKWRITE")?;
+                if tile_coordinates & 0xffff_0000 != 0 {
+                    return Err(TxnError::InvalidRecord {
+                        record_index,
+                        field: "BLOCKWRITE reserved coordinate bits",
+                        value: *tile_coordinates,
+                    });
+                }
+                if payload.len() % 4 != 0 {
+                    return Err(TxnError::InvalidRecord {
+                        record_index,
+                        field: "BLOCKWRITE payload length (must be divisible by 4)",
+                        value: u32::try_from(payload.len()).unwrap_or(u32::MAX),
+                    });
+                }
+                16usize
+                    .checked_add(payload.len())
+                    .ok_or(TxnError::SizeOverflow)?
+            }
+            TxnOperation::MaskWrite { op_header, .. } => {
+                validate_op_header(*op_header, OP_MASKWRITE, record_index, "MASKWRITE")?;
+                28usize
+            }
+            TxnOperation::Tct {
+                direction,
+                row_count: _,
+                column_count: _,
+                ..
+            } => {
+                if *direction > 3 {
+                    return Err(TxnError::InvalidRecord {
+                        record_index,
+                        field: "TCT direction (DMAChannelDir must be 0..=3)",
+                        value: u32::from(*direction),
+                    });
+                }
+                16usize
+            }
+            TxnOperation::DdrPatch { .. } => 48usize,
+        };
+        total_size = total_size.checked_add(record_size).ok_or(TxnError::SizeOverflow)?;
+    }
+    let total_size_u32 = u32::try_from(total_size).map_err(|_| TxnError::SizeOverflow)?;
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(total_size).map_err(|_| TxnError::AllocationFailed)?;
+
+    let word0 = (u32::from(header.rows) << 24)
+        | (u32::from(header.device_generation) << 16)
+        | (u32::from(header.minor) << 8)
+        | u32::from(header.major);
+    let word1 = (u32::from(header.memory_tile_rows) << 8) | u32::from(header.columns);
+    push_word(&mut bytes, word0);
+    push_word(&mut bytes, word1);
+    push_word(&mut bytes, operation_count);
+    push_word(&mut bytes, total_size_u32);
+
+    for operation in operations {
+        match operation {
+            TxnOperation::Write {
+                op_header,
+                address,
+                value,
+            } => {
+                push_word(&mut bytes, *op_header);
+                push_word(&mut bytes, 0);
+                push_u64(&mut bytes, *address);
+                push_word(&mut bytes, *value);
+                push_word(&mut bytes, 24);
+            }
+            TxnOperation::BlockWrite {
+                op_header,
+                tile_coordinates,
+                address,
+                payload,
+                ..
+            } => {
+                let record_size = 16usize.checked_add(payload.len()).ok_or(TxnError::SizeOverflow)?;
+                let record_size = u32::try_from(record_size).map_err(|_| TxnError::SizeOverflow)?;
+                push_word(&mut bytes, *op_header);
+                push_word(&mut bytes, *tile_coordinates);
+                push_word(&mut bytes, *address);
+                push_word(&mut bytes, record_size);
+                bytes.extend_from_slice(payload);
+            }
+            TxnOperation::MaskWrite {
+                op_header,
+                address,
+                value,
+                mask,
+            } => {
+                push_word(&mut bytes, *op_header);
+                push_word(&mut bytes, 0);
+                push_u64(&mut bytes, *address);
+                push_word(&mut bytes, *value);
+                push_word(&mut bytes, *mask);
+                push_word(&mut bytes, 28);
+            }
+            TxnOperation::Tct {
+                column,
+                row,
+                direction,
+                channel,
+                column_count,
+                row_count,
+            } => {
+                let coordinates = u32::from(*direction)
+                    | (u32::from(*row) << 8)
+                    | (u32::from(*column) << 16);
+                let route = (u32::from(*row_count) << 8)
+                    | (u32::from(*column_count) << 16)
+                    | (u32::from(*channel) << 24);
+                push_word(&mut bytes, OP_TCT);
+                push_word(&mut bytes, 16);
+                push_word(&mut bytes, coordinates);
+                push_word(&mut bytes, route);
+            }
+            TxnOperation::DdrPatch {
+                action,
+                register_address,
+                argument_index,
+                argument_plus,
+                ..
+            } => {
+                push_word(&mut bytes, OP_DDR_PATCH);
+                push_word(&mut bytes, 48);
+                push_word(&mut bytes, 0);
+                push_word(&mut bytes, 0);
+                push_word(&mut bytes, *action);
+                push_word(&mut bytes, 0);
+                push_word(&mut bytes, *register_address);
+                push_word(&mut bytes, 0);
+                push_word(&mut bytes, *argument_index);
+                push_word(&mut bytes, 0);
+                push_u64(&mut bytes, *argument_plus);
+            }
+        }
+    }
+    debug_assert_eq!(bytes.len(), total_size);
+    Ok(bytes)
+}
+
+fn validate_op_header(
+    op_header: u32,
+    expected_opcode: u32,
+    record_index: usize,
+    name: &'static str,
+) -> Result<(), TxnError> {
+    if op_header & 0xff != expected_opcode || op_header & 0xff00_0000 != 0 {
+        return Err(TxnError::InvalidRecord {
+            record_index,
+            field: match name {
+                "WRITE" => "WRITE opcode/alignment byte",
+                "BLOCKWRITE" => "BLOCKWRITE opcode/alignment byte",
+                _ => "MASKWRITE opcode/alignment byte",
+            },
+            value: op_header,
+        });
+    }
+    Ok(())
+}
+
+fn push_word(bytes: &mut Vec<u8>, word: u32) {
+    bytes.extend_from_slice(&word.to_le_bytes());
+}
+
+fn push_u64(bytes: &mut Vec<u8>, value: u64) {
+    push_word(bytes, value as u32);
+    push_word(bytes, (value >> 32) as u32);
+}
+
 fn read_word(bytes: &[u8], offset: usize, record_index: Option<usize>) -> Result<u32, TxnError> {
     let end = offset.checked_add(4).ok_or(TxnError::Truncated {
         record_index,
@@ -577,6 +786,39 @@ mod tests {
             push_word(&mut bytes, word);
         }
         bytes
+    }
+
+    #[test]
+    fn source_backed_txn_writer_round_trips_every_supported_record() {
+        let bytes = fixture_subset();
+        let parsed = TxnStream::parse(&bytes).unwrap();
+        let encoded = encode_txn_stream(&parsed.header, &parsed.operations).unwrap();
+        assert_eq!(encoded, bytes);
+        assert_eq!(TxnStream::parse(&encoded).unwrap(), parsed);
+    }
+
+    #[test]
+    fn txn_writer_rejects_invalid_header_and_record_fields() {
+        let mut parsed = TxnStream::parse(&fixture_subset()).unwrap();
+        let mut bad_header = parsed.header;
+        bad_header.columns = 0;
+        assert!(matches!(
+            encode_txn_stream(&bad_header, &parsed.operations),
+            Err(TxnError::InvalidHeader("geometry"))
+        ));
+
+        parsed.operations[0] = TxnOperation::Write {
+            op_header: 0x0100_0000,
+            address: 0,
+            value: 0,
+        };
+        assert!(matches!(
+            encode_txn_stream(&parsed.header, &parsed.operations),
+            Err(TxnError::InvalidRecord {
+                field: "WRITE opcode/alignment byte",
+                ..
+            })
+        ));
     }
 
     #[test]
