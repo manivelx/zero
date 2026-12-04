@@ -117,7 +117,11 @@ Added zero-amdxdna-abi::iree with:
 - a parser for the pinned IREE NPU1 ERT_START_CU register map;
 - checks for the 4096-byte command BO, selector 3, non-zero ctrlcode address and word count, and valid fixed-copy payload layout;
 - a ctrlcode range check against the DEV BO ranges supplied as EXEC_CMD arguments;
-- synthetic positive and negative tests.
+- extraction of every u64 operand address from the register map, rejecting zero addresses;
+- a separate operand-backing validator that checks each address falls inside a caller-supplied live SHMEM BO range retained by the same EXEC_CMD argument list;
+- synthetic positive and negative tests for packet layout, ctrlcode backing, operand backing, zero addresses and invalid/overflowing ranges.
+
+The operand range check validates only the address point because the ERT register map does not carry tensor byte lengths. It does not prove the complete tensor extent, BO type metadata, target firmware address interpretation or memory visibility on the owner's host.
 
 The parser is source-derived and host-only. It does not build a command BO, open /dev/accel, issue any ioctl, allocate device memory, configure a context, submit a command or execute firmware.
 
