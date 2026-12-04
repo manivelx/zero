@@ -31,3 +31,5 @@ jobs:
           done < <(find scripts -type f -name '*.sh' -print0)
       - name: Test Bootgen provenance response-file discovery
         run: bash scripts/tests/test-phoenix-provenance-response-files.sh
+      - name: Test AIE2 reference encoding probe
+        run: bash scripts/tests/test-phoenix-aie2-reference-encoding.sh
