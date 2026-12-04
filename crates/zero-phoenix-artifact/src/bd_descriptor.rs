@@ -101,17 +101,9 @@ mod tests {
 
     #[test]
     fn decodes_real_s2mm_shim_descriptor_words() {
-        let bd = decode_aie2_shim_bd_words(&[
-            0x400,
-            0,
-            0,
-            0x0100_0000,
-            0x8400_003f,
-            0,
-            0,
-            0x0200_0000,
-        ])
-        .unwrap();
+        let bd =
+            decode_aie2_shim_bd_words(&[0x400, 0, 0, 0x0100_0000, 0x8400_003f, 0, 0, 0x0200_0000])
+                .unwrap();
         assert_eq!(bd.buffer_length, 1024);
         assert_eq!(bd.d0_size, 16);
         assert_eq!(bd.d0_stride_encoded, 0);
