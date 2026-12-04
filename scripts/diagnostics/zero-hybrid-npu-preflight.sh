@@ -25,7 +25,7 @@ printf 'IREE_INSTALL=%s\n' "${IREE_INSTALL:-unset}"
 printf 'IREE_BUILD_DIR=%s\n' "${IREE_BUILD_DIR:-unset}"
 
 section "Required development and IREE commands"
-for cmd in cargo rustc python3 uv cmake ninja clang clang++ llc llvm-objdump iree-compile iree-benchmark-module iree-run-module iree-import-onnx iree-dump-module xrt-smi xclbinutil; do
+for cmd in cargo rustc python3 uv cmake ninja clang clang++ llc llvm-objdump iree-compile iree-benchmark-module iree-run-module iree-e2e-matmul-test iree-import-onnx iree-dump-module xrt-smi xclbinutil; do
   path="$(have "$cmd")"
   if [[ -n "$path" ]]; then
     printf '%-24s %s\n' "$cmd" "$path"
@@ -33,7 +33,7 @@ for cmd in cargo rustc python3 uv cmake ninja clang clang++ llc llvm-objdump ire
     printf '%-24s %s\n' "$cmd" "NOT FOUND"
   fi
 done
-for cmd in iree-compile iree-benchmark-module iree-run-module; do
+for cmd in iree-compile iree-benchmark-module iree-run-module iree-e2e-matmul-test; do
   if command -v "$cmd" >/dev/null 2>&1; then
     "$cmd" --version 2>&1 | head -n 3 || true
   fi
