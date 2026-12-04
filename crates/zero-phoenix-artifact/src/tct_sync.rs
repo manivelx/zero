@@ -10,6 +10,11 @@ use std::collections::{HashMap, VecDeque};
 
 use zero_aie_txn::{TxnHeader, TxnOperation};
 
+use crate::bd_descriptor::{
+    decode_aie2_core_bd_words, decode_aie2_memtile_bd_words, decode_aie2_shim_bd_words,
+    Aie2CoreTileBd, Aie2MemTileBd, Aie2ShimBd,
+};
+
 const TILE_LOCAL_MASK: u32 = 0x000F_FFFF;
 const TILE_COLUMN_SHIFT: u32 = 25;
 const TILE_ROW_SHIFT: u32 = 20;
@@ -38,6 +43,7 @@ pub enum TctBdConfigurationStatus {
         payload_bytes: usize,
         descriptor_words: usize,
         raw_words: [u32; 8],
+        decoded: TctBdDescriptor,
     },
     MissingPriorBlockWrite,
     InvalidPayloadSize {
@@ -45,6 +51,14 @@ pub enum TctBdConfigurationStatus {
         payload_bytes: usize,
         expected_bytes: usize,
     },
+}
+
+/// Decoded descriptor variant selected from the TXN tile row class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TctBdDescriptor {
+    Shim(Aie2ShimBd),
+    MemTile(Aie2MemTileBd),
+    Core(Aie2CoreTileBd),
 }
 
 /// Source-pinned AIE2 BD pool result for a queue-push candidate.
@@ -365,11 +379,29 @@ fn inspect_prior_bd_configuration(
                     for (word, chunk) in raw_words.iter_mut().zip(payload.chunks_exact(4)) {
                         *word = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                     }
-                    TctBdConfigurationStatus::Matched {
-                        blockwrite_operation: operation_index,
-                        payload_bytes: payload.len(),
-                        descriptor_words,
-                        raw_words,
+                    let decoded = if row == 0 {
+                        decode_aie2_shim_bd_words(&raw_words)
+                            .map(TctBdDescriptor::Shim)
+                    } else if row <= header.memory_tile_rows {
+                        decode_aie2_memtile_bd_words(&raw_words)
+                            .map(TctBdDescriptor::MemTile)
+                    } else {
+                        decode_aie2_core_bd_words(&raw_words[..descriptor_words])
+                            .map(TctBdDescriptor::Core)
+                    };
+                    match decoded {
+                        Some(decoded) => TctBdConfigurationStatus::Matched {
+                            blockwrite_operation: operation_index,
+                            payload_bytes: payload.len(),
+                            descriptor_words,
+                            raw_words,
+                            decoded,
+                        },
+                        None => TctBdConfigurationStatus::InvalidPayloadSize {
+                            blockwrite_operation: operation_index,
+                            payload_bytes: payload.len(),
+                            expected_bytes,
+                        },
                     }
                 } else {
                     TctBdConfigurationStatus::InvalidPayloadSize {
@@ -580,8 +612,9 @@ mod tests {
                 blockwrite_operation: 0,
                 payload_bytes: 32,
                 descriptor_words: 8,
-                raw_words: expected,
-            }
+                raw_words,
+                decoded: TctBdDescriptor::Shim(_),
+            } if raw_words == expected
         );
     }
 
@@ -601,6 +634,7 @@ mod tests {
                 payload_bytes: 32,
                 descriptor_words: 8,
                 raw_words: [0; 8],
+                decoded: TctBdDescriptor::Shim(_),
             }
         );
     }
@@ -655,6 +689,7 @@ mod tests {
                 payload_bytes: 32,
                 descriptor_words: 8,
                 raw_words: [0; 8],
+                decoded: TctBdDescriptor::MemTile(_),
             }
         );
         assert_eq!(
@@ -664,6 +699,7 @@ mod tests {
                 payload_bytes: 24,
                 descriptor_words: 6,
                 raw_words: [0; 8],
+                decoded: TctBdDescriptor::Core(_),
             }
         );
     }
