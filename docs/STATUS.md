@@ -243,3 +243,10 @@ The report also contains a second, smaller four-file set under IREE's runtime te
 **Next gate:** owner pulls latest development and runs bash scripts/research/compare-phoenix-cdo-fixture.sh; review the complete report. If the bounded parser encounters unsupported opcodes, expand it only from the exact artifact and pinned Bootgen source. Then implement per-input auto-align replay and prove each generated NOP's following-command alignment; only after that attempt byte-for-byte output reproduction.
 
 **Safety:** no NPU device, driver, firmware, ioctl, BO/HWCTX, command submission or inference was accessed or performed. Existing local lab script and external artifacts remain untouched.
+
+
+## 2026-12-04 — CDO fixture inspector CI verified
+
+The new host-only inspector and comparison runner are now CI-verified at development HEAD 6c1a9cf4a23f7c0676a658cb859ae905df153cc0. GitHub Actions run #574 (47293501686) passed Rust-only policy, formatting, the full locked workspace test suite, all-target/all-feature Clippy and diagnostic shell syntax. The earlier transient failures exposed and fixed a partial-move error, a Clippy ptr_arg warning and a rustfmt import layout; no failed state remains at this HEAD.
+
+The actual owner-side compile-produced CDO fixture comparison is still pending. CI compiles/tests the inspector but cannot access the preserved lab artifacts. No hardware access or inference occurred.
