@@ -33,7 +33,7 @@ compile_error!("zero-npu-pdi-smoke currently supports Linux x86_64 only");
 
 const DEVICE_NODE: &str = "/dev/accel/accel0";
 const SYSFS_DEVICE: &str = "/sys/bus/pci/devices/0000:14:00.1";
-const EXPECTED_KERNEL: &str = "6.18.66-1-cachyos-lts";
+const EXPECTED_KERNEL_BASE: &str = "6.18.66";
 const EXPECTED_VENDOR: u16 = 0x1022;
 const EXPECTED_DEVICE: u16 = 0x1502;
 const EXPECTED_DRIVER: &str = "amdxdna";
@@ -388,14 +388,25 @@ fn sha256_hex(input: &[u8]) -> String {
     output
 }
 
+fn is_compatible_kernel_release(release: &str) -> bool {
+    let mut components = release.split('-');
+    components.next() == Some(EXPECTED_KERNEL_BASE)
+        && components.next().is_some_and(|revision| {
+            !revision.is_empty() && revision.bytes().all(|byte| byte.is_ascii_digit())
+        })
+        && components.next() == Some("cachyos")
+        && components.next() == Some("lts")
+        && components.next().is_none()
+}
+
 fn verify_host_identity() -> io::Result<()> {
     let kernel = fs::read_to_string("/proc/sys/kernel/osrelease")?;
-    if kernel.trim() != EXPECTED_KERNEL {
+    let kernel = kernel.trim();
+    if !is_compatible_kernel_release(kernel) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             format!(
-                "kernel mismatch: expected {EXPECTED_KERNEL}, found {}",
-                kernel.trim()
+                "kernel mismatch: expected {EXPECTED_KERNEL_BASE}-<revision>-cachyos-lts, found {kernel}"
             ),
         ));
     }
@@ -697,6 +708,23 @@ impl Drop for HardwareContext {
 mod tests {
     use super::*;
     use zero_amdxdna_abi::uapi::AieTileMetadata;
+
+    #[test]
+    fn accepts_compatible_cachyos_lts_rebuilds() {
+        assert!(is_compatible_kernel_release("6.18.66-1-cachyos-lts"));
+        assert!(is_compatible_kernel_release("6.18.66-2-cachyos-lts"));
+        assert!(is_compatible_kernel_release("6.18.66-123-cachyos-lts"));
+    }
+
+    #[test]
+    fn rejects_unverified_kernel_families_and_versions() {
+        assert!(!is_compatible_kernel_release("6.18.65-2-cachyos-lts"));
+        assert!(!is_compatible_kernel_release("6.18.66-cachyos-lts"));
+        assert!(!is_compatible_kernel_release("6.18.66-2-cachyos-zen"));
+        assert!(!is_compatible_kernel_release("6.18.66-2-generic"));
+        assert!(!is_compatible_kernel_release("6.18.66-rc1-cachyos-lts"));
+        assert!(!is_compatible_kernel_release("6.18.66-2-cachyos-lts-extra"));
+    }
 
     #[test]
     fn phoenix_npu1_four_column_fixture_maps_to_sixteen_core_tiles() {
