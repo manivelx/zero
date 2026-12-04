@@ -8,7 +8,9 @@ use std::{error::Error, fmt};
 use zero_aie_txn::{TxnOperation, TxnStream};
 use zero_pdir::PdirExecutable;
 
+mod bd_descriptor;
 mod tct_sync;
+pub use bd_descriptor::{decode_aie2_shim_bd_words, Aie2ShimBd};
 pub use tct_sync::{
     analyze_npu1_tct_sync, TctBdConfigurationStatus, TctBdPoolStatus, TctMissingTile,
     TctQueueCandidate, TctSyncReport, TctSyncStatus,
