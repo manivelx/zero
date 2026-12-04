@@ -190,8 +190,8 @@ mod tests {
             | (1 << 12)
             | (0x35 << 5)
             | 0xc;
-        let bd = decode_aie2_shim_bd_words(&[0, 0, word2, 0, 0, 0x0f00_0000, word6, word7])
-            .unwrap();
+        let bd =
+            decode_aie2_shim_bd_words(&[0, 0, word2, 0, 0, 0x0f00_0000, word6, word7]).unwrap();
 
         assert_eq!(bd.enable_packet, 1);
         assert_eq!(bd.out_of_order_id, 0x2a);
