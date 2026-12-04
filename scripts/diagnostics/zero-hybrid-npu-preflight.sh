@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Read-only inventory for the first hybrid Phoenix XDNA1 toolchain.
+# Does not install packages, open /dev/accel, issue ioctls, or change host settings.
+set -uo pipefail
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+OUT_DIR="${HOME}/Downloads"
+REPORT="${OUT_DIR}/zero-hybrid-npu-preflight-${STAMP}.log"
+mkdir -p "$OUT_DIR"
+exec > >(tee "$REPORT") 2>&1
+
+section() { printf '\n===== %s =====\n' "$1"; }
+have() { command -v "$1" 2>/dev/null || true; }
+
+section "ZERO hybrid Phoenix NPU preflight"
+printf 'timestamp=%s\n' "$STAMP"
+printf 'report=%s\n' "$REPORT"
+printf 'user=%s\n' "${USER:-unknown}"
+printf 'kernel=%s\n' "$(uname -r)"
+printf 'architecture=%s\n' "$(uname -m)"
+printf 'distribution='
+grep -E '^(NAME|PRETTY_NAME|ID|BUILD_ID)=' /etc/os-release 2>/dev/null || true
+printf 'memlock_kib=%s\n' "$(ulimit -l 2>/dev/null || echo unknown)"
+
+section "Required development commands"
+for cmd in cargo rustc python3 uv cmake ninja clang clang++ llc llvm-objdump aiecc xrt-smi xclbinutil; do
+  path="$(have "$cmd")"
+  if [[ -n "$path" ]]; then
+    printf '%-18s %s\n' "$cmd" "$path"
+  else
+    printf '%-18s %s\n' "$cmd" "NOT FOUND"
+  fi
+done
+python3 --version 2>&1 || true
+uv --version 2>&1 || true
+cargo --version 2>&1 || true
+rustc --version 2>&1 || true
+
+section "Phoenix PCI device and driver (sysfs only)"
+found=0
+for dev in /sys/bus/pci/devices/*; do
+  [[ -r "$dev/vendor" && -r "$dev/device" ]] || continue
+  vendor="$(cat "$dev/vendor" 2>/dev/null || true)"
+  device="$(cat "$dev/device" 2>/dev/null || true)"
+  if [[ "$vendor" == "0x1022" && "$device" == "0x1502" ]]; then
+    found=1
+    bdf="${dev##*/}"
+    printf 'bdf=%s\n' "$bdf"
+    printf 'vendor=%s device=%s\n' "$vendor" "$device"
+    printf 'driver=%s\n' "$(basename "$(readlink -f "$dev/driver" 2>/dev/null || echo none)")"
+    printf 'driver_module=%s\n' "$(basename "$(readlink -f "$dev/driver/module" 2>/dev/null || echo none)")"
+    for attr in firmware_version fw_version npu_fw_version; do
+      if [[ -r "$dev/$attr" ]]; then
+        printf '%s=%s\n' "$attr" "$(cat "$dev/$attr" 2>/dev/null)"
+      fi
+    done
+    printf 'sysfs_version_attributes='
+    find "$dev" -maxdepth 3 -type f \( -iname '*firmware*' -o -iname '*version*' \) -printf '%P ' 2>/dev/null | head -c 1200
+    printf '\n'
+  fi
+done
+printf 'phoenix_1022_1502_found=%s\n' "$found"
+
+section "Accelerator device nodes (metadata only)"
+if [[ -e /dev/accel ]]; then
+  ls -ld /dev/accel /dev/accel/* 2>&1 || true
+else
+  echo "/dev/accel: NOT FOUND"
+fi
+
+section "Runtime shared libraries"
+if command -v ldconfig >/dev/null 2>&1; then
+  ldconfig -p 2>/dev/null | grep -Ei 'libhrx|libxrt|libhsa-runtime|amdxdna' || echo "No matching libraries in ldconfig cache"
+else
+  echo "ldconfig unavailable"
+fi
+
+section "Python package discovery (no imports/device initialization)"
+python3 - <<'PY' 2>&1 || true
+import importlib.util
+for name in ("aie", "mlir_aie", "torch", "iree"):
+    try:
+        print(f"{name}: {'present' if importlib.util.find_spec(name) else 'absent'}")
+    except Exception as exc:
+        print(f"{name}: probe-error: {type(exc).__name__}: {exc}")
+PY
+python3 -m pip show mlir_aie 2>&1 | sed -n '1,18p' || true
+
+section "Relevant installed Arch packages"
+if command -v pacman >/dev/null 2>&1; then
+  pacman -Q 2>/dev/null | grep -Ei 'amdxdna|xrt|iree|mlir|llvm|peano|python|cmake|ninja|clang|rocm|hsa' || true
+else
+  echo "pacman unavailable"
+fi
+
+section "Host-change boundary"
+cat <<'EOF'
+This report is read-only. It does not open /dev/accel, issue an ioctl, create a BO/HW context,
+submit an NPU command, load firmware, install packages, modify permissions, change kernel/driver
+settings, or select a CPU inference fallback.
+EOF
+
+section "Result"
+echo "Preflight report written to: $REPORT"
+echo "Upload this report for toolchain pinning and the next safe build step."
