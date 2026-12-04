@@ -2,25 +2,29 @@
 
 **Updated:** 2026-12-04  
 **Active branch:** `development` (hybrid first build)  
-**Preserved branch:** `rust-only` (snapshot of the previous Rust-only compiler/runtime research)  
+**Preserved branch:** `rust-only` (snapshot of previous Rust-only compiler/runtime research)  
 **Target:** CachyOS/Linux, AMD Phoenix XDNA1 / NPU1 only.
 
 ## Current decision
 
-The owner has changed the development sequence. The first complete ZERO will use existing compatible Phoenix NPU compiler/runtime components while keeping ZERO's application, core, skills, policy and orchestration in Rust. The fully Rust-only compiler/runtime will be resumed later from `rust-only`. See [ADR-0001](decisions/ADR-0001-hybrid-npu-toolchain.md).
+The owner changed the development sequence. The first complete ZERO will use existing compatible compiler/runtime components while keeping ZERO's application, core, skills, policy and orchestration in Rust. The fully Rust-only compiler/runtime will be resumed later from `rust-only`. See [ADR-0001](decisions/ADR-0001-hybrid-npu-toolchain.md).
 
-## Candidate stack — not yet hardware-proven on this host
+## Primary toolchain candidate
 
-- Xilinx MLIR-AIE / IRON for NPU1/AIE2 compilation.
-- Peano / LLVM-AIE for AIE2 code generation.
-- HRX / `libhrx` as the first runtime candidate; upstream documentation describes an IREE-based `amdxdna` HAL path that does not require XRT userspace.
-- Rust application and a future Rust FFI adapter to the native runtime ABI, after ABI and ownership review.
+- IREE AMD-AIE compiler/runtime plugin: `nod-ai/iree-amd-aie`.
+- Peano / LLVM-AIE for AIE2 tile code generation.
+- IREE `amdxdna` HAL targeting Phoenix `npu1_4col`.
+- Rust FFI to IREE's native C runtime API, after ABI/lifecycle audit.
 
-The owner's earlier read-only host inventory found Phoenix PCI `0000:14:00.1` / `1022:1502`, `RyzenAI-npu1`, `amdxdna`, `/dev/accel/accel0`, firmware `1.5.2.380`, and a CachyOS `6.18.66-*-cachyos-lts` kernel. It found no installed XRT userspace packages/tools/shared libraries. HRX compatibility with this exact host/firmware remains unverified. No packages or host configuration have been changed by this decision.
+This is distinct from the XRT C API path previously assessed as insufficient for the inspected MLIR-AIE executor. Existing community evidence reports Phoenix execution through IREE's `amdxdna` HAL, but it used different host kernel/firmware versions. Exact compatibility with this owner's CachyOS kernel and firmware is not yet proven.
 
-## Hardware evidence boundary
+MLIR-AIE/IRON + HRX remains a secondary route only; the current HRX runbook is XDNA2-oriented and cannot be assumed to support Phoenix.
 
-A preserved compile-only PDI fixture passed the owner's narrow PDI context/configuration smoke test: CREATE_HWCTX, CONFIG_HWCTX(CU), then teardown. This did **not** submit an ERT command, dispatch tile instructions, perform DMA, or run inference. It was not a production model artifact.
+## Host baseline and prior hardware evidence
+
+Owner host inventory recorded PCI `0000:14:00.1` / `1022:1502`, `RyzenAI-npu1`, in-tree `amdxdna`, `/dev/accel/accel0`, firmware `1.5.2.380`, and CachyOS kernel family `6.18.66-*-cachyos-lts`.
+
+A prior IREE AMD-AIE lab produced compile-only Phoenix PDI/PDIR artifacts. A preserved PDI passed a narrow context-configuration smoke through CREATE_HWCTX and CONFIG_HWCTX(CU), then teardown. No ERT command, instruction dispatch, DMA or inference was performed.
 
 ## Product requirements retained
 
@@ -36,12 +40,13 @@ A preserved compile-only PDI fixture passed the owner's narrow PDI context/confi
 
 | Area | Status |
 |---|---|
-| Rust workspace / ABI research | Existing; preserved on `rust-only` |
+| Rust workspace / ABI / ELF / CDO / TXN research | Existing; preserved on `rust-only` |
 | Phoenix device discovery | Owner-side discovery evidence exists |
 | PDI context acceptance | Narrow owner hardware PASS; not inference |
-| Existing compiler/runtime selection | HRX + MLIR-AIE is the leading candidate; exact host compatibility open |
-| Known-answer NPU execution | Not yet demonstrated |
-| ZERO trained command model | No verified model artifact found in the current repository inventory |
+| IREE AMD-AIE compile-only artifacts | Previously produced in owner's lab |
+| IREE `amdxdna` runtime execution | Not yet demonstrated on this exact host |
+| Known-answer NPU workload | Not yet demonstrated |
+| ZERO trained command model | No verified model artifact found in repository inventory |
 | Rust native runtime adapter | Not yet implemented |
 | Voice capture / wake word / command flow | Not end-to-end implemented |
 | Linux skills / safety orchestration | Not end-to-end implemented |
@@ -49,12 +54,12 @@ A preserved compile-only PDI fixture passed the owner's narrow PDI context/confi
 
 ## Immediate next gates
 
-1. Add a read-only toolchain/device preflight and capture installed tool/library versions.
-2. Pin MLIR-AIE/Peano/HRX versions, source revisions, licences and hashes.
-3. Prove explicit NPU1 HRX runtime discovery with CPU fallback disabled.
+1. Run the read-only preflight and inventory the existing IREE/Peano build and lab artifacts.
+2. Pin the IREE AMD-AIE source commit, IREE submodules, Peano compiler, tool versions and hashes.
+3. Validate the `amdxdna` HAL against the exact host kernel/firmware without host configuration changes.
 4. Compile and execute a minimal known-answer workload on the actual Phoenix NPU.
-5. Define, train/obtain and compile the ZERO command model; validate the full inference graph on NPU.
-6. Implement the Rust native-runtime adapter and integrate voice, policy and skills.
+5. Define/train/obtain and compile the ZERO command model; validate the full learned graph on NPU.
+6. Implement the Rust C-API runtime adapter and integrate voice, policy and skills.
 7. Produce a clean reproducible build and owner NPU-test bundle.
 
-No NPU inference has been demonstrated by the hybrid path yet. Do not describe ZERO as complete or NPU-ready until the gates above pass.
+No hybrid-path NPU inference has yet been demonstrated. Do not describe ZERO as complete or NPU-ready until the gates above pass.
