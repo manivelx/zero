@@ -40,9 +40,9 @@ The feature pipeline must be deterministic, versioned and shared by training and
 
 ## Model architecture and compiler gate
 
-Do not freeze a CNN/MLP architecture before confirming the exact IREE AMD-AIE lowering/operator support. Prototype small candidate graphs and check:
-- convolution/dense/matmul and activation lowering,
-- normalization and reduction support,
+An MLP is the first low-risk candidate to prototype because the pinned IREE AMD-AIE source contains an experimental MLP example using `linalg.matmul`, bias addition and ReLU via `linalg.generic` (`experimental/delegate/mlp.mlir`). The source also contains convolution lowering/e2e samples, so a compact CNN remains an option if it offers better measured accuracy. These source examples establish compiler work in this area, not a successful execution of a ZERO model on this owner's NPU. Do not freeze the architecture before confirming the exact IREE AMD-AIE lowering/operator support. Prototype small candidate graphs and check:
+- dense/matmul, bias, ReLU, optional convolution and activation lowering,
+- normalization, softmax and reduction support; the pinned source has a Phoenix/NPU1 softmax microkernel, but the complete class-selection/rejection path still needs an explicit NPU test,
 - static shapes and memory requirements,
 - BF16/FP16/quantized precision behavior,
 - complete compilation to `amd-aie` / `npu1_4col` / `amdxdna`.
@@ -50,6 +50,10 @@ Do not freeze a CNN/MLP architecture before confirming the exact IREE AMD-AIE lo
 Prefer a compact architecture with bounded static input/output shapes. If a graph operation is unsupported, redesign the model or lower it explicitly; never move a learned operation to CPU.
 
 ## Mandatory NPU-side post-processing
+
+The pinned backend source includes an NPU1 softmax microkernel and compiler lowering support for softmax, but the source search did not establish a ready-made `argmax` operator path. Treat NPU-side top-class selection as a separate compiler gate: prototype a supported reduction or a dedicated NPU kernel and verify its placement and output on Phoenix. Do not use host-side argmax as a temporary fallback.
+
+
 
 The compiled model graph must perform all learned layers and activations, plus confidence/rejection calculation and final class selection. The host receives only a bounded class ID. It must not read logits, compute softmax, calculate confidence, apply a threshold or run argmax.
 
@@ -77,3 +81,10 @@ A model is not accepted merely because a VMFB compiles or a device buffer is all
 5. Export/translate into the supported IREE input dialect and compile the complete graph.
 6. Prove NPU-side confidence/rejection/argmax and validate golden vectors on hardware.
 7. Integrate the accepted model into the persistent Rust IREE runtime worker.
+
+## Pinned compiler evidence consulted
+
+- MLP/matmul+bias+ReLU example: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/experimental/delegate/mlp.mlir
+- NPU1 softmax microkernel: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/uKernels/npu1/chess/softmax.cc
+- Softmax compiler lowering: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/compiler/plugins/target/AMD-AIE/iree-amd-aie/Transforms/AMDAIELowerToUKernels.cpp
+- Convolution lowering sample: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/compiler/plugins/target/AMD-AIE/iree-amd-aie/Transforms/test/lowering_strategy_conv.mlir
