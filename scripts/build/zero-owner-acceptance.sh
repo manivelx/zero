@@ -52,6 +52,14 @@ export IREE_PYTHON3_EXECUTABLE="${IREE_PYTHON3_EXECUTABLE:-$LAB/venv/bin/python}
 echo "===== Read-only native IREE runtime prerequisites ====="
 bash scripts/diagnostics/zero-iree-runtime-prerequisites.sh
 
+if command -v bindgen >/dev/null 2>&1 && [[ -f "$IREE_AMD_AIE_ROOT/third_party/iree/runtime/src/iree/runtime/api.h" ]]; then
+  export ZERO_IREE_INCLUDE_DIRS="${ZERO_IREE_INCLUDE_DIRS:-$IREE_AMD_AIE_ROOT/third_party/iree/runtime/src:$IREE_AMD_AIE_ROOT/iree-build/runtime/src}"
+  echo "===== Generate/check Rust bindings from pinned IREE headers ====="
+  cargo check -p zero-iree-sys --features native-iree --locked
+else
+  echo "NATIVE_BINDING_GENERATION=SKIPPED (bindgen CLI or pinned IREE headers unavailable)"
+fi
+
 echo "===== Phoenix IREE NPU correctness smoke ====="
 echo "IREE_AMD_AIE_ROOT=$IREE_AMD_AIE_ROOT"
 echo "IREE_INSTALL_DIR=$IREE_INSTALL_DIR"
