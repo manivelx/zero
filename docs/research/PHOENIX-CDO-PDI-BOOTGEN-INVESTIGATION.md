@@ -66,7 +66,7 @@ The exact arithmetic is:
 - Output payload: 10,715 words.
 - Payload reduction: **773 words = 3,092 bytes**.
 
-Therefore the 3,152-byte full-file delta must not be confused with the 3,092-byte payload delta. The payload delta is now reconciled at aggregate command-count level in section 6; byte-for-byte replay and semantic equivalence remain open.
+Therefore the 3,152-byte full-file delta must not be confused with the 3,092-byte payload delta. The aggregate delta is reconciled, and section 6C records the subsequent owner-verified semantic comparison and byte-exact replay.
 
 ### Source file SHA-256
 
@@ -158,7 +158,7 @@ Confirmed source-level behaviour:
 - PSM sequence commands have specialised encoding logic and can be regenerated rather than copied as opaque bytes.
 - Generic command payloads are handled through their own serialization branch.
 
-The owner's aggregate inventory below measures the two write compactions and the NOP growth. It does not yet map every added NOP to the alignment requirement of its following command.
+The owner's original aggregate inventory measured the two write compactions and NOP growth. At that stage it did not map every added NOP; the later real-fixture replay and event trace in §6C close that gap.
 
 ## 5. Remaining questions
 
@@ -216,7 +216,7 @@ The uploaded `cdo_inventory.py` copy still has stale opcode names in its `NAMES`
 
 ## 6A. Pinned encoder alignment rules — source audit (2026-12-04)
 
-The exact pinned source `Xilinx/bootgen@92e09bf37ea17d7b1f0e102a2548f27fb768651c` was re-read in `cdo-binary.c`. This narrows the possible origins of alignment-generated NOP records; it does **not** yet assign the observed 35 extra NOP commands to individual commands in the retained output.
+The exact pinned source `Xilinx/bootgen@92e09bf37ea17d7b1f0e102a2548f27fb768651c` was re-read in `cdo-binary.c`. This source audit narrows the possible origins of alignment-generated NOP records. At the time of this subsection it did not assign the observed 35 extra NOP commands; the subsequent fixture replay and event trace do so in §6C.
 
 ### Alignment-generated NOP sites in `encode_v2_cmd`
 
@@ -247,9 +247,9 @@ The DMA_WRITE command count and total payload words are both reported unchanged 
 - It explains why NOP records may be 1, 2 or 3 words and why an NOP immediately preceding a DMA command is not, by itself, enough to establish which alignment site created it.
 - It source-confirms the zero-high-word compaction rule for WRITE64 and MASK_WRITE64.
 - It does **not** establish which of the 35 additional NOP records in this particular merged CDO came from each insertion site, nor the command's expected stream position before padding.
-- It does **not** establish byte-for-byte replay or semantic equivalence of the four input command streams.
+- By itself, this source audit does **not** establish byte-for-byte replay or semantic equivalence; those fixture-specific results are recorded in §6C.
 
-**Next evidence required:** a host-only parser/comparator must read the four original CDOs in exact BIF order and the extracted merged CDO, retain command offsets/argument words/nesting, classify original versus generated NOPs, and test the pinned alignment predicates against each candidate insertion. The owner must supply the original CDO inputs, merged partition and exact BIF together; aggregate histograms are insufficient. No hardware/device operation is part of this gate.
+**Historical next step (completed in §6C):** a host-only parser/comparator read the four original CDOs in exact BIF order and the extracted merged CDO, retained command offsets/argument words, classified original versus generated NOPs, tested the pinned alignment predicates and compared replay bytes. No hardware/device operation was part of this gate.
 
 
 ## 6B. Strict Rust CDO v2 parser foundation (2026-12-04)
@@ -395,9 +395,9 @@ The replay follows the pinned `Xilinx/bootgen@92e09bf37ea17d7b1f0e102a2548f27fb7
 - [x] Add source-bounded replay for WRITE, MASK_WRITE, DMA_WRITE and NOP commands.
 - [x] Add tests for wide-write compaction, original NOP preservation, DMA alignment padding, per-input position reset, NPI head/tail scalarization and auto-align idempotence.
 - [x] CI #586 / run 47294504399 passed at commit `ced0f0fd0da31a4cd7bef0f75965b8c16e42f521`: Rust-only policy, formatting, workspace tests, all-target/all-feature Clippy and diagnostic shell syntax.
-- [ ] Owner reruns `bash scripts/research/compare-phoenix-cdo-fixture.sh` against the preserved four compile-produced inputs and extracted partition. The inspector now prints every generated padding event and compares the replayed bytes with the extracted merged CDO.
-- [ ] Confirm `byte_exact=true`; if not, use the first differing byte plus per-input event trace to correct the model before making any replay claim.
+- [x] Owner reran `bash scripts/research/compare-phoenix-cdo-fixture.sh` against the preserved four compile-produced inputs and extracted partition. Report `zero-phoenix-cdo-fixture-comparison-20261204-134431.log` records 42,880 replay bytes and 42,880 expected bytes.
+- [x] Confirmed `byte_exact=true`; the per-input event trace accounts for all 35 generated NOP records at exact positions. See §6C.
 
-The owner-side semantic comparison already reports 1,024 input semantic commands and 1,024 output semantic commands with `equivalent=true`. That result excludes NOPs and is not byte-exact replay evidence. The real replay gate remains open until the updated runner is executed against the preserved files.
+The owner-side report records 1,024 input and output semantic commands with `equivalent=true`, equal 6,848-word DMA payload totals, and a byte-exact 42,880-byte replay. Although the semantic comparator itself excludes NOPs, the independent replay comparison and generated-padding event trace prove the NOP placement for this fixture. The real-fixture replay gate is closed; general Bootgen support remains out of scope.
 
 **Safety boundary:** all replay operations read ordinary files and run on the host. No device node, ioctl, firmware operation, BO/HWCTX creation, command submission, DMA execution or inference is performed.
