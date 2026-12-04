@@ -252,6 +252,18 @@ Pinned references:
 - [AIE2Schedule.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2Schedule.td#L776-L778) and [VMAC itinerary](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2Schedule.td#L951-L952).
 - [vmac.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vmac.mir), [vld.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vld.mir), and [vlda_vldb.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vlda_vldb.mir).
 
+## 2026-12-04 — bounded source-backed Phoenix TXN v0.1 writer
+
+The `zero-aie-txn` crate now has a matching encoder for the same five source-backed TXN v0.1 record types already supported by its parser: WRITE32, BLOCKWRITE, MASKWRITE32, TCT and DDR_PATCH. It serializes the 16-byte header, recomputes operation count and total byte size, preserves the source-defined operation-header bytes for standard records, packs TCT fields, preserves opaque BLOCKWRITE payload bytes, and writes DDR_PATCH reserved words as zero.
+
+The writer fails closed for unsupported target versions, invalid geometry, incorrect standard opcodes/alignment bytes, reserved BLOCKWRITE coordinate bits, invalid TCT direction, non-word-aligned BLOCKWRITE payloads, size overflow and allocation failure. Parser-only metadata fields such as record offsets are not used as wire data.
+
+**Verification:** a synthetic stream containing all five supported record types is parsed, re-encoded and compared byte-for-byte with its original bytes; the encoded stream is parsed again and compared structurally. ZERO CI run #746 (`47327380672`) passed on commit `060fa7319d4d1fb00f1d842dd5c616fe812e099b`: all 188 workspace tests, Rust-only policy, formatting, Clippy, shell and research regressions passed.
+
+**Boundary:** this is a bounded TXN v0.1 subset writer, not a full XAie transaction compiler. It does not resolve high-level address attributes, generate descriptor payloads or compute registers, create the ERT ctrlcode wrapper, package ELF/CDO/PDI, or submit commands. The byte-exact round-trip test uses a synthetic fixture, not the preserved compiler-produced hardware fixture. No NPU operation occurred.
+
+Source reference: [TxnEncoding.h at pinned MLIR-AIE commit 04e049f3e6e60fb77b9fe3a759e9315bab105610](https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/include/aie/Runtime/TxnEncoding.h).
+
 ## 2026-12-04 — source-pinned shim, memtile and core BD decoders
 
 The pinned MLIR-AIE AIE2 target model's `makeAIE2ShimBdLayout`, `makeAIE2MemTileBdLayout`, and `makeAIE2CoreTileBdLayout` were read directly from `AIETargetModel.cpp` at commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` (lines 892–984). ZERO now has separate dependency-free Rust decoders for the exact 8-word shim, 8-word memtile and 6-word core descriptor layouts.
