@@ -252,6 +252,14 @@ Pinned references:
 - [AIE2Schedule.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2Schedule.td#L776-L778) and [VMAC itinerary](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2Schedule.td#L951-L952).
 - [vmac.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vmac.mir), [vld.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vld.mir), and [vlda_vldb.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vlda_vldb.mir).
 
+## 2026-12-04 — bounded Rust AIE2 ELF32 executable writer
+
+The `zero-aie-elf` crate now includes a bounded writer for a structurally valid ELF32 little-endian `ET_EXEC` AIE2 image with one `PT_LOAD` segment and `.text` / `.shstrtab` sections. It writes `EM_AIE=264`, `EF_AIE_AIE2=0x2`, a caller-supplied load address and raw `e_entry` field, executable/readable segment flags, and 2-byte instruction alignment. It rejects empty text, odd load addresses, address/file-size overflow and allocation failure.
+
+**Verification:** the generated image is reparsed by the existing strict ELF32 reader, passes `validate_aie2_executable()`, and its text section and PT_LOAD metadata are checked. Negative tests cover empty text, misalignment and overflow. ZERO CI run #767 (`47328956508`) passed on commit `2d9d570945234357368aed2995ac45b66a3a9d7a`: all 194 workspace tests, Rust-only policy, formatting, Clippy, shell and research regressions passed.
+
+**Boundary:** this is a generic one-segment ELF32 serialization primitive, not a proven Phoenix tile-loader contract. It emits no symbols, relocations, BSS, overlay/stream-switch metadata, or firmware-specific sections. The caller-supplied `e_entry` is serialized raw; ZERO does not infer start-address semantics from it. No owner-produced ELF fixture or hardware loader acceptance has been demonstrated. No NPU operation occurred.
+
 ## 2026-12-04 — bounded source-backed Phoenix TXN v0.1 writer
 
 The `zero-aie-txn` crate now has a matching encoder for the same five source-backed TXN v0.1 record types already supported by its parser: WRITE32, BLOCKWRITE, MASKWRITE32, TCT and DDR_PATCH. It serializes the 16-byte header, recomputes operation count and total byte size, preserves the source-defined operation-header bytes for standard records, packs TCT fields, preserves opaque BLOCKWRITE payload bytes, and writes DDR_PATCH reserved words as zero.
