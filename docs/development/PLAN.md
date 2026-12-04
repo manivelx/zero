@@ -631,3 +631,14 @@ The first owner replay failed at byte 12 and produced 44,416 bytes instead of th
 Corrected the implementation so non-NPI DMA_WRITE commands retain their entire payload. Added a regression test for a five-word non-NPI DMA payload. CI #593 / run 47295424133 passed at `53f12b6442babcc5b9c398b2f3fa98cd23cd1ef0`: formatting, locked workspace tests, all-target/all-feature Clippy, Rust-only policy and diagnostic shell syntax.
 
 **Next:** owner reruns `bash scripts/research/compare-phoenix-cdo-fixture.sh` against the unchanged compile-produced inputs and extracted partition. Expected replay size is 42,880 bytes; require `byte_exact=true` and exact NOP histogram match before closing replay.
+
+
+## 2026-12-04 — owner compiler provenance and AIE2 probe result
+
+The owner reran the combined read-only validation at HEAD `07edcacc8b41ad290c0e5be49e60fc3ec45c5dcf`.
+
+- **Provenance collector:** exit 0; report `phoenix-iree-bootgen-provenance-20261204-141023.log`. It completed and recorded available compiler/tool identity evidence. Final-link response-file evidence and historical lock-file creator attribution must be assessed from the complete report; collector exit 0 alone does not close every provenance subcheck.
+- **AIE2 reference probe:** BLOCKED, exit 1. The selected `/usr/bin/llvm-mc` is LLVM 23.1.5 but registers only the AArch64 target. It rejects `-triple=aie2` with “unable to get target”. The matching `/usr/bin/llvm-objdump` is likewise a generic LLVM build and has not produced AIE2 object bytes.
+- **Interpretation:** this is a target-unavailable/tool-selection result, not an instruction-encoding mismatch and not evidence that ADD, VADD.16 or VMAC encodings are invalid. The public LLVM-AIE golden-byte calculations remain source/reference evidence only; the owner's local toolchain has not yet independently confirmed them.
+- **Next research action:** inspect the exact local Peano/LLVM-AIE source checkout and compiler binary candidates already inventoried by the provenance report. Identify a matching `llvm-mc`/`llvm-objdump` built with the AIE target, and cross-check their source revision, build IDs, hashes and version output against the local Peano/LLVM build provenance. Do not install, rebuild, or modify the lab toolchain as part of this first read-only selection pass. If no AIE-enabled tool is present, retain the blocker and continue only with independently source-pinned Rust encoder tests against public golden fixtures; do not describe such tests as local-toolchain-verified.
+- **Production boundary:** no LLVM/Peano dependency or non-Rust compiler was added to ZERO. No NPU access or host/system modification occurred.
