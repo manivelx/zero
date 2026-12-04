@@ -30,7 +30,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 
 1. **Embedded Bootgen link chain:** archive/object hashes are now recorded, but the final shared-library link command did not expose archive/object arguments in the initial collector output. The collector now inspects link response files, nested source checkouts and compiler tool identities from both the lab and `PATH`; CI #610 and #622 passed the collector regressions; CI #636 passed both response-file discovery and the synthetic AIE2 reference-encoding probe. The enhanced owner rerun is pending.
 2. **Lock-file origin:** four zero-byte `.lock` files remain unexplained. Current metadata and no-live-holder observations cannot identify their historical creator. Preserve them unchanged.
-3. **Rust-only compiler:** public LLVM-AIE source now gives source-grounded single-slot scalar ADD, vector VADD.16 and dense VMAC packet layouts; all three independent formulas match public golden bytes. This public snapshot is not yet matched to the owner's installed toolchain. Run the one-command local provenance/reference probe before implementing a Rust encoder. No IREE, Bootgen, Peano, Python or C/C++ production dependency is approved.
+3. **Rust-only compiler:** the owner's existing Peano Clang integrated assembler successfully assembled scalar ADD, vector VADD.16 and dense VMAC, and the matching LLVM-AIE 19 disassembler decoded them. All three emitted byte sequences match the pinned public LLVM-AIE BinaryOutput golden fixtures exactly. The installed toolchain's full source/build provenance is still not matched to the pinned public source snapshot; the local LLVM-AIE checkout is dirty in two X86 files. A bounded Rust encoder can now be implemented against these immutable byte fixtures, while preserving provenance as an open gate. No IREE, Bootgen, Peano, Python or C/C++ production dependency is approved.
 4. **Hardware acceptance:** firmware acceptance, command submission and inference remain unproven and require a separate explicit owner-approved test gate.
 
 ## 2026-12-03 — collector revision mismatch and latest owner rerun
@@ -316,3 +316,19 @@ The owner's read-only audit `zero-aie2-toolchain-audit-20261204-142252.log` foun
 - LLVM-AIE source checkout is dirty in two X86 files. Preserve its state; no rebuild or cleanup is authorized by this research step.
 
 **Next gate:** run the new offline clang integrated-assembler probe with target triple `aie2-none-unknown-elf`, then inspect AIE2 disassembly and compare raw bytes against pinned public BinaryOutput fixtures. Until those bytes match, local reference encoding remains unverified. This does not change ZERO's Rust-only production policy. No hardware operation occurred.
+
+
+## 2026-12-04 — owner AIE2 integrated-assembler and golden-byte comparison
+
+The owner ran `scripts/research/probe-phoenix-aie2-clang-integrated-assembler.sh` after pulling development to `192ea84a66fb77eb85d325b1f9f8e8d83a30d85d`. Report: `zero-phoenix-aie2-clang-assembler-20261204-142540.log`.
+
+- **PASS — integrated assembler:** existing Peano Clang 19.0.0 accepted `--target=aie2-none-unknown-elf` and assembled all three instructions; exit 0.
+- **PASS — matching disassembler:** the LLVM-AIE 19.0.0 `llvm-objdump` recognizes the object as `elf32-aie` and decodes all three instructions, plus the assembler-emitted trailing `nopx`.
+- **PASS — scalar ADD golden bytes:** `add r5, r3, r2` emitted `99 20 ca 10`, exactly matching `llvm/test/CodeGen/AIE/aie2/BinaryOutput/alu.mir` at public reference commit `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64`.
+- **PASS — vector VADD.16 golden bytes:** `vadd.16 x4, x5, x6` emitted `39 2b 00 1a`, exactly matching `BinaryOutput/vector-alu.mir` at that same pinned reference commit.
+- **PASS — dense VMAC golden bytes:** `vmac cm5, cm6, x4, x5, r9` emitted `09 54 11 4b`, exactly matching `BinaryOutput/vector-alu.mir` at that same pinned reference commit.
+- Tool identities remain recorded: Clang SHA-256 `31805882eac7039e013cb9cf687b2be274a68be55b3dd62c0786e5b9d7146ed5`, Build ID `f3d90cfb80e278b8b72f0c489a31a60e30bb8143`; objdump SHA-256 `9887d6fde07b9ab524351a8db83be94e6e10cf14e986d6f0445c46d50f16f860`, Build ID `234e3594d176cb4650ced51b272cd2e85267c71f`.
+- **Still open:** local LLVM-AIE source checkout is revision `31d2aa6e9f865e4e2a567252244e033a381a1ba1`, dirty in two X86 files; the enhanced compiler/Bootgen provenance report still needs review to establish the full final-link/source/tool chain. Exact byte agreement does not prove source-revision identity or full compiler reproducibility.
+- **Next engineering step:** implement a small dependency-free Rust encoder for only these three single-slot 32-bit instruction forms, with exhaustive operand-range validation and golden-byte unit tests. Keep VLIW composite packet generation, scheduling, memory operations, relocations, ELF/CDO/PDI generation and hardware execution as separate gates.
+
+**Safety boundary:** host-only assembly/disassembly. No device node, ioctl, firmware, BO/HWCTX, command submission or inference was used. No lab artifact, source checkout, compiler installation or system configuration was modified.
