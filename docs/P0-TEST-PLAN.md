@@ -6,7 +6,7 @@ Prove that the first ZERO model and assistant runtime can execute a complete lea
 
 The first build uses the existing IREE AMD-AIE compiler/runtime and Peano toolchain. This supersedes the earlier P0 requirement to build a Rust-only compiler/emitter before testing the NPU. The fully Rust-only toolchain is deferred to branch `rust-only`.
 
-No NPU inference has yet been demonstrated on this host. The prior PDI context smoke is not a compute test.
+No ZERO command-model inference has yet been demonstrated. The owner has executed a BF16 256×256×256 matmul through the explicit IREE `amdxdna` HAL on the actual Phoenix NPU, and the pinned IREE test utility confirms `--max_elements_to_check=0` checks every output element. The matmul therefore passed full numerical comparison; it is a hardware compute/runtime proof, not the ZERO voice model.
 
 ## Preconditions
 
@@ -62,7 +62,7 @@ This test performs real NPU work. It is not run automatically by repository setu
 ### P0-D: runtime integration
 
 - Audit IREE's C runtime API, `amdxdna` HAL registration, device selection, buffer ownership, synchronization and error lifetimes.
-- Select the first-build application/runtime binding language based on the owner's confirmed scope; the future Rust-only rebuild remains separate.
+- Implement the first-build application/runtime binding in Rust through IREE's native C runtime API; keep unsafe FFI isolated. The future Rust-only compiler/runtime rebuild remains separate.
 - Keep one persistent runtime instance/device/session and reusable buffers.
 - Force `amdxdna` explicitly; absent device or failed dispatch returns a structured error.
 - No per-inference process launch and no silent backend fallback.

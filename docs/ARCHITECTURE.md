@@ -16,7 +16,7 @@ The first complete build uses an existing Phoenix NPU compiler/runtime. ZERO's a
 - **Target:** `npu1_4col` for Phoenix XDNA1, not XDNA2 `npu2`.
 - **Product integration:** Rust FFI to IREE's C runtime API after its ABI, model loading, buffer ownership and async/sync lifetime contracts are audited.
 
-The user's previous lab already built compile-only Phoenix artifacts through IREE AMD-AIE. A separate PDI context smoke passed, but no ERT command or inference was run. Existing community evidence reports Phoenix execution through IREE's `amdxdna` HAL; that evidence used different kernel/firmware versions and does not establish compatibility with the owner's current firmware 1.5.2.380.
+The owner's IREE AMD-AIE lab built Phoenix artifacts and has now passed a real BF16 256×256×256 matmul through the explicit `amdxdna` HAL on Phoenix `npu1_4col`. The pinned IREE test utility defines `--max_elements_to_check=0` as checking every tensor element, so the owner's run passed full element-by-element numerical comparison against the generated reference. This validates a known-answer NPU workload on the owner's firmware 1.5.2.380; it does not yet validate a ZERO command model or the Rust C-API adapter.
 
 The XRT C API no-go finding applies to the previously inspected XRT executor API, not to IREE's own `amdxdna` HAL. Do not add XRT merely because the compiler or other projects use it. HRX/MLIR-AIE remains an alternative only after its XDNA1 compatibility is established; its current HRX runbook is XDNA2-oriented.
 
@@ -60,7 +60,7 @@ PipeWire microphone / explicit test audio
 
 - **Core:** lifecycle, typed events/intents, skill registry, authorization, confirmation state machine and orchestration.
 - **NPU worker:** device identity, artifact verification, runtime/context lifecycle, reusable buffers, dispatch, completion, timeouts and telemetry.
-- **Runtime adapter:** safe wrapper around the audited IREE C runtime API; unsafe FFI and memory mapping isolated in one crate.
+- **Runtime adapter:** fail-closed Rust runtime/model contract and Phoenix backend bridge are implemented; the concrete IREE C-API FFI and memory/buffer mapping remain to be implemented and tested against the pinned local libraries.
 - **Audio engine:** PipeWire capture, bounded ring buffers, deterministic preprocessing and feature-contract versioning.
 - **Skills:** typed capability declarations, parameter schemas, authorization class, preconditions, execution and postcondition verification.
 - **Platform adapters:** Linux D-Bus, MPRIS, Polkit, systemd/logind, XDG and X11/Wayland specifics stay behind platform-neutral Rust contracts. Do not implement Windows now.

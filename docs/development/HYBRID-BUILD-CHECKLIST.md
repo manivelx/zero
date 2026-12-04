@@ -10,9 +10,9 @@ This checklist is active on `development`. The original Rust-only checklist rema
 
 ## H1 — Toolchain preflight and pinning
 - [x] Add read-only consolidated host/toolchain preflight script.\n- [x] Add explicit IREE AMD-AIE / amdxdna known-answer NPU smoke script; shell syntax passed CI.
-- [ ] Owner runs preflight and uploads the report.
-- [ ] Locate and validate the existing IREE AMD-AIE source/build/install tree and compile-only artifacts.
-- [ ] Pin IREE AMD-AIE and all IREE submodules by immutable commit.
+- [x] Owner ran the preflight/inventory and uploaded the report.
+- [x] Locate and validate the existing IREE AMD-AIE source/build/install tree and compile-only artifacts.
+- [x] Pin IREE AMD-AIE source commit `fddfec1be6ceefbdb890079d957947dfa1fe0848` and IREE submodule commit `26083307b8753a11870b8caf590afea15c9429fa`.
 - [ ] Pin Peano/LLVM-AIE revision, build identity and binary hashes.
 - [ ] Pin IREE runtime/HAL build and its transitive dependencies.
 - [ ] Audit licences, provenance, ABI and runtime dependencies.
@@ -20,12 +20,12 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [ ] Verify `npu1_4col` is selected and no CPU backend is enabled.
 
 ## H2 — Known-answer NPU smoke
-- [ ] Compile minimal deterministic workload with the pinned IREE AMD-AIE toolchain.
-- [ ] Force the `amdxdna` HAL explicitly; reject CPU backend/fallback.
-- [ ] Verify runtime identifies Phoenix NPU1 and opens the expected device.
-- [ ] Dispatch known inputs and compare every output element with expected values.
+- [x] Compile deterministic BF16 256×256×256 matmul with the owner's pinned IREE AMD-AIE toolchain.
+- [x] Force the `amdxdna` HAL explicitly; no CPU HAL was selected.
+- [x] Verify the e2e runner executed on Phoenix NPU1 (`1022:1502`, `0000:14:00.1`, `amdxdna`).
+- [x] Dispatch known inputs and compare every output element with the generated reference (`--max_elements_to_check=0` means all elements at the pinned IREE revision).
 - [ ] Capture cold/warm latency, transfer/dispatch timing, CPU usage and RSS.
-- [ ] Preserve complete logs and generated artifacts under `~/Downloads/zero-npu-lab`.
+- [x] Preserve complete owner log and generated artifacts under `~/Downloads/zero-npu-real-inference-20261204-201230`.
 
 ## H3 — ZERO command model
 - [ ] Audit repository and local lab for existing model/data assets and provenance.
@@ -36,7 +36,7 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [ ] Validate golden vectors and final class selection on NPU.
 
 ## H4 — Rust product integration
-- [ ] Audit IREE C runtime API and `amdxdna` HAL loading/buffer ownership.
+- [x] Audit the pinned IREE C runtime API surface and `amdxdna` device-creation parameters; native binding/lifetime implementation remains pending.
 - [ ] Implement Rust FFI wrapper with checked handles, buffers, synchronization and cleanup.
 - [ ] Implement persistent NPU worker/context and reusable buffers.
 - [ ] Enforce artifact hashes, device identity, timeouts and fail-closed behavior.
@@ -54,6 +54,6 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [ ] Clean reproducible build.
 - [ ] Unit/integration/model golden-vector tests pass.
 - [ ] No CPU/GPU inference fallback can be selected.
-- [ ] One consolidated NPU test script and report.
+- [x] Add one consolidated owner acceptance script and a read-only native IREE prerequisite audit.
 - [ ] Owner hardware report proves model dispatch and correct outputs.
 - [ ] Update status only with evidence-backed acceptance claims.
