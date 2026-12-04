@@ -47,7 +47,9 @@ impl RuntimeConfig {
             return Err(RuntimeConfigError::WrongTarget(self.target.clone()));
         }
         if self.device_path != PHOENIX_ACCEL_NODE {
-            return Err(RuntimeConfigError::WrongDevicePath(self.device_path.clone()));
+            return Err(RuntimeConfigError::WrongDevicePath(
+                self.device_path.clone(),
+            ));
         }
         if self.core_rows != PHOENIX_ROWS || self.core_columns != PHOENIX_COLUMNS {
             return Err(RuntimeConfigError::WrongGeometry {
@@ -74,13 +76,19 @@ pub enum RuntimeConfigError {
 impl fmt::Display for RuntimeConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::WrongDriver(value) => write!(f, "only {IREE_DRIVER} is permitted, got {value}"),
-            Self::WrongTarget(value) => write!(f, "only {PHOENIX_TARGET} is permitted, got {value}"),
+            Self::WrongDriver(value) => {
+                write!(f, "only {IREE_DRIVER} is permitted, got {value}")
+            }
+            Self::WrongTarget(value) => {
+                write!(f, "only {PHOENIX_TARGET} is permitted, got {value}")
+            }
             Self::WrongDevicePath(value) => write!(f, "unexpected NPU device path: {value}"),
             Self::WrongGeometry { rows, columns } => {
                 write!(f, "Phoenix geometry must be 4x4, got {rows}x{columns}")
             }
-            Self::FallbackForbidden => write!(f, "CPU/GPU/software inference fallback is forbidden"),
+            Self::FallbackForbidden => {
+                write!(f, "CPU/GPU/software inference fallback is forbidden")
+            }
         }
     }
 }
@@ -119,7 +127,10 @@ impl ModelContract {
         if self.output != ModelOutput::NpuSelectedClassId {
             return Err(ModelContractError::HostSelectionForbidden);
         }
-        if !self.learned_ops_on_npu || !self.confidence_and_rejection_on_npu || !self.argmax_on_npu {
+        if !self.learned_ops_on_npu
+            || !self.confidence_and_rejection_on_npu
+            || !self.argmax_on_npu
+        {
             return Err(ModelContractError::LearnedOperationOutsideNpu);
         }
         Ok(())
@@ -138,11 +149,16 @@ pub enum ModelContractError {
 impl fmt::Display for ModelContractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::WrongTarget(value) => write!(f, "model target must be {PHOENIX_TARGET}, got {value}"),
+            Self::WrongTarget(value) => {
+                write!(f, "model target must be {PHOENIX_TARGET}, got {value}")
+            }
             Self::MissingEntryPoint => write!(f, "model entry point is empty"),
             Self::InvalidDimensions => write!(f, "model dimensions/class count are invalid"),
             Self::HostSelectionForbidden => write!(f, "model must return an NPU-selected class ID"),
-            Self::LearnedOperationOutsideNpu => write!(f, "all learned, confidence, rejection and argmax operations must execute on the NPU"),
+            Self::LearnedOperationOutsideNpu => write!(
+                f,
+                "all learned, confidence, rejection and argmax operations must execute on the NPU"
+            ),
         }
     }
 }
@@ -191,17 +207,26 @@ mod tests {
         assert!(RuntimeConfig::phoenix().validate().is_ok());
         let mut config = RuntimeConfig::phoenix();
         config.driver = "local-task".into();
-        assert_eq!(config.validate(), Err(RuntimeConfigError::WrongDriver("local-task".into())));
+        assert_eq!(
+            config.validate(),
+            Err(RuntimeConfigError::WrongDriver("local-task".into()))
+        );
     }
 
     #[test]
     fn rejects_fallback_and_wrong_geometry() {
         let mut config = RuntimeConfig::phoenix();
         config.allow_fallback = true;
-        assert_eq!(config.validate(), Err(RuntimeConfigError::FallbackForbidden));
+        assert_eq!(
+            config.validate(),
+            Err(RuntimeConfigError::FallbackForbidden)
+        );
         let mut config = RuntimeConfig::phoenix();
         config.core_columns = 5;
-        assert!(matches!(config.validate(), Err(RuntimeConfigError::WrongGeometry { .. })));
+        assert!(matches!(
+            config.validate(),
+            Err(RuntimeConfigError::WrongGeometry { .. })
+        ));
     }
 
     #[test]
@@ -213,6 +238,9 @@ mod tests {
     fn rejects_host_side_classification_or_postprocessing() {
         let mut spec = model();
         spec.argmax_on_npu = false;
-        assert_eq!(spec.validate(), Err(ModelContractError::LearnedOperationOutsideNpu));
+        assert_eq!(
+            spec.validate(),
+            Err(ModelContractError::LearnedOperationOutsideNpu)
+        );
     }
 }
