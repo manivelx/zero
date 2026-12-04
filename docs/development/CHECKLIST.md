@@ -904,6 +904,7 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
   - dense `vmac cm5, cm6, x4, x5, r9` — `09 54 11 4b`.
 - [x] Independently compare the exact bytes with public LLVM-AIE BinaryOutput fixtures at `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64`: ADD in `aie2/BinaryOutput/alu.mir`; VADD.16 and VMAC in `aie2/BinaryOutput/vector-alu.mir`. All three match exactly.
 - [ ] Review the complete enhanced compiler/Bootgen provenance report and establish whether local source/build/tool identities can be tied to the pinned public source snapshot. Preserve the dirty two-file X86 checkout unchanged.
+- [x] Harden the owner probe to fail closed unless all three disassembly lines match the pinned golden bytes; extend its synthetic regression to assert all three PASS markers. Commits `91550a55751033c5fa99bfe076a4f22905ab76b9` and `44e3e8a2f5e7ead546eeb0ee6442a1833472f9d3`; owner rerun of the hardened script remains pending.
 - [ ] Implement the first dependency-free Rust encoder for exactly these three 32-bit single-slot forms; add golden-byte tests, invalid-register/operand tests and explicit no-composite/no-relocation constraints.
 - [ ] Keep multi-slot packet generation, scheduling, memory instructions, relocations, ELF/CDO/PDI generation and hardware execution separately gated.
 
