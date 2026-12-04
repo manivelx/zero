@@ -855,3 +855,13 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
 - [ ] Require replay output length/hash and `byte_exact=true`; inspect all generated NOP event rows and close the per-NOP attribution gate only after exact equality.
 
 **Safety:** all parser/replay work is host-only. No NPU device node, ioctl, firmware, BO/HWCTX, command submission, DMA execution or inference was used.
+
+
+## 2026-12-04 — Bootgen replay correction from real fixture failure
+
+- [x] Analyze owner replay failure: semantic stream still matches (1,024/1,024), but replay was 1,536 bytes / 384 words too large.
+- [x] Trace the size delta to an implementation mismatch: the first replay version scalarized the 1–3-word DMA tail for every DMA_WRITE. Pinned Bootgen only splits the tail inside the NPI address window `[0xf6000000, 0xf8000000)`; non-NPI DMA_WRITE retains its full payload.
+- [x] Restrict trailing-word scalarization to the NPI window and add a regression test proving a non-NPI five-word DMA payload remains one DMA_WRITE.
+- [x] CI #593 / run 47295424133 passed formatting, locked workspace tests, all-target/all-feature Clippy, Rust-only policy and diagnostic shell syntax at `53f12b6442babcc5b9c398b2f3fa98cd23cd1ef0`.
+- [ ] Owner reruns the compile-produced fixture comparison on current `development`; confirm replay length 42,880 bytes, NOP histogram, first differing byte none, and `byte_exact=true`.
+- [ ] Only after byte-exact equality, close the generated-NOP attribution and exact Bootgen replay gates.
