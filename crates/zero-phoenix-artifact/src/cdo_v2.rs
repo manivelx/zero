@@ -363,13 +363,7 @@ pub fn compare_cdo_semantics(inputs: &[&CdoV2], output: &CdoV2) -> CdoSemanticCo
         let index = shared;
         let (input_file_index, input_offset_words, input_kind) = input_commands
             .get(index)
-            .map(|(file, command)| {
-                (
-                    Some(*file),
-                    Some(command.offset_words),
-                    Some(command.kind),
-                )
-            })
+            .map(|(file, command)| (Some(*file), Some(command.offset_words), Some(command.kind)))
             .unwrap_or((None, None, None));
         let (output_offset_words, output_kind) = output_commands
             .get(index)
