@@ -260,7 +260,7 @@ This specification does not authorize BO creation, HW context creation, CU confi
 |---|---|
 | Manifest contract v0.1 | Specified here; not implemented |
 | Rust manifest parser/validator | Not started |
-| ELF32 parser/writer | Strict ELF32/AIE2 parser plus bounded one-PT_LOAD ET_EXEC writer; consumes typed AIE2 instruction IR to create .text; no symbols, relocations, BSS or proven Phoenix loader acceptance; owner-side Peano objdump validation pending; CI #775 passed 196 workspace tests |
+| ELF32 parser/writer | Strict ELF32/AIE2 parser plus bounded one-PT_LOAD ET_EXEC writer; owner-side Peano LLVM-AIE objdump validation passed 2026-12-04 for six typed instruction forms (32 focused Rust tests and Clippy passed); no symbols, relocations, BSS or proven Phoenix loader acceptance; CI #775 passed 196 workspace tests |
 | AIE2 encoder/scheduler | Typed instruction IR over six bounded single-slot encoders (ADD, VADD.16, dense VMAC, VLDA.128, indexed VLDB.128, indexed VST.128) with pinned golden tests; packet composer and scheduler not implemented; CI #760 passed 192 workspace tests |
 | Overlay/CDO/TXN/ctrlcode emitter | CDO v2 fixture replay and bounded five-opcode TXN writer exist; overlay/stream-switch, full TXN set and ERT ctrlcode wrapper remain unimplemented |
 | PDI/package emitter | Not started |
