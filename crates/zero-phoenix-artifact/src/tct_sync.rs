@@ -605,7 +605,7 @@ mod tests {
         ];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
         let candidate = &analyzed(&reports[0]).0[0];
-        assert_eq!(
+        assert!(matches!(
             candidate.bd_configuration,
             TctBdConfigurationStatus::Matched {
                 blockwrite_operation: 0,
@@ -614,7 +614,7 @@ mod tests {
                 raw_words,
                 decoded: TctBdDescriptor::Shim(_),
             } if raw_words == expected
-        );
+        ));
     }
 
     #[test]
@@ -626,7 +626,7 @@ mod tests {
         ];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
         let candidate = &analyzed(&reports[0]).0[0];
-        assert_eq!(
+        assert!(matches!(
             candidate.bd_configuration,
             TctBdConfigurationStatus::Matched {
                 blockwrite_operation: 0,
@@ -635,7 +635,7 @@ mod tests {
                 raw_words: [0; 8],
                 decoded: TctBdDescriptor::Shim(_),
             }
-        );
+        ));
     }
 
     #[test]
@@ -681,7 +681,7 @@ mod tests {
             wait(0, 2, 0, 0, 1, 1),
         ];
         let reports = analyze_npu1_tct_sync(&header(), &operations);
-        assert_eq!(
+        assert!(matches!(
             analyzed(&reports[0]).0[0].bd_configuration,
             TctBdConfigurationStatus::Matched {
                 blockwrite_operation: 0,
@@ -690,8 +690,8 @@ mod tests {
                 raw_words: [0; 8],
                 decoded: TctBdDescriptor::MemTile(_),
             }
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             analyzed(&reports[1]).0[0].bd_configuration,
             TctBdConfigurationStatus::Matched {
                 blockwrite_operation: 3,
@@ -700,7 +700,7 @@ mod tests {
                 raw_words: [0; 8],
                 decoded: TctBdDescriptor::Core(_),
             }
-        );
+        ));
     }
 
     #[test]
