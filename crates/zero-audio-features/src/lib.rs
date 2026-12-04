@@ -8,6 +8,7 @@
 //! frozen together with training data and golden vectors before model release.
 
 use std::error::Error;
+use std::collections::VecDeque;
 use std::fmt;
 
 pub const FEATURE_CONTRACT_VERSION: &str = "zero-logmel-experimental-v0";
@@ -268,6 +269,198 @@ pub fn extract_log_mel(mono: &[f32], config: &AudioConfig) -> Result<FeatureTens
     })
 }
 
+/// Experimental energy-based voice activity detection for CPU-side endpointing.
+/// It is deterministic signal processing, not a learned classifier.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VadConfig {
+    pub sample_rate: u32,
+    pub frame_samples: usize,
+    pub start_rms_threshold: f32,
+    pub continue_rms_threshold: f32,
+    pub min_speech_frames: usize,
+    pub trailing_silence_frames: usize,
+    pub pre_roll_frames: usize,
+    pub max_segment_seconds: usize,
+}
+
+impl Default for VadConfig {
+    fn default() -> Self {
+        Self {
+            sample_rate: TARGET_SAMPLE_RATE,
+            frame_samples: 160,
+            start_rms_threshold: 0.02,
+            continue_rms_threshold: 0.012,
+            min_speech_frames: 8,
+            trailing_silence_frames: 25,
+            pre_roll_frames: 8,
+            max_segment_seconds: MAX_AUDIO_SECONDS,
+        }
+    }
+}
+
+impl VadConfig {
+    pub fn validate(&self) -> Result<(), AudioError> {
+        if self.sample_rate == 0
+            || self.frame_samples == 0
+            || self.min_speech_frames == 0
+            || self.trailing_silence_frames == 0
+            || self.max_segment_seconds == 0
+        {
+            return Err(AudioError::InvalidConfig("invalid VAD timing dimensions"));
+        }
+        if !self.start_rms_threshold.is_finite()
+            || !self.continue_rms_threshold.is_finite()
+            || self.start_rms_threshold <= 0.0
+            || self.continue_rms_threshold <= 0.0
+            || self.continue_rms_threshold > self.start_rms_threshold
+        {
+            return Err(AudioError::InvalidConfig("invalid VAD RMS thresholds"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpeechSegment {
+    pub sample_rate: u32,
+    pub samples: Vec<f32>,
+}
+
+/// Streaming frame-energy VAD with onset hysteresis, bounded pre-roll,
+/// trailing-silence endpointing and a hard maximum segment duration.
+pub struct VoiceActivityDetector {
+    config: VadConfig,
+    pending: Vec<f32>,
+    pre_roll: VecDeque<Vec<f32>>,
+    active_samples: Option<Vec<f32>>,
+    speech_run_frames: usize,
+    silence_run_frames: usize,
+}
+
+impl VoiceActivityDetector {
+    pub fn new(config: VadConfig) -> Result<Self, AudioError> {
+        config.validate()?;
+        Ok(Self {
+            config,
+            pending: Vec::new(),
+            pre_roll: VecDeque::new(),
+            active_samples: None,
+            speech_run_frames: 0,
+            silence_run_frames: 0,
+        })
+    }
+
+    pub fn push_samples(&mut self, samples: &[f32]) -> Result<Vec<SpeechSegment>, AudioError> {
+        for (index, sample) in samples.iter().enumerate() {
+            if !sample.is_finite() {
+                return Err(AudioError::NonFiniteSample { index });
+            }
+        }
+        self.pending.extend_from_slice(samples);
+
+        let mut segments = Vec::new();
+        while self.pending.len() >= self.config.frame_samples {
+            let frame: Vec<f32> = self.pending.drain(..self.config.frame_samples).collect();
+            if let Some(segment) = self.process_frame(frame) {
+                segments.push(segment);
+            }
+        }
+        Ok(segments)
+    }
+
+    /// Flushes a partial frame and returns any segment still in progress.
+    pub fn finish(&mut self) -> Vec<SpeechSegment> {
+        let mut segments = Vec::new();
+        if !self.pending.is_empty() {
+            let mut frame = std::mem::take(&mut self.pending);
+            frame.resize(self.config.frame_samples, 0.0);
+            if let Some(segment) = self.process_frame(frame) {
+                segments.push(segment);
+            }
+        }
+        if let Some(segment) = self.finalize_active() {
+            segments.push(segment);
+        }
+        self.reset();
+        segments
+    }
+
+    fn process_frame(&mut self, frame: Vec<f32>) -> Option<SpeechSegment> {
+        let rms = (frame
+            .iter()
+            .map(|sample| (*sample as f64) * (*sample as f64))
+            .sum::<f64>()
+            / frame.len() as f64)
+            .sqrt() as f32;
+
+        if let Some(active) = self.active_samples.as_mut() {
+            active.extend_from_slice(&frame);
+            if rms <= self.config.continue_rms_threshold {
+                self.silence_run_frames += 1;
+            } else {
+                self.silence_run_frames = 0;
+            }
+
+            let maximum_frames = self
+                .config
+                .sample_rate
+                .saturating_mul(self.config.max_segment_seconds as u32) as usize
+                / self.config.frame_samples;
+            if self.silence_run_frames >= self.config.trailing_silence_frames
+                || active.len() / self.config.frame_samples >= maximum_frames
+            {
+                return self.finalize_active();
+            }
+            return None;
+        }
+
+        self.pre_roll.push_back(frame);
+        while self.pre_roll.len() > self.config.pre_roll_frames {
+            self.pre_roll.pop_front();
+        }
+
+        if rms >= self.config.start_rms_threshold {
+            self.speech_run_frames += 1;
+        } else {
+            self.speech_run_frames = 0;
+        }
+
+        if self.speech_run_frames >= self.config.min_speech_frames {
+            let mut active = Vec::with_capacity(
+                self.pre_roll.len() * self.config.frame_samples,
+            );
+            for buffered_frame in self.pre_roll.drain(..) {
+                active.extend_from_slice(&buffered_frame);
+            }
+            self.active_samples = Some(active);
+            self.silence_run_frames = 0;
+            self.speech_run_frames = 0;
+        }
+        None
+    }
+
+    fn finalize_active(&mut self) -> Option<SpeechSegment> {
+        let mut samples = self.active_samples.take()?;
+        let trailing_samples = self.silence_run_frames * self.config.frame_samples;
+        samples.truncate(samples.len().saturating_sub(trailing_samples));
+        self.reset();
+        if samples.is_empty() {
+            return None;
+        }
+        Some(SpeechSegment {
+            sample_rate: self.config.sample_rate,
+            samples,
+        })
+    }
+
+    fn reset(&mut self) {
+        self.pre_roll.clear();
+        self.active_samples = None;
+        self.speech_run_frames = 0;
+        self.silence_run_frames = 0;
+    }
+}
+
 fn hz_to_mel(hz: f64) -> f64 {
     2595.0 * (1.0 + hz / 700.0).log10()
 }
@@ -423,6 +616,84 @@ mod tests {
             prepare_mono(&samples, 16_000, 1, &AudioConfig::default()),
             Err(AudioError::AudioTooLong { .. })
         ));
+    }
+
+    #[test]
+    fn vad_detects_speech_and_trims_trailing_silence() {
+        let config = VadConfig {
+            sample_rate: 16,
+            frame_samples: 4,
+            start_rms_threshold: 0.1,
+            continue_rms_threshold: 0.05,
+            min_speech_frames: 2,
+            trailing_silence_frames: 2,
+            pre_roll_frames: 1,
+            max_segment_seconds: 2,
+        };
+        let mut vad = VoiceActivityDetector::new(config).unwrap();
+        assert!(vad.push_samples(&[0.0; 4]).unwrap().is_empty());
+        let segments = vad
+            .push_samples(&[
+                0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5,
+                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            ])
+            .unwrap();
+        assert_eq!(segments.len(), 1);
+        assert_eq!(segments[0].sample_rate, 16);
+        assert_eq!(segments[0].samples.len(), 16);
+    }
+
+    #[test]
+    fn vad_ignores_short_noise_bursts() {
+        let config = VadConfig {
+            sample_rate: 16,
+            frame_samples: 4,
+            start_rms_threshold: 0.1,
+            continue_rms_threshold: 0.05,
+            min_speech_frames: 3,
+            trailing_silence_frames: 2,
+            pre_roll_frames: 1,
+            max_segment_seconds: 2,
+        };
+        let mut vad = VoiceActivityDetector::new(config).unwrap();
+        let segments = vad
+            .push_samples(&[
+                0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0,
+            ])
+            .unwrap();
+        assert!(segments.is_empty());
+        assert!(vad.finish().is_empty());
+    }
+
+    #[test]
+    fn vad_rejects_non_finite_samples() {
+        let mut vad = VoiceActivityDetector::new(VadConfig::default()).unwrap();
+        assert_eq!(
+            vad.push_samples(&[0.0, f32::INFINITY]),
+            Err(AudioError::NonFiniteSample { index: 1 })
+        );
+    }
+
+    #[test]
+    fn vad_flushes_an_active_segment_on_finish() {
+        let config = VadConfig {
+            sample_rate: 16,
+            frame_samples: 4,
+            start_rms_threshold: 0.1,
+            continue_rms_threshold: 0.05,
+            min_speech_frames: 2,
+            trailing_silence_frames: 3,
+            pre_roll_frames: 1,
+            max_segment_seconds: 2,
+        };
+        let mut vad = VoiceActivityDetector::new(config).unwrap();
+        assert!(vad
+            .push_samples(&[0.5; 12])
+            .unwrap()
+            .is_empty());
+        let segments = vad.finish();
+        assert_eq!(segments.len(), 1);
+        assert_eq!(segments[0].samples.len(), 12);
     }
 
     #[test]
