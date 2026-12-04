@@ -50,6 +50,7 @@ jobs:
         run: |
           git clone https://github.com/iree-org/iree.git "$RUNNER_TEMP/iree"
           git -C "$RUNNER_TEMP/iree" checkout 26083307b8753a11870b8caf590afea15c9429fa
+          git -C "$RUNNER_TEMP/iree" submodule update --init --recursive
           cmake -S "$RUNNER_TEMP/iree" -B "$RUNNER_TEMP/iree-build" -G Ninja \
             -DIREE_BUILD_COMPILER=OFF \
             -DIREE_BUILD_TESTS=OFF \
