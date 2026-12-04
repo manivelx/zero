@@ -129,7 +129,7 @@ fn encode_dma_write(
     // Bootgen's EDT-983251 workaround scalarizes leading/trailing words only
     // for writes in the NPI address window, to meet 16-byte address/size rules.
     // Non-NPI DMA_WRITE commands retain their complete payload unchanged.
-    let trailing_count = if (NPI_START..NPI_END).contains(&destination) {
+    if (NPI_START..NPI_END).contains(&destination) {
         while count > 0 && ((destination >> 2) & 3) != 0 {
             push_write(words, destination, payload[payload_start])?;
             destination = destination
@@ -138,12 +138,9 @@ fn encode_dma_write(
             payload_start += 1;
             count -= 1;
         }
-        let tail = count & 3;
-        count -= tail;
-        tail
-    } else {
-        0
-    };
+        let trailing_count = count & 3;
+        count -= trailing_count;
+    }
     let position_before_alignment = words.len();
     let destination_word_lane = ((destination >> 2) & 3) as usize;
     let mut padding = 0usize;
