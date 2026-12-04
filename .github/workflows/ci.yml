@@ -44,7 +44,7 @@ jobs:
       - name: Install native header tooling
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang libclang-dev cmake ninja-build
+          sudo apt-get install -y clang libclang-dev
           cargo install bindgen-cli --locked
       - name: Fetch pinned IREE C headers
         run: |
