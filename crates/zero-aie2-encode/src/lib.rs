@@ -113,6 +113,28 @@ pub fn encode_vlda_128(
     Ok(little_endian(word))
 }
 
+/// Encode indexed `vldb.128 wL/wH, [p, dj]` as a standalone 32-bit LDB packet.
+///
+/// The destination is one of eight lower or upper 128-bit vector registers;
+/// pointer and DJ index registers are each p0..p7 / dj0..dj7.
+pub fn encode_vldb_128_indexed(
+    dst: u8,
+    dst_high: bool,
+    pointer: u8,
+    index: u8,
+) -> Result<[u8; 4], RegisterOutOfRange> {
+    let dst = check_register("128-bit vector destination", dst, 7)?;
+    let pointer = check_register("pointer", pointer, 7)?;
+    let index = check_register("DJ index", index, 7)?;
+    let dst_encoding = (dst << 1) | u32::from(dst_high);
+
+    // LDB slot: {ptr[2:0], dj[2:0], 0b00, 0, dst[4:0], 0b11}.
+    // Standalone packet: {0b00111, ldb[15:0], 0b0000001, 0b1001}.
+    let ldb = (pointer << 13) | (index << 10) | (dst_encoding << 2) | 0b11;
+    let word = (0b00111_u32 << 27) | (ldb << 11) | (0b0000001 << 4) | 0b1001;
+    Ok(little_endian(word))
+}
+
 /// Encode dense integer `vmac cmD, cmA, xS0, xS1, rC`.
 ///
 /// CM accumulator registers are cm0..cm8 on this AIE2 target. X operands are
@@ -175,6 +197,33 @@ mod tests {
             encode_vlda_128(6, true, 5).unwrap(),
             [0xd9, 0x1b, 0x80, 0x05]
         );
+    }
+
+    #[test]
+    fn vldb_128_indexed_matches_pinned_vector_load_golden_bytes() {
+        assert_eq!(
+            encode_vldb_128_indexed(3, false, 2, 4).unwrap(),
+            [0x19, 0xd8, 0x80, 0x3a]
+        );
+        assert_eq!(
+            encode_vldb_128_indexed(7, false, 2, 3).unwrap(),
+            [0x19, 0xd8, 0x61, 0x3a]
+        );
+        assert_eq!(
+            encode_vldb_128_indexed(4, true, 5, 2).unwrap(),
+            [0x19, 0x38, 0x41, 0x3d]
+        );
+        assert_eq!(
+            encode_vldb_128_indexed(6, true, 5, 0).unwrap(),
+            [0x19, 0xb8, 0x01, 0x3d]
+        );
+    }
+
+    #[test]
+    fn vldb_128_indexed_rejects_out_of_range_registers() {
+        assert!(encode_vldb_128_indexed(8, false, 2, 4).is_err());
+        assert!(encode_vldb_128_indexed(3, true, 8, 4).is_err());
+        assert!(encode_vldb_128_indexed(3, true, 2, 8).is_err());
     }
 
     #[test]
