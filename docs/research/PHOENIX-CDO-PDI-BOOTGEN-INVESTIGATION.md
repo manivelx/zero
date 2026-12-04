@@ -312,3 +312,37 @@ Bootgen, IREE and Peano remain isolated research tooling. ZERO's production Rust
 - `docs/research/PHOENIX-NPU1-CROSS-COMPILATION.md`
 - `docs/research/PHOENIX-AIE2-BINARY-FORMAT-RESEARCH.md`
 - `docs/research/AMDXDNA-6.18.65-ABI-MAP.md`
+
+
+## 9. Owner provenance report and exact fixture selection (2026-12-04)
+
+The latest owner collector report is phoenix-iree-bootgen-provenance-20261204-132223.log. It identifies two distinct four-CDO fixture families. They must not be mixed.
+
+### 9.1 Compile-produced artifact set — target of the current replay investigation
+
+The BIF at output-compile/dumped-executables/design.bif lists the inputs in this order:
+
+1. aie_cdo_elfs.bin — 23,568 bytes; SHA-256 05ddd3fd8307bcabcc73bbdee11c6d2dbd227a7cd12dadc40cf939f5b750c0c4.
+2. aie_cdo_init.bin — 16,480 bytes; SHA-256 e91841ae7ae834784f112b0c8916fba44ce6238e64c4acd6de8b979eb20372c5.
+3. aie_cdo_switches.bin — 5,640 bytes; SHA-256 d2721d0c6d8d72d4d6d7f3f5c5f6d6764827154f0cd152708465698ff247c403.
+4. aie_cdo_enable.bin — 344 bytes; SHA-256 31e218bbfeb2a1943db68b7919ea3b82082e919a3be369703b97f8c0ac02290d.
+
+Its design.pdi is 43,216 bytes (SHA-256 22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c). The extracted pdi-partition-dump/aie_image.0.0.bin is 42,880 bytes (SHA-256 1d07091ebeac0ad106a3c7c55010d9ecaa279e0bf8ccfc6a748eea302afa5b7f) and is the merged CDO candidate used by the new host-only comparator.
+
+### 9.2 Runtime test executable fixture — separate and not interchangeable
+
+The BIF under source/iree-build/runtime/plugins/AMD-AIE/iree-amd-aie/driver/amdxdna/test/executable/design.bif names another four CDO files: 6,160-byte elfs, 1,904-byte init, 564-byte switches and 44-byte enable; its own design.pdi is 8,624 bytes. These are runtime test fixtures, not the compile-produced output-compile set. The two groups have different BIF hashes, CDO hashes and PDI identities.
+
+### 9.3 Embedded Bootgen build evidence and remaining provenance boundary
+
+The collector confirms the Bootgen source submodule HEAD 92e09bf37ea17d7b1f0e102a2548f27fb768651c, with four tracked source modifications and four zero-byte lock files. Each lock file had no live lsof/fuser holder at collection; that only describes the snapshot and does not identify the historical creator. Do not remove or alter them.
+
+The IREE build tree contains libiree-aie-bootgen.a (177,054 bytes; SHA-256 adaa4414f52cf6727d96cda2d9cc8a069fdea13abb49aaf08cbe5ee1d461a444) and a hashed object inventory. However, the collector's compact final shared-library linker-argument extraction returned empty Bootgen-argument lists. Therefore the archive's presence and Ninja target dependency are established, but exact inclusion in the final libIREECompiler.so link command remains unproven by that extraction.
+
+The standalone Bootgen v2024.1 executable has SHA-256 87ba042056bc3ae7296a6167116826f756417df53973e6fcae42b66f41fa619c. It is separate from the embedded Bootgen implementation inside libIREECompiler.so; do not attribute the compiler's PDI output to the standalone executable without evidence.
+
+### 9.4 Parser/comparator runner
+
+Added the Rust binary zero-cdo-inspect and scripts/research/compare-phoenix-cdo-fixture.sh. The runner uses the four compile-produced inputs in BIF order and the extracted 42,880-byte merged partition. It reports opcode counts, NOP argument-word histograms, DMA payload-word totals and semantic comparison results. NOP records are excluded from semantic equivalence; therefore a PASS does not establish NOP attribution, exact alignment, or byte-for-byte replay. Real owner execution and CI for this addition are pending.
+
+**Next steps:** run the fixture comparator against the preserved artifacts; expand the parser only for source-confirmed commands; implement independent per-input Bootgen auto-align state; classify every output NOP against the following command's exact alignment predicate; compare the replayed CDO byte-for-byte with the extracted partition. Keep all operations host-only. Hardware submission/inference remains separately gated.
