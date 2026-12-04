@@ -103,14 +103,14 @@ mkdir -p "$OUT_DIR" || exit 2
       printf 'command_length=%s command_sha256=' "${#line}"
       printf '%s' "$line" | sha256sum | awk '{print $1}'
       printf 'Direct Bootgen archive/object arguments: '
-      direct_args="$(printf '%s\\n' "$line" | grep -oE '[^[:space:]"]*(libiree-aie-bootgen\\.a|libcdo_driver\\.a|iree_aie_bootgen_main)[^[:space:]"]*' | sort -u || true)"
-      if [[ -n "$direct_args" ]]; then printf '%s\\n' "$direct_args"; else echo "(none in command text)"; fi
+      direct_args="$(printf '%s\n' "$line" | grep -oE '[^[:space:]"]*(libiree-aie-bootgen\.a|libcdo_driver\.a|iree_aie_bootgen_main)[^[:space:]"]*' | sort -u || true)"
+      if [[ -n "$direct_args" ]]; then printf '%s\n' "$direct_args"; else echo "(none in command text)"; fi
 
       rsp_count=0
       while IFS= read -r token; do
         rsp="${token#@}"
-        rsp="${rsp#\\\"}"
-        rsp="${rsp%\\\"}"
+        rsp="${rsp#\\"}"
+        rsp="${rsp%\\"}"
         [[ -n "$rsp" ]] || continue
         [[ "$rsp" == /* ]] || rsp="$BUILD/$rsp"
         if [[ -f "$rsp" ]]; then
@@ -119,11 +119,11 @@ mkdir -p "$OUT_DIR" || exit 2
           stat -c 'size=%s mtime=%y inode=%i' "$rsp" 2>&1 || true
           sha256sum "$rsp" 2>&1 || true
           matches="$(grep -nEi 'bootgen|cdo-alloc|cdo_driver|cdo-npi|libcdo_driver|iree_aie_bootgen_main' "$rsp" 2>/dev/null || true)"
-          if [[ -n "$matches" ]]; then printf '%s\\n' "$matches"; else echo "(no Bootgen token in this response file)"; fi
+          if [[ -n "$matches" ]]; then printf '%s\n' "$matches"; else echo "(no Bootgen token in this response file)"; fi
         else
           echo "RESPONSE FILE NOT FOUND: $rsp"
         fi
-      done < <(printf '%s\\n' "$line" | grep -oE '@("[^"]+"|[^[:space:]]+)' | sort -u || true)
+      done < <(printf '%s\n' "$line" | grep -oE '@("[^"]+"|[^[:space:]]+)' | sort -u || true)
       echo "response_files_resolved=$rsp_count"
     done < <(ninja -C "$BUILD" -t commands 2>/dev/null)
     if [[ "$link_count" -eq 0 ]]; then
@@ -137,7 +137,7 @@ mkdir -p "$OUT_DIR" || exit 2
         echo "RESPONSE FILE: $rsp"
         stat -c 'size=%s mtime=%y inode=%i' "$rsp" 2>&1 || true
         sha256sum "$rsp" 2>&1 || true
-        printf '%s\\n' "$matches"
+        printf '%s\n' "$matches"
       fi
     done < <(find "$BUILD" -type f \( -name '*.rsp' -o -name '*.response' \) -print 2>/dev/null | sort)
   else
