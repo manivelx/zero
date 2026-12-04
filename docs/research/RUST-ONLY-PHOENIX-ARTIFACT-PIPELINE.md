@@ -107,8 +107,9 @@ The reviewed package is MIT OR Apache-2.0 licensed. No code was copied and no de
 ## 5. Remaining compiler and runtime gates
 
 - [x] Source-trace the default IREE Phoenix NPU1 ERT_START_CU packet and XAie transaction ctrlcode layout against pinned producer/runtime and Linux v6.18.66 sources. Host-only parser and range validator pass CI #327 (70 workspace tests); no hardware execution.
-- [ ] Decode the full XAie TXN operation semantics in the actual compiled VMFB and prove ctrlcode/operand BO address, lifetime and cache-visibility requirements against Phoenix firmware/runtime evidence.
-- [ ] Verify operand BO address convention (DEV device address versus SHMEM/SVA host address) for the exact Phoenix firmware and kernel.
+- [ ] Decode the full XAie TXN operation semantics in the actual compiled VMFB and prove the firmware-side interpretation of ctrlcode and operand addresses, BO lifetime, and cache visibility.
+- [x] Trace the pinned IREE default NPU1 producer's operand BO class, address-selection rule, EXEC_CMD residency binding, effective subview offsets, and host/device synchronization from source. See `IREE-PHOENIX-NPU1-COMMAND-ABI.md` §7.
+- [ ] Obtain read-only evidence of the actual SHMEM GET_BO_INFO address returned on the owner's Phoenix 6.18.66 host and establish firmware interpretation; this remains separate from the producer-side source trace.
 - [ ] Resolve the heap size, alignment and page-residency requirements from pinned firmware/runtime source or a separately approved controlled hardware test.
 - [x] Complete byte-for-byte Bootgen CDO replay and command semantic equivalence for the preserved compile-produced fixture before defining a Rust CDO writer. Owner report `zero-phoenix-cdo-fixture-comparison-20261204-134431.log`; 42,880-byte byte-exact match, 1,024 semantic commands equivalent, 35 generated NOPs attributed. This is bounded fixture evidence, not general Bootgen support.
 - [ ] Establish source-grounded AIE2 instruction definitions and a minimal Rust assembler/emitter for the first neural operator.
