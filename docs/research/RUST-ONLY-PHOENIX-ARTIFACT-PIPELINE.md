@@ -223,6 +223,20 @@ A new owner-side script `scripts/research/probe-phoenix-aie2-clang-integrated-as
 The Peano tools remain research references only. They are not added to ZERO production or its dependency graph; the production compiler/emitter remains Rust-only. No NPU/device operation is part of this probe.
 
 
+## 2026-12-04 — first source-pinned AIE2 vector-load encoder
+
+Extended `zero-aie2-encode` with a bounded standalone `VLDA.128` packet encoder. It encodes one 128-bit destination register from the lower (`wL0..wL7`) or upper (`wH0..wH7`) bank and one pointer register (`p0..p7`). The implementation follows the pinned `AIE2_dmv_lda_w_ptr_inst_lda` slot layout and standalone `I32_LDA` packet wrapper at LLVM-AIE commit `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64`.
+
+Four independent `vector-loads-w128.mir` golden bytes are covered:
+- `vlda.128 wl3, [p2]` → `d9 0d 80 02`
+- `vlda.128 wl7, [p2]` → `d9 1d 80 02`
+- `vlda.128 wh4, [p5]` → `d9 13 80 05`
+- `vlda.128 wh6, [p5]` → `d9 1b 80 05`
+
+The encoder rejects destination indices outside 0..7 and pointer indices outside 0..7. This remains a single-slot instruction encoder only; it does not implement a load pipeline, memory addressing, scheduling, ELF, TXN, CDO or PDI.
+
+Pinned sources: [AIE2GenInstrFormats.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenInstrFormats.td#L148-L154), [AIE2CompositeFormats.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2CompositeFormats.td#L1081-L1090), [vector-loads-w128.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/BinaryOutput/vector-loads-w128.mir).
+
 ## 2026-12-04 — source-pinned shim, memtile and core BD decoders
 
 The pinned MLIR-AIE AIE2 target model's `makeAIE2ShimBdLayout`, `makeAIE2MemTileBdLayout`, and `makeAIE2CoreTileBdLayout` were read directly from `AIETargetModel.cpp` at commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` (lines 892–984). ZERO now has separate dependency-free Rust decoders for the exact 8-word shim, 8-word memtile and 6-word core descriptor layouts.
