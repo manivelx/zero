@@ -622,3 +622,12 @@ CI #586 / run 47294504399 passed at `ced0f0fd0da31a4cd7bef0f75965b8c16e42f521`: 
 **Next exact owner gate:** pull current `development` and rerun `bash scripts/research/compare-phoenix-cdo-fixture.sh`. The inspector now performs the replay and prints every generated padding event, then compares the complete replay bytes with the extracted merged partition. Require `byte_exact=true` before claiming exact Bootgen reproduction or closing NOP attribution.
 
 No NPU device, ioctl, firmware, BO/HWCTX, command submission, DMA execution or inference is part of this stage.
+
+
+### 2026-12-04 — replay mismatch traced to non-NPI DMA tail handling
+
+The first owner replay failed at byte 12 and produced 44,416 bytes instead of the 42,880-byte merged partition, a 384-word excess. Inspection of pinned `cdo-binary.c::encode_v2_cmd` exposed the replay defect: Bootgen calculates `count2 = count & 3` and scalarizes the trailing 1–3 words only inside the NPI address-window branch (`0xf6000000 <= dstaddr < 0xf8000000`). The initial Rust implementation incorrectly applied that tail split to every DMA_WRITE, creating extra scalar WRITE records for non-NPI destinations.
+
+Corrected the implementation so non-NPI DMA_WRITE commands retain their entire payload. Added a regression test for a five-word non-NPI DMA payload. CI #593 / run 47295424133 passed at `53f12b6442babcc5b9c398b2f3fa98cd23cd1ef0`: formatting, locked workspace tests, all-target/all-feature Clippy, Rust-only policy and diagnostic shell syntax.
+
+**Next:** owner reruns `bash scripts/research/compare-phoenix-cdo-fixture.sh` against the unchanged compile-produced inputs and extracted partition. Expected replay size is 42,880 bytes; require `byte_exact=true` and exact NOP histogram match before closing replay.
