@@ -2,8 +2,8 @@ use std::{env, error::Error, fs, path::PathBuf, process};
 
 use zero_pdir::PdirExecutable;
 use zero_phoenix_artifact::{
-    decode_aie2_shim_bd_words, inspect_entrypoint, plan_npu1_cu_artifact, BlockWriteCoordinateConsistency,
-    TctBdConfigurationStatus, TctBdPoolStatus, TctSyncStatus,
+    decode_aie2_shim_bd_words, inspect_entrypoint, plan_npu1_cu_artifact,
+    BlockWriteCoordinateConsistency, TctBdConfigurationStatus, TctBdPoolStatus, TctSyncStatus,
 };
 
 fn run() -> Result<(), Box<dyn Error>> {
