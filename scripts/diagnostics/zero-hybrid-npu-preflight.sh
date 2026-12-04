@@ -18,17 +18,24 @@ printf 'report=%s\n' "$REPORT"
 printf 'user=%s\n' "${USER:-unknown}"
 printf 'kernel=%s\n' "$(uname -r)"
 printf 'architecture=%s\n' "$(uname -m)"
-printf 'distribution='
 grep -E '^(NAME|PRETTY_NAME|ID|BUILD_ID)=' /etc/os-release 2>/dev/null || true
 printf 'memlock_kib=%s\n' "$(ulimit -l 2>/dev/null || echo unknown)"
+printf 'IREE_AMD_AIE_ROOT=%s\n' "${IREE_AMD_AIE_ROOT:-unset}"
+printf 'IREE_INSTALL=%s\n' "${IREE_INSTALL:-unset}"
+printf 'IREE_BUILD_DIR=%s\n' "${IREE_BUILD_DIR:-unset}"
 
-section "Required development commands"
-for cmd in cargo rustc python3 uv cmake ninja clang clang++ llc llvm-objdump aiecc xrt-smi xclbinutil; do
+section "Required development and IREE commands"
+for cmd in cargo rustc python3 uv cmake ninja clang clang++ llc llvm-objdump iree-compile iree-benchmark-module iree-run-module iree-import-onnx iree-dump-module xrt-smi xclbinutil; do
   path="$(have "$cmd")"
   if [[ -n "$path" ]]; then
-    printf '%-18s %s\n' "$cmd" "$path"
+    printf '%-24s %s\n' "$cmd" "$path"
   else
-    printf '%-18s %s\n' "$cmd" "NOT FOUND"
+    printf '%-24s %s\n' "$cmd" "NOT FOUND"
+  fi
+done
+for cmd in iree-compile iree-benchmark-module iree-run-module; do
+  if command -v "$cmd" >/dev/null 2>&1; then
+    "$cmd" --version 2>&1 | head -n 3 || true
   fi
 done
 python3 --version 2>&1 || true
@@ -70,7 +77,7 @@ fi
 
 section "Runtime shared libraries"
 if command -v ldconfig >/dev/null 2>&1; then
-  ldconfig -p 2>/dev/null | grep -Ei 'libhrx|libxrt|libhsa-runtime|amdxdna' || echo "No matching libraries in ldconfig cache"
+  ldconfig -p 2>/dev/null | grep -Ei 'libIREE|amdxdna|libhrx|libxrt|libhsa-runtime' || echo "No matching libraries in ldconfig cache"
 else
   echo "ldconfig unavailable"
 fi
@@ -78,13 +85,24 @@ fi
 section "Python package discovery (no imports/device initialization)"
 python3 - <<'PY' 2>&1 || true
 import importlib.util
-for name in ("aie", "mlir_aie", "torch", "iree"):
+for name in ("iree", "iree.compiler", "torch", "onnx", "aie", "mlir_aie"):
     try:
         print(f"{name}: {'present' if importlib.util.find_spec(name) else 'absent'}")
     except Exception as exc:
         print(f"{name}: probe-error: {type(exc).__name__}: {exc}")
 PY
-python3 -m pip show mlir_aie 2>&1 | sed -n '1,18p' || true
+
+section "Existing Phoenix lab artifacts (hashes only)"
+LAB="${HOME}/Downloads/zero-npu-lab/phoenix"
+if [[ -d "$LAB" ]]; then
+  printf 'lab_dir=%s\n' "$LAB"
+  find "$LAB" -maxdepth 5 -type f \( -iname '*.pdi' -o -iname '*.pdir' -o -iname '*.vmfb' -o -iname '*.xclbin' -o -iname '*.elf' -o -iname 'insts.bin' \) -print 2>/dev/null | sort | head -n 100 | while IFS= read -r f; do
+    stat -c 'size=%s path=%n' "$f" 2>/dev/null || true
+    sha256sum "$f" 2>/dev/null || true
+  done
+else
+  echo "Known lab path not found: $LAB"
+fi
 
 section "Relevant installed Arch packages"
 if command -v pacman >/dev/null 2>&1; then
@@ -102,4 +120,4 @@ EOF
 
 section "Result"
 echo "Preflight report written to: $REPORT"
-echo "Upload this report for toolchain pinning and the next safe build step."
+echo "Upload this report for IREE/Peano pinning and the next safe build step."
