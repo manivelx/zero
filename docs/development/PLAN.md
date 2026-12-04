@@ -642,3 +642,16 @@ The owner reran the combined read-only validation at HEAD `07edcacc8b41ad290c0e5
 - **Interpretation:** this is a target-unavailable/tool-selection result, not an instruction-encoding mismatch and not evidence that ADD, VADD.16 or VMAC encodings are invalid. The public LLVM-AIE golden-byte calculations remain source/reference evidence only; the owner's local toolchain has not yet independently confirmed them.
 - **Next research action:** inspect the exact local Peano/LLVM-AIE source checkout and compiler binary candidates already inventoried by the provenance report. Identify a matching `llvm-mc`/`llvm-objdump` built with the AIE target, and cross-check their source revision, build IDs, hashes and version output against the local Peano/LLVM build provenance. Do not install, rebuild, or modify the lab toolchain as part of this first read-only selection pass. If no AIE-enabled tool is present, retain the blocker and continue only with independently source-pinned Rust encoder tests against public golden fixtures; do not describe such tests as local-toolchain-verified.
 - **Production boundary:** no LLVM/Peano dependency or non-Rust compiler was added to ZERO. No NPU access or host/system modification occurred.
+
+
+## 2026-12-04 — existing AIE2-capable Peano tools discovered
+
+The owner's read-only audit `zero-aie2-toolchain-audit-20261204-142252.log` changes the previous tool-selection finding:
+
+- Existing Peano LLVM-AIE `llc` reports LLVM 19.0.0 and registered `aie`, `aie2`, and `aie2p` targets. SHA-256 `ef4d258df8eb1f2ef8b2dd68d7baed47990c16e4eb0f2a9223706e489e09a815`; Build ID `9a298cfd8993e42832794d4b26b19b5ed0169788`.
+- Existing matching LLVM-AIE `llvm-objdump` reports LLVM 19.0.0 and the same AIE target family. SHA-256 `9887d6fde07b9ab524351a8db83be94e6e10cf14e986d6f0445c46d50f16f860`; Build ID `234e3594d176cb4650ced51b272cd2e85267c71f`.
+- The LLVM-AIE `clang` reports source revision `31d2aa6e9f865e4e2a567252244e033a381a1ba1`; its binary SHA-256 is `31805882eac7039e013cb9cf687b2be274a68be55b3dd62c0786e5b9d7146ed5`, Build ID `f3d90cfb80e278b8b72f0c489a31a60e30bb8143`. The audit did not show a registered-target list for clang, so integrated-assembler support is not yet established.
+- The matching LLVM-AIE source checkout is at `31d2aa6e9f865e4e2a567252244e033a381a1ba1` but dirty in two X86 files. Preserve it unchanged; do not claim a pristine reproducible compiler build.
+- No `llvm-mc` executable was found. Generic LLVM 23.0.0git tools under `source/llvm-build` and `source/llvm-install` register only x86/x86-64 and are not AIE reference tools.
+
+Next: use the already-existing Peano `clang` integrated assembler with target triple `aie2-none-unknown-elf`, then disassemble using the AIE-enabled LLVM 19 `llvm-objdump`. This is a bounded, read-only research probe. Assembly success alone is not a golden-byte pass; compare all three raw instruction words against pinned LLVM-AIE BinaryOutput fixtures. No external tool is added to ZERO production and no NPU/hardware operation is allowed.
