@@ -18,7 +18,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Area | Status | Evidence / note |
 |---|---|---|
 | Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Earlier user-local checks passed (8/8); GitHub Actions runs #133, #134, #135 and #136 passed formatting, workspace tests (13/13), Clippy, Rust-only policy and shell syntax; NPU inference remains unproven |
-| Phoenix TXN reader / PDIR inspector | REAL PDIR OWNER-VERIFIED; CI #462/#469/#478/#486 VERIFIED | Owner validated the recovered compiler-produced Phoenix PDIR: 45,112-byte PDIR, 43,216-byte PDI, 39 TXN operations, 12 host-patch triples, 12/12 TCT queue-push candidates, and 12/12 exact preceding 32-byte/8-word BLOCKWRITE descriptor matches. PDIR SHA-256 remains `224f46842dd731d78065ec1506caccdceca2bbb1f6565275b958e947be444037`. AIE2 channel/BD-pool checks and raw little-endian descriptor-word output are implemented and CI-verified (CI #478/#486; 137 workspace tests each). Owner rerun for the new `BD_POOL` and `BD_WORDS` output is pending. Exact IREE/aie-rt/Bootgen archive/object provenance and firmware execution remain unproven. |
+| Phoenix TXN reader / PDIR inspector | REAL PDIR OWNER-VERIFIED; CI #462/#469/#478/#486 VERIFIED | Owner validated the recovered compiler-produced Phoenix PDIR: 45,112-byte PDIR, 43,216-byte PDI, 39 TXN operations, 12 host-patch triples, 12/12 TCT queue-push candidates, and 12/12 exact preceding 32-byte/8-word BLOCKWRITE descriptor matches. PDIR SHA-256 remains `224f46842dd731d78065ec1506caccdceca2bbb1f6565275b958e947be444037`. AIE2 channel/BD-pool checks and raw little-endian descriptor-word output are implemented and CI-verified (CI #478/#486; 137 workspace tests each). Owner real-PDIR rerun passed: 12/12 valid shim pools and 12/12 raw eight-word descriptor dumps. Source-pinned shim field decoder is implemented; CI and owner rerun are pending. Exact IREE/aie-rt/Bootgen archive/object provenance and firmware execution remain unproven. |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
@@ -725,7 +725,7 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [x] All 12 queue-push candidates resolve to the exact preceding BLOCKWRITE at the candidate tile/BD address. Every descriptor payload is 32 bytes (8 words); zero missing or invalid configuration matches.
 - [x] TCT ranges remain clean: three 4×1 waits, 12 candidates, zero missing tiles and zero missing token-bit pushes.
 - [x] Owner's local validation passed format, 134 workspace tests, Clippy, Rust-only policy and read-only PDIR inspection. Existing untracked `run-phoenix-npu1-lab.sh` was preserved (SHA-256 `8ef4db6e8b0f8f2cf41f20c1d9000175a17ba26ba346983c717d032a04ffdd70`).
-- [ ] AIE2 BD-pool membership implementation is awaiting CI after formatting corrections. Next owner rerun should confirm all twelve `BD_POOL: valid ids=0..16` outputs.
+- [x] Owner reran the AIE2 BD-pool and raw-word inspector against the original PDIR: 12/12 valid `BD_POOL: valid ids=0..16`, 12/12 eight-word `BD_WORDS`, 12/12 exact prior BLOCKWRITEs, 3/3 clean TCT ranges. Report: `zero-tct-bd-pool-words-validation-20261204-114929.txt`; PDIR hash unchanged.
 - [ ] After pool gate, print raw descriptor words and decode only source-pinned AIE2 shim fields; no guessed field meanings.
 
 **Safety:** host-only static inspection. No BO, hardware context, firmware command, command submission or NPU inference was performed.
@@ -740,3 +740,14 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 
 **Safety:** all work above is host-side. No NPU command or firmware operation was performed.
 
+
+
+## 2026-12-04 — Source-pinned AIE2 shim BD field decoder
+
+- [x] Pin the eight-word shim layout to MLIR-AIE `04e049f3e6e60fb77b9fe3a759e9315bab105610`: exact word/bit/width assignments for buffer, packet, dimensions, strides, burst, AXI cache, iteration, next-BD, validity and lock fields.
+- [x] Confirm stride encoding from the same source: step fields encode (stride in address-generation granules minus stepBias); the shim layout uses the default bias of 1. Shim burst encodings 0/1/2 map to 64/128/256 bytes.
+- [x] Add a Rust-only decoder that accepts exactly eight words, preserves encoded fields, reports d1 stride granules only when d1 size exceeds one, and leaves unknown burst encoding 3 unmapped.
+- [x] Add regression tests from all three descriptor patterns in the recovered real PDIR.
+- [ ] CI and owner rerun of the new `BD_FIELDS` inspector output. **PENDING.**
+
+**Evidence boundary:** static field decoding only. No proof of descriptor acceptance, buffer mapping, firmware token delivery, DMA execution or inference. No device operation was performed.
