@@ -336,9 +336,9 @@ mod tests {
 #[cfg(test)]
 mod adapter_tests {
     use super::*;
-    use zero_npu_contract::NpuOnlyEngine;
     use std::cell::Cell;
     use std::rc::Rc;
+    use zero_npu_contract::NpuOnlyEngine;
 
     struct FakeRuntime {
         identity: DeviceIdentity,
@@ -412,7 +412,6 @@ mod adapter_tests {
         assert_eq!(engine.infer(&[0.25, 0.5]).unwrap(), ClassId(2));
         assert_eq!(inferences.get(), 1);
     }
-
 
     #[test]
     fn rejects_wrong_input_shape_before_dispatch() {
