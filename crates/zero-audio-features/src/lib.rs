@@ -292,7 +292,7 @@ impl Default for VadConfig {
             continue_rms_threshold: 0.012,
             min_speech_frames: 8,
             trailing_silence_frames: 25,
-            pre_roll_frames: 8,
+            pre_roll_frames: 16,
             max_segment_seconds: MAX_AUDIO_SECONDS,
         }
     }
@@ -305,6 +305,9 @@ impl VadConfig {
             || self.min_speech_frames == 0
             || self.trailing_silence_frames == 0
             || self.max_segment_seconds == 0
+            || self.pre_roll_frames < self.min_speech_frames
+            || self.max_segment_frames() < self.min_speech_frames
+            || self.pre_roll_frames > self.max_segment_frames()
         {
             return Err(AudioError::InvalidConfig("invalid VAD timing dimensions"));
         }
@@ -317,6 +320,11 @@ impl VadConfig {
             return Err(AudioError::InvalidConfig("invalid VAD RMS thresholds"));
         }
         Ok(())
+    }
+
+    fn max_segment_frames(&self) -> usize {
+        ((self.sample_rate as u128 * self.max_segment_seconds as u128)
+            / self.frame_samples as u128) as usize
     }
 }
 
@@ -401,11 +409,7 @@ impl VoiceActivityDetector {
                 self.silence_run_frames = 0;
             }
 
-            let maximum_frames = self
-                .config
-                .sample_rate
-                .saturating_mul(self.config.max_segment_seconds as u32) as usize
-                / self.config.frame_samples;
+            let maximum_frames = self.config.max_segment_frames();
             if self.silence_run_frames >= self.config.trailing_silence_frames
                 || active.len() / self.config.frame_samples >= maximum_frames
             {
@@ -627,7 +631,7 @@ mod tests {
             continue_rms_threshold: 0.05,
             min_speech_frames: 2,
             trailing_silence_frames: 2,
-            pre_roll_frames: 1,
+            pre_roll_frames: 3,
             max_segment_seconds: 2,
         };
         let mut vad = VoiceActivityDetector::new(config).unwrap();
@@ -652,7 +656,7 @@ mod tests {
             continue_rms_threshold: 0.05,
             min_speech_frames: 3,
             trailing_silence_frames: 2,
-            pre_roll_frames: 1,
+            pre_roll_frames: 3,
             max_segment_seconds: 2,
         };
         let mut vad = VoiceActivityDetector::new(config).unwrap();
@@ -683,7 +687,7 @@ mod tests {
             continue_rms_threshold: 0.05,
             min_speech_frames: 2,
             trailing_silence_frames: 3,
-            pre_roll_frames: 1,
+            pre_roll_frames: 2,
             max_segment_seconds: 2,
         };
         let mut vad = VoiceActivityDetector::new(config).unwrap();
