@@ -71,7 +71,7 @@ Owner reran `scripts/research/compare-phoenix-cdo-fixture.sh` at local HEAD `c12
 ## Safety and product invariants
 
 - Do not change the kernel, amdxdna driver, firmware, boot configuration, system permissions or desktop configuration as part of this research.
-- No firmware loading, device BO/HWCTX/CU configuration, command submission or inference in the current host-only forensic phase.
+- No firmware, driver, kernel, boot, or persistent permission/configuration changes. A single fixture-bound PDI context smoke (DEV_HEAP + CREATE_HWCTX + CONFIG_HWCTX(CU) + teardown) is separately authorized for this host; no command submission, tile execution, DMA or inference is authorized by that smoke.
 - Do not weaken the owner's NPU-only/no-fallback requirement based on the audit's alternative CPU-baseline recommendation.
 - Keep generated CDO/PDI/ELF binaries and external compiler outputs outside the repository.
 - Treat compile success, device enumeration and metadata GET_INFO as distinct from inference proof.
