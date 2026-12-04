@@ -250,3 +250,16 @@ The report also contains a second, smaller four-file set under IREE's runtime te
 The new host-only inspector and comparison runner are now CI-verified at development HEAD 6c1a9cf4a23f7c0676a658cb859ae905df153cc0. GitHub Actions run #574 (47293501686) passed Rust-only policy, formatting, the full locked workspace test suite, all-target/all-feature Clippy and diagnostic shell syntax. The earlier transient failures exposed and fixed a partial-move error, a Clippy ptr_arg warning and a rustfmt import layout; no failed state remains at this HEAD.
 
 The actual owner-side compile-produced CDO fixture comparison is still pending. CI compiles/tests the inspector but cannot access the preserved lab artifacts. No hardware access or inference occurred.
+
+
+## 2026-12-04 — real CDO semantic comparison passed; exact replay ready for owner rerun
+
+The owner ran the host-only Rust parser/comparator against the exact compile-produced four-file BIF input set and extracted merged CDO partition. The BIF order was `aie_cdo_elfs.bin`, `aie_cdo_init.bin`, `aie_cdo_switches.bin`, `aie_cdo_enable.bin`. The four inputs and merged output each contain 1,024 semantic commands; the comparator reports `equivalent=true`. DMA payload words match at 6,848. The comparison excludes NOP records, so it does not yet prove their placement or alignment cause.
+
+The actual NOP inventory is 188 input records versus 223 output records: 35 additional records / 67 words. Added a source-pinned Rust replay for Bootgen 2024.1's CDO v2 auto-align path. It processes each input from its own five-word header position, compacts 64-bit write forms where possible, preserves source NOPs, models DMA_WRITE alignment and NPI scalarization, merges processed bodies in BIF order, and emits an event trace for every generated padding NOP. The fixture inspector now compares replayed bytes directly with the extracted partition.
+
+**CI: PASS.** GitHub Actions #586 / run 47294504399 passed formatting, locked workspace tests, all-target/all-feature Clippy, Rust-only policy and diagnostic shell syntax at `ced0f0fd0da31a4cd7bef0f75965b8c16e42f521`. Synthetic tests include per-input position reset and auto-align replay idempotence.
+
+**Next owner action:** pull latest `development` and rerun `bash scripts/research/compare-phoenix-cdo-fixture.sh`. Upload the newest `zero-phoenix-cdo-fixture-comparison-*.log`. The remaining acceptance criterion is `byte_exact=true` with the replay event trace accounting for the generated NOPs. Until then, do not claim byte-exact Bootgen reproduction.
+
+All work remains host-only. No NPU device node, ioctl, firmware operation, BO/HWCTX creation, command submission, DMA execution or inference was performed. The existing untracked `run-phoenix-npu1-lab.sh` and preserved lab artifacts were not modified.
