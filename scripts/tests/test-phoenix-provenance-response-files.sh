@@ -16,7 +16,7 @@ mkdir -p "$BUILD/CMakeFiles" "$BIN" "$OUT"
 
 cat >"$BIN/ninja" <<'NINJA'
 #!/usr/bin/env bash
-printf '%s\\n' '/usr/bin/c++ @CMakeFiles/libIREECompiler.so.rsp -o lib/libIREECompiler.so'
+printf '%s\n' '/usr/bin/c++ @CMakeFiles/libIREECompiler.so.rsp -o lib/libIREECompiler.so'
 NINJA
 chmod +x "$BIN/ninja"
 
