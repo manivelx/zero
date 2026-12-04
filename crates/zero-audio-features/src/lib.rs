@@ -230,7 +230,7 @@ pub fn extract_log_mel(mono: &[f32], config: &AudioConfig) -> Result<FeatureTens
     for frame_index in 0..frames {
         frame.fill(0.0);
         let start = frame_index * config.hop_samples;
-        for index in 0..config.frame_samples {
+        for (index, frame_sample) in frame.iter_mut().enumerate().take(config.frame_samples) {
             let sample_index = start + index;
             let current = mono.get(sample_index).copied().unwrap_or(0.0) as f64;
             let previous = if sample_index == 0 {
@@ -247,7 +247,7 @@ pub fn extract_log_mel(mono: &[f32], config: &AudioConfig) -> Result<FeatureTens
                         / (config.frame_samples - 1) as f64)
                         .cos()
             };
-            frame[index] = emphasized * window;
+            *frame_sample = emphasized * window;
         }
 
         let power = real_power_spectrum(&frame);
@@ -427,8 +427,10 @@ mod tests {
 
     #[test]
     fn rejects_invalid_fft_configuration() {
-        let mut config = AudioConfig::default();
-        config.fft_size = 500;
+        let config = AudioConfig {
+            fft_size: 500,
+            ..AudioConfig::default()
+        };
         assert!(matches!(
             config.validate(),
             Err(AudioError::InvalidConfig(_))
