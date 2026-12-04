@@ -3,6 +3,10 @@
 version = 3
 
 [[package]]
+name = "zero-audio-capture"
+version = "0.1.0"
+
+[[package]]
 name = "zero-audio-features"
 version = "0.1.0"
 
