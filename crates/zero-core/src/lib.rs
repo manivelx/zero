@@ -174,6 +174,17 @@ pub fn execute_decision<E: SkillExecutor>(
 mod tests {
     use super::*;
 
+    struct RecordingExecutor {
+        executed: Vec<Intent>,
+    }
+
+    impl SkillExecutor for RecordingExecutor {
+        fn execute(&mut self, authorized: AuthorizedIntent) -> Result<(), SkillError> {
+            self.executed.push(authorized.intent());
+            Ok(())
+        }
+    }
+
     #[test]
     fn maps_only_bounded_class_ids_to_typed_intents() {
         assert_eq!(resolve_class(ClassId(1)).intent, Intent::ShowTime);
@@ -219,17 +230,6 @@ mod tests {
                 intent: Intent::Restart,
             })
         );
-    }
-
-    struct RecordingExecutor {
-        executed: Vec<Intent>,
-    }
-
-    impl SkillExecutor for RecordingExecutor {
-        fn execute(&mut self, authorized: AuthorizedIntent) -> Result<(), SkillError> {
-            self.executed.push(authorized.intent());
-            Ok(())
-        }
     }
 
     #[test]
