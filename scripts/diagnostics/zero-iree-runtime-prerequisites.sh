@@ -86,6 +86,7 @@ fi
 # These C ABI entry points must be linkable by the Rust process. Merely finding
 # libIREECompiler.so or the e2e test executable is not sufficient.
 REQUIRED_SYMBOLS=(
+  iree_allocator_libc_ctl
   iree_runtime_instance_create
   iree_runtime_session_create_with_device
   iree_runtime_session_append_bytecode_module_from_file

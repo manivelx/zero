@@ -76,6 +76,7 @@ LIBRARY="$(find "$BUILD_ROOT" -type f -name 'libiree_runtime_unified.so' -print 
 [[ -n "$LIBRARY" && -f "$LIBRARY" ]] || die "libiree_runtime_unified.so was not produced"
 
 REQUIRED_SYMBOLS=(
+  iree_allocator_libc_ctl
   iree_runtime_instance_create
   iree_runtime_session_create_with_device
   iree_runtime_session_append_bytecode_module_from_file
