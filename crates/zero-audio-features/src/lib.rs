@@ -471,10 +471,12 @@ impl VoiceActivityDetector {
                 self.silence_run_frames = 0;
             }
 
-            let maximum_frames = self.config.max_segment_frames();
+            let maximum_samples =
+                self.config.max_segment_frames() * self.config.frame_samples;
             if self.silence_run_frames >= self.config.trailing_silence_frames
-                || active.len() / self.config.frame_samples >= maximum_frames
+                || active.len() >= maximum_samples
             {
+                active.truncate(maximum_samples);
                 return self.finalize_active();
             }
             return None;
