@@ -51,6 +51,9 @@ pub enum TctBdConfigurationStatus {
         payload_bytes: usize,
         expected_bytes: usize,
     },
+    InvalidDescriptorEncoding {
+        blockwrite_operation: usize,
+    },
 }
 
 /// Decoded descriptor variant selected from the TXN tile row class.
@@ -395,10 +398,8 @@ fn inspect_prior_bd_configuration(
                             raw_words,
                             decoded,
                         },
-                        None => TctBdConfigurationStatus::InvalidPayloadSize {
+                        None => TctBdConfigurationStatus::InvalidDescriptorEncoding {
                             blockwrite_operation: operation_index,
-                            payload_bytes: payload.len(),
-                            expected_bytes,
                         },
                     }
                 } else {
