@@ -18,7 +18,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Area | Status | Evidence / note |
 |---|---|---|
 | Rust workspace foundation | VERIFIED HOST-INDEPENDENT CHECKS | Earlier user-local checks passed (8/8); GitHub Actions runs #133, #134, #135 and #136 passed formatting, workspace tests (13/13), Clippy, Rust-only policy and shell syntax; NPU inference remains unproven |
-| Phoenix TXN reader / PDIR inspector | REAL PDIR OWNER-VERIFIED; CI #462 VERIFIED | Owner reran the latest parser at `126b0e3` against the recovered compiler-produced PDIR: 45,112-byte PDIR, 43,216-byte PDI, 39 operations, 12 validated host-patch triples, and 12/12 TCT per-tile candidates with zero missing tiles or token-bit issues. Local format, workspace tests (129 passed), Clippy and PDIR inspection passed. CI #462 passed on `126b0e3`. Exact IREE/aie-rt/Bootgen archive/object provenance remains partial. TCT-to-BLOCKWRITE descriptor association is implemented and CI #469 passed (134 workspace tests, format, policy, Clippy and shell syntax) on `7f7207aa16664f9ae9551f32edd7fc43b6360b85`; the real PDIR rerun remains pending. |
+| Phoenix TXN reader / PDIR inspector | REAL PDIR OWNER-VERIFIED; CI #462 VERIFIED | Owner reran the latest parser at `126b0e3` against the recovered compiler-produced PDIR: 45,112-byte PDIR, 43,216-byte PDI, 39 operations, 12 validated host-patch triples, and 12/12 TCT per-tile candidates with zero missing tiles or token-bit issues. Local format, workspace tests (129 passed), Clippy and PDIR inspection passed. CI #462 passed on `126b0e3`. Exact IREE/aie-rt/Bootgen archive/object provenance remains partial. TCT-to-BLOCKWRITE descriptor association is now owner-verified on the recovered real PDIR: 12/12 exact preceding BLOCKWRITEs, each 32-byte payload / 8-word shim descriptor; zero missing or invalid configurations. Owner validation at `14c66f0` passed formatting, 134 workspace tests, Clippy and Rust-only policy. CI #469 had already passed the implementation. |
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
@@ -713,10 +713,22 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [x] Owner's local validation: `cargo fmt --all -- --check`, `cargo test --workspace --locked` (129 passed, zero failed), Clippy with warnings denied, and the real PDIR inspector all passed.
 - [x] GitHub Actions CI #462 passed for `126b0e3963c89d5593a7bd8925c6d7d75fa1e952`.
 - [x] **TCT → BD configuration association — IMPLEMENTED; CI VERIFIED, OWNER ARTIFACT RERUN PENDING:** each candidate now searches backward for the latest earlier BLOCKWRITE at the exact tile/BD register address. Expected descriptor sizes are source-pinned as 8 words (shim/memtile) and 6 words (core). The inspector reports matched BLOCKWRITE operation, payload length and descriptor words, or a missing/incorrect-size status. Regression tests cover exact match, wrong tile/BD, invalid size, memtile/core sizes and rejecting later BLOCKWRITEs. CI #469 passed on `7f7207aa16664f9ae9551f32edd7fc43b6360b85`: 134 workspace tests, Rust-only policy, formatting, Clippy and shell syntax all passed. Implementation commits: `743bc87c9298fead39e729306cee8689baf8e8be`, `ca4cea36863398edaaf74a5fc5ed96b9775c01c9`, `77f8b6ecbe394dd77db56f35490039d0c17216b3`, `a74f52f9386083fd7aef1c41d60957291beebf62`, `7f7207aa16664f9ae9551f32edd7fc43b6360b85`.
-- [ ] After CI passes, owner reruns the updated inspector against the preserved real PDIR and verifies 12/12 queue pushes resolve to their exact earlier 48-byte BLOCKWRITE records. Do not mark descriptor correlation complete from synthetic tests alone.
-- [ ] Continue with source-backed channel BD-pool membership and descriptor-field decoding only after this correlation is verified. Keep firmware token delivery and hardware acceptance explicitly unproven.
+- [x] Owner reran the updated inspector against the preserved real PDIR. **REAL-ARTIFACT PASS:** 12/12 queue pushes resolve to their exact earlier BLOCKWRITE records; all 12 payloads are 32 bytes / 8 words; zero missing or invalid configurations. The PDIR SHA-256 is unchanged (`224f46842dd731d78065ec1506caccdceca2bbb1f6565275b958e947be444037`).
+- [ ] **AIE2 channel/BD-pool validation — IMPLEMENTED, CI PENDING:** pinned MLIR-AIE AIE2 model says shim/core expose two DMA channels per direction with BD IDs 0–15; memtiles expose six channels per direction, with even-channel IDs 0–23 and odd-channel IDs 24–47. Analyzer now reports `BD_POOL` valid/invalid status and has regression tests for shim/core limits and memtile even/odd pools. CI formatting failures are being corrected; do not claim this stage CI-verified yet.
 
 **Safety:** this work is offline/read-only. No BO, hardware context, firmware command, `EXEC_CMD`, or NPU inference was performed.
+
+## 2026-12-04 — Owner verification of real TCT-to-BD configuration
+
+- [x] Owner ran the updated inspector against the original PDIR at `14c66f011838f5856d27f541e22f9a17aa61c4e8`.
+- [x] Real PDIR SHA-256 remained `224f46842dd731d78065ec1506caccdceca2bbb1f6565275b958e947be444037`; PDIR 45,112 bytes, PDI 43,216 bytes, TXN run 0 39 operations.
+- [x] All 12 queue-push candidates resolve to the exact preceding BLOCKWRITE at the candidate tile/BD address. Every descriptor payload is 32 bytes (8 words); zero missing or invalid configuration matches.
+- [x] TCT ranges remain clean: three 4×1 waits, 12 candidates, zero missing tiles and zero missing token-bit pushes.
+- [x] Owner's local validation passed format, 134 workspace tests, Clippy, Rust-only policy and read-only PDIR inspection. Existing untracked `run-phoenix-npu1-lab.sh` was preserved (SHA-256 `8ef4db6e8b0f8f2cf41f20c1d9000175a17ba26ba346983c717d032a04ffdd70`).
+- [ ] AIE2 BD-pool membership implementation is awaiting CI after formatting corrections. Next owner rerun should confirm all twelve `BD_POOL: valid ids=0..16` outputs.
+- [ ] After pool gate, print raw descriptor words and decode only source-pinned AIE2 shim fields; no guessed field meanings.
+
+**Safety:** host-only static inspection. No BO, hardware context, firmware command, command submission or NPU inference was performed.
 
 ## 2026-12-03 — direct compiler TXN intermediate
 
