@@ -581,7 +581,7 @@ Next action: verify the native compiler version and backend list, resolve the ha
 
 - [x] Correct CDO classification: extracted payload is CDO v2.0; first word 4 is `remaining_words`, not a version.
 - [x] Confirm Versal PHT length fields are 32-bit word counts; `total_length=0x29e0` corresponds to 42,880 bytes.
-- [x] Trace pinned Bootgen `ImportCdo -> ParseCdos`: decode each BIF input into a command sequence, re-serialize it, merge command bodies in BIF order, and emit one merged CDO v2.0 header. **Correction 2026-12-02:** do not attribute `cdocmd_post_process_cdo()` auto-alignment to this ordinary path without a direct caller trace; the auto-align code is in a separate post-processing path.
+- [x] Trace pinned Bootgen `ImportCdo -> ParseCdos`: decode each BIF input into a command sequence, re-serialize it, merge command bodies in BIF order, and emit one merged CDO v2.0 header. **Historical correction superseded 2026-12-03:** the pinned ordinary `ParseCdos()` path does call `cdocmd_post_process_cdo()` for each input; this sets `auto_align=1`. The exact call path and source evidence are recorded below and in `PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`.
 - [x] Record CDO v2 command-header framing (16-bit opcode, 8-bit argument count, extended count when 255) and nested command handling.
 - [ ] Reconcile exact 3,152-byte difference between 46,032-byte sum of four source CDOs and 42,880-byte extracted partition using per-file physical sizes and declared header lengths.
 - [ ] Inspect CDO v2 command inventory/semantics for the generated Phoenix overlay before defining any Rust parser scope.
@@ -616,8 +616,8 @@ Current status: **PARTIAL — arithmetic and decode/re-encode stage verified; th
 
 - [x] Aggregate CDO word accounting. **PASS (owner read-only inventory):** 11,488 input payload words → 10,715 output payload words; 540 WRITE64 conversions (−540), 300 MASK_WRITE64 conversions (−300), 35 additional NOP commands (+67); net −773, residual 0.
 - [x] Verify pinned Bootgen ParseCdos post-process call. **PASS (owner local source inspection):** pinned commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c`; `ParseCdos` line 2176 → `cdoseq_to_binary` line 2268 → `cdocmd_post_process_cdo` line 2279; auto_align enabled by the post-process pass.
-- [ ] Map each of the 35 added NOP commands / 67 words to its exact alignment cause. **OPEN:** current inventory establishes count and total words only.
-- [ ] Replay the pinned Bootgen decode/re-encode path and compare output bytes. **OPEN:** no byte-for-byte replay supplied.
+- [ ] Map each of the 35 added NOP commands / 67 words to its exact alignment cause. **OPEN:** the 2026-12-04 pinned-source audit identified the four possible NOP insertion sites (DMA_WRITE, DMA_WRITE_KEYHOLE, CFRAME_READ and enclosing PROC alignment), plus the exact placement predicates. Per-record attribution still requires the original CDO inputs and merged output.
+- [ ] Replay the pinned Bootgen decode/re-encode path and compare output bytes. **OPEN:** source call path and encoder rules are pinned; no byte-for-byte replay supplied.
 - [x] Record IREE executable and standalone Bootgen binary hashes. **PASS:** see cross-compilation report §15.
 - [ ] Hash the resolved build-tree `libIREECompiler.so`, inspect Bootgen symbols and recover linked static archive/object inputs. **OPEN:** current `ldd` shows the shared-library path; it has not yet been hashed or inspected.
 - [x] Record current Bootgen submodule state hash. **PASS:** tracked diff SHA-256 `95dcde671c20411290ad1af9bd55da75c3d52d54eac2e0d996feb86298c40ea7`; current tracked-file contents still require review before semantic classification.
@@ -636,8 +636,8 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [x] Read and classify the current four-file Bootgen patch. It contains include portability changes, debug-output changes, and the expected IREE library entry-point adaptation; it is not a pristine upstream checkout.
 - [x] Record standalone Bootgen v2024.1 hash/build ID separately from the embedded implementation.
 - [x] Record four zero-byte untracked lock files and their hashes; creation provenance remains unknown. Do not remove them blindly.
-- [ ] Hash the exact Bootgen static archive and relevant object files in the IREE build tree, and retain compact exact linker-argument evidence. **OPEN:** no output from the updated collector is present in this session.
-- [ ] Establish the origin of the four zero-byte lock files. **OPEN:** retain the recorded names/hashes; do not remove them without process provenance.
+- [ ] Hash the exact Bootgen static archive and relevant object files in the IREE build tree, and retain compact exact linker-argument evidence. **OPEN:** updated collector is ready on development; owner must run it against the current lab build tree.
+- [ ] Establish the origin of the four zero-byte lock files. **OPEN:** retain the recorded names/hashes; collect inode/owner/timestamp and live open-file/process evidence where available; do not remove them without process provenance.
 - [ ] Map each inserted NOP to its following command's alignment requirement; replay the pinned Bootgen path byte-for-byte. **OPEN:** aggregate counts do not establish per-record causality or byte-identical replay.
 - [ ] Verify full CDO command semantic equivalence. **OPEN:** record-by-record order and argument comparison has not been supplied.
 - [ ] Firmware acceptance, NPU execution and inference remain untested.
@@ -774,3 +774,13 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [x] Owner report: `zero-aie2-shim-bd-fields-validation-20261204-120311.txt`.
 
 **Evidence boundary:** static host-side artifact validation only. No BO/HWCTX creation, firmware command, command submission, DMA execution or NPU inference. Structural validation does not prove firmware acceptance or execution safety.
+
+## 2026-12-04 — pinned Bootgen alignment-source audit
+
+- [x] Re-read the exact pinned `cdo-binary.c` at Bootgen commit `92e09bf37ea17d7b1f0e102a2548f27fb768651c`; enumerate all direct generated-NOP insertion sites in `encode_v2_cmd`.
+- [x] Record exact alignment predicates for DMA_WRITE, DMA_WRITE_KEYHOLE, CFRAME_READ and enclosing PROC, including the 0–3-word NOP encoding and NPI-window scalarization rule.
+- [x] Reconcile WRITE64/MASK_WRITE64 decode into shared internal commands and re-encoding to compact 32-bit opcodes when the upper address word is zero.
+- [ ] Attribute the 35 extra NOP commands / 67 words in the real output to the exact insertion sites and following commands.
+- [ ] Implement/execute host-only record-level input/output comparison and pinned Bootgen byte-for-byte replay. Requires the owner's exact original CDO inputs, BIF and extracted merged partition.
+
+Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, section 6A. No hardware or device operation.
