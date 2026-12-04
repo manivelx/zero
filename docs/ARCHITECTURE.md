@@ -14,7 +14,7 @@ The first complete build uses an existing Phoenix NPU compiler/runtime. ZERO's a
 - **Peano / LLVM-AIE:** AIE2 tile compiler backend.
 - **IREE `amdxdna` HAL:** native runtime path to the in-tree Linux `amdxdna` driver.
 - **Target:** `npu1_4col` for Phoenix XDNA1, not XDNA2 `npu2`.
-- **Product integration:** Rust FFI to IREE's C runtime API after its ABI, model loading, buffer ownership and async/sync lifetime contracts are audited.
+- **Product integration:** feature-gated native Rust FFI adapter against the pinned IREE C runtime API; shared-runtime linking and actual device dispatch remain acceptance gates.
 
 The owner's IREE AMD-AIE lab built Phoenix artifacts and has now passed a real BF16 256×256×256 matmul through the explicit `amdxdna` HAL on Phoenix `npu1_4col`. The pinned IREE test utility defines `--max_elements_to_check=0` as checking every tensor element, so the owner's run passed full element-by-element numerical comparison against the generated reference. This validates a known-answer NPU workload on the owner's firmware 1.5.2.380; it does not yet validate a ZERO command model or the Rust C-API adapter.
 
@@ -60,9 +60,9 @@ PipeWire microphone / explicit test audio
 
 - **Core:** lifecycle, typed events/intents, skill registry, authorization, confirmation state machine and orchestration.
 - **NPU worker:** device identity, artifact verification, runtime/context lifecycle, reusable buffers, dispatch, completion, timeouts and telemetry.
-- **Runtime adapter:** fail-closed Rust runtime/model contract and Phoenix backend bridge are implemented; the concrete IREE C-API FFI and memory/buffer mapping remain to be implemented and tested against the pinned local libraries.
-- **Audio engine:** PipeWire capture, bounded ring buffers, deterministic preprocessing and feature-contract versioning.
-- **Skills:** typed capability declarations, parameter schemas, authorization class, preconditions, execution and postcondition verification.
+- **Runtime adapter:** fail-closed Rust runtime/model contract and Phoenix backend bridge are implemented; a concrete feature-gated IREE C-API adapter now creates the explicit driver/device, loads a VMFB, reuses a call, dispatches input buffers and reads a scalar NPU-selected class ID. Pinned-header compilation, local shared-runtime linking and Phoenix dispatch remain unvalidated.
+- **Audio engine:** experimental deterministic mono/resampling/log-Mel preprocessing is implemented; PipeWire capture, bounded ring buffers, VAD/endpointing and frozen feature-contract versioning remain pending.
+- **Skills:** fixed-allowlist Linux process executor is implemented for time, media, volume, terminal, lock and confirmed power actions; capability declarations, full preconditions and verified postconditions remain pending.
 - **Platform adapters:** Linux D-Bus, MPRIS, Polkit, systemd/logind, XDG and X11/Wayland specifics stay behind platform-neutral Rust contracts. Do not implement Windows now.
 
 ## Toolchain boundary
@@ -73,9 +73,9 @@ No third-party source is copied into ZERO without review. Do not use unpinned mo
 
 ## Model pipeline
 
-Microphone → deterministic VAD/framing → deterministic log-Mel features → NPU-only wake-word model → NPU-only command classifier → NPU-side confidence/rejection/final class selection → final class ID → typed intent mapping → parameter validation → safety/confirmation policy → skill → state verification → local audio confirmation.
+Push-to-talk audio → deterministic VAD/framing → deterministic log-Mel features → NPU-only command classifier → NPU-side confidence/rejection/final class selection → final class ID → typed intent mapping → parameter validation → safety/confirmation policy → skill → state verification → local audio confirmation.
 
-Wake phrase “Hey Zero” is a separate model. During development, push-to-talk and fixed test clips may exercise the command classifier, but the release inference path remains NPU-only.
+Wake phrase “Hey Zero” is deferred as a separate future model. V1 starts with push-to-talk and fixed test clips; the release command-inference path remains NPU-only.
 
 ## Safety and authorization
 
