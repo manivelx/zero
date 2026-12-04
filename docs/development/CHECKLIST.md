@@ -22,7 +22,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 | Host NPU identity | RECORDED, REVERIFY | Prior host diagnostics recorded XDNA1 PCI ID 1022:1502 at 0000:14:00.1, firmware 1.5.2.380, kernel 6.18.66-1-cachyos-lts and in-tree amdxdna |
 | XRT userspace | NOT STARTED | No compatible XRT/XDNA userspace was installed in the recorded baseline |
 | Rust XRT C API | NO-GO FOR CURRENT MLIR_AIE OVERLAY | No matching C API for modern context/kernel path; XRT native runtime/SHIM are C++-implemented and not approved in the strict production dependency chain |
-| Direct Rust ioctl | HOST ABI + ERT VALIDATORS + LIFETIME MODEL VERIFIED; PDI CONTEXT SMOKE IMPLEMENTED, OWNER RUN PENDING | Added `zero-npu-pdi-smoke`: exact PDI SHA-256 guard, expected kernel/PCI/driver checks, metadata geometry, 64 MiB aligned DEV_HEAP, one CREATE_HWCTX, one CONFIG_HWCTX(CU), and teardown. It does not create a command BO or issue EXEC_CMD. Owner hardware run pending. |
+| Direct Rust ioctl | HOST ABI + ERT VALIDATORS + LIFETIME MODEL VERIFIED; PDI CONTEXT SMOKE IMPLEMENTED, OWNER RUN PENDING | Added `zero-npu-pdi-smoke`: exact PDI SHA-256 guard, compatible CachyOS 6.18.66 LTS rebuild/PCI/driver checks, metadata geometry, 64 MiB aligned DEV_HEAP, one CREATE_HWCTX, one CONFIG_HWCTX(CU), and teardown. It does not create a command BO or issue EXEC_CMD. Owner hardware run pending. |
 | NPU passthrough | NOT STARTED | No hardware command proof |
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
 | NPU metadata probe | HARDWARE QUERY PASSED | Local Rust probe identified `0000:14:00.1` / `1022:1502` / `amdxdna`; one AIE metadata GET_INFO succeeded and returned 5×6, AIE 1.1; no BO/HWCTX/EXEC_CMD |
