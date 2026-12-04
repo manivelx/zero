@@ -1,7 +1,7 @@
 # IREE AMD-AIE Runtime Integration — C API Audit
 
 **Date:** 2026-12-04  
-**Status:** C API surface audited; native Rust adapter blocked pending a linkable runtime library built with AMD XDNA HAL.  
+**Status:** Native Rust adapter implemented behind an opt-in feature; pinned-header compile, shared runtime link and actual Phoenix dispatch validation pending.  
 **IREE AMD-AIE source:** fddfec1be6ceefbdb890079d957947dfa1fe0848  
 **IREE submodule:** 26083307b8753a11870b8caf590afea15c9429fa  
 **Target:** Phoenix XDNA1 npu1_4col.
