@@ -1,3 +1,5 @@
+> **Branch scope (2026-12-04):** This manifest specification belongs to the deferred Rust-only compiler/emitter work preserved on branch `rust-only`. It is not a prerequisite for the first hybrid ZERO build on `development`, which uses the existing IREE AMD-AIE compiler/runtime. Preserve this specification for the future Rust-only rebuild; do not expand its custom parser/emitter as a blocker for hybrid NPU testing.
+
 # ZERO Artifact Manifest Specification v0.1
 
 Status: DRAFT — host-independent contract; not implemented or hardware-validated
