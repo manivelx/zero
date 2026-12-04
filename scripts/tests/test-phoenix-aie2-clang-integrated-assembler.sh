@@ -20,13 +20,17 @@ TOOL
 cat >"$BIN/llvm-objdump" <<'TOOL'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "--version" ]]; then echo "LLVM objdump synthetic-aie2"; exit 0; fi
-echo "synthetic AIE2 disassembly"
+printf "%s\\n" \
+  "synthetic AIE2 disassembly" \
+  "       0: 99 20 ca 10   add r5, r3, r2" \
+  "       4: 39 2b 00 1a   vadd.16 x4, x5, x6" \
+  "       8: 09 54 11 4b   vmac cm5, cm6, x4, x5, r9"
 TOOL
 chmod +x "$BIN/clang" "$BIN/llvm-objdump"
 ZERO_AIE2_CLANG="$BIN/clang" ZERO_AIE2_LLVM_OBJDUMP="$BIN/llvm-objdump" ZERO_DIAGNOSTICS_DIR="$OUT" bash "$ROOT/scripts/research/probe-phoenix-aie2-clang-integrated-assembler.sh" >/dev/null
 LOG="$(find "$OUT" -type f -name 'zero-phoenix-aie2-clang-assembler-*.log' -print -quit)"
 grep -Fq "ASSEMBLY_EXIT=0" "$LOG"
 grep -Fq "synthetic AIE2 disassembly" "$LOG"
-grep -Fq "RESULT=ASSEMBLY_AND_DISASSEMBLY_AVAILABLE_REVIEW_BYTES" "$LOG"
+grep -Fq "GOLDEN_PASS=ADD 99 20 ca 10" "$LOG"\ngrep -Fq "GOLDEN_PASS=VADD.16 39 2b 00 1a" "$LOG"\ngrep -Fq "GOLDEN_PASS=VMAC 09 54 11 4b" "$LOG"\ngrep -Fq "RESULT=ASSEMBLY_DISASSEMBLY_AND_3_OF_3_GOLDEN_BYTES_PASS" "$LOG"
 grep -Fq "Hardware access: NONE" "$LOG"
 echo "PASS: synthetic clang integrated-assembler probe"
