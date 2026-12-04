@@ -115,11 +115,8 @@ Their creation mechanism is not established by this report. Do not delete them a
 - Separate identity of the standalone Bootgen executable is recorded.
 
 **Still open**
-- Hashes of the exact Bootgen archive and relevant object files in the IREE build tree.
-- A compact, exact linker-command record showing the archive/object arguments used for the final shared-library link.
-- Provenance of the four zero-byte lock files.
-- Byte-for-byte replay of the Bootgen CDO transformation and per-NOP alignment attribution.
-- Full semantic equivalence of every input/output CDO command.
+- Prove the exact final shared-library link response-file chain and identify whether/how the hashed Bootgen archive/object files were passed to the linker.
+- Historical provenance of the four zero-byte lock files; current metadata cannot establish their creator.
 - Firmware acceptance, NPU command execution and inference.
 
 ## 7. Safety and product boundary
@@ -137,6 +134,8 @@ The read-only collector has been extended on `development` to close the remainin
 - hashes, sizes, timestamps and file-type identification for the original `aie_cdo_*.bin` inputs, `design.pdi` and extracted `aie_image.0.0.bin` files found under the lab directory;
 - the contents and SHA-256 of every `.bif` found under the lab directory, preserving the exact input file order as recorded by the BIF.
 
-Current collector: `scripts/research/phoenix-iree-bootgen-provenance.sh`, blob SHA-1 `cde400b793db01e4652fd411eda87e66f09fcedd`; commit `ff9c12520b98ad442967e9c0ae2ea9e739a49488`. It writes reports to `~/Downloads/zero-diagnostics/` by default (override with `ZERO_DIAGNOSTICS_DIR`). CI run #529 is in progress at the time of this update. The collector is read-only and writes only its report under `~/zero-diagnostics/` (or `ZERO_DIAGNOSTICS_DIR`). It does not copy, modify or remove the lab artifacts or lock files.
+Owner rerun reviewed: `phoenix-iree-bootgen-provenance-20261204-132223.log`. It records the compile-produced fixture hashes and BIF order, Bootgen submodule HEAD/diff, archive/object inventory and lock-file metadata. The archive `libiree-aie-bootgen.a` is present (177,054 bytes; SHA-256 `adaa4414f52cf6727d96cda2d9cc8a069fdea13abb49aaf08cbe5ee1d461a444`). The first compact final-link extraction returned an empty Bootgen-argument list. This does not prove the archive was absent: the final link may pass arguments through a response file or via a different object-library route. The four zero-byte lock files had no live `lsof`/`fuser` holders at collection time, but their historical creator remains unknown.
 
-**Owner evidence still required:** pull the current `development` branch and run the updated collector once. A zero-holder `lsof`/`fuser` result only means no process held the file at collection time; it does not prove who originally created a lock file. Likewise, hashes and BIF text identify available CDO inputs but do not perform the still-required record-level comparison or Bootgen replay.
+The collector has been revised again (development commits `246affe` through `3694ba4`) so section 3c hashes the final shared-library link command, resolves response-file tokens, records response-file hashes and extracts Bootgen references, then cross-checks all build-tree `.rsp`/`.response` files. This collector remains read-only; it does not modify source, lab artifacts or lock files. CI validation and one owner rerun of the enhanced collector are required before closing the final-link evidence gap.
+
+The separate CDO fixture replay gate is now closed: see `PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md` §6C and the owner report `zero-phoenix-cdo-fixture-comparison-20261204-134431.log`.
