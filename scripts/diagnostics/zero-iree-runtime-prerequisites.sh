@@ -77,8 +77,10 @@ else
 fi
 
 if [[ -f "$BUILD_ROOT/CMakeCache.txt" ]]; then
+  CMAKE_SOURCE="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$BUILD_ROOT/CMakeCache.txt" | tail -n 1)"
+  echo "CMAKE_SOURCE=$CMAKE_SOURCE"
   echo "===== Relevant IREE CMake configuration ====="
-  grep -E '^(CMAKE_INSTALL_PREFIX|IREE_BUILD_COMPILER|IREE_BUILD_PYTHON_BINDINGS|IREE_BUILD_TESTS|IREE_HAL_DRIVER_[A-Z0-9_]+):' "$BUILD_ROOT/CMakeCache.txt" || true
+  grep -E '^(CMAKE_INSTALL_PREFIX|IREE_BUILD_COMPILER|IREE_BUILD_PYTHON_BINDINGS|IREE_BUILD_TESTS|IREE_EXTERNAL_HAL_DRIVERS|IREE_HAL_DRIVER_[A-Z0-9_]+):' "$BUILD_ROOT/CMakeCache.txt" || true
 fi
 
 # These C ABI entry points must be linkable by the Rust process. Merely finding
@@ -151,7 +153,7 @@ while IFS= read -r -d '' candidate; do
   fi
 done < <(
   find "$BUILD_ROOT" "$INSTALL_ROOT" -type f \
-    \( -name 'iree-e2e-matmul-test' -o -iname '*iree*runtime*.so*' -o -iname '*iree*runtime*.a' \) \
+    \( -name 'iree-e2e-matmul-test' -o -iname '*iree*runtime*.so*' -o -iname '*iree*runtime*.a' -o -iname '*amdxdna*.so*' -o -iname '*amdxdna*.a' \) \
     -print0 2>/dev/null
 )
 echo "AMD_XDNA_HAL_STRING_EVIDENCE=$AMD_XDNA_HAL_STRING_EVIDENCE"

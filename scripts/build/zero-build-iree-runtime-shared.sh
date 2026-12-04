@@ -21,6 +21,8 @@ command -v strings >/dev/null || die "strings is required"
 [[ -d "$SOURCE_ROOT/.git" || -f "$SOURCE_ROOT/.git" ]] || die "IREE AMD-AIE source not found: $SOURCE_ROOT"
 [[ -d "$SOURCE_ROOT/third_party/iree" ]] || die "IREE submodule not found"
 [[ -f "$BUILD_ROOT/CMakeCache.txt" ]] || die "Existing IREE build cache not found: $BUILD_ROOT"
+CMAKE_SOURCE="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$BUILD_ROOT/CMakeCache.txt" | tail -n 1)"
+[[ -n "$CMAKE_SOURCE" && -f "$CMAKE_SOURCE/CMakeLists.txt" ]] || die "Cannot resolve the configured IREE CMake source directory from CMakeCache.txt"
 
 actual_amd="$(git -C "$SOURCE_ROOT" rev-parse HEAD)"
 actual_iree="$(git -C "$SOURCE_ROOT/third_party/iree" rev-parse HEAD)"
@@ -52,6 +54,8 @@ echo "ZERO shared IREE runtime build"
 echo "IREE_AMD_AIE_COMMIT=$actual_amd"
 echo "IREE_SUBMODULE_COMMIT=$actual_iree"
 echo "BUILD_ROOT=$BUILD_ROOT"
+echo "CMAKE_SOURCE=$CMAKE_SOURCE"
+grep -E '^(IREE_EXTERNAL_HAL_DRIVERS|IREE_HAL_DRIVER_[A-Z0-9_]+):' "$BUILD_ROOT/CMakeCache.txt" || true
 echo "INSTALL_ROOT=$INSTALL_ROOT"
 echo "JOBS=$JOBS"
 
@@ -61,7 +65,7 @@ echo "JOBS=$JOBS"
 sed -i 's/iree_cc_unified_library(/iree_cc_unified_library(SHARED/' "$RUNTIME_CMAKE"
 
 echo "===== Reconfigure pinned IREE build with explicit AMD XDNA HAL ====="
-cmake -S "$SOURCE_ROOT" -B "$BUILD_ROOT" -DIREE_EXTERNAL_HAL_DRIVERS=amdxdna
+cmake -S "$CMAKE_SOURCE" -B "$BUILD_ROOT"
 
 echo "===== Build unified shared runtime target ====="
 cmake --build "$BUILD_ROOT" --target iree_runtime_unified --parallel "$JOBS"
