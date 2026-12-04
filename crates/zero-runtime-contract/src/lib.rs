@@ -189,6 +189,12 @@ impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
         model_path: &str,
         contract: &ModelContract,
     ) -> Result<Self, BackendError> {
+        if model_path.trim().is_empty() {
+            return Err(BackendError {
+                code: "MODEL_PATH".into(),
+                message: "model VMFB path must not be empty".into(),
+            });
+        }
         let config = RuntimeConfig::phoenix();
         config.validate().map_err(|error| BackendError {
             code: "RUNTIME_POLICY".into(),
@@ -237,6 +243,12 @@ impl<R: IreeNpuRuntime> NpuModelRunner for PhoenixIreeBackend<R> {
                     self.input_feature_count,
                     input.len()
                 ),
+            });
+        }
+        if input.iter().any(|value| !value.is_finite()) {
+            return Err(BackendError {
+                code: "INPUT_NON_FINITE".into(),
+                message: "model input contains NaN or infinity".into(),
             });
         }
         let class_id = self
@@ -425,6 +437,37 @@ mod adapter_tests {
             PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract()).unwrap();
         let error = backend.run_model(&[0.5]).unwrap_err();
         assert_eq!(error.code, "INPUT_SHAPE");
+    }
+
+    #[test]
+    fn rejects_non_finite_features_before_npu_dispatch() {
+        let inferences = Rc::new(Cell::new(0));
+        let runtime = FakeRuntime {
+            identity: identity(),
+            loads: Rc::new(Cell::new(0)),
+            inferences: Rc::clone(&inferences),
+            result_class_id: ClassId(2),
+        };
+        let mut backend =
+            PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract()).unwrap();
+        let error = backend.run_model(&[0.25, f32::NAN]).unwrap_err();
+        assert_eq!(error.code, "INPUT_NON_FINITE");
+        assert_eq!(inferences.get(), 0);
+    }
+
+    #[test]
+    fn rejects_empty_vmfb_path_before_runtime_setup() {
+        let runtime = FakeRuntime {
+            identity: identity(),
+            loads: Rc::new(Cell::new(0)),
+            inferences: Rc::new(Cell::new(0)),
+            result_class_id: ClassId(2),
+        };
+        let result = PhoenixIreeBackend::initialize(runtime, "  ", &contract());
+        assert!(matches!(
+            result,
+            Err(BackendError { code, .. }) if code == "MODEL_PATH"
+        ));
     }
 
     #[test]
