@@ -299,12 +299,7 @@ fn inspect_prior_bd_configuration(
         | (u32::from(row) << TILE_ROW_SHIFT)
         | local_offset;
 
-    for (operation_index, operation) in operations
-        .iter()
-        .enumerate()
-        .take(before_operation)
-        .rev()
-    {
+    for (operation_index, operation) in operations.iter().enumerate().take(before_operation).rev() {
         if let TxnOperation::BlockWrite {
             address, payload, ..
         } = operation
