@@ -173,6 +173,12 @@ All paths below are pinned to the same public reference commit `92ac8eebf63aef08
 - [AIE2 schedule and operand/resource latencies](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2Schedule.td)
 - [AIE2 assembler parser](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/AsmParser/AIE2AsmParser.cpp)
 - [AIE2 MC code emitter](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/MCTargetDesc/AIE2MCCodeEmitter.cpp)
+- [Shared AIE MC emitter and composite-slot placement](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/MCTargetDesc/AIEBaseMCCodeEmitter.cpp)
+- [AIE2 assembler printer and bundle-region handling](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2AsmPrinter.cpp)
+- [Scalar, vector ADD and dense VMAC binary-output golden tests](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/BinaryOutput/vector-alu.mir)
+- [VADDMAC/VADDMSC and related matrix-accumulate encodings](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/BinaryOutput/vaddmac.mir)
+- [Vector load/store golden encodings](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/BinaryOutput/vector-loads-w128.mir)
+- [VMAC schedule and bypass tests](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vmac.mir)
 
 ### MC emission and VLIW bundle boundary
 
