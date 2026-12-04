@@ -6,6 +6,7 @@ set -Eeuo pipefail
 SOURCE_ROOT="${IREE_AMD_AIE_ROOT:-$HOME/Downloads/zero-npu-lab/phoenix/source}"
 INSTALL_ROOT="${IREE_INSTALL_DIR:-$HOME/Downloads/zero-npu-lab/phoenix/iree-install}"
 BUILD_ROOT="${IREE_BUILD_ROOT:-$SOURCE_ROOT/iree-build}"
+PEANO_INSTALL_DIR="${PEANO_INSTALL_DIR:-$HOME/Downloads/zero-npu-lab/phoenix/peano/llvm-aie}"
 EXPECTED_AMD_AIE="fddfec1be6ceefbdb890079d957947dfa1fe0848"
 EXPECTED_IREE="26083307b8753a11870b8caf590afea15c9429fa"
 
