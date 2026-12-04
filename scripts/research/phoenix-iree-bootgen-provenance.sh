@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Read-only IREE/Bootgen provenance collector for the isolated ZERO Phoenix lab.
-# Writes only its report log under $HOME/zero-diagnostics (or ZERO_DIAGNOSTICS_DIR).
+# Writes only its report log under $HOME/Downloads/zero-diagnostics (or ZERO_DIAGNOSTICS_DIR).
 set -u
 
 LAB="${ZERO_PHOENIX_LAB:-$HOME/Downloads/zero-npu-lab/phoenix}"
