@@ -428,14 +428,16 @@ pub fn encode_aie2_elf32_exec(input: Aie2Elf32ExecInput<'_>) -> Result<Vec<u8>, 
         .checked_add(3 * ELF32_SECTION_HEADER_SIZE)
         .ok_or(ElfError::SizeOverflow)?;
 
-    let program_offset_u32 =
-        u32::try_from(PROGRAM_OFFSET).map_err(|_| ElfError::SizeOverflow)?;
+    let program_offset_u32 = u32::try_from(PROGRAM_OFFSET).map_err(|_| ElfError::SizeOverflow)?;
     let text_offset_u32 = u32::try_from(TEXT_OFFSET).map_err(|_| ElfError::SizeOverflow)?;
     let names_offset_u32 = u32::try_from(names_offset).map_err(|_| ElfError::SizeOverflow)?;
-    let section_offset_u32 =
-        u32::try_from(section_offset).map_err(|_| ElfError::SizeOverflow)?;
-    let names_size_u32 =
-        u32::try_from(SECTION_NAMES.len()).map_err(|_| ElfError::SizeOverflow)?;
+    let section_offset_u32 = u32::try_from(section_offset).map_err(|_| ElfError::SizeOverflow)?;
+    let names_size_u32 = u32::try_from(SECTION_NAMES.len()).map_err(|_| ElfError::SizeOverflow)?;
+    if text_offset_u32.checked_add(text_size).is_none()
+        || u32::try_from(output_size).is_err()
+    {
+        return Err(ElfError::SizeOverflow);
+    }
 
     let mut bytes = Vec::new();
     bytes
