@@ -97,6 +97,18 @@ Pinned to `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`:
 
 These are IREE runtime implementation facts, not a blanket claim that ZERO's future BO/cache protocol is already correct. The exact ordering and range ownership must be implemented and tested against the pinned Linux v6.18.66 driver ABI. In particular, ZERO must define an explicit host-to-device visibility point for every input BO before `EXEC_CMD`, and a device-to-host visibility point after completion before exposing output bytes.
 
+## Source-pinned AIE2 DMA descriptor layouts
+
+The exact `makeAIE2ShimBdLayout`, `makeAIE2MemTileBdLayout`, and `makeAIE2CoreTileBdLayout` definitions in the pinned MLIR-AIE target model (`lib/Dialect/AIE/IR/AIETargetModel.cpp`, lines 892–984) define three distinct layouts:
+
+- Shim: 8 words; 32-bit buffer length/offset; packet fields in word 2; d0/d1 sizes and strides, burst encoding, cache attributes, d2 stride, iteration and lock/next-BD fields.
+- Memtile: 8 words; 17-bit buffer length, 19-bit offset, separate zero-before/after fields, d0/d1/d2 stride and iteration fields, and next/lock fields.
+- Core: 6 words; 14-bit buffer length and word-based base offset, packet fields, 13-bit strides, 8-bit d0/d1 sizes, iteration and lock/next-BD fields.
+
+ZERO now provides separate dependency-free Rust decoders for all three exact word layouts. The TCT queue-push correlation attaches the matching decoded descriptor variant to each candidate (shim, memtile, or core), while retaining the original eight-word raw representation for auditability. A wrong descriptor byte count remains distinct from an invalid descriptor decode. These decoders extract encoded fields only: they do not infer tensor shape, prove address validity, check lock ownership, or establish firmware execution.
+
+Pinned source: [AIETargetModel.cpp at 04e049f3e6e60fb77b9fe3a759e9315bab105610](https://github.com/Xilinx/mlir-aie/blob/04e049f3e6e60fb77b9fe3a759e9315bab105610/lib/Dialect/AIE/IR/AIETargetModel.cpp#L892-L984).
+
 ## DMA queue-push and TCT synchronization audit
 
 Additional pinned producer sources inspected at the same MLIR-AIE commit:
