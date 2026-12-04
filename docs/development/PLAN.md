@@ -516,21 +516,21 @@ Research reports:
 - [Phoenix CDO/PDI/Bootgen investigation](../research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md)
 - [Phoenix/NPU1 cross-compilation research](../research/PHOENIX-NPU1-CROSS-COMPILATION.md)
 
-**Status: AGGREGATE CDO ACCOUNTING RECONCILED; BOOTGEN LINK PROVENANCE PARTIAL; NPU EXECUTION NOT PROVEN.**
+**Status: CDO FIXTURE REPLAY BYTE-EXACT PASS; BOOTGEN FINAL-LINK PROVENANCE PARTIAL; NPU EXECUTION NOT PROVEN.**
 
 - The four ordered CDO inputs contain 11,488 payload words across 1,212 commands; the extracted merged CDO contains 10,715 payload words across 1,247 commands.
 - The 773-word reduction is reconciled at aggregate count level: 540 `WRITE64` → 32-bit writes (−540 words), 300 `MASK_WRITE64` → 32-bit masked writes (−300 words), and 35 additional NOP commands (+67 words). Net −773, residual 0.
 - The output uses opcode `0x103` for the 32-bit plain write and `0x102` for the 32-bit masked write. The uploaded inventory script's `NAMES` table is stale and must be corrected before reuse.
 - Pinned Bootgen `92e09bf37ea17d7b1f0e102a2548f27fb768651c` was inspected locally: `ParseCdos()` at line 2176 calls `cdoseq_to_binary()` at 2268 and `cdocmd_post_process_cdo()` at 2279. The post-process pass enables `auto_align=1`. This withdraws the earlier incorrect statement that the ordinary path had no proven post-process call.
-- The +67 NOP words are consistent with auto-alignment, but each NOP has not yet been mapped to a following command's alignment requirement. Byte-for-byte Bootgen replay and semantic equivalence remain open.
-- The standalone Bootgen binary hash is recorded separately from the IREE compiler executable. Build-tree and installed `libIREECompiler.so` hashes/Build IDs match; local Bootgen symbols and Ninja target/dependency metadata confirm embedded Bootgen provenance. Exact static archive/object hashes and compact final-link arguments remain open.
+- The +67 NOP words are now fully accounted for in the preserved fixture: 35 generated NOP records and exact positions reproduced by the bounded Rust replay; semantic comparison and byte-exact replay passed in owner report `zero-phoenix-cdo-fixture-comparison-20261204-134431.log`.
+- The standalone Bootgen binary hash is recorded separately from the IREE compiler executable. Build-tree and installed `libIREECompiler.so` hashes/Build IDs match; local Bootgen symbols and Ninja target/dependency metadata confirm embedded Bootgen provenance. Archive/object hashes are now recorded; the exact final-link response-file chain remains open.
 - Current dirty Bootgen submodule HEAD is the pinned commit, but the working tree contains four modified tracked files and four zero-byte `.lock` files. Tracked diff SHA-256: `95dcde671c20411290ad1af9bd55da75c3d52d54eac2e0d996feb86298c40ea7`. The current diff's semantic status is pending review; do not infer it from an earlier, different diff snapshot.
 - All CDO/PDI/Bootgen/IREE/Peano work remains isolated research tooling. ZERO production remains Rust-only and NPU-only. No firmware load, device command submission, NPU inference or hardware acceptance is claimed.
 
 **Next work, in order:**
-1. Inspect the exact current four-file Bootgen diff and verify the zero-byte lock files' provenance.
-2. Hash the build-tree `libIREECompiler.so`, inspect Bootgen symbols and recover the exact link/archive/object inputs.
-3. Attribute every added NOP to its alignment cause and run a pinned Bootgen byte-for-byte replay.
+1. Inspect the enhanced final-link response-file report and determine the exact Bootgen archive/object link path.
+2. Continue investigating the four zero-byte lock-file origins without modifying them.
+3. Continue source-grounded Rust-only Phoenix AIE2 emitter/compiler research; the fixture-specific CDO replay and NOP attribution gate is closed.
 4. Only after the host-only evidence is closed, decide the next Rust-only research slice. Do not start hardware execution without a separate explicit approval.
 
 
@@ -545,7 +545,7 @@ The current remote `development` head reviewed for this session is `cdc0df8a2181
 
 The next evidence gate is owner-local, read-only inspection of (1) the updated IREE/Bootgen provenance collector output, including archive/object hashes and compact linker inputs, and (2) the actual compile-only Phoenix `npu1_4col` VMFB transaction runlist plus local IREE/aie-rt submodule revision and dirty state. Source pins and synthetic parser tests are insufficient to establish the local compiled artifact's provenance or complete transaction operation set.
 
-Until those inputs are reviewed, keep the bounded Rust TXN reader fail-closed for unsupported opcodes and opaque payloads; do not start an emitter based on inferred records. The exact Bootgen replay, per-NOP alignment attribution, CDO semantic equivalence, and Rust-only complete AIE2 emitter/compiler remain open. Hardware submission and inference remain blocked; no host/system changes are authorized by this documentation update.
+Until those inputs are reviewed, keep the bounded Rust TXN reader fail-closed for unsupported opcodes and opaque payloads; do not start an emitter based on inferred records. The fixture-specific Bootgen replay, per-NOP alignment attribution and CDO semantic equivalence are now closed by the 2026-12-04 owner report. The final-link provenance and Rust-only complete AIE2 emitter/compiler remain open. Hardware submission and inference remain blocked; no host/system changes are authorized by this documentation update.
 
  
 ## 2026-12-03 — XAie transaction parser field-width correction
@@ -564,7 +564,7 @@ The correction is committed as `0037cdb287d27c3519888cd13af3bbdcde3c9cb5`; CI #3
 
 **Next exact action:** collect the owner's current `output-compile` artifact directory, including any dumped `PDIR` executable, the VMFB, PDI/CDO/ELF outputs, updated IREE/Bootgen provenance report, and local submodule HEAD/dirty-state evidence in one read-only archive. Inspect the PDIR FlatBuffer and extract the exact `asm_instr_runlists`; then rerun the Rust parser against that real runlist and reconcile every record with the pinned producer.
 
-**Further work after the artifact gate:** exact Bootgen archive/object hashes and compact link references; lock-file origin; per-NOP alignment attribution; byte-for-byte Bootgen CDO replay and semantic equivalence; then source-grounded Rust-only Phoenix AIE2 emitter research. Hardware command submission and inference remain blocked and require separate explicit owner approval.
+**Further work after the artifact gate:** resolve the final-link response-file chain; investigate lock-file origin without modifying the files; then continue source-grounded Rust-only Phoenix AIE2 emitter research. The preserved CDO fixture's byte-exact replay and semantic-equivalence gate is closed. Hardware command submission and inference remain blocked and require separate explicit owner approval.
 
 ## 2026-12-03 — current owner-artifact validation route
 
@@ -574,7 +574,7 @@ ZERO's `zero-aie-txn` crate now decodes this compiler text format with a strict 
 
 **Next exact action:** the owner pulls the latest `development` branch and runs the attached evidence-bundle script. It captures the compiler dump directory (including `.npu_inst.txt`), VMFB/PDIR/PDI/CDO/ELF files, hashes, local IREE/aie-rt/Bootgen submodule state and the updated Bootgen provenance report. It also runs the host-only ZERO inspector against every collected `.npu_inst.txt` with Cargo offline and an isolated temporary target directory. The owner uploads the resulting archive; then validate the actual runlist record-by-record and compare the packaged PDIR contents.
 
-Do not restart the IREE compiler build or regenerate artifacts unless the evidence bundle shows they are missing or inconsistent. Do not submit any NPU command. After actual TXN artifact validation, resume the remaining Bootgen archive/object/linker evidence and CDO replay/alignment work. Hardware submission remains a separate explicit approval gate.
+Do not restart the IREE compiler build or regenerate artifacts unless the evidence bundle shows they are missing or inconsistent. Do not submit any NPU command. After actual TXN artifact validation, resume the remaining Bootgen final-link response-file evidence and Rust-only AIE2 emitter research. The CDO replay/alignment gate is closed for the preserved fixture. Hardware submission remains a separate explicit approval gate.
 
 
 
