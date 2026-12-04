@@ -3,7 +3,7 @@
 Date: 2026-12-04  
 Target: AMD Phoenix XDNA1 / NPU1, PCI ID 1022:1502, BDF 0000:14:00.1  
 Kernel baseline: CachyOS 6.18.66 LTS (package rebuild revision may vary)  
-Status: **IMPLEMENTED; OWNER HARDWARE RUN PENDING**
+Status: **OWNER HARDWARE PASS — 2026-12-04**
 
 ## 1. Purpose and boundary
 
@@ -58,6 +58,9 @@ The binary has a dry-run mode. Hardware access requires the explicit `--confirm-
 
 ## 4. Owner-side validation
 
+**PASS 2026-12-04 — owner hardware report:** `zero-pdi-hardware-20261204-162836.log` (owner-local path: `~/Downloads/zero-pdi-hardware-20261204-162836.log`). Formatting passed; all 7 unit tests passed; Clippy and build passed; exact fixture hash and dry-run passed. With a temporary per-process 64 MiB memlock limit, the real host reported NPU `1022:1502`, AIE 1.1, 4 core rows, 5 total columns and 16 tiles; the 64 MiB aligned heap mapped; `CREATE_HWCTX` returned context 1; `CONFIG_HWCTX(CU)` configured one PDI at function index 0; context teardown completed. Final marker: `PDI_CONTEXT_CONFIGURED_AND_DESTROYED`. No command BO, EXEC_CMD, instruction dispatch, DMA or inference was performed. No persistent host configuration was changed.
+
+
 First pull the current branch and verify the immutable fixture:
 
 ```bash
@@ -83,11 +86,11 @@ cargo build --locked -p zero-npu-pdi-smoke
 sudo prlimit --memlock=67108864:67108864 -- target/debug/zero-npu-pdi-smoke "$PDI" --confirm-pdi-load
 ```
 
-Expected success marker:
+Observed success marker:
 
 `PDI_CONTEXT_CONFIGURED_AND_DESTROYED`
 
-If the kernel, device identity, geometry, memlock limit, PDI header, heap mapping, context creation, PDI allocation/sync, CU configuration, or context teardown fails, preserve the complete output and stop. Do not change host settings to force it through.
+If a future rerun fails at the kernel, device identity, geometry, memlock limit, PDI header, heap mapping, context creation, PDI allocation/sync, CU configuration, or context teardown, preserve the complete output and stop. Do not change host settings to force it through.
 
 ## 5. Acceptance interpretation
 
