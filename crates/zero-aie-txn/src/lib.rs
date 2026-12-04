@@ -794,9 +794,50 @@ mod tests {
     fn source_backed_txn_writer_round_trips_every_supported_record() {
         let bytes = fixture_subset();
         let parsed = TxnStream::parse(&bytes).unwrap();
-        let encoded = encode_txn_stream(&parsed.header, &parsed.operations).unwrap();
+        let mut stale_header = parsed.header;
+        stale_header.operation_count = 0;
+        stale_header.total_size = 0;
+        let encoded = encode_txn_stream(&stale_header, &parsed.operations).unwrap();
         assert_eq!(encoded, bytes);
         assert_eq!(TxnStream::parse(&encoded).unwrap(), parsed);
+    }
+
+    #[test]
+    fn txn_writer_rejects_unaligned_blockwrite_payload_and_invalid_tct_direction() {
+        let parsed = TxnStream::parse(&fixture_subset()).unwrap();
+        let mut operations = parsed.operations.clone();
+        operations[1] = TxnOperation::BlockWrite {
+            record_offset: 0,
+            payload_offset: 0,
+            op_header: 1,
+            tile_coordinates: 0,
+            address: 0,
+            payload: &[1, 2, 3],
+        };
+        assert!(matches!(
+            encode_txn_stream(&parsed.header, &operations),
+            Err(TxnError::InvalidRecord {
+                field: "BLOCKWRITE payload length (must be divisible by 4)",
+                ..
+            })
+        ));
+
+        operations[1] = parsed.operations[1].clone();
+        operations[3] = TxnOperation::Tct {
+            column: 0,
+            row: 0,
+            direction: 4,
+            channel: 0,
+            column_count: 1,
+            row_count: 1,
+        };
+        assert!(matches!(
+            encode_txn_stream(&parsed.header, &operations),
+            Err(TxnError::InvalidRecord {
+                field: "TCT direction (DMAChannelDir must be 0..=3)",
+                ..
+            })
+        ));
     }
 
     #[test]
