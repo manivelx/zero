@@ -105,6 +105,7 @@ pub enum AudioError {
     MisalignedInterleavedSamples,
     EmptyAudio,
     NonFiniteSample { index: usize },
+    NonFiniteFeature { index: usize },
     AudioTooLong { samples: usize, maximum: usize },
     InvalidFeatureTensor,
     InvalidPaddingValue,
@@ -126,6 +127,9 @@ impl fmt::Display for AudioError {
             Self::EmptyAudio => write!(f, "audio input is empty"),
             Self::NonFiniteSample { index } => {
                 write!(f, "audio sample at index {index} is NaN or infinite")
+            }
+            Self::NonFiniteFeature { index } => {
+                write!(f, "feature value at index {index} is NaN or infinite")
             }
             Self::AudioTooLong { samples, maximum } => {
                 write!(f, "audio contains {samples} samples; maximum is {maximum}")
@@ -169,6 +173,14 @@ impl FeatureTensor {
         }
         if !padding_value.is_finite() {
             return Err(AudioError::InvalidPaddingValue);
+        }
+        if let Some((index, _)) = self
+            .values
+            .iter()
+            .enumerate()
+            .find(|(_, value)| !value.is_finite())
+        {
+            return Err(AudioError::NonFiniteFeature { index });
         }
         if self.frames > target_frames {
             return Err(AudioError::FeatureTensorTooLong {
@@ -651,6 +663,19 @@ mod tests {
         assert_eq!(
             tensor.pad_to_frames(4, -10.0).unwrap(),
             vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, -10.0, -10.0, -10.0, -10.0, -10.0, -10.0]
+        );
+    }
+
+    #[test]
+    fn rejects_non_finite_feature_values_before_packing() {
+        let tensor = FeatureTensor {
+            frames: 1,
+            bands: 2,
+            values: vec![0.0, f32::NAN],
+        };
+        assert_eq!(
+            tensor.pad_to_frames(2, 0.0),
+            Err(AudioError::NonFiniteFeature { index: 1 })
         );
     }
 
