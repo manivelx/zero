@@ -42,6 +42,28 @@ impl Aie2ShimBd {
         }
     }
 
+    /// Infer the implicit d2 extent from the pinned MLIR-AIE lowering formula:
+    /// buffer_length = (d0 size in granules) * d1 size * d2 size.
+    /// This is unavailable for linear descriptors or malformed/non-divisible data.
+    pub const fn implied_d2_size(self) -> Option<u32> {
+        if self.d0_size == 0 || self.d1_size == 0 {
+            return None;
+        }
+        let d0d1 = self.d0_size * self.d1_size;
+        if d0d1 == 0 || self.buffer_length % d0d1 != 0 {
+            return None;
+        }
+        Some(self.buffer_length / d0d1)
+    }
+
+    /// d2 step fields use the same minus-one granule bias, when implied d2 size > 1.
+    pub const fn d2_stride_granules(self) -> Option<u32> {
+        match self.implied_d2_size() {
+            Some(size) if size > 1 => Some(self.d2_stride_encoded + 1),
+            _ => None,
+        }
+    }
+
     /// AIE2 shim burst encoding: 0=64, 1=128, 2=256 bytes.
     pub const fn burst_length_bytes(self) -> Option<u32> {
         match self.burst_length_encoding {
@@ -110,6 +132,8 @@ mod tests {
         assert_eq!(bd.d1_size, 64);
         assert_eq!(bd.d1_stride_encoded, 63);
         assert_eq!(bd.d1_stride_granules(), Some(64));
+        assert_eq!(bd.implied_d2_size(), Some(1));
+        assert_eq!(bd.d2_stride_granules(), None);
         assert_eq!(bd.burst_length_encoding, 2);
         assert_eq!(bd.burst_length_bytes(), Some(256));
         assert_eq!(bd.valid_bd, 1);
@@ -132,7 +156,9 @@ mod tests {
         assert_eq!(bd.d0_size, 16);
         assert_eq!(bd.d1_size, 16);
         assert_eq!(bd.d1_stride_granules(), Some(32));
+        assert_eq!(bd.implied_d2_size(), Some(2));
         assert_eq!(bd.d2_stride_encoded, 15);
+        assert_eq!(bd.d2_stride_granules(), Some(16));
         assert_eq!(bd.axcache, 0);
         assert_eq!(bd.burst_length_bytes(), Some(256));
     }
@@ -146,7 +172,9 @@ mod tests {
         assert_eq!(bd.d0_size, 8);
         assert_eq!(bd.d1_size, 64);
         assert_eq!(bd.d1_stride_granules(), Some(32));
+        assert_eq!(bd.implied_d2_size(), Some(1));
         assert_eq!(bd.d2_stride_encoded, 0);
+        assert_eq!(bd.d2_stride_granules(), None);
         assert_eq!(bd.burst_length_bytes(), Some(256));
     }
 
