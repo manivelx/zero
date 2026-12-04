@@ -4,7 +4,7 @@
 set -u
 
 LAB="${ZERO_PHOENIX_LAB:-$HOME/Downloads/zero-npu-lab/phoenix}"
-OUT_DIR="${ZERO_DIAGNOSTICS_DIR:-$HOME/zero-diagnostics}"
+OUT_DIR="${ZERO_DIAGNOSTICS_DIR:-$HOME/Downloads/zero-diagnostics}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 LOG="$OUT_DIR/phoenix-iree-bootgen-provenance-$STAMP.log"
 mkdir -p "$OUT_DIR" || exit 2
