@@ -811,3 +811,19 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
 - [x] Record that Bootgen post-processes each BIF CDO independently, strips its five-word header, then concatenates the processed bodies in BIF order; a replay must preserve per-input alignment reset.
 - [ ] Verify histogram completeness and map all 35 extra NOPs / 67 words to preceding DMA_WRITE commands using the actual source/output bytes.
 - [ ] Implement the Rust-only record comparator and exact pinned replay after owner evidence arrives.
+
+
+## 2026-12-04 — owner provenance received; compile-produced CDO comparison staged
+
+- [x] Receive and review latest provenance collector report phoenix-iree-bootgen-provenance-20261204-132223.log; collector exit 0.
+- [x] Receive corrected parser validation report zero-phoenix-cdo-parser-validation-20261204-132222.log; 156 workspace tests, formatting, all-feature Clippy and Rust-only policy pass at owner HEAD ebd0d441147c9b2c2a480097109cf5f3744e841c.
+- [x] Identify the exact compile-produced BIF order: aie_cdo_elfs.bin, aie_cdo_init.bin, aie_cdo_switches.bin, aie_cdo_enable.bin from output-compile/dumped-executables/design.bif.
+- [x] Record compile-produced merged partition identity: 42,880 bytes; SHA-256 1d07091ebeac0ad106a3c7c55010d9ecaa279e0bf8ccfc6a748eea302afa5b7f. Parent PDI: 43,216 bytes; SHA-256 22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c.
+- [x] Distinguish the smaller runtime test executable CDO/BIF/PDI fixture set; do not combine its inputs with the compile-produced output.
+- [x] Record Bootgen archive SHA-256 adaa4414f52cf6727d96cda2d9cc8a069fdea13abb49aaf08cbe5ee1d461a444 (177,054 bytes) and object inventory. **OPEN:** compact final shared-library link argument extraction produced empty Bootgen argument lists; exact final inclusion is not yet proven.
+- [x] Record pinned Bootgen checkout 92e09bf37ea17d7b1f0e102a2548f27fb768651c, four tracked source modifications, and four zero-byte lock files. No live holder was found at collection; historical lock-file origin remains unknown. Do not delete or modify the locks.
+- [x] Add host-only zero-cdo-inspect binary and scripts/research/compare-phoenix-cdo-fixture.sh for the exact compile-produced four inputs and extracted merged partition.
+- [ ] Run cargo fmt --all -- --check, locked workspace tests, all-feature Clippy and shell syntax on the new commits (CI/owner validation pending).
+- [ ] Owner runs bash scripts/research/compare-phoenix-cdo-fixture.sh and uploads the complete report.
+- [ ] Resolve any unsupported real-fixture opcodes from the exact CDO bytes and pinned source; then add record-level DMA alignment/NOP attribution and per-input auto-align replay.
+- [ ] Prove byte-for-byte equality with the extracted merged partition before claiming Bootgen replay. Hardware execution remains separately gated.
