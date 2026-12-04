@@ -204,3 +204,52 @@ Reported live metadata:
 The row partition is internally consistent: shim row 0, memory row 1, and four core rows beginning at row 2 account for all six reported rows. The physical metadata reports five columns. The previously compiled `npu1_4col` artifact is a four-column target; do not silently equate that artifact target width with the physical array width or assume all five columns are allocatable by the runtime.
 
 **Hardware evidence boundary:** the GET_INFO query completed successfully. No BO was created, no hardware context or CU was configured, no PDI/firmware was loaded, and no EXEC_CMD was submitted. This validates device discovery and metadata retrieval only; it is not a firmware-acceptance or inference result.
+
+
+## 7. Default NPU1 operand BO address and visibility trace (2026-12-04)
+
+This section closes the **IREE producer-side source trace** for the default ERT_START_CU path. It does not claim that Phoenix firmware has accepted or executed these operands.
+
+Pinned source: `nod-ai/iree-amd-aie@fddfec1be6ceefbdb890079d957947dfa1fe0848`.
+
+### 7.1 Operand allocation class
+
+The IREE HAL allocator normalizes allocations to HOST_LOCAL + DEVICE_VISIBLE and its `allocate_buffer` implementation requests a native `host_only` buffer. In the Linux KMQ shim, `XCL_BO_FLAGS_NONE` and `XCL_BO_FLAGS_HOST_ONLY` map to `AMDXDNA_BO_SHMEM`; `XCL_BO_FLAGS_CACHEABLE` maps to `AMDXDNA_BO_DEV`. Therefore the ordinary tensor/binding allocations on this path are SHMEM BOs, not the separate cacheable DEV BO used for ctrlcode.
+
+Sources:
+- [allocator allocation and memory capabilities](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/allocator.cc#L49-L69)
+- [native host-only allocation](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/allocator.cc#L104-L121)
+- [KMQ BO flag-to-type mapping](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/shim/linux/kmq/bo.cpp#L127-L140)
+
+### 7.2 Address placed in the ERT register map
+
+For each default-path binding, `direct_command_buffer.cc` obtains the native BO and appends it with the sum of the HAL buffer's root subview offset and the binding offset. The KMQ shim binds that BO range into the EXEC_CMD argument list and writes `bo.get_paddr() + offset` into the ERT register map.
+
+The shim's `bo::get_paddr()` returns the XDNA address reported by GET_BO_INFO when that address is valid; otherwise it returns the BO's mapped host virtual address. This is the source-level address-selection rule. It is not safe to simplify all SHMEM operands to either a universal device-physical address or a universal host pointer without checking the returned BO metadata and target firmware contract.
+
+Sources:
+- [default ERT_START_CU binding offsets](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/direct_command_buffer.cc#L838-L853)
+- [KMQ argument BO binding and address insertion](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/shim/linux/kmq/kernel.cpp#L111-L141)
+- [BO address fallback rule](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/shim/linux/kmq/bo.cpp#L441-L445)
+
+### 7.3 Cache visibility and lifetime
+
+The source path maps SHMEM BOs into host address space. The KMQ shim performs SHMEM cache maintenance with a host/device cache flush, or uses the driver SYNC_BO ioctl when driver-sync mode is enabled. The HAL buffer map/unmap paths request device-to-host synchronization before host reads and host-to-device synchronization after host writes. The default dispatch path retains every binding BO in the EXEC_CMD argument list, waits synchronously for queue completion, then invalidates each binding range for host visibility.
+
+Sources:
+- [SHMEM/DEV synchronization behavior](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/shim/linux/kmq/bo.cpp#L486-L503)
+- [HAL map/unmap synchronization](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/buffer.cc#L75-L90)
+- [HAL write synchronization](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/buffer.cc#L150-L178)
+- [dispatch completion and output invalidation](https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/runtime/src/iree-amd-aie/driver/amdxdna/direct_command_buffer.cc#L854-L866)
+
+### 7.4 ZERO decision and remaining boundary
+
+For the pinned IREE default Phoenix NPU1 path, ZERO's source-derived model is now:
+- PDI: separate context-owned DEV BO configured through CONFIG_HWCTX(CU).
+- Ctrlcode/TXN: cacheable DEV BO, passed as an ERT_START_CU register-map address and retained in the EXEC_CMD argument BO list.
+- Tensor operands: ordinary host-mapped SHMEM BOs, retained in the EXEC_CMD argument BO list; the register-map address is the shim's `get_paddr()` result plus the effective binding offset.
+- Visibility: explicit host/device synchronization and post-completion invalidation are part of the producer runtime's protocol.
+
+**Still open:** the exact address returned by GET_BO_INFO for each SHMEM BO on the owner's Phoenix 6.18.66 host, the firmware's interpretation of that address for this NPU1 transaction path, and independent confirmation of cache/coherency behavior. Those require a read-only BO metadata inspection or a separately approved controlled hardware experiment; this source audit does not authorize either. ZERO must not copy RLX's host-virtual-address assumption or IREE's C++ runtime into production.
+
+No BO was created, no ioctl was issued, no hardware context or command was submitted, and no inference was run during this source audit.
