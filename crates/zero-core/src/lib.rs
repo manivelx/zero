@@ -167,7 +167,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn router_routes_npu_class_through_confirmation_gate() {
         let mut router = CommandRouter::default();
