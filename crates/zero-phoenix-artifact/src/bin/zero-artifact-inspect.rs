@@ -2,7 +2,8 @@ use std::{env, error::Error, fs, path::PathBuf, process};
 
 use zero_pdir::PdirExecutable;
 use zero_phoenix_artifact::{
-    inspect_entrypoint, plan_npu1_cu_artifact, BlockWriteCoordinateConsistency, TctSyncStatus,
+    inspect_entrypoint, plan_npu1_cu_artifact, BlockWriteCoordinateConsistency,
+    TctBdConfigurationStatus, TctSyncStatus,
 };
 
 fn run() -> Result<(), Box<dyn Error>> {
@@ -121,6 +122,25 @@ fn run() -> Result<(), Box<dyn Error>> {
                             candidate.queue_write_operation,
                             candidate.bd_id
                         );
+                        match candidate.bd_configuration {
+                            TctBdConfigurationStatus::Matched {
+                                blockwrite_operation,
+                                payload_bytes,
+                                descriptor_words,
+                            } => println!(
+                                "      BD_CONFIG: BLOCKWRITE[op {blockwrite_operation}] payload={payload_bytes} bytes descriptor_words={descriptor_words}"
+                            ),
+                            TctBdConfigurationStatus::MissingPriorBlockWrite => println!(
+                                "      BD_CONFIG: no earlier BLOCKWRITE for this tile/BD address"
+                            ),
+                            TctBdConfigurationStatus::InvalidPayloadSize {
+                                blockwrite_operation,
+                                payload_bytes,
+                                expected_bytes,
+                            } => println!(
+                                "      BD_CONFIG: BLOCKWRITE[op {blockwrite_operation}] INVALID payload={payload_bytes} bytes expected={expected_bytes}"
+                            ),
+                        }
                     }
                     for tile in missing_tiles {
                         println!(
