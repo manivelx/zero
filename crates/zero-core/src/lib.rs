@@ -81,9 +81,7 @@ impl ConfirmationGate {
 
     pub fn confirm(&mut self, confirmed_intent: Intent) -> DispatchDecision {
         match self.pending.take() {
-            Some(expected) if expected == confirmed_intent => {
-                DispatchDecision::Dispatch(expected)
-            }
+            Some(expected) if expected == confirmed_intent => DispatchDecision::Dispatch(expected),
             Some(_) => DispatchDecision::ConfirmationMismatch,
             None => DispatchDecision::NoPendingConfirmation,
         }
@@ -151,8 +149,14 @@ mod tests {
     #[test]
     fn unknown_and_cancelled_actions_never_dispatch() {
         let mut gate = ConfirmationGate::default();
-        assert_eq!(gate.request(Intent::Unknown), DispatchDecision::RejectedUnknown);
-        assert_eq!(gate.request(Intent::Shutdown), DispatchDecision::NeedsConfirmation(Intent::Shutdown));
+        assert_eq!(
+            gate.request(Intent::Unknown),
+            DispatchDecision::RejectedUnknown
+        );
+        assert_eq!(
+            gate.request(Intent::Shutdown),
+            DispatchDecision::NeedsConfirmation(Intent::Shutdown)
+        );
         assert_eq!(gate.cancel(), DispatchDecision::Cancelled);
         assert_eq!(gate.pending(), None);
     }
