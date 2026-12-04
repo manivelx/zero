@@ -21,7 +21,8 @@ use std::ptr;
 
 use zero_amdxdna_abi::sync::{plan_sync_bo, SyncDirection};
 use zero_amdxdna_abi::uapi::{
-    AieMetadata, ConfigHwctx, CreateBo, CreateHwctx, CuConfigEntry, CuConfigHeader, DestroyHwctx,
+    AieMetadata, AieTileMetadata, ConfigHwctx, CreateBo, CreateHwctx, CuConfigEntry, CuConfigHeader,
+    DestroyHwctx,
     GetBoInfo, GetInfo, QosInfo, SyncBo, AMDXDNA_BO_DEV, AMDXDNA_BO_DEV_HEAP, AMDXDNA_INVALID_ADDR,
     DRM_AMDXDNA_HWCTX_CONFIG_CU, DRM_AMDXDNA_QUERY_AIE_METADATA, DRM_IOCTL_AMDXDNA_CONFIG_HWCTX,
     DRM_IOCTL_AMDXDNA_CREATE_BO, DRM_IOCTL_AMDXDNA_CREATE_HWCTX, DRM_IOCTL_AMDXDNA_DESTROY_HWCTX,
@@ -699,17 +700,27 @@ mod tests {
 
     #[test]
     fn phoenix_npu1_four_column_fixture_maps_to_sixteen_core_tiles() {
-        let mut metadata = AieMetadata::default();
-        metadata.cols = 5;
-        metadata.core.row_count = 4;
+        let metadata = AieMetadata {
+            cols: 5,
+            core: AieTileMetadata {
+                row_count: 4,
+                ..AieTileMetadata::default()
+            },
+            ..AieMetadata::default()
+        };
         assert_eq!(derive_phoenix_num_tiles(&metadata).unwrap(), 16);
     }
 
     #[test]
     fn rejects_unexpected_npu_geometry() {
-        let mut metadata = AieMetadata::default();
-        metadata.cols = 5;
-        metadata.core.row_count = 3;
+        let metadata = AieMetadata {
+            cols: 5,
+            core: AieTileMetadata {
+                row_count: 3,
+                ..AieTileMetadata::default()
+            },
+            ..AieMetadata::default()
+        };
         assert!(derive_phoenix_num_tiles(&metadata).is_err());
     }
 
