@@ -1,11 +1,75 @@
 #![forbid(unsafe_code)]
 
-//! A deliberately narrow, dependency-free encoder for three verified AIE2
+//! A deliberately narrow, dependency-free encoder for five verified AIE2
 //! single-slot instruction forms. This crate does not schedule instructions,
 //! construct composite VLIW packets, emit relocations or ELF, or access NPU
 //! hardware. Encoded words are returned in the target's little-endian byte order.
 
 use core::fmt;
+
+/// Typed instruction subset accepted by the current AIE2 single-slot encoder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aie2Instruction {
+    Add {
+        dst: u8,
+        src0: u8,
+        src1: u8,
+    },
+    VAdd16 {
+        dst: u8,
+        src0: u8,
+        src1: u8,
+    },
+    DenseVmac {
+        dst_cm: u8,
+        acc_cm: u8,
+        src0_x: u8,
+        src1_x: u8,
+        control_r: u8,
+    },
+    Vlda128 {
+        dst: u8,
+        dst_high: bool,
+        pointer: u8,
+    },
+    Vldb128Indexed {
+        dst: u8,
+        dst_high: bool,
+        pointer: u8,
+        index: u8,
+    },
+}
+
+impl Aie2Instruction {
+    /// Encode this instruction as one standalone 32-bit packet.
+    ///
+    /// This does not bundle multiple slots, schedule dependencies, or emit a
+    /// complete compute-tile program.
+    pub fn encode_standalone(self) -> Result<[u8; 4], RegisterOutOfRange> {
+        match self {
+            Self::Add { dst, src0, src1 } => encode_add(dst, src0, src1),
+            Self::VAdd16 { dst, src0, src1 } => encode_vadd_16(dst, src0, src1),
+            Self::DenseVmac {
+                dst_cm,
+                acc_cm,
+                src0_x,
+                src1_x,
+                control_r,
+            } => encode_vmac_dense(dst_cm, acc_cm, src0_x, src1_x, control_r),
+            Self::Vlda128 {
+                dst,
+                dst_high,
+                pointer,
+            } => encode_vlda_128(dst, dst_high, pointer),
+            Self::Vldb128Indexed {
+                dst,
+                dst_high,
+                pointer,
+                index,
+            } => encode_vldb_128_indexed(dst, dst_high, pointer, index),
+        }
+    }
+}
 
 /// Invalid register number for one of the supported instruction operands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,6 +332,63 @@ mod tests {
         assert!(encode_vmac_dense(5, 6, 16, 5, 9).is_err());
         assert!(encode_vmac_dense(5, 6, 4, 16, 9).is_err());
         assert!(encode_vmac_dense(5, 6, 4, 5, 32).is_err());
+    }
+
+    #[test]
+    fn typed_instruction_ir_dispatches_to_the_verified_encoders() {
+        assert_eq!(
+            Aie2Instruction::Add {
+                dst: 5,
+                src0: 3,
+                src1: 2,
+            }
+            .encode_standalone()
+            .unwrap(),
+            [0x99, 0x20, 0xca, 0x10]
+        );
+        assert_eq!(
+            Aie2Instruction::VAdd16 {
+                dst: 4,
+                src0: 5,
+                src1: 6,
+            }
+            .encode_standalone()
+            .unwrap(),
+            [0x39, 0x2b, 0x00, 0x1a]
+        );
+        assert_eq!(
+            Aie2Instruction::DenseVmac {
+                dst_cm: 5,
+                acc_cm: 6,
+                src0_x: 4,
+                src1_x: 5,
+                control_r: 9,
+            }
+            .encode_standalone()
+            .unwrap(),
+            [0x09, 0x54, 0x11, 0x4b]
+        );
+        assert_eq!(
+            Aie2Instruction::Vlda128 {
+                dst: 3,
+                dst_high: false,
+                pointer: 2,
+            }
+            .encode_standalone()
+            .unwrap(),
+            [0xd9, 0x0d, 0x80, 0x02]
+        );
+        assert_eq!(
+            Aie2Instruction::Vldb128Indexed {
+                dst: 3,
+                dst_high: false,
+                pointer: 2,
+                index: 4,
+            }
+            .encode_standalone()
+            .unwrap(),
+            [0x19, 0xd8, 0x80, 0x3a]
+        );
     }
 
     #[test]
