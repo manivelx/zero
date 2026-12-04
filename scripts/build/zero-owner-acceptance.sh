@@ -77,7 +77,8 @@ NATIVE_RUNTIME_LINK_RESULT=SKIPPED
 if [[ "$NATIVE_BINDING_RESULT" == "PASS" && -f "$IREE_INSTALL_DIR/lib/libiree_runtime_unified.so" ]]; then
   export ZERO_IREE_LIB_DIR="$IREE_INSTALL_DIR/lib"
   echo "===== Link and resolve the generated bindings against the shared IREE runtime ====="
-  if cargo test -p zero-iree-sys --features link-runtime --locked; then
+  if cargo test -p zero-iree-sys --features link-runtime --locked \
+    && cargo check -p zero-iree-runtime --features native-iree --locked; then
     NATIVE_RUNTIME_LINK_RESULT=PASS
   else
     NATIVE_RUNTIME_LINK_RESULT=FAIL
