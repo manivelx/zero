@@ -28,7 +28,6 @@ pub struct IreeNpu1StartCuInfo {
     pub command_bytes: usize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Address range for one SHMEM operand BO retained by the IREE NPU1
 /// EXEC_CMD argument list. The address must use the same address space as the
 /// packet's operand address (the shim's GET_BO_INFO XDNA address or VA fallback).
@@ -38,6 +37,7 @@ pub struct IreeNpu1OperandBufferRange {
     pub size_bytes: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IreeNpu1StartCuError {
     InvalidBasePacket(StartCuValidationError),
     CommandBufferSizeMismatch,
@@ -333,7 +333,7 @@ mod tests {
         assert_eq!(
             validate_iree_npu1_operand_backing(
                 &info,
-                &[DeviceBufferRange {
+                &[IreeNpu1OperandBufferRange {
                     base_address: 0x300000,
                     size_bytes: 0x1000,
                 }],
