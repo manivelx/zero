@@ -1,0 +1,9 @@
+[package]
+name = "zero-linux-skills"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Allowlisted CachyOS/Linux skill executor for ZERO"
+ 
+[dependencies]
+zero-core = { path = "../zero-core" }

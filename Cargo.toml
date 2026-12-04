@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/zero-npu-contract", "crates/zero-npu-probe", "crates/zero-aie-elf", "crates/zero-aie-txn", "crates/zero-amdxdna-abi", "crates/zero-amdxdna-lifecycle", "crates/zero-phoenix-artifact", "crates/zero-aie2-encode", "crates/zero-npu-pdi-smoke", "crates/zero-runtime-contract", "crates/zero-core", "crates/zero-iree-sys", "crates/zero-audio-features"]
+members = ["crates/zero-npu-contract", "crates/zero-npu-probe", "crates/zero-aie-elf", "crates/zero-aie-txn", "crates/zero-amdxdna-abi", "crates/zero-amdxdna-lifecycle", "crates/zero-phoenix-artifact", "crates/zero-aie2-encode", "crates/zero-npu-pdi-smoke", "crates/zero-runtime-contract", "crates/zero-core", "crates/zero-iree-sys", "crates/zero-audio-features", "crates/zero-linux-skills"]
 resolver = "2"
 
 [workspace.package]

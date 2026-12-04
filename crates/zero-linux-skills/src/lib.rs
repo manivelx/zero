@@ -1,0 +1,342 @@
+#![forbid(unsafe_code)]
+
+//! Allowlisted Linux skill execution.
+//!
+//! Commands are fixed by typed Intent values. No recognized audio, model output
+//! or caller-provided text is ever interpreted as a shell command.
+
+use std::error::Error;
+use std::fmt;
+
+use zero_core::{AuthorizedIntent, Intent, SkillError, SkillExecutor};
+
+pub trait ProcessRunner {
+    fn run(&mut self, program: &str, args: &[&str]) -> Result<String, SkillError>;
+    fn spawn(&mut self, program: &str, args: &[&str]) -> Result<(), SkillError>;
+    fn program_exists(&self, program: &str) -> bool;
+}
+
+#[derive(Debug, Default)]
+pub struct SystemProcessRunner;
+
+impl ProcessRunner for SystemProcessRunner {
+    fn run(&mut self, program: &str, args: &[&str]) -> Result<String, SkillError> {
+        let output = std::process::Command::new(program)
+            .args(args)
+            .output()
+            .map_err(|error| SkillError {
+                message: format!("failed to start {program}: {error}"),
+            })?;
+        if !output.status.success() {
+            return Err(SkillError {
+                message: format!(
+                    "{program} exited with {}: {}",
+                    output.status,
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ),
+            });
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    }
+
+    fn spawn(&mut self, program: &str, args: &[&str]) -> Result<(), SkillError> {
+        std::process::Command::new(program)
+            .args(args)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| SkillError {
+                message: format!("failed to launch {program}: {error}"),
+            })
+    }
+
+    fn program_exists(&self, program: &str) -> bool {
+        if program.contains('/') {
+            return false;
+        }
+        std::env::var_os("PATH")
+            .into_iter()
+            .flat_map(|paths| std::env::split_paths(&paths).collect::<Vec<_>>())
+            .map(|directory| directory.join(program))
+            .any(|path| {
+                let Ok(metadata) = std::fs::metadata(path) else {
+                    return false;
+                };
+                if !metadata.is_file() {
+                    return false;
+                }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    metadata.permissions().mode() & 0o111 != 0
+                }
+                #[cfg(not(unix))]
+                {
+                    true
+                }
+            })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinuxSkill {
+    ShowTime,
+    MediaPlayPause,
+    VolumeUp,
+    VolumeDown,
+    OpenTerminal,
+    LockScreen,
+    Shutdown,
+    Restart,
+}
+
+impl TryFrom<Intent> for LinuxSkill {
+    type Error = SkillError;
+
+    fn try_from(intent: Intent) -> Result<Self, Self::Error> {
+        match intent {
+            Intent::ShowTime => Ok(Self::ShowTime),
+            Intent::MediaPlayPause => Ok(Self::MediaPlayPause),
+            Intent::VolumeUp => Ok(Self::VolumeUp),
+            Intent::VolumeDown => Ok(Self::VolumeDown),
+            Intent::OpenTerminal => Ok(Self::OpenTerminal),
+            Intent::LockScreen => Ok(Self::LockScreen),
+            Intent::Shutdown => Ok(Self::Shutdown),
+            Intent::Restart => Ok(Self::Restart),
+            Intent::Unknown => Err(SkillError {
+                message: "unknown intent cannot execute a Linux skill".into(),
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SkillErrorKind {
+    Process,
+    Unsupported,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillStatus {
+    pub skill: LinuxSkill,
+    pub output: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillBuildError {
+    pub message: String,
+}
+
+impl fmt::Display for SkillBuildError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
+impl Error for SkillBuildError {}
+
+pub struct LinuxSkillExecutor<R: ProcessRunner> {
+    runner: R,
+    last_status: Option<SkillStatus>,
+}
+
+impl<R: ProcessRunner> LinuxSkillExecutor<R> {
+    pub fn new(runner: R) -> Self {
+        Self {
+            runner,
+            last_status: None,
+        }
+    }
+
+    pub fn last_status(&self) -> Option<&SkillStatus> {
+        self.last_status.as_ref()
+    }
+
+    pub fn runner(&self) -> &R {
+        &self.runner
+    }
+
+    pub fn runner_mut(&mut self) -> &mut R {
+        &mut self.runner
+    }
+
+    fn execute_skill(&mut self, skill: LinuxSkill) -> Result<Option<String>, SkillError> {
+        match skill {
+            LinuxSkill::ShowTime => self.runner.run("date", &["+%H:%M"]).map(Some),
+            LinuxSkill::MediaPlayPause => {
+                self.runner.run("playerctl", &["play-pause"]).map(|_| None)
+            }
+            LinuxSkill::VolumeUp => {
+                self.runner.run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"])?;
+                self.runner
+                    .run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])
+                    .map(Some)
+            }
+            LinuxSkill::VolumeDown => {
+                self.runner.run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"])?;
+                self.runner
+                    .run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])
+                    .map(Some)
+            }
+            LinuxSkill::OpenTerminal => {
+                const TERMINALS: &[&str] = &["konsole", "kitty", "foot", "alacritty", "xterm"];
+                let terminal = TERMINALS
+                    .iter()
+                    .copied()
+                    .find(|candidate| self.runner.program_exists(candidate))
+                    .ok_or_else(|| SkillError {
+                        message: "no supported terminal emulator found in PATH".into(),
+                    })?;
+                self.runner.spawn(terminal, &[])?;
+                Ok(None)
+            }
+            LinuxSkill::LockScreen => self.runner.run("loginctl", &["lock-session"]).map(|_| None),
+            LinuxSkill::Shutdown => self.runner.run("systemctl", &["poweroff"]).map(|_| None),
+            LinuxSkill::Restart => self.runner.run("systemctl", &["reboot"]).map(|_| None),
+        }
+    }
+}
+
+impl<R: ProcessRunner> SkillExecutor for LinuxSkillExecutor<R> {
+    fn execute(&mut self, authorized: AuthorizedIntent) -> Result<(), SkillError> {
+        let skill = LinuxSkill::try_from(authorized.intent())?;
+        let output = self.execute_skill(skill)?;
+        self.last_status = Some(SkillStatus { skill, output });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome};
+    use zero_npu_contract::ClassId;
+
+    #[derive(Debug, Default)]
+    struct MockRunner {
+        calls: Rc<RefCell<Vec<(String, Vec<String>, bool)>>>,
+        available: Vec<String>,
+    }
+
+    impl ProcessRunner for MockRunner {
+        fn run(&mut self, program: &str, args: &[&str]) -> Result<String, SkillError> {
+            self.calls.borrow_mut().push((
+                program.to_owned(),
+                args.iter().map(|arg| (*arg).to_owned()).collect(),
+                false,
+            ));
+            Ok(match program {
+                "date" => "20:15".into(),
+                "wpctl" if args.first() == Some(&"get-volume") => "Volume: 0.55".into(),
+                _ => String::new(),
+            })
+        }
+
+        fn spawn(&mut self, program: &str, args: &[&str]) -> Result<(), SkillError> {
+            self.calls.borrow_mut().push((
+                program.to_owned(),
+                args.iter().map(|arg| (*arg).to_owned()).collect(),
+                true,
+            ));
+            Ok(())
+        }
+
+        fn program_exists(&self, program: &str) -> bool {
+            self.available.iter().any(|candidate| candidate == program)
+        }
+    }
+
+    #[test]
+    fn show_time_uses_fixed_date_arguments() {
+        let runner = MockRunner::default();
+        let calls = Rc::clone(&runner.calls);
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        let decision = router.route_class_id(ClassId(1));
+        assert!(matches!(decision, DispatchDecision::Dispatch(_)));
+        assert_eq!(
+            execute_decision(decision, &mut executor).unwrap(),
+            ExecutionOutcome::Executed(Intent::ShowTime)
+        );
+        assert_eq!(
+            calls.borrow().as_slice(),
+            &[("date".into(), vec!["+%H:%M".into()], false)]
+        );
+        assert_eq!(executor.last_status().unwrap().output.as_deref(), Some("20:15"));
+    }
+
+    #[test]
+    fn volume_adjustment_is_bounded_and_verified_by_query() {
+        let runner = MockRunner::default();
+        let calls = Rc::clone(&runner.calls);
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        let decision = router.route_class_id(ClassId(3));
+        execute_decision(decision, &mut executor).unwrap();
+        assert_eq!(
+            calls.borrow().as_slice(),
+            &[
+                ("wpctl".into(), vec!["set-volume".into(), "@DEFAULT_AUDIO_SINK@".into(), "5%+".into()], false),
+                ("wpctl".into(), vec!["get-volume".into(), "@DEFAULT_AUDIO_SINK@".into()], false),
+            ]
+        );
+        assert_eq!(
+            executor.last_status().unwrap().output.as_deref(),
+            Some("Volume: 0.55")
+        );
+    }
+
+    #[test]
+    fn terminal_selection_uses_only_fixed_allowlist() {
+        let runner = MockRunner {
+            available: vec!["konsole".into(), "untrusted-shell".into()],
+            ..MockRunner::default()
+        };
+        let calls = Rc::clone(&runner.calls);
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        execute_decision(router.route_class_id(ClassId(5)), &mut executor).unwrap();
+        assert_eq!(
+            calls.borrow().as_slice(),
+            &[("konsole".into(), Vec::new(), true)]
+        );
+    }
+
+    #[test]
+    fn shutdown_is_not_executed_until_exact_confirmation() {
+        let runner = MockRunner::default();
+        let calls = Rc::clone(&runner.calls);
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        let pending = router.route_class_id(ClassId(7));
+        assert_eq!(
+            execute_decision(pending, &mut executor).unwrap(),
+            ExecutionOutcome::AwaitingConfirmation(Intent::Shutdown)
+        );
+        assert!(calls.borrow().is_empty());
+
+        let authorized = router.confirm(Intent::Shutdown);
+        execute_decision(authorized, &mut executor).unwrap();
+        assert_eq!(
+            calls.borrow().as_slice(),
+            &[("systemctl".into(), vec!["poweroff".into()], false)]
+        );
+    }
+
+    #[test]
+    fn restart_uses_systemd_and_not_a_shell() {
+        let runner = MockRunner::default();
+        let calls = Rc::clone(&runner.calls);
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        let pending = router.route_class_id(ClassId(8));
+        let authorized = router.confirm(Intent::Restart);
+        assert_eq!(pending, DispatchDecision::NeedsConfirmation(Intent::Restart));
+        execute_decision(authorized, &mut executor).unwrap();
+        assert_eq!(
+            calls.borrow().as_slice(),
+            &[("systemctl".into(), vec!["reboot".into()], false)]
+        );
+    }
+}
