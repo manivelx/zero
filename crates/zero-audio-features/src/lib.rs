@@ -134,10 +134,15 @@ impl fmt::Display for AudioError {
             Self::AudioTooLong { samples, maximum } => {
                 write!(f, "audio contains {samples} samples; maximum is {maximum}")
             }
-            Self::InvalidFeatureTensor => write!(f, "feature tensor dimensions do not match its values"),
+            Self::InvalidFeatureTensor => {
+                write!(f, "feature tensor dimensions do not match its values")
+            }
             Self::InvalidPaddingValue => write!(f, "feature padding value must be finite"),
             Self::FeatureTensorTooLong { frames, maximum } => {
-                write!(f, "feature tensor has {frames} frames; fixed model input allows {maximum}")
+                write!(
+                    f,
+                    "feature tensor has {frames} frames; fixed model input allows {maximum}"
+                )
             }
         }
     }
