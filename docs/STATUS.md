@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-04  
 **Active branch:** `development` (hybrid first build)  
-**Preserved branch:** `rust-only` (snapshot of previous Rust-only compiler/runtime research)  
+**Preserved branch:** `rust-only` (snapshot of previous Rust-only compiler/runtime research at `eae47364fcf286dd7b925bf231d34c4feead5aa9`)  
 **Target:** CachyOS/Linux, AMD Phoenix XDNA1 / NPU1 only.
 
 ## Current decision
