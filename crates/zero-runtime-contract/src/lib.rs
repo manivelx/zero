@@ -127,9 +127,7 @@ impl ModelContract {
         if self.output != ModelOutput::NpuSelectedClassId {
             return Err(ModelContractError::HostSelectionForbidden);
         }
-        if !self.learned_ops_on_npu
-            || !self.confidence_and_rejection_on_npu
-            || !self.argmax_on_npu
+        if !self.learned_ops_on_npu || !self.confidence_and_rejection_on_npu || !self.argmax_on_npu
         {
             return Err(ModelContractError::LearnedOperationOutsideNpu);
         }
