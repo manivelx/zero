@@ -179,6 +179,8 @@ pub trait IreeNpuRuntime {
 pub struct PhoenixIreeBackend<R: IreeNpuRuntime> {
     runtime: R,
     identity: DeviceIdentity,
+    input_feature_count: usize,
+    class_count: u16,
 }
 
 impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
@@ -212,7 +214,12 @@ impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
                 code: error.stage.into(),
                 message: error.detail,
             })?;
-        Ok(Self { runtime, identity })
+        Ok(Self {
+            runtime,
+            identity,
+            input_feature_count: contract.input_feature_count as usize,
+            class_count: contract.class_count,
+        })
     }
 }
 
@@ -222,12 +229,33 @@ impl<R: IreeNpuRuntime> NpuModelRunner for PhoenixIreeBackend<R> {
     }
 
     fn run_model(&mut self, input: &[f32]) -> Result<ClassId, BackendError> {
-        self.runtime
+        if input.len() != self.input_feature_count {
+            return Err(BackendError {
+                code: "INPUT_SHAPE".into(),
+                message: format!(
+                    "expected {} input features, received {}",
+                    self.input_feature_count,
+                    input.len()
+                ),
+            });
+        }
+        let class_id = self
+            .runtime
             .infer_class_id(input)
             .map_err(|error| BackendError {
                 code: error.stage.into(),
                 message: error.detail,
-            })
+            })?;
+        if class_id.0 >= self.class_count {
+            return Err(BackendError {
+                code: "INVALID_CLASS_ID".into(),
+                message: format!(
+                    "NPU returned class ID {} outside model class count {}",
+                    class_id.0, self.class_count
+                ),
+            });
+        }
+        Ok(class_id)
     }
 }
 
@@ -316,6 +344,7 @@ mod adapter_tests {
         identity: DeviceIdentity,
         loads: Rc<Cell<usize>>,
         inferences: Rc<Cell<usize>>,
+        result_class_id: ClassId,
     }
 
     impl IreeNpuRuntime for FakeRuntime {
@@ -338,7 +367,7 @@ mod adapter_tests {
 
         fn infer_class_id(&mut self, _input: &[f32]) -> Result<ClassId, RuntimeError> {
             self.inferences.set(self.inferences.get() + 1);
-            Ok(ClassId(2))
+            Ok(self.result_class_id)
         }
     }
 
@@ -375,12 +404,42 @@ mod adapter_tests {
             identity: identity(),
             loads: Rc::clone(&loads),
             inferences: Rc::clone(&inferences),
+            result_class_id: ClassId(2),
         };
         let backend = PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract()).unwrap();
         assert_eq!(loads.get(), 1);
         let mut engine = NpuOnlyEngine::initialize(backend).unwrap();
         assert_eq!(engine.infer(&[0.25, 0.5]).unwrap(), ClassId(2));
         assert_eq!(inferences.get(), 1);
+    }
+
+
+    #[test]
+    fn rejects_wrong_input_shape_before_dispatch() {
+        let runtime = FakeRuntime {
+            identity: identity(),
+            loads: Rc::new(Cell::new(0)),
+            inferences: Rc::new(Cell::new(0)),
+            result_class_id: ClassId(2),
+        };
+        let mut backend =
+            PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract()).unwrap();
+        let error = backend.run_model(&[0.5]).unwrap_err();
+        assert_eq!(error.code, "INPUT_SHAPE");
+    }
+
+    #[test]
+    fn rejects_out_of_range_class_id_from_runtime() {
+        let runtime = FakeRuntime {
+            identity: identity(),
+            loads: Rc::new(Cell::new(0)),
+            inferences: Rc::new(Cell::new(0)),
+            result_class_id: ClassId(99),
+        };
+        let mut backend =
+            PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract()).unwrap();
+        let error = backend.run_model(&[0.25]).unwrap_err();
+        assert_eq!(error.code, "INVALID_CLASS_ID");
     }
 
     #[test]
@@ -391,6 +450,7 @@ mod adapter_tests {
             identity: wrong,
             loads: Rc::new(Cell::new(0)),
             inferences: Rc::new(Cell::new(0)),
+            result_class_id: ClassId(2),
         };
         let result = PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract());
         assert!(matches!(
