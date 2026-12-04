@@ -6,7 +6,7 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [x] Create `rust-only` snapshot branch from the pre-transition `development` head.
 - [x] Record ADR-0001 and update README, architecture, plan and status.
 - [x] Select IREE AMD-AIE + Peano + `amdxdna` HAL as the primary Phoenix candidate; qualify HRX as secondary.
-- [ ] Verify branch heads and record the exact `rust-only` snapshot commit SHA in release notes.
+- [x] Record the `rust-only` snapshot base commit: `eae47364fcf286dd7b925bf231d34c4feead5aa9`; original README, plan and status blobs were verified unchanged on that branch.
 
 ## H1 — Toolchain preflight and pinning
 - [x] Add read-only consolidated host/toolchain preflight script.\n- [x] Add explicit IREE AMD-AIE / amdxdna known-answer NPU smoke script; shell syntax passed CI.
