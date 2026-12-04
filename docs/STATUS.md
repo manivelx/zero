@@ -45,12 +45,16 @@ The owner successfully ran the IREE AMD-AIE end-to-end matmul test on the actual
 | NPU-side confidence/rejection/argmax graph | Contract enforced; actual model graph not yet implemented |
 | Audio preprocessing/features | Experimental Rust mono/resample/log-Mel crate added with tests; PipeWire capture, VAD, endpointing and frozen model tensor contract remain pending |
 | Wake phrase and command recognition | Not yet implemented |
-| Linux skill execution and confirmation flow | Not yet implemented |
+| Linux skill execution and confirmation flow | First fixed-allowlist Rust executor implemented (time, media, volume, terminal, lock, power); end-to-end model/audio integration and stronger postcondition verification remain pending |
 | Complete ZERO voice assistant | Not complete |
 
 ## Audio preprocessing milestone — 2026-12-04
 
 A dependency-free Rust crate, `zero-audio-features`, now validates finite audio, downmixes 1–8 interleaved channels, linearly resamples to 16 kHz, and emits deterministic frame-major 40-band log-Mel energies using a radix-2 FFT. The defaults are explicitly experimental v0, not yet a frozen training/inference contract. Unit/CI tests must pass, and golden waveform-to-feature vectors plus real-time performance measurements remain mandatory.
+
+## Linux skill adapter milestone — 2026-12-04
+
+The Rust Linux adapter now accepts only the unforgeable AuthorizedIntent token from ZERO Core and maps it to fixed process names and argument arrays. It never invokes a shell or accepts transcript text as a command. Shutdown/restart are executed only after the existing exact-intent confirmation gate. Unit tests verify bounded volume operations, fixed terminal selection and destructive-action confirmation. This is not yet an end-to-end voice-to-skill path, and command exit status is not proof of every desktop postcondition.
 
 ## Next engineering gates
 

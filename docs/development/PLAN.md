@@ -27,6 +27,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Add Rust Phoenix backend bridge into the fail-closed NPU engine, with input-shape and class-ID bounds checks.
 - [x] Add typed command routing, exact-action confirmation and authorization-token skill executor interface.
 - [x] Add deterministic CPU-side audio/log-Mel preprocessing candidate with unit tests.
+- [x] Add allowlisted Rust Linux skill executor with exact power-action confirmation and unit tests.
 
 ### Important limits
 The pinned IREE test utility explicitly defines `--max_elements_to_check=0` as checking all elements. The owner's run therefore validated every output element against the generated reference. This proves numerical correctness for the matmul workload, but does not prove the native Rust C-API adapter, trained model, voice pipeline, or assistant is complete.
@@ -37,7 +38,7 @@ The pinned IREE test utility explicitly defines `--max_elements_to_check=0` as c
 3. Build deterministic model fixtures; compile a complete graph with learned operations, confidence/rejection and argmax on NPU.
 4. Train the first Indian-English command model; version labels, data provenance, feature contract and golden vectors.
 5. Implement PipeWire audio capture, deterministic VAD/endpointing and fixed-shape feature tensor packaging; the current log-Mel candidate is not yet a frozen training contract.
-6. Implement a persistent native IREE NPU worker, typed intents, confirmation policy and Linux skills.
+6. Implement a persistent native IREE NPU worker and connect the tested Linux skill adapter only to real NPU-selected class IDs.
 7. Add speech confirmation and safe postcondition checks.
 8. Deliver one consolidated build/test script and pass repository plus actual Phoenix hardware acceptance.
 
