@@ -233,7 +233,7 @@ Four independent `vector-loads-w128.mir` golden bytes are covered:
 - `vlda.128 wh4, [p5]` → `d9 13 80 05`
 - `vlda.128 wh6, [p5]` → `d9 1b 80 05`
 
-The encoder rejects destination indices outside 0..7 and pointer indices outside 0..7. This remains a single-slot instruction encoder only; it does not implement a load pipeline, memory addressing, scheduling, ELF, TXN, CDO or PDI.
+The encoder rejects destination indices outside 0..7 and pointer indices outside 0..7. This remains a single-slot instruction encoder only; it does not implement a load pipeline, memory addressing, scheduling, ELF, TXN, CDO or PDI. ZERO CI run #734 (`47326374260`) passed on commit `c8843809b7b75795b8de0f719c37625b83e8aabc`: all 184 workspace tests, Rust-only policy, formatting, Clippy, shell and research regressions passed.
 
 Pinned sources: [AIE2GenInstrFormats.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenInstrFormats.td#L148-L154), [AIE2CompositeFormats.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2CompositeFormats.td#L1081-L1090), [vector-loads-w128.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/BinaryOutput/vector-loads-w128.mir).
 
