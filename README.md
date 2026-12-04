@@ -4,13 +4,19 @@ ZERO is a local-first, direct voice-command assistant with a shared Rust applica
 
 ## Development strategy
 
-The first complete ZERO build uses a **hybrid NPU toolchain**:
-- ZERO application, core, skills, safety policy, orchestration and Linux integration: Rust.
-- Existing NPU compiler/toolchain candidate: Xilinx MLIR-AIE / IRON and Peano / LLVM-AIE.
-- Existing NPU runtime candidate: HRX / `libhrx` (IREE-based `amdxdna` HAL), which upstream documents as an XRT-userspace-free path.
-- A Rust FFI adapter to the native runtime is the intended product integration, subject to ABI, artifact and hardware validation. External Python may be used for build-time compilation and initial toolchain tests; it is not intended as ZERO's long-running application process.
+The first complete ZERO build uses an existing NPU compiler/runtime while keeping ZERO's own application logic in Rust.
 
-The previous full Rust-only compiler/runtime implementation is preserved on branch `rust-only`. After the hybrid ZERO is complete and validated on the NPU, the Rust-only toolchain can be resumed as a separate project phase. See [ADR-0001](docs/decisions/ADR-0001-hybrid-npu-toolchain.md).
+**Primary toolchain candidate for Phoenix:**
+- [IREE AMD-AIE](https://github.com/nod-ai/iree-amd-aie) compiler and runtime plugin.
+- Peano / LLVM-AIE for AIE2 tile code generation.
+- IREE's `amdxdna` HAL for the in-tree Linux `amdxdna` driver. The Phoenix target is `npu1_4col`.
+- Rust application integration through IREE's documented C runtime API, subject to ABI and lifetime audit.
+
+This is the leading route because the repository already has IREE AMD-AIE compile-only Phoenix artifacts and extensive source/ABI research. The existing HAL is separate from the XRT C API path previously found insufficient for the MLIR-AIE executor. Existing Phoenix hardware reports provide a useful compatibility lead, but they do not prove compatibility with this owner's exact CachyOS kernel and firmware.
+
+**Alternative:** Xilinx MLIR-AIE / IRON + Peano. HRX / `libhrx` is an experimental alternate runtime candidate; its current runbook is XDNA2-oriented, so it is not assumed to support this Phoenix NPU.
+
+The previous fully Rust-only compiler/runtime implementation is preserved on branch `rust-only`. After the hybrid ZERO is complete and validated on the NPU, the Rust-only toolchain can be resumed as a separate phase. See [ADR-0001](docs/decisions/ADR-0001-hybrid-npu-toolchain.md).
 
 ## Product and inference invariants
 
@@ -27,7 +33,7 @@ The previous full Rust-only compiler/runtime implementation is preserved on bran
 
 Recorded owner hardware: Ryzen 7 8700F, PCI `1022:1502`, BDF `0000:14:00.1`, `RyzenAI-npu1`, in-tree `amdxdna`, `/dev/accel/accel0`, firmware `1.5.2.380`, CachyOS kernel family `6.18.66-*-cachyos-lts`.
 
-The previous host inventory found no XRT userspace installed. HRX is the leading XRT-free runtime candidate, but its compatibility with this exact kernel/firmware has not yet been demonstrated. A prior PDI context smoke accepted a compile-only fixture; it did not execute a command, DMA or inference.
+A prior compile-only IREE AMD-AIE lab produced Phoenix PDI/PDIR artifacts, and a preserved PDI passed a narrow context-configuration smoke. That did not submit an ERT command, dispatch instructions, perform DMA or run inference. The existing IREE AMD-AIE `amdxdna` HAL must still be validated against the current host before model execution.
 
 ## v1 product scope
 
@@ -42,6 +48,7 @@ The previous host inventory found no XRT userspace installed. HRX is the leading
 
 - [Current status](docs/STATUS.md)
 - [Hybrid development plan](docs/development/PLAN.md)
+- [Hybrid build checklist](docs/development/HYBRID-BUILD-CHECKLIST.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Owner decisions](docs/USER-DECISIONS.md)
 - [ADR-0001: hybrid first build](docs/decisions/ADR-0001-hybrid-npu-toolchain.md)
