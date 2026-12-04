@@ -281,7 +281,7 @@ mod tests {
         ModelContract {
             target: PHOENIX_TARGET.into(),
             entry_point: "zero_command_classifier".into(),
-            input_feature_count: 1,
+            input_feature_count: 2,
             class_count: 9,
             output: ModelOutput::NpuSelectedClassId,
             learned_ops_on_npu: true,
@@ -387,7 +387,7 @@ mod adapter_tests {
         ModelContract {
             target: PHOENIX_TARGET.into(),
             entry_point: "zero_command_classifier".into(),
-            input_feature_count: 1,
+            input_feature_count: 2,
             class_count: 9,
             output: ModelOutput::NpuSelectedClassId,
             learned_ops_on_npu: true,
@@ -438,7 +438,7 @@ mod adapter_tests {
         };
         let mut backend =
             PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract()).unwrap();
-        let error = backend.run_model(&[0.25]).unwrap_err();
+        let error = backend.run_model(&[0.25, 0.5]).unwrap_err();
         assert_eq!(error.code, "INVALID_CLASS_ID");
     }
 
