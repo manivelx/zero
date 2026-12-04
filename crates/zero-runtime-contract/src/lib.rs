@@ -10,7 +10,7 @@ use std::error::Error;
 use std::fmt;
 
 use zero_npu_contract::{
-    BackendError, ClassId, DeviceIdentity, NpuModelRunner, NpuOnlyEngine, PHOENIX_ACCEL_NODE,
+    BackendError, ClassId, DeviceIdentity, NpuModelRunner, PHOENIX_ACCEL_NODE,
 };
 
 pub const PHOENIX_TARGET: &str = "npu1_4col";
@@ -308,6 +308,7 @@ mod tests {
 #[cfg(test)]
 mod adapter_tests {
     use super::*;
+    use zero_npu_contract::NpuOnlyEngine;
     use std::cell::Cell;
     use std::rc::Rc;
 
