@@ -16,7 +16,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 | Workstream | Current status |
 |---|---|
 | Rust workspace and read-only NPU probe | Shared 6.18.66 ABI declarations and metadata probe; CI #327 passed 70 workspace tests plus policy, format, Clippy and shell checks; no NPU inference |
-| Phoenix direct Rust ABI | Host-only UAPI, separate ERT validators, IREE NPU1 packet parser, ctrlcode BO-range check, metadata geometry and lifecycle model; CI #327 passed 70 workspace tests; no BO/HWCTX/CU/EXEC_CMD |
+| Phoenix direct Rust ABI | Host-only UAPI, separate ERT validators, IREE NPU1 packet parser, ctrlcode BO-range check, metadata geometry and lifecycle model; guarded Rust PDI context-smoke binary now added, owner hardware run pending; no ERT command/EXEC_CMD/inference |
 | Phoenix NPU1 cross-compile | Compile-only NPU1 artifact generation completed in isolated research lab |
 | CDO payload accounting | 11,488 input words → 10,715 output words; −773 reconciled at aggregate command-count level with zero residual |
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
@@ -31,7 +31,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 1. **Embedded Bootgen link chain:** archive/object hashes are now recorded, but the final shared-library link command did not expose archive/object arguments in the initial collector output. The collector now inspects link response files, nested source checkouts and compiler tool identities from both the lab and `PATH`; CI #610 and #622 passed the collector regressions; CI #636 passed both response-file discovery and the synthetic AIE2 reference-encoding probe. The enhanced owner rerun is pending.
 2. **Lock-file origin:** four zero-byte `.lock` files remain unexplained. Current metadata and no-live-holder observations cannot identify their historical creator. Preserve them unchanged.
 3. **Rust-only compiler:** the owner's existing Peano Clang integrated assembler successfully assembled scalar ADD, vector VADD.16 and dense VMAC, and the matching LLVM-AIE 19 disassembler decoded them. All three emitted byte sequences match the pinned public LLVM-AIE BinaryOutput golden fixtures exactly. The installed toolchain's full source/build provenance is still not matched to the pinned public source snapshot; the local LLVM-AIE checkout is dirty in two X86 files. A bounded Rust encoder can now be implemented against these immutable byte fixtures, while preserving provenance as an open gate. No IREE, Bootgen, Peano, Python or C/C++ production dependency is approved.
-4. **Hardware acceptance:** firmware acceptance, command submission and inference remain unproven and require a separate explicit owner-approved test gate.
+4. **Hardware acceptance:** a guarded Rust PDI context smoke test is implemented against the exact preserved 43,216-byte lab PDI fixture; owner execution is pending. This tests CREATE_HWCTX and CONFIG_HWCTX(CU) only. ERT command submission, completion, DMA and inference remain unproven.
 
 ## 2026-12-03 — collector revision mismatch and latest owner rerun
 
@@ -347,3 +347,12 @@ The crate has golden-byte unit tests for the exact three owner-verified instruct
 **Explicitly out of scope:** arbitrary opcode decoding, instruction scheduling, multi-slot VLIW packet construction, memory/load/store operations, relocations, ELF/CDO/PDI generation, compiler/runtime integration, device access and inference. This is the first bounded encoder slice, not a complete AIE2 compiler.
 
 Workspace membership and `Cargo.lock` were updated. Owner-side validation is now required: `cargo fmt --all -- --check`, `cargo test -p zero-aie2-encode`, `cargo test --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and the repaired synthetic AIE2 probe regression. No hardware access is involved.
+
+
+## 2026-12-04 — guarded Phoenix PDI context smoke implementation
+
+Added the dependency-free Rust binary crate `zero-npu-pdi-smoke`. It verifies the exact preserved PDI fixture by size and SHA-256, then (only with `--confirm-pdi-load`) checks the expected 6.18.66 kernel/device/driver, queries AIE geometry, requires the npu1_4col 4×4 core grid, checks the existing memlock limit, maps the 64 MiB DEV_HEAP at 64 MiB alignment, creates one hardware context, configures one CU with the PDI and function index 0, and destroys the context.
+
+The runtime parameters are source-matched to the pinned IREE AMD-XDNA KMQ reference at `fddfec1be6ceefbdb890079d957947dfa1fe0848`; the C++ reference is not included or linked. The PDI is used strictly as an isolated one-time test fixture and does not waive the Rust-only production compiler requirement.
+
+**Owner run pending.** The binary has not been run against the physical NPU in this session. A successful PDI context smoke will prove only that CREATE_HWCTX and CONFIG_HWCTX(CU) succeed and teardown completes. It does not submit an ERT command, execute a tile instruction, perform DMA, or run inference. See [Phoenix NPU1 PDI context smoke test](research/PHOENIX-NPU1-PDI-CONTEXT-SMOKE.md).
