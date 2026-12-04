@@ -909,3 +909,19 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
 - [ ] Keep multi-slot packet generation, scheduling, memory instructions, relocations, ELF/CDO/PDI generation and hardware execution separately gated.
 
 **Safety:** host-only assembler/disassembler and public-source fixture comparison. No device node, ioctl, firmware, BO/HWCTX, command submission or inference occurred.
+
+
+## 2026-12-04 — bounded Rust AIE2 encoder slice
+
+- [x] Add dependency-free `zero-aie2-encode` workspace crate.
+- [x] Implement scalar `add rD, rS0, rS1` with r0..r31 validation.
+- [x] Implement `vadd.16 xD, xS0, xS1` with x0..x15 validation.
+- [x] Implement dense integer `vmac cmD, cmA, xS0, xS1, rC` with cm0..cm8, x0..x15 and r0..r31 validation.
+- [x] Add exact golden-byte tests for ADD `99 20 ca 10`, VADD.16 `39 2b 00 1a`, VMAC `09 54 11 4b`, plus invalid-register tests.
+- [x] Add crate to workspace and lockfile; no production dependencies introduced.
+- [x] Repair synthetic integrated-assembler regression script after owner output exposed literal escaped newlines joining multiple grep commands. Each golden assertion is now a separate fail-fast command; disassembly fixture emits actual line breaks.
+- [ ] Owner run: `cargo fmt --all -- --check`, `cargo test -p zero-aie2-encode`, `cargo test --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and `bash scripts/tests/test-phoenix-aie2-clang-integrated-assembler.sh`.
+- [ ] Review complete compiler/Bootgen provenance report; retain the local dirty source checkout unchanged.
+- [ ] Expand encoder only after the initial implementation passes owner-side tests and operand/register mappings are independently verified.
+
+The crate is a narrow instruction encoder only. It does not form multi-slot packets, schedule, emit relocations/ELF/CDO/PDI, access the device, or run inference.
