@@ -22,7 +22,8 @@ grep -E '^(NAME|PRETTY_NAME|ID|BUILD_ID)=' /etc/os-release 2>/dev/null || true
 printf 'memlock_kib=%s\n' "$(ulimit -l 2>/dev/null || echo unknown)"
 printf 'IREE_AMD_AIE_ROOT=%s\n' "${IREE_AMD_AIE_ROOT:-unset}"
 printf 'IREE_INSTALL=%s\n' "${IREE_INSTALL:-unset}"
-printf 'IREE_BUILD_DIR=%s\n' "${IREE_BUILD_DIR:-unset}"\nprintf 'PEANO_INSTALL_DIR=%s\n' "${PEANO_INSTALL_DIR:-unset}"
+printf 'IREE_BUILD_DIR=%s\n' "${IREE_BUILD_DIR:-unset}"
+printf 'PEANO_INSTALL_DIR=%s\n' "${PEANO_INSTALL_DIR:-unset}"
 
 section "Existing IREE AMD-AIE source provenance"
 if [[ -n "\${IREE_AMD_AIE_ROOT:-}" && -d "$IREE_AMD_AIE_ROOT/.git" ]]; then
