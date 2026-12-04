@@ -69,6 +69,9 @@ For tensor I/O, the pinned IREE C API provides `iree_hal_buffer_view_allocate_bu
 
 ## Rust binding and build strategy
 
+The repository now includes `crates/zero-iree-sys`, an optional generated-bindings crate. Its default feature set is dependency-free and CI-safe. Enabling `native-iree` invokes the external `bindgen` CLI against the pinned local headers using `ZERO_IREE_INCLUDE_DIRS`; the generated wrapper header and bindings live only under Cargo's `OUT_DIR`. The owner acceptance script attempts this binding-generation check when `bindgen` and the pinned IREE headers are present. This scaffold generates declarations only; it does not yet link the runtime or implement the native adapter.
+
+
 - Keep all unsafe FFI in a dedicated adapter crate.
 - Generate bindings from the pinned local headers; do not hand-copy opaque struct layouts.
 - Link only against the matching IREE runtime libraries that include the AMD XDNA HAL.
