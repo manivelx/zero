@@ -602,3 +602,10 @@ Re-read `Xilinx/bootgen@92e09bf37ea17d7b1f0e102a2548f27fb768651c` `cdo-binary.c`
 The same pinned source decodes WRITE64/MASK_WRITE64 into the same internal command representations as their 32-bit variants and re-encodes them with 32-bit opcodes when the upper destination-address word is zero. This source-confirms the one-word-per-command compaction rule. It does not establish the exact per-record equivalence of this artifact.
 
 **Still required:** match every one of the 35 extra NOP records / 67 words in the actual merged CDO to its source command and alignment predicate; compare every input/output command field in original BIF order; replay the pinned Bootgen transformation and compare bytes. The four original CDO inputs, exact BIF and extracted merged partition are required. Archive/object linker evidence and lock-file origin remain separate open gates. No hardware operation is involved.
+
+
+### Next owner evidence gate — combined Bootgen/CDO collector
+
+The updated read-only collector now gathers exact archive/object hashes, compact final-link references, lock-file metadata and live holders, CDO/PDI hashes/file metadata, and BIF contents. Current script blob: `0e45fcb35e1b4ea94bbaee873c6c4df4a024dd70` (commit `9821ec930ec416e887b35f38bae7d8969bbc8799`). The owner must pull current `development` and run `bash scripts/research/phoenix-iree-bootgen-provenance.sh`, then upload the complete report. Preserve all lock files and source artifacts; no cleanup or regeneration is authorized.
+
+After reviewing the report, build the Rust-only read-only CDO record comparator/replay harness against the actual four ordered inputs and extracted output. The comparator must preserve nested command boundaries and raw argument words, distinguish original NOPs from generated alignment NOPs, verify the pinned source's alignment predicates, compare WRITE64/MASK_WRITE64 address/value semantics and BIF order, and fail closed on unsupported command types. Do not infer semantics from command counts alone. No device access or hardware command submission.
