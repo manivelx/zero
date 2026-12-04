@@ -33,13 +33,12 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 The pinned IREE test utility explicitly defines `--max_elements_to_check=0` as checking all elements. The owner's run therefore validated every output element against the generated reference. This proves numerical correctness for the matmul workload, but does not prove the native Rust C-API adapter, trained model, voice pipeline, or assistant is complete.
 
 ### Remaining work
-1. Pin IREE/Peano and verify exact installed headers, runtime libraries, `amdxdna` HAL registration and device URI contract.
-2. Implement safe Rust FFI for the IREE C runtime against those exact headers; no hand-written opaque struct layouts and no per-inference process launch.
+1. Verify the configured IREE/Peano build, external amdxdna registration, and exact installed headers/runtime libraries.
+2. Build and link the shared IREE runtime, compile the native adapter against pinned headers, and validate VMFB dispatch plus class-ID readback on Phoenix.
 3. Build deterministic model fixtures; compile a complete graph with learned operations, confidence/rejection and argmax on NPU.
 4. Train the first Indian-English command model; version labels, data provenance, feature contract and golden vectors.
 5. Implement PipeWire audio capture, deterministic VAD/endpointing and fixed-shape feature tensor packaging; the current log-Mel candidate is not yet a frozen training contract.
-6. Build and link the shared IREE runtime, compile the native adapter against the pinned headers, then validate actual VMFB dispatch and class-ID readback on Phoenix.
-7. Connect the tested Linux skill adapter only to real NPU-selected class IDs.
+6. Connect the tested Linux skill adapter only to real NPU-selected class IDs.
 7. Add speech confirmation and safe postcondition checks.
 8. Deliver one consolidated build/test script and pass repository plus actual Phoenix hardware acceptance.
 
