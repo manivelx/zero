@@ -5,6 +5,10 @@
 **Active branch:** `development`  
 **Product policy:** shared cross-platform Rust core; CachyOS/Linux adapter only for now; AMD Phoenix XDNA1 only; final neural classification remains on the NPU with no CPU/GPU fallback.
 
+## 2026-12-04 — Phoenix PDI smoke host preflight and compatibility correction
+
+The owner verified the 43,216-byte PDI fixture by SHA-256, passed all five smoke-crate unit tests, and passed the no-device dry-run. The first hardware attempt stopped before opening `/dev/accel/accel0` because the preflight pinned the package string `6.18.66-1-cachyos-lts`, while the host runs `6.18.66-2-cachyos-lts`. Read-only diagnostics confirmed PCI `0000:14:00.1` / `1022:1502`, driver `amdxdna`, matching module vermagic, and the accelerator node. The kernel guard is being narrowed to the same `6.18.66` CachyOS LTS ABI baseline while allowing numeric package rebuild revisions. The owner shell's memlock limit is 8 MiB; the smoke requires 64 MiB for its locked 64 MiB heap mapping. No NPU ioctl or context operation has yet occurred. Next owner run will apply a temporary 64 MiB memlock limit only to the smoke process; no persistent host configuration change.
+
 ## Executive status
 
 ZERO remains a research-stage project, not a usable voice assistant. The existing Rust workspace contains NPU diagnostics and bounded ELF/TXN research readers. Audio capture, VAD, command recognition, intent mapping, policy, skills, IPC runtime and response playback are not yet implemented as an end-to-end product.
