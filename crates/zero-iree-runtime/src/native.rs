@@ -214,7 +214,7 @@ impl PhoenixIreeRuntime {
         let buffer_params = unsafe { std::mem::zeroed::<sys::iree_hal_buffer_params_t>() };
         let mut input_view = std::ptr::null_mut();
 
-        check_status("INPUT_BUFFER", unsafe {
+        let input_buffer_status = unsafe {
             sys::iree_hal_buffer_view_allocate_buffer_copy(
                 self.device,
                 device_allocator,
@@ -226,7 +226,13 @@ impl PhoenixIreeRuntime {
                 input_span,
                 &mut input_view,
             )
-        })?;
+        };
+        if let Err(error) = check_status("INPUT_BUFFER", input_buffer_status) {
+            if !input_view.is_null() {
+                unsafe { sys::iree_hal_buffer_view_release(input_view) };
+            }
+            return Err(error);
+        }
         if input_view.is_null() {
             return Err(runtime_error(
                 "INPUT_BUFFER",
@@ -238,7 +244,10 @@ impl PhoenixIreeRuntime {
         let push_status =
             unsafe { sys::iree_runtime_call_inputs_push_back_buffer_view(call, input_view) };
         unsafe { sys::iree_hal_buffer_view_release(input_view) };
-        check_status("INPUT_BIND", push_status)?;
+        if let Err(error) = check_status("INPUT_BIND", push_status) {
+            unsafe { sys::iree_runtime_call_reset(call) };
+            return Err(error);
+        }
 
         if let Err(error) = check_status("NPU_DISPATCH", unsafe {
             sys::iree_runtime_call_invoke(call, 0)
