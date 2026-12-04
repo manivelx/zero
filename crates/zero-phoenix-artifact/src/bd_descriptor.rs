@@ -179,6 +179,39 @@ mod tests {
     }
 
     #[test]
+    fn decodes_packet_iteration_and_lock_fields() {
+        let word2 = (1 << 30) | (0x2a << 24) | (0x15 << 19) | (0x5 << 16);
+        let word6 = (0x2d << 26) | (0x12 << 20) | 0x12345;
+        let word7 = (0x9 << 27)
+            | (1 << 26)
+            | (1 << 25)
+            | (0x55 << 18)
+            | (0xa << 13)
+            | (1 << 12)
+            | (0x35 << 5)
+            | 0xc;
+        let bd = decode_aie2_shim_bd_words(&[0, 0, word2, 0, 0, 0x0f00_0000, word6, word7])
+            .unwrap();
+
+        assert_eq!(bd.enable_packet, 1);
+        assert_eq!(bd.out_of_order_id, 0x2a);
+        assert_eq!(bd.packet_id, 0x15);
+        assert_eq!(bd.packet_type, 0x5);
+        assert_eq!(bd.axcache, 0xf);
+        assert_eq!(bd.iteration_current, 0x2d);
+        assert_eq!(bd.iteration_size, 0x12);
+        assert_eq!(bd.iteration_stride_encoded, 0x12345);
+        assert_eq!(bd.next_bd, 0x9);
+        assert_eq!(bd.use_next_bd, 1);
+        assert_eq!(bd.valid_bd, 1);
+        assert_eq!(bd.lock_release_value, 0x55);
+        assert_eq!(bd.lock_release_id, 0xa);
+        assert_eq!(bd.lock_acquire_enable, 1);
+        assert_eq!(bd.lock_acquire_value, 0x35);
+        assert_eq!(bd.lock_acquire_id, 0xc);
+    }
+
+    #[test]
     fn rejects_non_shim_descriptor_word_counts() {
         assert!(decode_aie2_shim_bd_words(&[0; 6]).is_none());
         assert!(decode_aie2_shim_bd_words(&[0; 7]).is_none());
