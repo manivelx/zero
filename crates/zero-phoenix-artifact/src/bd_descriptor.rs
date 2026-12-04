@@ -223,19 +223,11 @@ mod tests {
 
     #[test]
     fn rejects_overflowing_d0_d1_product_when_inferring_d2_extent() {
-        let bd = decode_aie2_shim_bd_words(&[
-            0xffff_ffff,
-            0,
-            0,
-            (0x3ff << 20),
-            (0x3ff << 20),
-            0,
-            0,
-            0,
-        ])
-        .unwrap();
-        assert_eq!(bd.d0_size, 0x3ff);
-        assert_eq!(bd.d1_size, 0x3ff);
+        let mut bd = decode_aie2_shim_bd_words(&[0; 8]).unwrap();
+        // Parsed hardware fields are narrower, but the public value type can
+        // also be constructed by callers; keep its arithmetic total.
+        bd.d0_size = u32::MAX;
+        bd.d1_size = 2;
         assert_eq!(bd.implied_d2_size(), None);
         assert_eq!(bd.d2_stride_granules(), None);
     }
