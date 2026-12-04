@@ -12,7 +12,10 @@ mod bd_descriptor;
 mod bootgen_replay;
 mod cdo_v2;
 mod tct_sync;
-pub use bd_descriptor::{decode_aie2_shim_bd_words, Aie2ShimBd};
+pub use bd_descriptor::{
+    decode_aie2_core_bd_words, decode_aie2_memtile_bd_words, decode_aie2_shim_bd_words,
+    Aie2CoreTileBd, Aie2MemTileBd, Aie2ShimBd,
+};
 pub use bootgen_replay::{
     replay_bootgen_cdo_v2, BootgenInputReplay, BootgenPaddingEvent, BootgenReplay,
 };
@@ -22,7 +25,7 @@ pub use cdo_v2::{
 };
 pub use tct_sync::{
     analyze_npu1_tct_sync, TctBdConfigurationStatus, TctBdPoolStatus, TctMissingTile,
-    TctQueueCandidate, TctSyncReport, TctSyncStatus,
+    TctBdDescriptor, TctQueueCandidate, TctSyncReport, TctSyncStatus,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
