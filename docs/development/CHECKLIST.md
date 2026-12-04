@@ -827,3 +827,12 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
 - [ ] Owner runs bash scripts/research/compare-phoenix-cdo-fixture.sh and uploads the complete report.
 - [ ] Resolve any unsupported real-fixture opcodes from the exact CDO bytes and pinned source; then add record-level DMA alignment/NOP attribution and per-input auto-align replay.
 - [ ] Prove byte-for-byte equality with the extracted merged partition before claiming Bootgen replay. Hardware execution remains separately gated.
+
+
+## 2026-12-04 — CDO fixture inspector CI verification
+
+- [x] Fix the initial inspector compile error (borrow semantic difference instead of partially moving it).
+- [x] Fix Clippy ptr_arg warning by accepting &Path.
+- [x] Apply rustfmt import layout.
+- [x] CI #574 / run 47293501686 passed at 6c1a9cf4a23f7c0676a658cb859ae905df153cc0: Rust-only policy, formatting, locked workspace tests, all-target/all-feature Clippy and diagnostic shell syntax.
+- [ ] Owner-side run of scripts/research/compare-phoenix-cdo-fixture.sh against preserved compile-produced CDO/PDI artifacts remains required.
