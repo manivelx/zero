@@ -6,11 +6,11 @@
 
 ## Executive status
 
-**Status: AGGREGATE ACCOUNTING RECONCILED (2026-12-03) — the 773-word payload delta has zero unexplained words in the owner's inventory. Per-command alignment attribution, byte-for-byte replay and semantic equivalence remain unverified.**
+**Status: BYTE-EXACT FIXTURE REPLAY PASS (2026-12-04) — bounded Rust replay reproduces the preserved compile-produced merged CDO byte-for-byte; semantic equivalence and all 35 generated NOP placements are verified for this fixture.**
 
 The four ordered CDO input files in the generated BIF are not simply concatenated as opaque byte arrays. The ordinary Bootgen `type=cdo` path loads CDO data into an internal command sequence and serializes it again while constructing the single AIE partition CDO. The output is a CDO v2.0 stream with one header.
 
-This makes decode/re-encode canonicalisation the relevant place to explain the size difference. The owner's command inventory quantifies the aggregate changes: 840 words removed by compact write encodings and 67 words added as NOPs, for a net reduction of 773 words. The NOP count is consistent with the pinned auto-alignment pass, but individual NOP placement has not yet been mapped to each following command's alignment requirement.
+This makes decode/re-encode canonicalisation the relevant place to explain the size difference. The owner's command inventory quantifies the aggregate changes: 840 words removed by compact write encodings and 67 words added as NOPs, for a net reduction of 773 words. The corrected source-pinned replay now reproduces all 35 generated NOP records and their exact positions in the merged output.
 
 ## 1. Provenance and input order
 
@@ -277,6 +277,27 @@ Unknown opcodes fail closed. The parser does not skip or reinterpret unrecognise
 - The full collector log from 2026-12-04 is still needed to independently verify the current input/output hashes, exact BIF path order and artifact identities before the parser is run against the owner's actual CDO files.
 - The comparator/replayer must preserve four independent per-input stream positions, original NOP records, nested command boundaries if encountered, and the exact Bootgen version/source identity. No byte-for-byte replay claim is made at this stage.
 
+## 6C. Owner real-fixture replay result — byte-exact PASS (2026-12-04)
+
+The owner ran the corrected `compare-phoenix-cdo-fixture.sh` at local HEAD `c126bc529ed137ee8434a1e9d29ee57587fb25f1`. The four compile-produced CDO inputs were read in BIF order and compared with the extracted `aie_image.0.0.bin` partition.
+
+| Check | Result |
+|---|---|
+| Input semantic commands | 1,024 |
+| Output semantic commands | 1,024 |
+| Semantic comparison | `equivalent=true` |
+| DMA payload words | 6,848 on both sides |
+| Generated alignment NOPs | 35, all reproduced at exact positions |
+| Replay output | 42,880 bytes |
+| Extracted merged CDO | 42,880 bytes |
+| Byte comparison | `byte_exact=true` |
+
+The event trace attributes 16 one-word padding records to input 0. Input 1 contributes 16 three-word and 3 one-word records. Inputs 2 and 3 require no generated padding. Original source NOP records are retained by the replay and are not conflated with generated padding.
+
+The merged fixture SHA-256 is `1d07091ebeac0ad106a3c7c55010d9ecaa279e0bf8ccfc6a748eea302afa5b7f`. Owner report: `zero-phoenix-cdo-fixture-comparison-20261204-134431.log`. GitHub push workflow #596 / run `47295515553` completed successfully.
+
+**Claim boundary:** this is a byte-exact replay of the pinned transformation for this preserved fixture and the command subset admitted by ZERO's strict parser. It is not a general Bootgen implementation, complete CDO specification, firmware-acceptance test or NPU execution proof. No device node, ioctl, firmware operation, BO/HWCTX creation, command submission, DMA execution or inference was used.
+
 ## 7. Evidence boundaries
 
 ### Established
@@ -291,8 +312,8 @@ Unknown opcodes fail closed. The parser does not skip or reinterpret unrecognise
 
 ### Not established
 
-- Per-NOP alignment attribution and byte-for-byte replay of the pinned Bootgen output.
-- Complete semantic equivalence between the four inputs and merged output.
+- General Bootgen behavior outside the bounded parser/replay command subset and this exact fixture.
+- Firmware acceptance of the generated PDI.
 - Firmware acceptance of the generated PDI.
 - Successful NPU command execution or inference.
 - A complete authoritative Phoenix CDO/PDI binary specification.
