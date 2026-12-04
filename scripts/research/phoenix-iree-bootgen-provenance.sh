@@ -214,7 +214,7 @@ mkdir -p "$OUT_DIR" || exit 2
       git -C "$checkout" status --short 2>&1 || true
       git -C "$checkout" diff --stat HEAD 2>&1 || true
       git -C "$checkout" diff HEAD --binary 2>/dev/null | sha256sum
-    done < <(find "$LAB" \\( -type d -o -type f \\) -name .git -prune -print0 2>/dev/null | sort -z)
+    done < <(find "$LAB" \( -type d -o -type f \) -name .git -prune -print0 2>/dev/null | sort -z)
   fi
 
   section "5. Standalone Bootgen executable provenance"
