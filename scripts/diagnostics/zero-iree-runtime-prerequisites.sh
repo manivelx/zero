@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Read-only audit of the exact local IREE headers and libraries needed before
-# implementing/enabling ZERO's native Rust C-API adapter.
+# Read-only audit of the exact local IREE C runtime needed by ZERO's native
+# Rust adapter. Compiler libraries alone do not satisfy this prerequisite.
 set -Eeuo pipefail
 
 SOURCE_ROOT="${IREE_AMD_AIE_ROOT:-$HOME/Downloads/zero-npu-lab/phoenix/source}"
-INSTALL_ROOT="${IREE_INSTALL_DIR:-$HOME/Downloads/zero-npu-lab/phoenix/iree-install}"
+INSTALL_ROOT="${IREE_INSTALL_DIR:-$SOURCE_ROOT/iree-install}"
 BUILD_ROOT="${IREE_BUILD_ROOT:-$SOURCE_ROOT/iree-build}"
 PEANO_INSTALL_DIR="${PEANO_INSTALL_DIR:-$HOME/Downloads/zero-npu-lab/phoenix/peano/llvm-aie}"
 EXPECTED_AMD_AIE="fddfec1be6ceefbdb890079d957947dfa1fe0848"
@@ -16,7 +16,7 @@ mkdir -p "$OUT_DIR"
 REPORT="$OUT_DIR/iree-runtime-prerequisites.log"
 exec > >(tee "$REPORT") 2>&1
 
-echo "ZERO IREE runtime prerequisite audit (read-only)"
+echo "ZERO IREE native runtime prerequisite audit (read-only)"
 echo "SOURCE_ROOT=$SOURCE_ROOT"
 echo "INSTALL_ROOT=$INSTALL_ROOT"
 echo "BUILD_ROOT=$BUILD_ROOT"
@@ -25,11 +25,7 @@ echo "KERNEL=$(uname -r)"
 if [[ -d "$SOURCE_ROOT/.git" || -f "$SOURCE_ROOT/.git" ]]; then
   ACTUAL_AMD_AIE="$(git -C "$SOURCE_ROOT" rev-parse HEAD)"
   echo "IREE_AMD_AIE_COMMIT=$ACTUAL_AMD_AIE"
-  if [[ "$ACTUAL_AMD_AIE" == "$EXPECTED_AMD_AIE" ]]; then
-    echo "IREE_AMD_AIE_PIN=PASS"
-  else
-    echo "IREE_AMD_AIE_PIN=FAIL"
-  fi
+  [[ "$ACTUAL_AMD_AIE" == "$EXPECTED_AMD_AIE" ]] && echo "IREE_AMD_AIE_PIN=PASS" || echo "IREE_AMD_AIE_PIN=FAIL"
 else
   echo "IREE_AMD_AIE_SOURCE=NOT_FOUND"
 fi
@@ -37,11 +33,7 @@ fi
 if [[ -d "$SOURCE_ROOT/third_party/iree/.git" || -f "$SOURCE_ROOT/third_party/iree/.git" ]]; then
   ACTUAL_IREE="$(git -C "$SOURCE_ROOT/third_party/iree" rev-parse HEAD)"
   echo "IREE_SUBMODULE_COMMIT=$ACTUAL_IREE"
-  if [[ "$ACTUAL_IREE" == "$EXPECTED_IREE" ]]; then
-    echo "IREE_SUBMODULE_PIN=PASS"
-  else
-    echo "IREE_SUBMODULE_PIN=FAIL"
-  fi
+  [[ "$ACTUAL_IREE" == "$EXPECTED_IREE" ]] && echo "IREE_SUBMODULE_PIN=PASS" || echo "IREE_SUBMODULE_PIN=FAIL"
 else
   echo "IREE_SUBMODULE=NOT_INITIALIZED_OR_NOT_GIT_CHECKOUT"
 fi
@@ -64,81 +56,115 @@ for relative in \
     if [[ -f "$header" ]]; then
       echo "IREE_HEADER=$header"
       found=1
-      if [[ "$relative" == "runtime/src/iree/runtime/api.h" ]]; then
-        HEADER_FOUND=1
-      fi
+      [[ "$relative" == "runtime/src/iree/runtime/api.h" ]] && HEADER_FOUND=1
       break
     fi
   done
-  if [[ "$found" -eq 0 ]]; then
-    echo "IREE_HEADER_MISSING=$relative"
-  fi
+  [[ "$found" -eq 0 ]] && echo "IREE_HEADER_MISSING=$relative"
 done
+echo "IREE_RUNTIME_HEADER_FOUND=$HEADER_FOUND"
 
 if command -v bindgen >/dev/null 2>&1 && bindgen --version >/dev/null 2>&1; then
   echo "BINDGEN=$(bindgen --version)"
 else
   echo "BINDGEN=NOT_AVAILABLE"
 fi
-LIBCLANG_ROOTS=()
-[[ -d /usr/lib ]] && LIBCLANG_ROOTS+=(/usr/lib)
-[[ -d /usr/local/lib ]] && LIBCLANG_ROOTS+=(/usr/local/lib)
-[[ -d "$PEANO_INSTALL_DIR/lib" ]] && LIBCLANG_ROOTS+=("$PEANO_INSTALL_DIR/lib")
-if [[ "${#LIBCLANG_ROOTS[@]}" -gt 0 ]]; then
-  while IFS= read -r -d '' library; do
-    echo "LIBCLANG_LIBRARY=$library"
-  done < <(find "${LIBCLANG_ROOTS[@]}" -type f -name 'libclang.so*' -print0 2>/dev/null)
-fi
 if command -v clang >/dev/null 2>&1; then
   echo "CLANG=$(clang --version | head -n 1)"
 else
   echo "CLANG=NOT_FOUND"
 fi
-if [[ "$HEADER_FOUND" -eq 0 ]]; then
-  echo "IREE_RUNTIME_HEADER=NOT_FOUND"
+
+if [[ -f "$BUILD_ROOT/CMakeCache.txt" ]]; then
+  echo "===== Relevant IREE CMake configuration ====="
+  grep -E '^(CMAKE_INSTALL_PREFIX|IREE_BUILD_COMPILER|IREE_BUILD_PYTHON_BINDINGS|IREE_BUILD_TESTS|IREE_HAL_DRIVER_[A-Z0-9_]+):' "$BUILD_ROOT/CMakeCache.txt" || true
 fi
 
-SEARCH_ROOTS=()
-[[ -d "$INSTALL_ROOT" ]] && SEARCH_ROOTS+=("$INSTALL_ROOT")
-[[ -d "$BUILD_ROOT" ]] && SEARCH_ROOTS+=("$BUILD_ROOT")
-LIBRARY_COUNT=0
-if [[ "${#SEARCH_ROOTS[@]}" -gt 0 ]]; then
-  while IFS= read -r -d '' library; do
-    echo "IREE_RUNTIME_LIBRARY=$library"
-    LIBRARY_COUNT=$((LIBRARY_COUNT + 1))
+# These C ABI entry points must be linkable by the Rust process. Merely finding
+# libIREECompiler.so or the e2e test executable is not sufficient.
+REQUIRED_SYMBOLS=(
+  iree_runtime_instance_create
+  iree_runtime_session_create_with_device
+  iree_runtime_session_append_bytecode_module_from_file
+  iree_runtime_call_initialize_by_name
+  iree_runtime_call_invoke
+  iree_hal_driver_registry_try_create
+  iree_hal_driver_create_device_by_path
+)
+ALL_SYMBOLS=""
+RUNTIME_LIBRARY_COUNT=0
+declare -a LIBRARY_ROOTS=()
+[[ -d "$INSTALL_ROOT" ]] && LIBRARY_ROOTS+=("$INSTALL_ROOT")
+[[ -d "$BUILD_ROOT" ]] && LIBRARY_ROOTS+=("$BUILD_ROOT")
+[[ -d "$SOURCE_ROOT/iree-install" ]] && LIBRARY_ROOTS+=("$SOURCE_ROOT/iree-install")
+
+declare -a CANDIDATES=()
+if [[ "${#LIBRARY_ROOTS[@]}" -gt 0 ]]; then
+  while IFS= read -r -d '' candidate; do
+    CANDIDATES+=("$candidate")
   done < <(
-    find "${SEARCH_ROOTS[@]}" -type f \
-      \( -name 'libiree_runtime*.so*' -o -name 'libiree_runtime*.a' \
-         -o -name 'libiree_hal*.so*' -o -name 'libiree*.so*' \
-         -o -name 'libiree*.a' \) -print0 | sort -z
+    find "${LIBRARY_ROOTS[@]}" -type f \
+      \( -iname 'libiree*' -o -iname '*iree*runtime*' \) \
+      \( -name '*.so' -o -name '*.so.*' -o -name '*.a' \) -print0 | sort -zu
   )
 fi
-echo "IREE_RUNTIME_LIBRARY_COUNT=$LIBRARY_COUNT"
 
-if command -v nm >/dev/null 2>&1 && [[ "${#SEARCH_ROOTS[@]}" -gt 0 ]]; then
-  while IFS= read -r -d '' library; do
-    case "$library" in
-      *.a)
-        symbols="$(nm -g --defined-only "$library" 2>/dev/null | awk '{print $3}' | grep -E '^(iree_runtime_instance_create|iree_runtime_session_create_with_device|iree_runtime_session_append_bytecode_module_from_file|iree_runtime_call_initialize_by_name|iree_runtime_call_invoke|iree_hal_driver_registry_try_create|iree_hal_driver_create_device_by_path)$' || true)"
-        ;;
-      *)
-        symbols="$(nm -D --defined-only "$library" 2>/dev/null | awk '{print $3}' | grep -E '^(iree_runtime_instance_create|iree_runtime_session_create_with_device|iree_runtime_session_append_bytecode_module_from_file|iree_runtime_call_initialize_by_name|iree_runtime_call_invoke|iree_hal_driver_registry_try_create|iree_hal_driver_create_device_by_path)$' || true)"
-        ;;
-    esac
-    if [[ -n "$symbols" ]]; then
-      echo "===== EXPORTED_RUNTIME_SYMBOLS: $library ====="
-      printf '%s\n' "$symbols"
+for library in "${CANDIDATES[@]}"; do
+  case "$library" in
+    *.a) symbols="$(nm -g --defined-only "$library" 2>/dev/null | awk '{print $NF}' || true)" ;;
+    *) symbols="$(nm -D --defined-only "$library" 2>/dev/null | awk '{print $NF}' || true)" ;;
+  esac
+  if [[ -n "$symbols" ]]; then
+    ALL_SYMBOLS+=$'\n'"$symbols"
+  fi
+  found_runtime_symbol=0
+  for required in "${REQUIRED_SYMBOLS[@]}"; do
+    if grep -Fxq "$required" <<< "$symbols"; then
+      echo "IREE_RUNTIME_SYMBOL=$required LIBRARY=$library"
+      found_runtime_symbol=1
     fi
-  done < <(
-    find "${SEARCH_ROOTS[@]}" -type f \( -name '*.so*' -o -name '*.a' \) -print0
-  )
-else
-  echo "NM_SYMBOL_AUDIT=SKIPPED"
-fi
+  done
+  if [[ "$found_runtime_symbol" -eq 1 ]]; then
+    RUNTIME_LIBRARY_COUNT=$((RUNTIME_LIBRARY_COUNT + 1))
+    echo "IREE_RUNTIME_LIBRARY_CANDIDATE=$library"
+  fi
+done
 
-if [[ "$HEADER_FOUND" -eq 1 && "$LIBRARY_COUNT" -gt 0 ]]; then
-  echo "NATIVE_ADAPTER_PREREQUISITES=INSPECTED"
+SYMBOL_COUNT=0
+for required in "${REQUIRED_SYMBOLS[@]}"; do
+  if grep -Fxq "$required" <<< "$ALL_SYMBOLS"; then
+    SYMBOL_COUNT=$((SYMBOL_COUNT + 1))
+  else
+    echo "IREE_RUNTIME_SYMBOL_MISSING=$required"
+  fi
+done
+echo "IREE_RUNTIME_LIBRARY_COUNT=$RUNTIME_LIBRARY_COUNT"
+echo "IREE_RUNTIME_C_API_SYMBOLS_FOUND=$SYMBOL_COUNT/${#REQUIRED_SYMBOLS[@]}"
+
+# A driver-name string is useful evidence but not by itself proof of registration.
+AMD_XDNA_HAL_STRING_EVIDENCE=0
+while IFS= read -r -d '' candidate; do
+  if strings "$candidate" 2>/dev/null | grep -qi 'amdxdna'; then
+    echo "AMD_XDNA_HAL_STRING_CANDIDATE=$candidate"
+    AMD_XDNA_HAL_STRING_EVIDENCE=1
+  fi
+done < <(
+  find "$BUILD_ROOT" "$INSTALL_ROOT" -type f \
+    \( -name 'iree-e2e-matmul-test' -o -iname '*iree*runtime*.so*' -o -iname '*iree*runtime*.a' \) \
+    -print0 2>/dev/null
+)
+echo "AMD_XDNA_HAL_STRING_EVIDENCE=$AMD_XDNA_HAL_STRING_EVIDENCE"
+
+if command -v nm >/dev/null 2>&1; then
+  echo "NM=$(nm --version | head -n 1)"
 else
-  echo "NATIVE_ADAPTER_PREREQUISITES=INCOMPLETE"
+  echo "NM=NOT_FOUND"
 fi
 echo "REPORT=$REPORT"
+
+if [[ "$HEADER_FOUND" -eq 1 && "$SYMBOL_COUNT" -eq "${#REQUIRED_SYMBOLS[@]}" && "$AMD_XDNA_HAL_STRING_EVIDENCE" -eq 1 ]]; then
+  echo "NATIVE_ADAPTER_PREREQUISITES=READY_FOR_LINK_VALIDATION"
+else
+  echo "NATIVE_ADAPTER_PREREQUISITES=BLOCKED"
+  echo "NOTE=Header presence or compiler binaries alone do not prove a linkable IREE C runtime with the AMD XDNA HAL."
+fi
