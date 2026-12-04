@@ -6,14 +6,11 @@
 //! IREE headers and shared runtime library. The default workspace remains
 //! buildable without those local artifacts.
 
-#[cfg(feature = "native-iree")]
+#[cfg(feature = "native-api")]
 mod native;
 
-#[cfg(feature = "native-iree")]
+#[cfg(feature = "native-api")]
 pub use native::PhoenixIreeRuntime;
 
-#[cfg(feature = "native-iree")]
-pub const NATIVE_IREE_RUNTIME_AVAILABLE: bool = true;
-
-#[cfg(not(feature = "native-iree"))]
-pub const NATIVE_IREE_RUNTIME_AVAILABLE: bool = false;
+pub const NATIVE_IREE_API_COMPILED: bool = cfg!(feature = "native-api");
+pub const NATIVE_IREE_RUNTIME_LINKED: bool = cfg!(feature = "native-iree");
