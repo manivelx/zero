@@ -37,7 +37,7 @@ The pinned IREE test utility explicitly defines `--max_elements_to_check=0` as c
 2. Build and link the shared IREE runtime, compile the native adapter against pinned headers, and validate VMFB dispatch plus class-ID readback on Phoenix.
 3. Build deterministic model fixtures; compile a complete graph with learned operations, confidence/rejection and argmax on NPU.
 4. Train the first Indian-English command model; version labels, data provenance, feature contract and golden vectors.
-5. Implement PipeWire audio capture, deterministic VAD/endpointing and fixed-shape feature tensor packaging; the current log-Mel candidate is not yet a frozen training contract.
+5. Implement PipeWire audio capture and bounded buffering, then calibrate and freeze the current VAD/log-Mel/fixed-shape feature contract with golden vectors and real microphone recordings.
 6. Connect the tested Linux skill adapter only to real NPU-selected class IDs.
 7. Add speech confirmation and safe postcondition checks.
 8. Deliver one consolidated build/test script and pass repository plus actual Phoenix hardware acceptance.
