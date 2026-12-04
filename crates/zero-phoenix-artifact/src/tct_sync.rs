@@ -37,6 +37,7 @@ pub enum TctBdConfigurationStatus {
         blockwrite_operation: usize,
         payload_bytes: usize,
         descriptor_words: usize,
+        raw_words: [u32; 8],
     },
     MissingPriorBlockWrite,
     InvalidPayloadSize {
@@ -360,10 +361,15 @@ fn inspect_prior_bd_configuration(
         {
             if *address == expected_address {
                 return if payload.len() == expected_bytes {
+                    let mut raw_words = [0u32; 8];
+                    for (word, chunk) in raw_words.iter_mut().zip(payload.chunks_exact(4)) {
+                        *word = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                    }
                     TctBdConfigurationStatus::Matched {
                         blockwrite_operation: operation_index,
                         payload_bytes: payload.len(),
                         descriptor_words,
+                        raw_words,
                     }
                 } else {
                     TctBdConfigurationStatus::InvalidPayloadSize {
@@ -561,6 +567,7 @@ mod tests {
                 blockwrite_operation: 0,
                 payload_bytes: 32,
                 descriptor_words: 8,
+                raw_words: [0; 8],
             }
         );
     }
@@ -614,6 +621,7 @@ mod tests {
                 blockwrite_operation: 0,
                 payload_bytes: 32,
                 descriptor_words: 8,
+                raw_words: [0; 8],
             }
         );
         assert_eq!(
@@ -622,6 +630,7 @@ mod tests {
                 blockwrite_operation: 3,
                 payload_bytes: 24,
                 descriptor_words: 6,
+                raw_words: [0; 8],
             }
         );
     }
