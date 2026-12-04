@@ -929,7 +929,7 @@ The crate is a narrow instruction encoder only. It does not form multi-slot pack
 
 ## Phase 5A — Phoenix PDI context acceptance smoke
 
-- [x] Add a guarded, dependency-free Rust binary that uses the preserved compile-only PDI fixture only as a lab test input. It verifies the exact 43,216-byte PDI SHA-256, exact 6.18.66/PCI/driver identity, metadata geometry and existing memlock limit before any hardware mutation.
+- [x] Add a guarded, dependency-free Rust binary that uses the preserved compile-only PDI fixture only as a lab test input. It verifies the exact 43,216-byte PDI SHA-256, exact 6.18.66/PCI/driver identity, metadata geometry and existing memlock limit before any hardware mutation. CI #688 passed Rust-only policy, formatting, 174 workspace tests (5 PDI-smoke tests), Clippy and shell/synthetic regressions.
 - [x] Implement source-matched 64 MiB DEV_HEAP mapping, one KMQ hardware-context creation, one PDI CU configuration (function 0), and explicit context teardown. No command BO or EXEC_CMD is issued.
 - [ ] Owner run: `cargo fmt --all -- --check`, `cargo test -p zero-npu-pdi-smoke`, `cargo clippy -p zero-npu-pdi-smoke --all-targets --all-features --locked -- -D warnings`, dry-run, then the explicit `--confirm-pdi-load` hardware invocation. **PENDING**; do not mark firmware/PDI acceptance until the owner report confirms the result.
 - **Boundary:** this is a fixture-only PDI context test. It does not prove AIE instruction execution, DMA, ERT completion or inference. The production artifact/compiler path remains Rust-only and separately blocked.
