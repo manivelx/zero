@@ -231,6 +231,16 @@ For each of these sites, a generated padding value `p` is represented as one NOP
 
 The pinned decoder maps `CMD2_WRITE64` to the same internal `CdoCmdWrite` representation as `CMD2_WRITE`, reconstructing the 64-bit destination from high and low words. It similarly maps `CMD2_MASK_WRITE64` to the same internal `CdoCmdMaskWrite` representation as the 32-bit form. The encoder then selects `CMD2_WRITE` or `CMD2_WRITE64`, and `CMD2_MASK_WRITE` or `CMD2_MASK_WRITE64`, based on whether the upper 32 address bits are zero. Therefore the observed one-word compaction is directly explained by the pinned decoder/encoder path; exact per-record address/value equivalence still requires comparing the actual input and output command streams.
 
+
+### Fixture-specific narrowing from the recorded command histogram
+
+The recorded histogram accounts for every command in both streams: the input classes sum exactly to 1,212 (`540 WRITE64 + 300 MASK_WRITE64 + 184 DMA_WRITE + 188 NOP`), and the output classes sum exactly to 1,247 (`540 WRITE + 300 MASK_WRITE + 184 DMA_WRITE + 223 NOP`). If those inventories are complete and count nested commands consistently, this fixture contains no DMA_WRITE_KEYHOLE, CFRAME_READ or PROC records. Under that condition, the only applicable direct NOP insertion site is the multiword `CdoCmdWrite` → `CMD2_DMA_WRITE` branch. The other source sites remain documented for completeness but are not candidates for this fixture.
+
+The DMA_WRITE command count and total payload words are both reported unchanged (184 commands; 7,416 words). The output contains exactly the same number of compact WRITE/MASK_WRITE records as the 540+300 input records. This is consistent with no NPI-window scalarization in this artifact, but address/payload-level comparison is still required before marking that behavior absent.
+
+### Important merge detail: alignment is applied per input CDO
+
+`VersalImageHeader::ParseCdos` processes each BIF input separately: it loads one CDO sequence, serializes it, invokes `cdocmd_post_process_cdo` on that one serialized CDO, then appends only the post-processed body (the five-word header is stripped) to the merged output. The merged header is written after all inputs. Therefore the replay model must preserve BIF order and reproduce the auto-align pass independently for each input CDO before concatenating its body. It must not simply concatenate all four input command lists and run one global alignment pass. The per-input restart point is the five-word CDO header used by `encode_v2`.
 ### What this source audit does and does not prove
 
 - It identifies the only direct `CMD2_NOP` insertion sites in the pinned `encode_v2_cmd` implementation: DMA_WRITE, DMA_WRITE_KEYHOLE, CFRAME_READ and enclosing PROC alignment.
