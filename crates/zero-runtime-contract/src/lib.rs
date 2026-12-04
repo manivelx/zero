@@ -419,7 +419,7 @@ mod adapter_tests {
     fn contract() -> ModelContract {
         ModelContract {
             target: PHOENIX_TARGET.into(),
-            entry_point: "zero_command_classifier".into(),
+            entry_point: "module.zero_command_classifier".into(),
             input_feature_count: 2,
             class_count: 9,
             output: ModelOutput::NpuSelectedClassId,
