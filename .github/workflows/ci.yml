@@ -33,3 +33,5 @@ jobs:
         run: bash scripts/tests/test-phoenix-provenance-response-files.sh
       - name: Test AIE2 reference encoding probe
         run: bash scripts/tests/test-phoenix-aie2-reference-encoding.sh
+      - name: Test Peano clang integrated assembler probe
+        run: bash scripts/tests/test-phoenix-aie2-clang-integrated-assembler.sh
