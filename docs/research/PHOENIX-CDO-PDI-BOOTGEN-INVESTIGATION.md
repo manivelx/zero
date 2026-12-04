@@ -346,3 +346,10 @@ The standalone Bootgen v2024.1 executable has SHA-256 87ba042056bc3ae7296a616711
 Added the Rust binary zero-cdo-inspect and scripts/research/compare-phoenix-cdo-fixture.sh. The runner uses the four compile-produced inputs in BIF order and the extracted 42,880-byte merged partition. It reports opcode counts, NOP argument-word histograms, DMA payload-word totals and semantic comparison results. NOP records are excluded from semantic equivalence; therefore a PASS does not establish NOP attribution, exact alignment, or byte-for-byte replay. Real owner execution and CI for this addition are pending.
 
 **Next steps:** run the fixture comparator against the preserved artifacts; expand the parser only for source-confirmed commands; implement independent per-input Bootgen auto-align state; classify every output NOP against the following command's exact alignment predicate; compare the replayed CDO byte-for-byte with the extracted partition. Keep all operations host-only. Hardware submission/inference remains separately gated.
+
+
+## 10. CDO fixture inspector CI verification (2026-12-04)
+
+The new zero-cdo-inspect binary and compare-phoenix-cdo-fixture.sh passed GitHub Actions CI #574 / run 47293501686 at commit 6c1a9cf4a23f7c0676a658cb859ae905df153cc0. Rust-only policy, formatting, locked workspace tests, all-target/all-feature Clippy and diagnostic shell syntax passed. Initial compile/Clippy/format findings were corrected before this passing run.
+
+This is build/test evidence only. The owner must still run the comparator on the exact four compile-produced CDO inputs and extracted merged partition. No real-fixture semantic equivalence, NOP attribution or byte-exact Bootgen replay is claimed.
