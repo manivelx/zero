@@ -9,7 +9,9 @@
 use std::error::Error;
 use std::fmt;
 
-use zero_npu_contract::{BackendError, ClassId, DeviceIdentity, NpuModelRunner, PHOENIX_ACCEL_NODE};
+use zero_npu_contract::{
+    BackendError, ClassId, DeviceIdentity, NpuModelRunner, PHOENIX_ACCEL_NODE,
+};
 
 pub const PHOENIX_TARGET: &str = "npu1_4col";
 pub const IREE_DRIVER: &str = "amdxdna";
