@@ -263,3 +263,16 @@ The actual NOP inventory is 188 input records versus 223 output records: 35 addi
 **Next owner action:** pull latest `development` and rerun `bash scripts/research/compare-phoenix-cdo-fixture.sh`. Upload the newest `zero-phoenix-cdo-fixture-comparison-*.log`. The remaining acceptance criterion is `byte_exact=true` with the replay event trace accounting for the generated NOPs. Until then, do not claim byte-exact Bootgen reproduction.
 
 All work remains host-only. No NPU device node, ioctl, firmware operation, BO/HWCTX creation, command submission, DMA execution or inference was performed. The existing untracked `run-phoenix-npu1-lab.sh` and preserved lab artifacts were not modified.
+
+
+## 2026-12-04 — first real replay failure analyzed; non-NPI DMA tail bug corrected
+
+The owner's first replay run at HEAD `0d9967a98c44625214260c6d662c38dce4ade61c` retained a successful semantic comparison (1,024 input and output commands; `equivalent=true`) but failed byte equality: replay 44,416 bytes, expected 42,880 bytes, first difference at byte 12. The generated NOP count matched the 35-record increase, but the one-word/three-word NOP distribution did not.
+
+Pinned-source inspection of `cdo-binary.c::encode_v2_cmd` found a concrete replay bug: Bootgen's trailing 1–3 word scalarization (`count2 = count & 3`) occurs only inside the NPI address-window branch. The Rust replay had applied it to non-NPI DMA_WRITE commands too, emitting extra scalar WRITE records and shifting later alignment positions. Corrected the tail handling to be NPI-only and added a regression test that preserves a five-word non-NPI DMA payload as one DMA_WRITE.
+
+**CI PASS:** GitHub Actions #593 / run 47295424133 passed formatting, locked workspace tests, all-target/all-feature Clippy, Rust-only policy and diagnostic shell syntax at `53f12b6442babcc5b9c398b2f3fa98cd23cd1ef0`.
+
+**Next owner gate:** pull current `development` and rerun `bash scripts/research/compare-phoenix-cdo-fixture.sh`. Check the 42,880-byte target, NOP histogram, and `byte_exact=true`. Do not claim exact replay until the real output matches byte-for-byte.
+
+No device, ioctl, firmware, BO/HWCTX, command submission, DMA execution or inference was performed.
