@@ -89,3 +89,7 @@ The owner explicitly changed the implementation sequence:
 - After the hybrid ZERO is complete and tested on the actual NPU, resume the fully Rust-only compiler/runtime project from `rust-only`.
 
 This decision supersedes the 2026-12-01 strict prohibition on third-party compiler/runtime language dependencies for the first hybrid build only. It does not authorize arbitrary host changes or weaken the NPU-only inference requirement. See [ADR-0001](decisions/ADR-0001-hybrid-npu-toolchain.md).
+
+### Toolchain selection refinement — 2026-12-04
+
+The primary existing Phoenix execution candidate is now IREE AMD-AIE with the Peano/LLVM-AIE compiler and IREE's `amdxdna` HAL targeting `npu1_4col`. This choice reuses the owner's existing IREE compile-only Phoenix lab and is distinct from the previously audited XRT C API executor. MLIR-AIE/IRON + HRX remains secondary because the current HRX runbook is XDNA2-oriented. Exact compatibility with the owner's firmware 1.5.2.380 and CachyOS kernel remains an acceptance gate, not an assumption.
