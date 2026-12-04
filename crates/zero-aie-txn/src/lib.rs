@@ -806,7 +806,8 @@ mod tests {
 
     #[test]
     fn txn_writer_rejects_invalid_header_and_record_fields() {
-        let mut parsed = TxnStream::parse(&fixture_subset()).unwrap();
+        let bytes = fixture_subset();
+        let mut parsed = TxnStream::parse(&bytes).unwrap();
         let mut bad_header = parsed.header;
         bad_header.columns = 0;
         assert!(matches!(
