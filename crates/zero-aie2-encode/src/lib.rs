@@ -38,6 +38,12 @@ pub enum Aie2Instruction {
         pointer: u8,
         index: u8,
     },
+    Vst128Indexed {
+        src: u8,
+        src_high: bool,
+        pointer: u8,
+        index: u8,
+    },
 }
 
 impl Aie2Instruction {
@@ -67,6 +73,12 @@ impl Aie2Instruction {
                 pointer,
                 index,
             } => encode_vldb_128_indexed(dst, dst_high, pointer, index),
+            Self::Vst128Indexed {
+                src,
+                src_high,
+                pointer,
+                index,
+            } => encode_vst_128_indexed(src, src_high, pointer, index),
         }
     }
 }
@@ -199,6 +211,30 @@ pub fn encode_vldb_128_indexed(
     Ok(little_endian(word))
 }
 
+/// Encode indexed `vst.128 wL/wH, [p, dj]` as a standalone 32-bit ST packet.
+///
+/// The source register is one of eight lower or upper 128-bit vector registers;
+/// pointer and DJ index registers are each p0..p7 / dj0..dj7.
+pub fn encode_vst_128_indexed(
+    src: u8,
+    src_high: bool,
+    pointer: u8,
+    index: u8,
+) -> Result<[u8; 4], RegisterOutOfRange> {
+    let src = check_register("128-bit vector source", src, 7)?;
+    let pointer = check_register("pointer", pointer, 7)?;
+    let index = check_register("DJ index", index, 7)?;
+    let src_encoding = (src << 1) | u32::from(src_high);
+
+    // ST slot: {ag_all[12:0], src[4:0], 0b011}.
+    // Indexed ag_all: {ptr[2:0], dj[2:0], 0b100, 0b0010}.
+    // Standalone packet: {0b00001, st[20:0], 0b01, 0b1001}.
+    let ag_all = (pointer << 10) | (index << 7) | (0b100 << 4) | 0b0010;
+    let st = (ag_all << 8) | (src_encoding << 3) | 0b011;
+    let word = (0b00001_u32 << 27) | (st << 6) | (0b01 << 4) | 0b1001;
+    Ok(little_endian(word))
+}
+
 /// Encode dense integer `vmac cmD, cmA, xS0, xS1, rC`.
 ///
 /// CM accumulator registers are cm0..cm8 on this AIE2 target. X operands are
@@ -281,6 +317,33 @@ mod tests {
             encode_vldb_128_indexed(6, true, 5, 0).unwrap(),
             [0x19, 0xb8, 0x01, 0x3d]
         );
+    }
+
+    #[test]
+    fn vst_128_indexed_matches_pinned_vector_store_golden_bytes() {
+        assert_eq!(
+            encode_vst_128_indexed(3, false, 2, 0).unwrap(),
+            [0xd9, 0x8c, 0x10, 0x0a]
+        );
+        assert_eq!(
+            encode_vst_128_indexed(7, false, 2, 3).unwrap(),
+            [0xd9, 0x9c, 0x70, 0x0a]
+        );
+        assert_eq!(
+            encode_vst_128_indexed(4, true, 5, 7).unwrap(),
+            [0xd9, 0x92, 0xf0, 0x0d]
+        );
+        assert_eq!(
+            encode_vst_128_indexed(6, true, 5, 6).unwrap(),
+            [0xd9, 0x9a, 0xd0, 0x0d]
+        );
+    }
+
+    #[test]
+    fn vst_128_indexed_rejects_out_of_range_registers() {
+        assert!(encode_vst_128_indexed(8, false, 2, 0).is_err());
+        assert!(encode_vst_128_indexed(3, true, 8, 0).is_err());
+        assert!(encode_vst_128_indexed(3, true, 2, 8).is_err());
     }
 
     #[test]
@@ -388,6 +451,17 @@ mod tests {
             .encode_standalone()
             .unwrap(),
             [0x19, 0xd8, 0x80, 0x3a]
+        );
+        assert_eq!(
+            Aie2Instruction::Vst128Indexed {
+                src: 3,
+                src_high: false,
+                pointer: 2,
+                index: 0,
+            }
+            .encode_standalone()
+            .unwrap(),
+            [0xd9, 0x8c, 0x10, 0x0a]
         );
     }
 
