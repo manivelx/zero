@@ -24,8 +24,8 @@ pub use cdo_v2::{
     CdoSemanticComparison, CdoSemanticDifference, CdoV2,
 };
 pub use tct_sync::{
-    analyze_npu1_tct_sync, TctBdConfigurationStatus, TctBdPoolStatus, TctMissingTile,
-    TctBdDescriptor, TctQueueCandidate, TctSyncReport, TctSyncStatus,
+    analyze_npu1_tct_sync, TctBdConfigurationStatus, TctBdDescriptor, TctBdPoolStatus,
+    TctMissingTile, TctQueueCandidate, TctSyncReport, TctSyncStatus,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
