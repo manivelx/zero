@@ -13,7 +13,9 @@ mod bootgen_replay;
 mod cdo_v2;
 mod tct_sync;
 pub use bd_descriptor::{decode_aie2_shim_bd_words, Aie2ShimBd};
-pub use bootgen_replay::{replay_bootgen_cdo_v2, BootgenInputReplay, BootgenPaddingEvent, BootgenReplay};
+pub use bootgen_replay::{
+    replay_bootgen_cdo_v2, BootgenInputReplay, BootgenPaddingEvent, BootgenReplay,
+};
 pub use cdo_v2::{
     compare_cdo_semantics, parse_cdo_v2, CdoCommand, CdoCommandKind, CdoParseError,
     CdoSemanticComparison, CdoSemanticDifference, CdoV2,
