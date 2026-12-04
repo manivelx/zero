@@ -21,9 +21,8 @@ use std::ptr;
 
 use zero_amdxdna_abi::sync::{plan_sync_bo, SyncDirection};
 use zero_amdxdna_abi::uapi::{
-    AieMetadata, AieTileMetadata, ConfigHwctx, CreateBo, CreateHwctx, CuConfigEntry, CuConfigHeader,
-    DestroyHwctx,
-    GetBoInfo, GetInfo, QosInfo, SyncBo, AMDXDNA_BO_DEV, AMDXDNA_BO_DEV_HEAP, AMDXDNA_INVALID_ADDR,
+    AieMetadata, ConfigHwctx, CreateBo, CreateHwctx, CuConfigEntry, CuConfigHeader, DestroyHwctx,
+    GetBoInfo, GetInfo, QosInfo, AMDXDNA_BO_DEV, AMDXDNA_BO_DEV_HEAP, AMDXDNA_INVALID_ADDR,
     DRM_AMDXDNA_HWCTX_CONFIG_CU, DRM_AMDXDNA_QUERY_AIE_METADATA, DRM_IOCTL_AMDXDNA_CONFIG_HWCTX,
     DRM_IOCTL_AMDXDNA_CREATE_BO, DRM_IOCTL_AMDXDNA_CREATE_HWCTX, DRM_IOCTL_AMDXDNA_DESTROY_HWCTX,
     DRM_IOCTL_AMDXDNA_GET_BO_INFO, DRM_IOCTL_AMDXDNA_GET_INFO, DRM_IOCTL_AMDXDNA_SYNC_BO,
@@ -697,6 +696,7 @@ impl Drop for HardwareContext {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zero_amdxdna_abi::uapi::AieTileMetadata;
 
     #[test]
     fn phoenix_npu1_four_column_fixture_maps_to_sixteen_core_tiles() {
