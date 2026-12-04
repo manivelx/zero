@@ -193,9 +193,12 @@ mod tests {
     use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome};
     use zero_npu_contract::ClassId;
 
+    type RecordedCall = (String, Vec<String>, bool);
+    type RecordedCalls = Rc<RefCell<Vec<RecordedCall>>>;
+
     #[derive(Debug, Default)]
     struct MockRunner {
-        calls: Rc<RefCell<Vec<(String, Vec<String>, bool)>>>,
+        calls: RecordedCalls,
         available: Vec<String>,
     }
 
