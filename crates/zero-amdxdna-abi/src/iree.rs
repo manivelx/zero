@@ -14,7 +14,7 @@ pub const IREE_NPU1_EXEC_COMMAND_BO_BYTES: usize = 4096;
 const START_CU_HEADER_AND_MASK_BYTES: usize = 8;
 const IREE_START_CU_FIXED_WORDS_BEFORE_BINDINGS: usize = 5;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IreeNpu1StartCuInfo {
     pub cu_index: u32,
     pub control_code_address: u64,
@@ -22,6 +22,8 @@ pub struct IreeNpu1StartCuInfo {
     pub control_code_size_bytes: u64,
     /// Includes the control-code BO itself, followed by I/O binding BO addresses.
     pub binding_address_count: usize,
+    /// I/O operand addresses in packet order (the ctrlcode address is separate).
+    pub operand_addresses: Vec<u64>,
     pub payload_words: usize,
     pub command_bytes: usize,
 }
@@ -39,6 +41,8 @@ pub enum IreeNpu1StartCuError {
     ControlCodeRangeOverflow,
     InvalidBufferRange,
     ControlCodeNotBackedByArgumentBo,
+    ZeroOperandAddress,
+    OperandAddressNotBackedByArgumentBo,
 }
 
 /// Parse the default IREE AMD-AIE NPU1 ERT_START_CU register-map packet.
@@ -97,7 +101,17 @@ pub fn parse_iree_npu1_start_cu_packet(
         .checked_mul(4)
         .ok_or(IreeNpu1StartCuError::ControlCodeRangeOverflow)?;
 
-    let binding_address_count = 1 + (payload_words - IREE_START_CU_FIXED_WORDS_BEFORE_BINDINGS) / 2;
+    let operand_count = (payload_words - IREE_START_CU_FIXED_WORDS_BEFORE_BINDINGS) / 2;
+    let mut operand_addresses = Vec::with_capacity(operand_count);
+    for index in 0..operand_count {
+        let offset = payload_offset + 20 + index * 8;
+        let address = read_u64(command_bo, offset).ok_or(IreeNpu1StartCuError::TruncatedField)?;
+        if address == 0 {
+            return Err(IreeNpu1StartCuError::ZeroOperandAddress);
+        }
+        operand_addresses.push(address);
+    }
+    let binding_address_count = 1 + operand_count;
 
     Ok(IreeNpu1StartCuInfo {
         cu_index: base.cu_index,
@@ -105,6 +119,7 @@ pub fn parse_iree_npu1_start_cu_packet(
         control_code_size_words,
         control_code_size_bytes,
         binding_address_count,
+        operand_addresses,
         payload_words,
         command_bytes: base.command_bytes,
     })
@@ -136,6 +151,33 @@ pub fn validate_iree_npu1_control_code_backing(
     }
 
     Err(IreeNpu1StartCuError::ControlCodeNotBackedByArgumentBo)
+}
+
+/// Ensure each I/O operand address resolves inside one of the live SHMEM BO
+/// ranges retained by the same EXEC_CMD argument list. The caller must pass
+/// only operand SHMEM ranges here; ctrlcode DEV-BO backing is checked separately.
+pub fn validate_iree_npu1_operand_backing(
+    packet: &IreeNpu1StartCuInfo,
+    operand_buffers: &[DeviceBufferRange],
+) -> Result<(), IreeNpu1StartCuError> {
+    for buffer in operand_buffers {
+        if buffer.size_bytes == 0
+            || buffer.base_address.checked_add(buffer.size_bytes).is_none()
+        {
+            return Err(IreeNpu1StartCuError::InvalidBufferRange);
+        }
+    }
+
+    for address in &packet.operand_addresses {
+        let backed = operand_buffers.iter().any(|buffer| {
+            let end = buffer.base_address + buffer.size_bytes;
+            *address >= buffer.base_address && *address < end
+        });
+        if !backed {
+            return Err(IreeNpu1StartCuError::OperandAddressNotBackedByArgumentBo);
+        }
+    }
+    Ok(())
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
@@ -260,6 +302,57 @@ mod tests {
                 }],
             ),
             Err(IreeNpu1StartCuError::ControlCodeNotBackedByArgumentBo)
+        );
+    }
+
+    #[test]
+    fn parses_and_validates_operand_shmem_addresses() {
+        let packet = packet_with_payload_words(7);
+        let info = parse_iree_npu1_start_cu_packet(&packet, 1).unwrap();
+        assert_eq!(info.operand_addresses, vec![0x200000]);
+
+        assert_eq!(
+            validate_iree_npu1_operand_backing(
+                &info,
+                &[DeviceBufferRange {
+                    base_address: 0x1ff000,
+                    size_bytes: 0x2000,
+                }],
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            validate_iree_npu1_operand_backing(
+                &info,
+                &[DeviceBufferRange {
+                    base_address: 0x300000,
+                    size_bytes: 0x1000,
+                }],
+            ),
+            Err(IreeNpu1StartCuError::OperandAddressNotBackedByArgumentBo)
+        );
+    }
+
+    #[test]
+    fn rejects_zero_operand_addresses_and_invalid_operand_ranges() {
+        let mut packet = packet_with_payload_words(7);
+        packet[28..36].copy_from_slice(&0u64.to_le_bytes());
+        assert_eq!(
+            parse_iree_npu1_start_cu_packet(&packet, 1),
+            Err(IreeNpu1StartCuError::ZeroOperandAddress)
+        );
+
+        let packet = packet_with_payload_words(7);
+        let info = parse_iree_npu1_start_cu_packet(&packet, 1).unwrap();
+        assert_eq!(
+            validate_iree_npu1_operand_backing(
+                &info,
+                &[DeviceBufferRange {
+                    base_address: u64::MAX - 8,
+                    size_bytes: 16,
+                }],
+            ),
+            Err(IreeNpu1StartCuError::InvalidBufferRange)
         );
     }
 
