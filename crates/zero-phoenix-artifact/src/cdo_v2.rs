@@ -280,6 +280,23 @@ mod tests {
     }
 
     #[test]
+    fn parses_extended_argument_count_without_losing_raw_words() {
+        let mut payload = vec![(0xff << 16) | CMD_NOP as u32, 255];
+        payload.extend(vec![0x5a5a_5a5a; 255]);
+        let parsed = parse_cdo_v2(&fixture(&payload)).unwrap();
+        assert_eq!(parsed.commands.len(), 1);
+        assert_eq!(parsed.commands[0].raw_arguments.len(), 255);
+        assert!(parsed.commands[0].raw_arguments.iter().all(|word| *word == 0x5a5a_5a5a));
+    }
+
+    #[test]
+    fn rejects_declared_payload_length_mismatch() {
+        let mut bytes = fixture(&[]);
+        bytes[12..16].copy_from_slice(&1u32.to_le_bytes());
+        assert!(matches!(parse_cdo_v2(&bytes), Err(CdoParseError::LengthMismatch { .. })));
+    }
+
+    #[test]
     fn rejects_bad_header_checksum() {
         let mut bytes = fixture(&[]);
         bytes[16] ^= 1;
