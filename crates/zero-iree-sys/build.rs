@@ -46,6 +46,8 @@ fn main() {
     let wrapper = out_dir.join("iree_wrapper.h");
     let bindings = out_dir.join("iree_bindings.rs");
     let wrapper_contents = r#"
+#include "iree/base/allocator.h"
+#include "iree/base/string_view.h"
 #include "iree/runtime/api.h"
 #include "iree/runtime/call.h"
 #include "iree/runtime/instance.h"
@@ -55,6 +57,10 @@ fn main() {
 #include "iree/hal/buffer_view_util.h"
 #include "iree/hal/buffer.h"
 "#;
+    let wrapper_contents = format!(
+        "{}\nIREE_API_EXPORT iree_status_t iree_allocator_libc_ctl(void* self, iree_allocator_command_t command, const void* params, void** inout_ptr);\n",
+        wrapper_contents
+    );
     fs::write(&wrapper, wrapper_contents).expect("write generated IREE wrapper header");
 
     let mut command = Command::new("bindgen");
@@ -72,7 +78,8 @@ fn main() {
         .arg("^IREE_.*")
         .arg("--")
         .arg("-x")
-        .arg("c");
+        .arg("c")
+        .arg("-DIREE_ALLOCATOR_SYSTEM_CTL=iree_allocator_libc_ctl");
     for directory in &include_dirs {
         command.arg(format!("-I{}", directory.display()));
     }

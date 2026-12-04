@@ -350,7 +350,7 @@ fn read_class_id(
         ));
     }
     let byte_length = unsafe { sys::iree_hal_buffer_view_byte_length(output_view) };
-    if byte_length != std::mem::size_of::<i32>() as u64 {
+    if byte_length != std::mem::size_of::<i32>() {
         return Err(runtime_error(
             "OUTPUT_LENGTH",
             format!("expected 4-byte class ID output, received {byte_length} bytes"),
@@ -370,7 +370,7 @@ fn read_class_id(
             buffer,
             0,
             (&mut raw_class_id as *mut i32).cast::<c_void>(),
-            std::mem::size_of::<i32>() as u64,
+            std::mem::size_of::<i32>(),
         )
     })?;
     if raw_class_id < 0 || raw_class_id as u32 >= class_count as u32 {
@@ -390,10 +390,7 @@ fn string_view(value: &str) -> sys::iree_string_view_t {
 }
 
 fn string_pair(key: &str, value: &str) -> sys::iree_string_pair_t {
-    sys::iree_string_pair_t {
-        key: string_view(key),
-        value: string_view(value),
-    }
+    unsafe { sys::iree_make_string_pair(string_view(key), string_view(value)) }
 }
 
 fn check_status(stage: &'static str, status: sys::iree_status_t) -> Result<(), RuntimeError> {
