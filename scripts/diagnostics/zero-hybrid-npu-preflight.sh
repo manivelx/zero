@@ -26,7 +26,7 @@ printf 'IREE_BUILD_DIR=%s\n' "${IREE_BUILD_DIR:-unset}"
 printf 'PEANO_INSTALL_DIR=%s\n' "${PEANO_INSTALL_DIR:-unset}"
 
 section "Existing IREE AMD-AIE source provenance"
-if [[ -n "\${IREE_AMD_AIE_ROOT:-}" && -d "$IREE_AMD_AIE_ROOT/.git" ]]; then
+if [[ -n "${IREE_AMD_AIE_ROOT:-}" && -d "$IREE_AMD_AIE_ROOT/.git" ]]; then
   printf 'source_root=%s\n' "$IREE_AMD_AIE_ROOT"
   printf 'source_commit=%s\n' "$(git -C "$IREE_AMD_AIE_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
   printf 'source_dirty_files=\n'
