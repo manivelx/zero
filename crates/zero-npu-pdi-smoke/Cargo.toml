@@ -1,0 +1,13 @@
+[package]
+name = "zero-npu-pdi-smoke"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Explicit one-shot Phoenix PDI hardware-context smoke test"
+
+[[bin]]
+name = "zero-npu-pdi-smoke"
+path = "src/main.rs"
+
+[dependencies]
+zero-amdxdna-abi = { path = "../zero-amdxdna-abi" }
