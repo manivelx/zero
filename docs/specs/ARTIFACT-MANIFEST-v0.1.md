@@ -241,10 +241,10 @@ This specification does not authorize BO creation, HW context creation, CU confi
 ## 14. Unresolved items
 
 - Authoritative, license-safe Phoenix AIE2 ELF specification and independent fixtures.
-- AIE2 instruction encoding, scheduling, hazards and minimal legal compute-tile program.
+- Full AIE2 instruction coverage, packet composition, scheduling/hazards and a minimal legal compute-tile program. Current Rust encoders cover only scalar ADD, VADD.16, dense VMAC, VLDA.128 and indexed VLDB.128 single-slot forms.
 - Phoenix partition solver and reserved-column/resource constraints.
 - Overlay/CDO format and stream-switch/DMA/lock semantics.
-- XAie_TxnOpcode definitions, ctrlcode container and validation rules.
+- Full XAie_TxnOpcode coverage and ctrlcode container/validation rules. ZERO currently writes only the five source-backed TXN v0.1 record types WRITE32, BLOCKWRITE, MASKWRITE32, TCT and DDR_PATCH.
 - PDI/container format accepted by the exact 6.18.66 kernel/firmware path; Bootgen producer path is source-traced, but no Phoenix/NPU1 PDI bytes are available for independent parser validation.
 - Exact instruction-buffer and runtime argument ABI for target KMQ.
 - Stable amdxdna UAPI fingerprint and compatibility range.
@@ -258,9 +258,9 @@ This specification does not authorize BO creation, HW context creation, CU confi
 |---|---|
 | Manifest contract v0.1 | Specified here; not implemented |
 | Rust manifest parser/validator | Not started |
-| ELF32 parser/writer | Not started |
-| AIE2 encoder/scheduler | Not started |
-| Overlay/CDO/TXN/ctrlcode emitter | Not started |
+| ELF32 parser/writer | Bounded read-only ELF32/AIE2 parser exists; writer and loader/relocation rules remain unimplemented |
+| AIE2 encoder/scheduler | Five bounded single-slot encoders with pinned golden tests; packet composer and scheduler not implemented |
+| Overlay/CDO/TXN/ctrlcode emitter | CDO v2 fixture replay and bounded five-opcode TXN writer exist; overlay/stream-switch, full TXN set and ERT ctrlcode wrapper remain unimplemented |
 | PDI/package emitter | Not started |
 | Complete Rust-only Phoenix compiler | Blocked / not demonstrated |
 | Complete workload artifact | Not produced |
