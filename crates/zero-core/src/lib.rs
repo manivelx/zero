@@ -97,7 +97,6 @@ impl ConfirmationGate {
     }
 }
 
-
 /// Converts a final NPU class ID into a typed decision and applies the
 /// confirmation gate before any platform skill is allowed to receive it.
 #[derive(Debug, Default)]
