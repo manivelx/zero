@@ -5,9 +5,10 @@
 set -Eeuo pipefail
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-SOURCE_ROOT="${IREE_AMD_AIE_ROOT:-$HOME/Downloads/zero-npu-lab/phoenix/source}"
+LAB_ROOT="${ZERO_PHOENIX_LAB:-$HOME/Downloads/zero-npu-lab/phoenix}"
+SOURCE_ROOT="${IREE_AMD_AIE_ROOT:-$LAB_ROOT/source}"
 BUILD_ROOT="${IREE_BUILD_ROOT:-$SOURCE_ROOT/iree-build}"
-INSTALL_ROOT="${IREE_INSTALL_DIR:-$SOURCE_ROOT/iree-install}"
+INSTALL_ROOT="${IREE_INSTALL_DIR:-$LAB_ROOT/iree-install}"
 EXPECTED_AMD_AIE="fddfec1be6ceefbdb890079d957947dfa1fe0848"
 EXPECTED_IREE="26083307b8753a11870b8caf590afea15c9429fa"
 JOBS="${ZERO_BUILD_JOBS:-4}"

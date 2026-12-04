@@ -73,6 +73,21 @@ fi
 echo "NATIVE_BINDING_GENERATION=$NATIVE_BINDING_RESULT"
 [[ "$NATIVE_BINDING_RESULT" != "FAIL" ]] || exit 1
 
+NATIVE_RUNTIME_LINK_RESULT=SKIPPED
+if [[ "$NATIVE_BINDING_RESULT" == "PASS" && -f "$IREE_INSTALL_DIR/lib/libiree_runtime_unified.so" ]]; then
+  export ZERO_IREE_LIB_DIR="$IREE_INSTALL_DIR/lib"
+  echo "===== Link and resolve the generated bindings against the shared IREE runtime ====="
+  if cargo test -p zero-iree-sys --features link-runtime --locked; then
+    NATIVE_RUNTIME_LINK_RESULT=PASS
+  else
+    NATIVE_RUNTIME_LINK_RESULT=FAIL
+  fi
+else
+  echo "NATIVE_RUNTIME_LINK=SKIPPED (shared IREE runtime library not installed or bindings unavailable)"
+fi
+echo "NATIVE_RUNTIME_LINK=$NATIVE_RUNTIME_LINK_RESULT"
+[[ "$NATIVE_RUNTIME_LINK_RESULT" != "FAIL" ]] || exit 1
+
 echo "REPOSITORY_VALIDATION=PASS"
 echo "PHOENIX_MATMUL_CORRECTNESS=PASS"
 echo "NOTE=This does not yet represent ZERO voice-model or Rust-IREE integration acceptance."

@@ -64,5 +64,6 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - [Phoenix IREE NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
 - [One-shot owner acceptance script](scripts/build/zero-owner-acceptance.sh)
 - [Read-only native IREE runtime audit](scripts/diagnostics/zero-iree-runtime-prerequisites.sh)
+- [Build the linkable shared IREE runtime](scripts/build/zero-build-iree-runtime-shared.sh)
 - [Rust-only artifact research (preserved branch)](https://github.com/manivelx/zero/tree/rust-only)
 - [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
