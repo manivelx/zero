@@ -87,6 +87,32 @@ pub fn encode_vadd_16(dst: u8, src0: u8, src1: u8) -> Result<[u8; 4], RegisterOu
     Ok(little_endian(word))
 }
 
+/// Encode `vlda.128 wL/wH, [p]` as a standalone 32-bit AIE2 LDA packet.
+///
+/// The destination is one of the eight lower or eight upper 128-bit vector
+/// registers. `dst_high=false` selects wL; `true` selects wH. Pointer
+/// registers use p0..p7. Encoding is grounded in the pinned AIE2 LDA slot
+/// format and the vector-loads-w128.mir golden fixture.
+pub fn encode_vlda_128(
+    dst: u8,
+    dst_high: bool,
+    pointer: u8,
+) -> Result<[u8; 4], RegisterOutOfRange> {
+    let dst = check_register("128-bit vector destination", dst, 7)?;
+    let pointer = check_register("pointer", pointer, 7)?;
+    let dst_encoding = (dst << 1) | u32::from(dst_high);
+
+    // LDA slot: {ptr[2:0], 0b1000000000, dst[4:0], 0b111}.
+    // Standalone packet: {0b00000, lda[20:0], 0b01, 0b1001}.
+    let word = (pointer << 24)
+        | (0b1000000000_u32 << 14)
+        | (dst_encoding << 9)
+        | (0b111 << 6)
+        | (0b01 << 4)
+        | 0b1001;
+    Ok(little_endian(word))
+}
+
 /// Encode dense integer `vmac cmD, cmA, xS0, xS1, rC`.
 ///
 /// CM accumulator registers are cm0..cm8 on this AIE2 target. X operands are
@@ -129,6 +155,20 @@ mod tests {
     #[test]
     fn vector_vadd_16_matches_pinned_aie2_golden_bytes() {
         assert_eq!(encode_vadd_16(4, 5, 6).unwrap(), [0x39, 0x2b, 0x00, 0x1a]);
+    }
+
+    #[test]
+    fn vlda_128_matches_pinned_vector_load_golden_bytes() {
+        assert_eq!(encode_vlda_128(3, false, 2).unwrap(), [0xd9, 0x0d, 0x80, 0x02]);
+        assert_eq!(encode_vlda_128(7, false, 2).unwrap(), [0xd9, 0x1d, 0x80, 0x02]);
+        assert_eq!(encode_vlda_128(4, true, 5).unwrap(), [0xd9, 0x13, 0x80, 0x05]);
+        assert_eq!(encode_vlda_128(6, true, 5).unwrap(), [0xd9, 0x1b, 0x80, 0x05]);
+    }
+
+    #[test]
+    fn vlda_128_rejects_destination_and_pointer_register_overflow() {
+        assert!(encode_vlda_128(8, false, 2).is_err());
+        assert!(encode_vlda_128(3, true, 8).is_err());
     }
 
     #[test]
