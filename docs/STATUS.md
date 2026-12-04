@@ -21,7 +21,7 @@ Owner report: `zero-pdi-hardware-20261204-162836.log` (owner-local path `~/Downl
 
 ZERO remains a research-stage project, not a usable voice assistant. The existing Rust workspace contains NPU diagnostics and bounded ELF/TXN research readers. Audio capture, VAD, command recognition, intent mapping, policy, skills, IPC runtime and response playback are not yet implemented as an end-to-end product.
 
-The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host. That is compiler/artifact evidence only; it is not proof that Phoenix firmware accepts the PDI or that ZERO can submit a command or run inference.
+The preserved compile-only Phoenix PDI has now passed a narrowly scoped owner hardware configuration test: the host accepted it through CREATE_HWCTX and CONFIG_HWCTX(CU), and the context was destroyed successfully. This does not prove AIE instruction execution, ERT command completion, DMA, or inference; the fixture is not a Rust-generated production artifact.
 
 ## Work completed / evidence recorded
 
