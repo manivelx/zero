@@ -353,8 +353,8 @@ pub fn compare_cdo_semantics(inputs: &[&CdoV2], output: &CdoV2) -> CdoSemanticCo
                 input_file_index: Some(file_index),
                 input_offset_words: Some(input.offset_words),
                 output_offset_words: Some(actual.offset_words),
-                input_kind: Some(input.kind.clone()),
-                output_kind: Some(actual.kind.clone()),
+                input_kind: Some(input.kind),
+                output_kind: Some(actual.kind),
             });
             break;
         }
@@ -367,13 +367,13 @@ pub fn compare_cdo_semantics(inputs: &[&CdoV2], output: &CdoV2) -> CdoSemanticCo
                 (
                     Some(*file),
                     Some(command.offset_words),
-                    Some(command.kind.clone()),
+                    Some(command.kind),
                 )
             })
             .unwrap_or((None, None, None));
         let (output_offset_words, output_kind) = output_commands
             .get(index)
-            .map(|command| (Some(command.offset_words), Some(command.kind.clone())))
+            .map(|command| (Some(command.offset_words), Some(command.kind)))
             .unwrap_or((None, None));
         first_difference = Some(CdoSemanticDifference {
             semantic_index: index,
@@ -413,7 +413,7 @@ mod tests {
             0,
             0x1234,
             0x55,
-            (0 << 16) | CMD_NOP as u32,
+            CMD_NOP as u32,
         ]))
         .unwrap();
         let input_b = parse_cdo_v2(&fixture(&[
@@ -539,7 +539,7 @@ mod tests {
     #[test]
     fn rejects_unknown_opcodes_fail_closed() {
         assert!(matches!(
-            parse_cdo_v2(&fixture(&[(0 << 16) | 0x777 as u32])),
+            parse_cdo_v2(&fixture(&[0x777_u32])),
             Err(CdoParseError::UnsupportedOpcode { opcode: 0x777, .. })
         ));
     }
@@ -588,7 +588,7 @@ mod tests {
     #[test]
     fn rejects_trailing_words_after_terminator() {
         assert!(matches!(
-            parse_cdo_v2(&fixture(&[(0 << 16) | CMD_END_MARK as u32, 0])),
+            parse_cdo_v2(&fixture(&[CMD_END_MARK as u32, 0])),
             Err(CdoParseError::LengthMismatch { .. })
         ));
     }
