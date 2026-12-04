@@ -237,6 +237,21 @@ Both encoders reject destination, pointer and (for VLDB) DJ index values outside
 
 Pinned sources: [AIE2GenInstrFormats.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenInstrFormats.td#L148-L154), [AIE2CompositeFormats.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2CompositeFormats.td#L1081-L1090), [vector-loads-w128.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/BinaryOutput/vector-loads-w128.mir), [AIE2InstrInfo.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2InstrInfo.td#L131-L141), [AIE2GenRegisterInfo.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenRegisterInfo.td#L359-L364).
 
+## 2026-12-04 — AIE2 schedule evidence for the first vector-load / MAC path
+
+The pinned LLVM-AIE scheduling model and MIR post-scheduling tests establish that encoding an instruction is not enough to form a valid kernel stream:
+
+- `II_VMAC` has the source-declared itinerary `[InstrStage<R_RV_PORT>, EmptyCycles<3>, InstrStage<CM_WA_PORT>]`, operand latencies `[5,3,1,1,1]`, and bypass declarations `[VEC_Bypass,VEC_Bypass,NoBypass,NoBypass]`.
+- `II_VADD` has an initial empty cycle then the `W_WM_PORT` write stage, operand latencies `[2,1,1]`, and MOV bypass declarations for its three operands.
+- `vmac.mir` explicitly schedules one NOP between two dependent dense VMAC accumulator updates, and four NOPs between a VMAC and the tested vector store.
+- `vld.mir` states the VLD write occurs at E7 and VADD reads at E1; the dependent VADD is scheduled after six NOPs. The `vlda_vldb.mir` test also confirms the 128-bit VLDA and VLDB forms can be bundled in one cycle, then followed by six NOPs in its store/load scheduling fixture.
+
+ZERO has **not** implemented a general scheduler. These facts are retained as source-backed constraints for a later conservative dependency/resource scheduler; do not translate a single MIR test into a universal fixed NOP count for every register dependency or packet combination. In particular, the current Rust encoders emit isolated 32-bit packets only and cannot yet form the combined VLDA+VLDB bundle shown in the test.
+
+Pinned references:
+- [AIE2Schedule.td](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2Schedule.td#L776-L778) and [VMAC itinerary](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2Schedule.td#L951-L952).
+- [vmac.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vmac.mir), [vld.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vld.mir), and [vlda_vldb.mir](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/schedule/vlda_vldb.mir).
+
 ## 2026-12-04 — source-pinned shim, memtile and core BD decoders
 
 The pinned MLIR-AIE AIE2 target model's `makeAIE2ShimBdLayout`, `makeAIE2MemTileBdLayout`, and `makeAIE2CoreTileBdLayout` were read directly from `AIETargetModel.cpp` at commit `04e049f3e6e60fb77b9fe3a759e9315bab105610` (lines 892–984). ZERO now has separate dependency-free Rust decoders for the exact 8-word shim, 8-word memtile and 6-word core descriptor layouts.
