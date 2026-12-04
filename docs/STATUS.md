@@ -225,4 +225,4 @@ Added `zero-phoenix-artifact::parse_cdo_v2`, a dependency-free, host-only parser
 
 **Status: IMPLEMENTED; CI VALIDATION PENDING.** The parser is not a general CDO implementation and does not yet replay Bootgen's per-input auto-alignment or classify generated NOPs. The owner-supplied collector report from 2026-12-04 is still required to verify the exact fixture hashes, BIF order and output identity before running the parser against the real artifacts. No PDI/CDO binary was added to the repository and no hardware operation was performed.
 
-Latest parser/docs commit: `468f15424ccea97aa28f9ad517f5cc4783f5bdfe`.
+Latest parser/docs commit before the validation helper: `8fa5f6f02a3f83eb3ac077316886e47f91f755a5`. One-shot validation helper: `scripts/research/validate-phoenix-cdo-parser.sh`; owner-side execution and full report review remain pending.
