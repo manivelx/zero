@@ -2,7 +2,7 @@
 
 Date: 2026-12-04  
 Target: AMD Phoenix XDNA1 / NPU1, PCI ID 1022:1502, BDF 0000:14:00.1  
-Kernel baseline: CachyOS 6.18.66-1-cachyos-lts  
+Kernel baseline: CachyOS 6.18.66 LTS (package rebuild revision may vary)  
 Status: **IMPLEMENTED; OWNER HARDWARE RUN PENDING**
 
 ## 1. Purpose and boundary
@@ -48,13 +48,13 @@ The 64 MiB heap size/alignment and context defaults are source-matched to the pi
 
 The binary refuses to proceed unless all of these match:
 
-- Kernel release exactly `6.18.66-1-cachyos-lts`.
+- Kernel release `6.18.66-<numeric revision>-cachyos-lts`; the package rebuild revision may vary, while the upstream ABI baseline and CachyOS LTS family remain pinned.
 - PCI device `0000:14:00.1`, vendor/device `1022:1502`, driver `amdxdna`.
 - PDI length 43,216 bytes and exact SHA-256 `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`.
 - AIE metadata reports 5 total columns and 4 core rows.
 - Current `RLIMIT_MEMLOCK` is at least 64 MiB; the program does not change resource limits.
 
-The binary has a dry-run mode. Hardware access requires the explicit `--confirm-pdi-load` flag. Even then, it performs only heap/context/PDI configuration and teardown. There is no firmware, driver, kernel, permission, boot, power-mode, or memlock modification.
+The binary has a dry-run mode. Hardware access requires the explicit `--confirm-pdi-load` flag. Even then, it performs only heap/context/PDI configuration and teardown. The binary never changes resource limits. If the caller's memlock limit is below 64 MiB, an operator may launch only this one process with a temporary 64 MiB soft/hard limit using `sudo prlimit`; no persistent limits or system configuration are changed.
 
 ## 4. Owner-side validation
 
@@ -64,7 +64,7 @@ First pull the current branch and verify the immutable fixture:
 cd ~/Projects/zero
 git pull --ff-only origin development
 
-PDI="$HOME/Downloads/zero-npu-lab/phoenix/output-compile/design.pdi"
+PDI="$HOME/Downloads/zero-npu-lab/phoenix/output-compile/dumped-executables/design.pdi"
 printf '%s  %s\n' \
   '22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0' \
   "$PDI" | sha256sum -c -
@@ -79,7 +79,7 @@ cargo run --locked -p zero-npu-pdi-smoke -- "$PDI"
 The last command is dry-run only. Review its output before performing the hardware step:
 
 ```bash
-cargo run --locked -p zero-npu-pdi-smoke -- "$PDI" --confirm-pdi-load
+cargo build --locked -p zero-npu-pdi-smoke\nsudo prlimit --memlock=67108864:67108864 -- target/debug/zero-npu-pdi-smoke "$PDI" --confirm-pdi-load
 ```
 
 Expected success marker:
