@@ -3,69 +3,76 @@
 Last reviewed: 2026-12-04  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: hybrid architecture accepted; Phoenix runtime bring-up and inference still unproven.
+Status: hybrid architecture accepted; IREE AMD-AIE runtime bring-up and inference remain unproven.
 
 ## 1. Mission
 
-Complete ZERO as a local-first, direct voice-command assistant with a shared Rust application core. First use compatible existing compiler/runtime infrastructure to get a real model running on the owner's AMD Phoenix XDNA1 NPU. After the hybrid product is complete and validated, resume the fully Rust-only compiler/runtime project from branch `rust-only`.
+Complete ZERO as a local-first, direct voice-command assistant with a shared Rust application core. First use an existing compiler/runtime to get a real model running on the owner's AMD Phoenix XDNA1 NPU. After the hybrid product is complete and validated, resume the fully Rust-only compiler/runtime project from branch `rust-only`.
 
 ## 2. Current owner decisions
 
-- ZERO application, core, skills, safety policy, orchestration and Linux integration are Rust.
-- Third-party compiler/runtime tools are permitted for the first hybrid build, subject to version, licence, provenance, security and compatibility review.
-- Build-time Python tooling is permitted for the external compiler/test harness; it must not silently become a long-running ZERO application process.
-- Prefer a native runtime C ABI called from Rust for the product path, if the ABI and artifact path are proven.
+- ZERO application, core, typed contracts, skills, safety policy, orchestration and Linux integration are Rust.
+- Existing third-party compiler/runtime components are permitted for the first hybrid build, subject to version, licence, provenance, security and compatibility review.
+- External Python/C++ build tools may be used where required by the toolchain; they are not automatically part of the ZERO application.
+- Prefer a native runtime C API called from Rust for the product path, if its ABI and lifecycle are proven.
 - CachyOS/Linux only now; Windows adapter is reserved, not implemented.
-- AMD Phoenix XDNA1 / NPU1 only. No CPU, GT 740, CUDA, ROCm, Vulkan or software inference fallback.
+- AMD Phoenix XDNA1 only. No CPU, GT 740, CUDA, ROCm, Vulkan or software inference fallback.
 - All learned inference and final class selection remain on the NPU. CPU may capture audio and perform deterministic DSP/features, policy, routing and OS actions.
+- If NPU/runtime/model validation or dispatch fails, return an explicit error; never silently select CPU/GPU inference.
 - Never change kernel, driver, firmware, boot, permissions, udev, desktop or persistent host configuration without separate explicit approval.
 - The former Rust-only compiler/runtime requirement is deferred, not deleted. See ADR-0001 and branch `rust-only`.
 
-## 3. Candidate existing toolchain
+## 3. Existing Phoenix toolchain
 
-Primary candidate for first bring-up:
-- `Xilinx/mlir-aie` / IRON, targeting `npu1` (Phoenix/Hawk Point, AIE2).
-- Peano / LLVM-AIE for AIE2 tile compilation.
-- HRX / `libhrx`, an IREE-based `amdxdna` HAL runtime, because current upstream docs describe an XRT-userspace-free backend and an explicit `NPU_RUNTIME=hrx` selection.
-- Rust FFI to a documented native HRX C ABI for ZERO's long-running runtime, subject to source/API audit. Python IRON may be used for compilation and initial validation, not as an unexamined production service.
+**Primary candidate:** `nod-ai/iree-amd-aie` + Peano / LLVM-AIE + IREE's `amdxdna` HAL, targeting `npu1_4col`.
 
-The user's previous inventory found no installed XRT userspace/runtime. Do not assume XRT exists. HRX's support on the exact host (CachyOS, kernel 6.18.66 family, firmware 1.5.2.380) is not yet proven. If HRX fails, stop at the compatibility gate and report evidence before proposing another runtime. Never let IRON's default mode silently use CPU tensors.
+Why this route:
+- It is a whole-graph compiler/runtime plugin, better suited to compiling a model than writing every kernel manually.
+- Its HAL uses the existing in-tree `amdxdna` driver; it is not the XRT C API executor previously audited as insufficient.
+- ZERO already has compile-only Phoenix PDI/PDIR artifacts and source research from this toolchain.
+- Existing Phoenix community hardware evidence exists, but the tested firmware/kernel differ from the owner's host. Exact host compatibility remains a gate.
+
+**Secondary candidate:** Xilinx MLIR-AIE / IRON + Peano. HRX/`libhrx` is not primary because its current HRX runbook is explicitly XDNA2-oriented; use it only if NPU1 compatibility is verified.
 
 ## 4. Phases
 
 ### H0 — Preserve and switch architecture
-- Preserve the prior development snapshot on `rust-only`.
-- Record ADR-0001 and update README, architecture, plan and status.
-- Keep all historical Rust-only source research available without treating it as a prerequisite for the hybrid build.
+- [x] Preserve prior Rust-only work on `rust-only`.
+- [x] Record ADR-0001 and update README, architecture, plan and status.
+- [x] Record primary IREE AMD-AIE route and runtime compatibility caveats.
 
 ### H1 — Toolchain and host compatibility
-- Pin MLIR-AIE/IRON, Peano, HRX/libhrx, Python build environment and all transitive dependencies by immutable revision/version and hash.
+- Pin IREE AMD-AIE, its IREE source/submodules, Peano/LLVM-AIE, model compiler and runtime revisions by immutable commit/version and hash.
+- Reuse the existing Phoenix lab build/artifacts where valid; do not rebuild blindly.
 - Audit licences and provenance; do not copy third-party source into ZERO without review.
-- Inventory actual device, kernel, firmware, permissions, memory limits and available shared libraries using a read-only collector.
-- Verify NPU1 target mapping and HRX library discovery without opening the device.
-- Force the intended backend explicitly. CPU tensor fallback is a test failure.
-- Do not install packages or modify host settings automatically. Provide an isolated user-space setup path and request owner execution for local/hardware steps.
+- Run the read-only host/toolchain preflight and collect installed commands, libraries, kernel, firmware and device identity.
+- Confirm the exact IREE `amdxdna` HAL target and runtime support for the owner's 6.18.66 kernel family and firmware 1.5.2.380.
+- Verify the `npu1_4col` target; do not confuse 5 metadata columns with 5 compute columns.
+- Force the `amdxdna` HAL explicitly. CPU backend or CPU tensor fallback is a test failure.
+- Do not install packages or modify host settings automatically.
 
-### H2 — Minimal NPU proof
-- Build the smallest known-answer AIE2 workload supported by the pinned toolchain.
-- Use a small deterministic input and verify every output element against an independently computed expected result.
-- Record compile time, first dispatch, warm dispatch, host CPU time, peak resident memory, buffer copies and NPU completion evidence separately.
-- Prove that the result came from NPU dispatch, not a CPU tensor or fallback.
-- This gate must pass on the owner's actual Phoenix NPU before model integration.
+### H2 — Minimal known-answer NPU proof
+- Use the existing IREE AMD-AIE toolchain to compile a minimal deterministic workload for `npu1_4col`.
+- Run through IREE's `amdxdna` HAL, not XRT and not a CPU backend.
+- Verify every output element against an independent reference.
+- Capture compiler time, first dispatch, warm dispatch, transfer, CPU time, peak RSS and NPU completion evidence separately.
+- Preserve complete logs and generated artifacts under `~/Downloads/zero-npu-lab`.
+- Do not claim inference until real device dispatch and correct output are demonstrated.
 
-### H3 — ZERO model
-- Audit model assets, datasets, labels, licences and preprocessing contract. Do not invent or claim an existing trained model if none is present.
-- Establish the Indian-English command vocabulary, unknown/reject class and deterministic audio feature contract.
-- Select a model whose operators, precision, tensor shapes and memory use fit the NPU1 toolchain.
-- Train/fine-tune offline as a development activity where needed; inference remains NPU-only.
-- Convert/compile the model with the pinned external toolchain and validate numerical agreement against golden inputs.
-- Ensure confidence/rejection and final class selection are also on the NPU. CPU receives only a bounded class/intent ID.
+### H3 — ZERO command model
+- Audit repository and local lab for model/data assets and provenance. Do not invent or claim a trained model if none exists.
+- Define Indian-English command labels, unknown/reject class and deterministic audio feature contract.
+- Select a model whose operators, precision, shapes and memory fit the NPU1 compiler/runtime.
+- Train/fine-tune offline where needed; inference remains NPU-only.
+- Compile the complete learned graph, including confidence/rejection and final class selection, for the NPU.
+- Validate numerical/functional agreement against golden inputs. CPU receives only the final bounded class/intent ID.
 
-### H4 — Rust application and native runtime integration
+### H4 — Rust product integration
 - Build the Rust ZERO Core, typed intent/skill registry, authorization/confirmation state machine, versioned IPC and NPU worker.
-- Audit HRX's exported C ABI and Rust FFI layout/ownership before calling it.
-- Keep a persistent NPU context and reusable buffers; no process-per-inference or Python inference server in the final product unless a later explicit decision changes the architecture.
-- Add strict device identity checks, artifact hashes, timeout/error handling, lifecycle cleanup and telemetry.
+- Audit IREE's C runtime API, `amdxdna` HAL loading and memory/buffer ownership.
+- Implement a Rust FFI wrapper only after the C API contract is pinned and verified.
+- Keep one persistent runtime/context and reusable buffers; no process-per-inference.
+- Add strict device identity checks, artifact hashes, timeouts, cleanup and telemetry.
 - Fail closed when the NPU is absent or a dispatch fails.
 
 ### H5 — Voice and Linux skills
@@ -75,30 +82,30 @@ The user's previous inventory found no installed XRT userspace/runtime. Do not a
 - Never interpret recognition as arbitrary shell text. Destructive/power actions require fresh exact-action confirmation; admin authentication stays with Polkit/terminal.
 - Verify postconditions before speaking success. Keep raw audio/transcripts out of logs by default.
 
-### H6 — Release candidate / ready for owner NPU testing
-- Clean build from a pinned environment.
+### H6 — Ready for owner NPU acceptance
+- Clean reproducible build from pinned environment.
 - Unit, integration, contract, model golden-vector and static-policy tests.
 - Package model and runtime metadata with checksums and provenance.
 - Provide one consolidated preflight/build/test script and a short report under `~/Downloads`.
 - Explicitly report what is host-only, simulated, and hardware-proven.
-- Do not mark complete until the required NPU tests have been run and passed on the owner's machine.
+- Do not mark complete until owner-side NPU tests pass.
 
 ## 5. Performance and resource rules
 
-- Rust is used for ZERO application logic; external compiler/runtime language does not determine NPU kernel execution speed.
-- Avoid per-inference process startup, Python calls and unnecessary tensor copies.
-- Compile ahead of time where possible; load artifacts and initialize context once; reuse buffers and cache executable handles.
+- ZERO application logic is Rust; external compiler/runtime language does not determine NPU kernel execution speed.
+- Avoid per-inference process startup, unnecessary copies and repeated context creation.
+- Compile ahead of time where possible; load artifacts and initialize context once; reuse buffers.
 - Measure cold-start, warm latency, transfer, dispatch, compute, CPU utilization and RSS independently.
-- Never claim a speedup or memory reduction without a same-host measurement.
+- Never claim a speedup or memory reduction without same-host measurements.
 
 ## 6. Current evidence and blockers
 
-- Host inventory previously confirmed Phoenix PCI ID `1022:1502`, `RyzenAI-npu1`, `amdxdna`, `/dev/accel/accel0`, firmware `1.5.2.380`, kernel family `6.18.66-*-cachyos-lts`.
-- Previous inventory found no XRT userspace packages, XRT tools or matching XRT shared libraries.
-- PDI context smoke passed for a preserved compile-only fixture, but no command BO, EXEC_CMD, instruction dispatch, DMA or inference occurred.
-- Existing Rust research (ELF, CDO, TXN, ABI and PDI analysis) remains preserved on `rust-only`; it is not the first-build compiler path.
-- There is no verified trained ZERO command model in the repository inventory yet. Model/data discovery and model definition are explicit H3 work.
+- Owner host: Phoenix PCI `1022:1502`, `RyzenAI-npu1`, `amdxdna`, `/dev/accel/accel0`, firmware `1.5.2.380`, CachyOS kernel family `6.18.66-*-cachyos-lts`.
+- Previous lab: IREE AMD-AIE compile-only Phoenix artifacts exist; preserved PDI passed a narrow context-configuration smoke. No ERT command, instruction dispatch, DMA or inference occurred.
+- Previous inventory found no XRT userspace. The IREE `amdxdna` HAL is the intended route; do not assume XRT is required.
+- No verified trained ZERO command model has been found in the current repository inventory. Model/data discovery is H3 work.
+- Rust ABI/ELF/CDO/TXN research remains preserved on `rust-only`; it is not a prerequisite for the hybrid compiler path.
 
 ## 7. Completion definition
 
-ZERO is "ready for NPU testing" only when the repo contains a pinned setup/build procedure, an explicit NPU1 backend with no fallback, a known-answer NPU smoke workload, the intended model artifact and validation vectors, the Rust application/runtime integration, and consolidated tests. It is "NPU validated" only after owner-side hardware logs prove the complete model and ZERO voice-command path execute successfully on the actual device.
+ZERO is "ready for NPU testing" only when the repo contains a pinned IREE/Peano build procedure, explicit `amdxdna` HAL with no fallback, a known-answer NPU smoke workload, the intended model artifact and validation vectors, Rust application/runtime integration, and consolidated tests. It is "NPU validated" only after owner-side hardware logs prove the complete model and ZERO voice-command path execute successfully on the actual device.
