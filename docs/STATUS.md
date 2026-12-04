@@ -208,3 +208,12 @@ A deeper trace of pinned `AIETarget.cpp` established the exact intermediate used
 
 **Evidence boundary:** the compiler source proves how the intermediate feeds the PDIR builder; CI proves the Rust decoder and inspector build/test. The real owner artifact still needs reinspection against the latest parser. No IREE runtime, NPU device, ioctl, BO/HWCTX/CU, command submission, firmware action or inference is performed by this work.
 
+
+
+## 2026-12-04 — owner verification of complete AIE2 shim BD fields
+
+The owner validated the complete source-pinned shim BD decoder and inferred d2 extent against the recovered compiler-produced PDIR at development HEAD `bd29018cf7095cd59f64fa57f6360a471d4c25fd`. All 12 shim queue-push candidates had valid BD-pool membership, exact preceding 32-byte/eight-word BLOCKWRITE configuration, raw descriptor words and complete decoded `BD_FIELDS`. The three TCT ranges had zero missing tiles and zero missing token pushes.
+
+The inferred d2 extents are 1 for S2MM channel 0, 2 for MM2S channel 0 and 1 for MM2S channel 1; only MM2S channel 0 has a d2 stride of 16 address-generation granules. This remains a lowering-derived inference, not an explicit BD field. Formatting, locked workspace tests, all-features Clippy, Rust-only policy and diagnostic shell syntax passed. The recovered PDIR SHA-256 and the existing untracked local lab script SHA-256 were unchanged.
+
+Owner report: `zero-aie2-shim-bd-fields-validation-20261204-120311.txt`. This closes static owner-side descriptor-field validation only. No BO/HWCTX, firmware command, command submission, DMA execution or NPU inference occurred; firmware acceptance and execution safety remain unproven.
