@@ -46,6 +46,25 @@ pub enum TctBdConfigurationStatus {
     },
 }
 
+/// Source-pinned AIE2 BD pool result for a queue-push candidate.
+/// Pool membership is a static target-model check, not evidence that hardware
+/// accepted or executed the descriptor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TctBdPoolStatus {
+    InChannelPool {
+        first_bd: u8,
+        end_bd_exclusive: u8,
+    },
+    OutsideChannelPool {
+        first_bd: u8,
+        end_bd_exclusive: u8,
+    },
+    UnsupportedChannel {
+        channel: u8,
+        channel_count: u8,
+    },
+}
+
 /// One earlier queue push and its conservative descriptor-configuration
 /// correlation. A match identifies a TXN record only; it is not hardware proof.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +73,7 @@ pub struct TctQueueCandidate {
     pub row: u8,
     pub queue_write_operation: usize,
     pub bd_id: u8,
+    pub bd_pool: TctBdPoolStatus,
     pub bd_configuration: TctBdConfigurationStatus,
 }
 
@@ -171,6 +191,12 @@ pub fn analyze_npu1_tct_sync<'a>(
                                         row: tile_row,
                                         queue_write_operation: push.operation_index,
                                         bd_id: push.bd_id,
+                                        bd_pool: inspect_bd_pool(
+                                            tile_row,
+                                            *channel,
+                                            push.bd_id,
+                                            header,
+                                        ),
                                         bd_configuration: inspect_prior_bd_configuration(
                                             operations,
                                             push.operation_index,
@@ -188,6 +214,12 @@ pub fn analyze_npu1_tct_sync<'a>(
                                         row: tile_row,
                                         queue_write_operation: push.operation_index,
                                         bd_id: push.bd_id,
+                                        bd_pool: inspect_bd_pool(
+                                            tile_row,
+                                            *channel,
+                                            push.bd_id,
+                                            header,
+                                        ),
                                         bd_configuration: inspect_prior_bd_configuration(
                                             operations,
                                             push.operation_index,
@@ -271,6 +303,48 @@ fn decode_npu1_dma_queue_address(address: u32, header: &TxnHeader) -> Option<Que
     }
 
     None
+}
+
+/// Check the AIE2 target model's channel and BD-pool limits.
+///
+/// AIE2 shim/core tiles expose two DMA channels per direction and one
+/// 16-entry BD pool. Memtiles expose six channels per direction and split
+/// their 48 BDs into two 24-entry pools: even channels use 0..24, odd
+/// channels use 24..48. The AIE2 pool selection is channel parity and is
+/// independent of DMA direction.
+fn inspect_bd_pool(
+    row: u8,
+    channel: u8,
+    bd_id: u8,
+    header: &TxnHeader,
+) -> TctBdPoolStatus {
+    let (channel_count, first_bd, pool_size) = if row == 0 {
+        (2u8, 0u8, 16u8)
+    } else if row <= header.memory_tile_rows {
+        (6u8, (channel & 1) * 24, 24u8)
+    } else {
+        (2u8, 0u8, 16u8)
+    };
+
+    if channel >= channel_count {
+        return TctBdPoolStatus::UnsupportedChannel {
+            channel,
+            channel_count,
+        };
+    }
+
+    let end_bd_exclusive = first_bd + pool_size;
+    if bd_id >= first_bd && bd_id < end_bd_exclusive {
+        TctBdPoolStatus::InChannelPool {
+            first_bd,
+            end_bd_exclusive,
+        }
+    } else {
+        TctBdPoolStatus::OutsideChannelPool {
+            first_bd,
+            end_bd_exclusive,
+        }
+    }
 }
 
 /// Find the latest earlier BLOCKWRITE that targets the queue push's
@@ -408,6 +482,88 @@ mod tests {
             address,
             payload,
         }
+    }
+
+    #[test]
+    fn validates_shim_channel_and_bd_pool() {
+        assert_eq!(
+            inspect_bd_pool(0, 0, 2, &header()),
+            TctBdPoolStatus::InChannelPool {
+                first_bd: 0,
+                end_bd_exclusive: 16,
+            }
+        );
+        assert_eq!(
+            inspect_bd_pool(0, 1, 15, &header()),
+            TctBdPoolStatus::InChannelPool {
+                first_bd: 0,
+                end_bd_exclusive: 16,
+            }
+        );
+        assert_eq!(
+            inspect_bd_pool(0, 2, 2, &header()),
+            TctBdPoolStatus::UnsupportedChannel {
+                channel: 2,
+                channel_count: 2,
+            }
+        );
+        assert_eq!(
+            inspect_bd_pool(0, 0, 16, &header()),
+            TctBdPoolStatus::OutsideChannelPool {
+                first_bd: 0,
+                end_bd_exclusive: 16,
+            }
+        );
+    }
+
+    #[test]
+    fn validates_memtile_even_and_odd_channel_pools() {
+        assert_eq!(
+            inspect_bd_pool(1, 0, 23, &header()),
+            TctBdPoolStatus::InChannelPool {
+                first_bd: 0,
+                end_bd_exclusive: 24,
+            }
+        );
+        assert_eq!(
+            inspect_bd_pool(1, 1, 24, &header()),
+            TctBdPoolStatus::InChannelPool {
+                first_bd: 24,
+                end_bd_exclusive: 48,
+            }
+        );
+        assert_eq!(
+            inspect_bd_pool(1, 0, 24, &header()),
+            TctBdPoolStatus::OutsideChannelPool {
+                first_bd: 0,
+                end_bd_exclusive: 24,
+            }
+        );
+        assert_eq!(
+            inspect_bd_pool(1, 6, 24, &header()),
+            TctBdPoolStatus::UnsupportedChannel {
+                channel: 6,
+                channel_count: 6,
+            }
+        );
+    }
+
+    #[test]
+    fn validates_core_channel_and_bd_pool() {
+        assert_eq!(
+            inspect_bd_pool(2, 1, 15, &header()),
+            TctBdPoolStatus::InChannelPool {
+                first_bd: 0,
+                end_bd_exclusive: 16,
+            }
+        );
+        assert_eq!(
+            inspect_bd_pool(2, 2, 1, &header()),
+            TctBdPoolStatus::UnsupportedChannel {
+                channel: 2,
+                channel_count: 2,
+            }
+        );
     }
 
     #[test]
