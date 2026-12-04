@@ -44,8 +44,8 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 ## Current implementation
 
 - Rust NPU identity/fail-closed contract.
-- Rust runtime/model contract for explicit Phoenix `amdxdna`, `npu1_4col`, 4×4 geometry, and NPU-side final class selection.
-- Rust typed intent mapping and exact-action confirmation gate.
+- Rust Phoenix backend bridge into the fail-closed NPU engine, with explicit `amdxdna`, `npu1_4col`, 4×4 geometry, model-contract checks, input-shape/class-range validation, and NPU-side final class selection.
+- Rust typed intent mapping, command router and exact-action confirmation gate.
 - Native Rust-to-IREE C API adapter, trained model, audio capture/features and Linux skill execution remain in progress.
 
 ## Development
@@ -60,5 +60,6 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - [Command model plan](docs/models/COMMAND-MODEL-PLAN.md)
 - [Phoenix IREE NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
 - [One-shot owner acceptance script](scripts/build/zero-owner-acceptance.sh)
+- [Read-only native IREE runtime audit](scripts/diagnostics/zero-iree-runtime-prerequisites.sh)
 - [Rust-only artifact research (preserved branch)](https://github.com/manivelx/zero/tree/rust-only)
 - [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
