@@ -9,8 +9,10 @@ use zero_aie_txn::{TxnOperation, TxnStream};
 use zero_pdir::PdirExecutable;
 
 mod bd_descriptor;
+mod cdo_v2;
 mod tct_sync;
 pub use bd_descriptor::{decode_aie2_shim_bd_words, Aie2ShimBd};
+pub use cdo_v2::{parse_cdo_v2, CdoCommand, CdoCommandKind, CdoParseError, CdoV2};
 pub use tct_sync::{
     analyze_npu1_tct_sync, TctBdConfigurationStatus, TctBdPoolStatus, TctMissingTile,
     TctQueueCandidate, TctSyncReport, TctSyncStatus,
