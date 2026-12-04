@@ -21,7 +21,7 @@ printf 'architecture=%s\n' "$(uname -m)"
 grep -E '^(NAME|PRETTY_NAME|ID|BUILD_ID)=' /etc/os-release 2>/dev/null || true
 printf 'memlock_kib=%s\n' "$(ulimit -l 2>/dev/null || echo unknown)"
 printf 'IREE_AMD_AIE_ROOT=%s\n' "${IREE_AMD_AIE_ROOT:-unset}"
-printf 'IREE_INSTALL=%s\n' "${IREE_INSTALL:-unset}"
+printf 'IREE_INSTALL=%s\n' "${IREE_INSTALL:-unset}"\nprintf 'IREE_INSTALL_DIR=%s\n' "${IREE_INSTALL_DIR:-unset}"
 printf 'IREE_BUILD_DIR=%s\n' "${IREE_BUILD_DIR:-unset}"
 printf 'PEANO_INSTALL_DIR=%s\n' "${PEANO_INSTALL_DIR:-unset}"
 
@@ -98,7 +98,7 @@ fi
 section "Python package discovery (no imports/device initialization)"
 python3 - <<'PY' 2>&1 || true
 import importlib.util
-for name in ("iree", "iree.compiler", "torch", "onnx", "aie", "mlir_aie"):
+for name in ("iree", "iree.compiler", "torch", "onnx", "yaml", "aie", "mlir_aie"):
     try:
         print(f"{name}: {'present' if importlib.util.find_spec(name) else 'absent'}")
     except Exception as exc:
@@ -109,7 +109,7 @@ section "Existing Phoenix lab artifacts (hashes only)"
 LAB="${HOME}/Downloads/zero-npu-lab/phoenix"
 if [[ -d "$LAB" ]]; then
   printf 'lab_dir=%s\n' "$LAB"
-  find "$LAB" -maxdepth 5 -type f \( -iname '*.pdi' -o -iname '*.pdir' -o -iname '*.vmfb' -o -iname '*.xclbin' -o -iname '*.elf' -o -iname 'insts.bin' \) -print 2>/dev/null | sort | head -n 100 | while IFS= read -r f; do
+  find "$LAB" -maxdepth 5 -type f \( -iname '*.pdi' -o -iname '*.pdir' -o -iname '*.vmfb' -o -iname '*.xclbin' -o -iname '*.elf' -o -iname 'insts.bin' -o -iname '*.onnx' -o -iname '*.pt' -o -iname '*.pth' -o -iname '*.safetensors' -o -iname '*.tflite' -o -iname '*.mlir' -o -iname '*.npz' -o -iname '*.npy' \) -print 2>/dev/null | sort | head -n 100 | while IFS= read -r f; do
     stat -c 'size=%s path=%n' "$f" 2>/dev/null || true
     sha256sum "$f" 2>/dev/null || true
   done
