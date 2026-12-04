@@ -867,3 +867,16 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
 - [x] CI #593 / run 47295424133 passed formatting, locked workspace tests, all-target/all-feature Clippy, Rust-only policy and diagnostic shell syntax at `53f12b6442babcc5b9c398b2f3fa98cd23cd1ef0`.
 - [ ] Owner reruns the compile-produced fixture comparison on current `development`; confirm replay length 42,880 bytes, NOP histogram, first differing byte none, and `byte_exact=true`.
 - [ ] Only after byte-exact equality, close the generated-NOP attribution and exact Bootgen replay gates.
+
+
+## 2026-12-04 — owner compiler provenance and AIE2 reference probe
+
+- [x] Owner ran `bash scripts/research/validate-phoenix-compiler-provenance-and-aie2-reference.sh` at HEAD `07edcacc8b41ad290c0e5be49e60fc3ec45c5dcf`.
+- [x] Provenance collector returned exit 0 and saved `phoenix-iree-bootgen-provenance-20261204-141023.log`; the report is available for review. Exit 0 means collector completion, not automatic closure of each provenance subcheck.
+- [x] Inspect the AIE2 probe result. **BLOCKED, not failed encoding:** `/usr/bin/llvm-mc` is LLVM 23.1.5 with only AArch64 registered; it rejects the `aie2` target before assembling the fixture. No local encoded bytes were produced.
+- [ ] Inspect full provenance report's final-link response-file chain and exact nested LLVM/Peano checkout revisions/dirty states, then identify an already-built AIE-target-enabled `llvm-mc` and matching `llvm-objdump` by hash/Build ID/version. Read-only selection only; no package installation or lab rebuild.
+- [ ] If a matching AIE-enabled assembler exists, rerun only the AIE2 golden-byte probe with explicit `ZERO_AIE2_LLVM_MC` and `ZERO_AIE2_LLVM_OBJDUMP` paths and record the exact versions/hashes. If none exists, keep local tool confirmation BLOCKED and proceed with public pinned-source golden tests for the Rust encoder without claiming local-toolchain parity.
+- [x] Keep the three researched operations scoped to scalar ADD, vector VADD.16 and dense integer VMAC. The tool rejection does not falsify their public-source bit layouts or golden encodings.
+- [x] Preserve strict Rust-only production policy and no-hardware boundary; no device, ioctl, firmware, BO/HWCTX, command submission or inference was used.
+
+**Next exact action:** inspect the report's complete local tool inventory, map the actual Peano LLVM source/build checkout to its executable output, and determine whether an AIE-enabled MC assembler is already available without changing the lab.
