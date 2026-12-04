@@ -791,7 +791,8 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [x] Record exact alignment predicates for DMA_WRITE, DMA_WRITE_KEYHOLE, CFRAME_READ and enclosing PROC, including the 0–3-word NOP encoding and NPI-window scalarization rule.
 - [x] Reconcile WRITE64/MASK_WRITE64 decode into shared internal commands and re-encoding to compact 32-bit opcodes when the upper address word is zero.
 - [ ] Attribute the 35 extra NOP commands / 67 words in the real output to the exact insertion sites and following commands.
-- [ ] Implement/execute host-only record-level input/output comparison and pinned Bootgen byte-for-byte replay. Requires the owner's exact original CDO inputs, BIF and extracted merged partition.
+- [x] Implement the Rust-only semantic comparator and source-pinned Bootgen CDO replay for the admitted WRITE/MASK_WRITE/DMA_WRITE/NOP subset.
+- [ ] Execute the updated replay against the owner's exact original CDO inputs, BIF and extracted merged partition; require byte-for-byte equality before closing this gate.
 
 Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, section 6A. No hardware or device operation.
 
@@ -810,7 +811,8 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
 - [x] Recorded histogram totals account for every reported input/output command. Conditional on complete histogram coverage, this fixture has no DMA_WRITE_KEYHOLE, CFRAME_READ or PROC records, so the only relevant generated-NOP site is the DMA_WRITE path.
 - [x] Record that Bootgen post-processes each BIF CDO independently, strips its five-word header, then concatenates the processed bodies in BIF order; a replay must preserve per-input alignment reset.
 - [ ] Verify histogram completeness and map all 35 extra NOPs / 67 words to preceding DMA_WRITE commands using the actual source/output bytes.
-- [ ] Implement the Rust-only record comparator and exact pinned replay after owner evidence arrives.
+- [x] Implement the Rust-only semantic comparator and bounded source-pinned Bootgen replay.
+- [ ] Run replay against the exact owner fixture and verify every generated NOP event plus byte-for-byte output equality.
 
 
 ## 2026-12-04 — owner provenance received; compile-produced CDO comparison staged
@@ -823,9 +825,11 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
 - [x] Record Bootgen archive SHA-256 adaa4414f52cf6727d96cda2d9cc8a069fdea13abb49aaf08cbe5ee1d461a444 (177,054 bytes) and object inventory. **OPEN:** compact final shared-library link argument extraction produced empty Bootgen argument lists; exact final inclusion is not yet proven.
 - [x] Record pinned Bootgen checkout 92e09bf37ea17d7b1f0e102a2548f27fb768651c, four tracked source modifications, and four zero-byte lock files. No live holder was found at collection; historical lock-file origin remains unknown. Do not delete or modify the locks.
 - [x] Add host-only zero-cdo-inspect binary and scripts/research/compare-phoenix-cdo-fixture.sh for the exact compile-produced four inputs and extracted merged partition.
-- [ ] Run cargo fmt --all -- --check, locked workspace tests, all-feature Clippy and shell syntax on the new commits (CI/owner validation pending).
+- [x] CI #586 / run 47294504399 passed formatting, locked workspace tests, all-target/all-feature Clippy, Rust-only policy and diagnostic shell syntax at `ced0f0fd0da31a4cd7bef0f75965b8c16e42f521`.
 - [ ] Owner runs bash scripts/research/compare-phoenix-cdo-fixture.sh and uploads the complete report.
-- [ ] Resolve any unsupported real-fixture opcodes from the exact CDO bytes and pinned source; then add record-level DMA alignment/NOP attribution and per-input auto-align replay.
+- [x] Real compile-produced fixture parser found no unsupported opcodes; 1,024 input semantic commands equal 1,024 output semantic commands.
+- [x] Add per-input auto-align replay and per-command generated-NOP event reporting.
+- [ ] Validate all replay events and byte equality against the real extracted partition.
 - [ ] Prove byte-for-byte equality with the extracted merged partition before claiming Bootgen replay. Hardware execution remains separately gated.
 
 
@@ -835,4 +839,19 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
 - [x] Fix Clippy ptr_arg warning by accepting &Path.
 - [x] Apply rustfmt import layout.
 - [x] CI #574 / run 47293501686 passed at 6c1a9cf4a23f7c0676a658cb859ae905df153cc0: Rust-only policy, formatting, locked workspace tests, all-target/all-feature Clippy and diagnostic shell syntax.
-- [ ] Owner-side run of scripts/research/compare-phoenix-cdo-fixture.sh against preserved compile-produced CDO/PDI artifacts remains required.
+- [x] Owner ran the comparator on 2026-12-04: 1,024 semantic commands on each side, `equivalent=true`; NOPs intentionally excluded.
+- [ ] Owner reruns the updated comparator/replayer from current `development`; require `byte_exact=true`.
+
+
+## 2026-12-04 — owner CDO semantic comparison and Bootgen replay implementation
+
+- [x] Owner parser validation at HEAD `b77935e6e7fe206041ce3d604b3a4780313d8950`: 156 workspace tests, formatting, all-target/all-feature Clippy and Rust-only policy passed.
+- [x] Owner ran the real compile-produced fixture comparison using the exact BIF order and extracted partition. Input and output each contain 1,024 non-NOP semantic commands; comparator reports `equivalent=true`. DMA payload words total 6,848 on both sides.
+- [x] Record the NOP inventory: inputs contain 188 NOP records; merged output contains 223. The extra 35 records / 67 words remain to be attributed by the exact replay trace.
+- [x] Implement bounded Rust replay of pinned Bootgen 2024.1 auto-align behavior, per-input header reset/body merge, write compaction, original NOP preservation, DMA alignment, NPI scalarization and generated-NOP event reporting.
+- [x] Add synthetic tests for alignment padding, NPI head/tail scalarization, per-input position reset and replay idempotence.
+- [x] CI #586 / run 47294504399 passed at `ced0f0fd0da31a4cd7bef0f75965b8c16e42f521`: Rust-only policy, formatting, workspace tests, all-target/all-feature Clippy and diagnostic shell syntax.
+- [ ] Owner pulls latest `development` and reruns `bash scripts/research/compare-phoenix-cdo-fixture.sh`. Upload the updated `zero-phoenix-cdo-fixture-comparison-*.log`.
+- [ ] Require replay output length/hash and `byte_exact=true`; inspect all generated NOP event rows and close the per-NOP attribution gate only after exact equality.
+
+**Safety:** all parser/replay work is host-only. No NPU device node, ioctl, firmware, BO/HWCTX, command submission, DMA execution or inference was used.
