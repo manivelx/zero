@@ -21,7 +21,7 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 | CDO payload accounting | 11,488 input words → 10,715 output words; −773 reconciled at aggregate command-count level with zero residual |
 | Pinned Bootgen call path | Verified locally at pinned commit `92e09bf`: ParseCdos → cdoseq_to_binary → cdocmd_post_process_cdo; post-process enables auto_align |
 | Write compaction | 540 WRITE64 and 300 MASK_WRITE64 conversions account for −840 words |
-| NOP growth | 35 additional NOP commands / +67 words; consistent with auto_align, but per-command cause not yet checked |
+| Bootgen CDO replay | **BYTE-EXACT PASS** on preserved compile-produced fixture: 42,880-byte replay matches extracted partition; 1,024 semantic commands equivalent; all 35 generated NOPs and placements reproduced; host-only, no hardware access |
 | Compiler/standalone binary hashes | IREE compiler executable/shared-library hashes and standalone Bootgen hash recorded separately |
 | Embedded Bootgen provenance | Confirmed in both identical `libIREECompiler.so` copies by local ELF symbols and Ninja target/dependency metadata |
 | Bootgen source worktree | Pinned HEAD but dirty; four-file diff read and classified; four zero-byte lock-file origins remain unknown |
@@ -30,8 +30,8 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 
 1. Hash the exact Bootgen static archive and relevant object files in the IREE build tree; retain compact exact linker-argument evidence.
 2. Establish the origin of the four zero-byte `.lock` files; do not delete them blindly.
-3. Verify each added NOP against the alignment requirement of its following command.
-4. Replay the pinned Bootgen path and compare the generated CDO output byte-for-byte; then verify command parameters and ordering for semantic equivalence.
+3. Complete remaining Bootgen archive/object/final-link provenance and lock-file origin investigation; do not alter lock files.
+4. Expand Rust-only Phoenix format/compiler research from source-backed fixtures; current bounded Bootgen replay is exact for the admitted command subset and this fixture.
 5. Continue Rust-only Phoenix format/compiler research only from source-backed fixtures. No production dependency on IREE, Bootgen, Peano, Python or C/C++ is approved.
 6. NPU hardware command execution, firmware acceptance and inference remain unproven and require a separate explicit test gate.
 
@@ -48,6 +48,17 @@ Owner working tree also contains an unrelated untracked `run-phoenix-npu1-lab.sh
 **Revision discrepancy resolved:** the owner's local HEAD was `15e899343290c2285cd2a0a2e762f36f2c2b41b7`, whose collector blob is `fb71e4497416623c5f86d9dc3f825bc7c42e80bc` (4,872 bytes; `-version`; no 3b/3c). The current remote `development` HEAD is now `7068bbab8d111552700bb0236bf325224b125f0a`; its collector blob is `f8ccca7347ea5bb84eb6476d452200be73297e9c` (6,134 bytes) and contains the archive/object inventory, compact link-reference section, and `-help` probe. The owner ran before the later commits were available locally.
 
 **Current decision:** retain the already established IREE shared-library identity, local Bootgen symbols and Ninja dependency evidence recorded in §17. Keep exact `libiree-aie-bootgen.a` / object hashes and compact linker-argument evidence **OPEN** until the owner pulls `7068bbab8d111552700bb0236bf325224b125f0a` and runs the updated collector. No hardware command, firmware action or inference occurred.
+
+## 2026-12-04 — compile-produced Phoenix CDO replay verified byte-exact
+
+Owner reran `scripts/research/compare-phoenix-cdo-fixture.sh` at local HEAD `c126bc529ed137ee8434a1e9d29ee57587fb25f1` against the preserved compile-produced CDO inputs in exact BIF order and extracted `aie_image.0.0.bin`.
+
+- **PASS:** bounded Rust replay produced 42,880 bytes, exactly matching the extracted 42,880-byte merged CDO (`byte_exact=true`).
+- **PASS:** semantic comparator matched 1,024 input and 1,024 output commands; DMA payload total was 6,848 words on both sides.
+- **PASS:** all 35 generated NOP padding records were reproduced at their exact positions (16 one-word pads in input 0; 16 three-word and 3 one-word pads in input 1). Existing source NOPs remain preserved.
+- **Fixture identity:** merged CDO SHA-256 `1d07091ebeac0ad106a3c7c55010d9ecaa279e0bf8ccfc6a748eea302afa5b7f`; report `zero-phoenix-cdo-fixture-comparison-20261204-134431.log`.
+- **CI:** push workflow #596 / run `47295515553` completed successfully for this documentation/replay checkpoint.
+- **Scope:** this proves the bounded Rust replay for this exact fixture and admitted command subset, not a general Bootgen implementation or complete CDO specification. It does not prove firmware acceptance, command execution or inference. No device node, ioctl, firmware, BO/HWCTX, command submission or inference was used.
 
 ## Safety and product invariants
 
