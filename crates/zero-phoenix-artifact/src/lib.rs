@@ -9,7 +9,9 @@ use zero_aie_txn::{TxnOperation, TxnStream};
 use zero_pdir::PdirExecutable;
 
 mod tct_sync;
-pub use tct_sync::{analyze_npu1_tct_sync, TctSyncReport, TctSyncStatus};
+pub use tct_sync::{
+    analyze_npu1_tct_sync, TctMissingTile, TctQueueCandidate, TctSyncReport, TctSyncStatus,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArtifactError {
