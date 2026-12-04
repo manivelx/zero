@@ -123,6 +123,12 @@ impl ModelContract {
         if self.entry_point.trim().is_empty() {
             return Err(ModelContractError::MissingEntryPoint);
         }
+        if !self.entry_point.contains('.')
+            || self.entry_point.starts_with('.')
+            || self.entry_point.ends_with('.')
+        {
+            return Err(ModelContractError::UnqualifiedEntryPoint);
+        }
         if self.input_feature_count == 0 || self.class_count < 2 {
             return Err(ModelContractError::InvalidDimensions);
         }
@@ -141,6 +147,7 @@ impl ModelContract {
 pub enum ModelContractError {
     WrongTarget(String),
     MissingEntryPoint,
+    UnqualifiedEntryPoint,
     InvalidDimensions,
     HostSelectionForbidden,
     LearnedOperationOutsideNpu,
@@ -153,6 +160,10 @@ impl fmt::Display for ModelContractError {
                 write!(f, "model target must be {PHOENIX_TARGET}, got {value}")
             }
             Self::MissingEntryPoint => write!(f, "model entry point is empty"),
+            Self::UnqualifiedEntryPoint => write!(
+                f,
+                "model entry point must be fully qualified as module.function"
+            ),
             Self::InvalidDimensions => write!(f, "model dimensions/class count are invalid"),
             Self::HostSelectionForbidden => write!(f, "model must return an NPU-selected class ID"),
             Self::LearnedOperationOutsideNpu => write!(
@@ -292,7 +303,7 @@ mod tests {
     fn model() -> ModelContract {
         ModelContract {
             target: PHOENIX_TARGET.into(),
-            entry_point: "zero_command_classifier".into(),
+            entry_point: "module.zero_command_classifier".into(),
             input_feature_count: 2,
             class_count: 9,
             output: ModelOutput::NpuSelectedClassId,
