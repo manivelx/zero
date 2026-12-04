@@ -28,12 +28,10 @@ The Phoenix compile-only path has produced a real NPU1-targeted PDI on the host.
 
 ## Open gates
 
-1. Hash the exact Bootgen static archive and relevant object files in the IREE build tree; retain compact exact linker-argument evidence.
-2. Establish the origin of the four zero-byte `.lock` files; do not delete them blindly.
-3. Complete remaining Bootgen archive/object/final-link provenance and lock-file origin investigation; do not alter lock files.
-4. Expand Rust-only Phoenix format/compiler research from source-backed fixtures; current bounded Bootgen replay is exact for the admitted command subset and this fixture.
-5. Continue Rust-only Phoenix format/compiler research only from source-backed fixtures. No production dependency on IREE, Bootgen, Peano, Python or C/C++ is approved.
-6. NPU hardware command execution, firmware acceptance and inference remain unproven and require a separate explicit test gate.
+1. **Embedded Bootgen link chain:** archive/object hashes are now recorded, but the final shared-library link command did not expose archive/object arguments in the initial collector output. The collector has been enhanced to inspect link response files; owner rerun is pending.
+2. **Lock-file origin:** four zero-byte `.lock` files remain unexplained. Current metadata and no-live-holder observations cannot identify their historical creator. Preserve them unchanged.
+3. **Rust-only compiler:** no complete Rust-native AIE2 emitter/compiler path is demonstrated. Continue bounded, source-backed research; do not introduce IREE, Bootgen, Peano, Python or C/C++ into ZERO production.
+4. **Hardware acceptance:** firmware acceptance, command submission and inference remain unproven and require a separate explicit owner-approved test gate.
 
 ## 2026-12-03 — collector revision mismatch and latest owner rerun
 
@@ -48,6 +46,12 @@ Owner working tree also contains an unrelated untracked `run-phoenix-npu1-lab.sh
 **Revision discrepancy resolved:** the owner's local HEAD was `15e899343290c2285cd2a0a2e762f36f2c2b41b7`, whose collector blob is `fb71e4497416623c5f86d9dc3f825bc7c42e80bc` (4,872 bytes; `-version`; no 3b/3c). The current remote `development` HEAD is now `7068bbab8d111552700bb0236bf325224b125f0a`; its collector blob is `f8ccca7347ea5bb84eb6476d452200be73297e9c` (6,134 bytes) and contains the archive/object inventory, compact link-reference section, and `-help` probe. The owner ran before the later commits were available locally.
 
 **Current decision:** retain the already established IREE shared-library identity, local Bootgen symbols and Ninja dependency evidence recorded in §17. Keep exact `libiree-aie-bootgen.a` / object hashes and compact linker-argument evidence **OPEN** until the owner pulls `7068bbab8d111552700bb0236bf325224b125f0a` and runs the updated collector. No hardware command, firmware action or inference occurred.
+
+## 2026-12-04 — provenance collector rerun reviewed
+
+The owner supplied `phoenix-iree-bootgen-provenance-20261204-132223.log`. The report records the exact compile-produced fixture identities and BIF order, Bootgen submodule HEAD `92e09bf37ea17d7b1f0e102a2548f27fb768651c`, the four tracked source modifications, archive/object hashes, and lock-file metadata. The final-link argument extraction in the first response was empty; this is an evidence gap, not proof that the archive was absent from the final link. No live `lsof`/`fuser` holder was observed for the four zero-byte lock files at collection time, which does not establish historical origin.
+
+The collector's section 3c has since been extended to inspect response-file references from the final shared-library link command and cross-check build-tree response files containing Bootgen symbols or archive names. The enhanced collector is read-only and CI validation plus a fresh owner rerun are pending. Do not alter the lock files or lab artifacts.
 
 ## 2026-12-04 — compile-produced Phoenix CDO replay verified byte-exact
 
