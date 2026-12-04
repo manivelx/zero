@@ -74,10 +74,19 @@ for relative in \
   fi
 done
 
-if command -v bindgen >/dev/null 2>&1; then
+if command -v bindgen >/dev/null 2>&1 && bindgen --version >/dev/null 2>&1; then
   echo "BINDGEN=$(bindgen --version)"
 else
-  echo "BINDGEN=NOT_FOUND"
+  echo "BINDGEN=NOT_AVAILABLE"
+fi
+LIBCLANG_ROOTS=()
+[[ -d /usr/lib ]] && LIBCLANG_ROOTS+=(/usr/lib)
+[[ -d /usr/local/lib ]] && LIBCLANG_ROOTS+=(/usr/local/lib)
+[[ -d "$PEANO_INSTALL_DIR/lib" ]] && LIBCLANG_ROOTS+=("$PEANO_INSTALL_DIR/lib")
+if [[ "${#LIBCLANG_ROOTS[@]}" -gt 0 ]]; then
+  while IFS= read -r -d '' library; do
+    echo "LIBCLANG_LIBRARY=$library"
+  done < <(find "${LIBCLANG_ROOTS[@]}" -type f -name 'libclang.so*' -print0 2>/dev/null)
 fi
 if command -v clang >/dev/null 2>&1; then
   echo "CLANG=$(clang --version | head -n 1)"
