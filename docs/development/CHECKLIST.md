@@ -759,4 +759,5 @@ Report: [PHOENIX-IREE-BOOTGEN-PROVENANCE-RESULTS-2026-12-03.md](../research/PHOE
 - [x] Add a clearly labelled inferred d2 extent (`buffer_length / (d0_size * d1_size)`) only for nonzero, exactly divisible values; no d2-size register is claimed.
 - [x] Decode d2 stride to granules only when the inferred d2 extent exceeds one.
 - [x] Add real-artifact fixture assertions: S2MM ch0 d2 extent 1; MM2S ch0 extent 2 and d2 stride 16 granules; MM2S ch1 extent 1.
-- [ ] CI and owner real-PDIR validation of updated `BD_FIELDS`. **PENDING.**
+- [x] CI #508 passed on `d8ad0319a62d3e2fe81989d66e5848125f0a0752`: 143 workspace tests, formatting, Rust-only policy, Clippy and shell syntax.
+- [ ] Owner real-PDIR validation of updated `BD_FIELDS`, including implied d2 extent/stride. **PENDING.**
