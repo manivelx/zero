@@ -205,3 +205,18 @@ The owner-side validation is now packaged as one command: `bash scripts/research
 The owner ran the combined provenance/AIE2 probe at `07edcacc8b41ad290c0e5be49e60fc3ec45c5dcf`. The provenance collector exited 0 and wrote `phoenix-iree-bootgen-provenance-20261204-141023.log`. The AIE2 probe is **BLOCKED_TOOL_TARGET_UNAVAILABLE**: the selected system `llvm-mc` is LLVM 23.1.5 with only AArch64 registered, so it rejects `-triple=aie2` before encoding the fixture. This is not an instruction mismatch and does not invalidate the public-source golden-byte calculations already documented above.
 
 Next: inspect the complete provenance inventory to locate an already-built AIE-target-enabled Peano/LLVM MC assembler and its matching disassembler; pin source checkout revision, dirty state, file hash, build ID and version. Do not install packages, rebuild the external toolchain or change lab state. If no matching executable exists, retain local tool-confirmation as blocked and proceed with Rust encoder unit/golden tests against the immutable pinned public LLVM-AIE fixture bytes, without claiming local toolchain parity. ZERO production remains Rust-only; no hardware operation occurred.
+
+
+## 2026-12-04 — existing Peano LLVM-AIE tools and integrated assembler probe
+
+The owner audit `zero-aie2-toolchain-audit-20261204-142252.log` identified a usable AIE2-targeted backend/disassembler pair already present in the isolated Phoenix lab:
+
+- `peano/llvm-aie/bin/llc`, LLVM 19.0.0, reports `aie`, `aie2`, `aie2p`; SHA-256 `ef4d258df8eb1f2ef8b2dd68d7baed47990c16e4eb0f2a9223706e489e09a815`, Build ID `9a298cfd8993e42832794d4b26b19b5ed0169788`.
+- `peano/llvm-aie/bin/llvm-objdump`, LLVM 19.0.0, reports `aie`, `aie2`, `aie2p`; SHA-256 `9887d6fde07b9ab524351a8db83be94e6e10cf14e986d6f0445c46d50f16f860`, Build ID `234e3594d176cb4650ced51b272cd2e85267c71f`.
+- `peano/llvm-aie/bin/clang`, LLVM 19.0.0, reports source revision `31d2aa6e9f865e4e2a567252244e033a381a1ba1`; SHA-256 `31805882eac7039e013cb9cf687b2be274a68be55b3dd62c0786e5b9d7146ed5`, Build ID `f3d90cfb80e278b8b72f0c489a31a60e30bb8143`. Its integrated assembler has not yet been tested.
+- No `llvm-mc` executable was found. The separate LLVM 23.0.0git disassemblers are x86/x86-64 only and are not valid AIE2 references.
+- The corresponding LLVM-AIE source checkout is at `31d2aa6e9f865e4e2a567252244e033a381a1ba1`, dirty in two X86 files. Keep it unchanged; its binary provenance is useful but not a clean reproducible source build.
+
+A new owner-side script `scripts/research/probe-phoenix-aie2-clang-integrated-assembler.sh` probes the existing clang with `--target=aie2-none-unknown-elf` and disassembles using the AIE-enabled LLVM 19 objdump. Its synthetic regression is included in CI. The owner must still run it locally. A successful assembly/disassembly is only a toolchain milestone; the three instruction words must be compared byte-for-byte with the pinned public LLVM-AIE BinaryOutput fixtures before claiming local golden-byte parity.
+
+The Peano tools remain research references only. They are not added to ZERO production or its dependency graph; the production compiler/emitter remains Rust-only. No NPU/device operation is part of this probe.
