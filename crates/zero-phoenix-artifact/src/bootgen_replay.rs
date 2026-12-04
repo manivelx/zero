@@ -93,7 +93,9 @@ fn push_mask_write(
 
 fn push_generated_padding(words: &mut Vec<u32>, padding_words: usize) -> Result<(), String> {
     if padding_words == 0 || padding_words > 3 {
-        return Err(format!("Bootgen padding width {padding_words} is outside 1..=3"));
+        return Err(format!(
+            "Bootgen padding width {padding_words} is outside 1..=3"
+        ));
     }
     push_header(words, CMD_NOP, padding_words - 1)?;
     let new_len = words.len() + padding_words - 1;
@@ -161,7 +163,9 @@ fn encode_dma_write(
         }
         padding += 1;
         if padding >= 4 {
-            return Err("Bootgen DMA_WRITE alignment did not converge within three NOP words".into());
+            return Err(
+                "Bootgen DMA_WRITE alignment did not converge within three NOP words".into(),
+            );
         }
         words.truncate(position_before_alignment);
     }
@@ -235,7 +239,10 @@ fn encode_one_input(
         }
     }
 
-    let payload_words = words.len().checked_sub(5).ok_or("invalid CDO header size")?;
+    let payload_words = words
+        .len()
+        .checked_sub(5)
+        .ok_or("invalid CDO header size")?;
     let payload_words_u32 =
         u32::try_from(payload_words).map_err(|_| "merged CDO payload exceeds u32 words")?;
     words[3] = payload_words_u32;
@@ -272,8 +279,7 @@ pub fn replay_bootgen_cdo_v2(inputs: &[&CdoV2]) -> Result<BootgenReplay, String>
     let mut padding_events = Vec::new();
 
     for (input_file_index, input) in inputs.iter().enumerate() {
-        let (encoded, report) =
-            encode_one_input(input_file_index, input, &mut padding_events)?;
+        let (encoded, report) = encode_one_input(input_file_index, input, &mut padding_events)?;
         merged_body.extend_from_slice(&encoded[5..]);
         input_reports.push(report);
     }
@@ -339,15 +345,7 @@ mod tests {
     fn emits_source_exact_dma_alignment_padding() {
         // Initial position is 5. DMA header + address ends at 8, while
         // destination lane 1 requires one generated NOP word before the DMA.
-        let input = fixture(&[
-            (6 << 16) | CMD_DMA_WRITE as u32,
-            0,
-            0x1004,
-            1,
-            2,
-            3,
-            4,
-        ]);
+        let input = fixture(&[(6 << 16) | CMD_DMA_WRITE as u32, 0, 0x1004, 1, 2, 3, 4]);
         let replay = replay_bootgen_cdo_v2(&[&input]).unwrap();
         let parsed = parse_cdo_v2(&replay.merged_bytes).unwrap();
         assert_eq!(parsed.commands[0].opcode, CMD_NOP);
