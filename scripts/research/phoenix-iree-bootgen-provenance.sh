@@ -228,6 +228,25 @@ mkdir -p "$OUT_DIR" || exit 2
   done
 
   section "5b. AIE/LLVM compiler tool binary identities"
+  echo "--- Compiler tools available on PATH ---"
+  for tool_name in clang clang++ llc llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-nm aie-opt aie-translate aiecc; do
+    tool_path="$(command -v "$tool_name" 2>/dev/null || true)"
+    [[ -n "$tool_path" ]] || continue
+    tool_real="$(readlink -f "$tool_path" 2>/dev/null || printf '%s' "$tool_path")"
+    echo "PATH_TOOL: $tool_name"
+    echo "path=$tool_path"
+    echo "resolved=$tool_real"
+    if [[ -f "$tool_real" ]]; then
+      stat -c 'size=%s bytes mode=%a mtime=%y' "$tool_real" 2>&1 || true
+      sha256sum "$tool_real" 2>&1 || true
+      file "$tool_real" 2>&1 || true
+      readelf -n "$tool_real" 2>&1 | grep -E 'Build ID|Displaying notes' || true
+      case "$tool_name" in clang|clang++|llc|llvm-mc|llvm-objdump|llvm-readobj|llvm-ar|llvm-nm)
+        "$tool_real" --version 2>&1 | head -n 4 || true
+        ;;
+      esac
+    fi
+  done
   if [[ -d "$LAB" ]]; then
     while IFS= read -r -d '' tool; do
       echo "--- TOOL: $tool ---"
