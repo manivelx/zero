@@ -3,7 +3,7 @@ use std::{env, error::Error, fs, path::PathBuf, process};
 use zero_pdir::PdirExecutable;
 use zero_phoenix_artifact::{
     inspect_entrypoint, plan_npu1_cu_artifact, BlockWriteCoordinateConsistency,
-    TctBdConfigurationStatus, TctSyncStatus,
+    TctBdConfigurationStatus, TctBdPoolStatus, TctSyncStatus,
 };
 
 fn run() -> Result<(), Box<dyn Error>> {
@@ -122,6 +122,27 @@ fn run() -> Result<(), Box<dyn Error>> {
                             candidate.queue_write_operation,
                             candidate.bd_id
                         );
+                        match candidate.bd_pool {
+                            TctBdPoolStatus::InChannelPool {
+                                first_bd,
+                                end_bd_exclusive,
+                            } => println!(
+                                "      BD_POOL: valid ids={first_bd}..{end_bd_exclusive}"
+                            ),
+                            TctBdPoolStatus::OutsideChannelPool {
+                                first_bd,
+                                end_bd_exclusive,
+                            } => println!(
+                                "      BD_POOL: INVALID bd={} allowed={first_bd}..{end_bd_exclusive}",
+                                candidate.bd_id
+                            ),
+                            TctBdPoolStatus::UnsupportedChannel {
+                                channel,
+                                channel_count,
+                            } => println!(
+                                "      BD_POOL: INVALID channel={channel} supported=0..{channel_count}"
+                            ),
+                        }
                         match candidate.bd_configuration {
                             TctBdConfigurationStatus::Matched {
                                 blockwrite_operation,
