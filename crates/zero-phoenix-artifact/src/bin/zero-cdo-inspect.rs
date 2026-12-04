@@ -84,7 +84,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         comparison.output_semantic_commands
     );
     println!("  equivalent={}", comparison.is_equivalent());
-    if let Some(difference) = comparison.first_difference {
+    if let Some(difference) = &comparison.first_difference {
         println!("  first_difference={difference:?}");
     }
     println!("  nop_records_are_excluded=true");
