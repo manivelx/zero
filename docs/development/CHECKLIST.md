@@ -26,7 +26,7 @@ Status convention: unchecked until verified; never infer completion from intent 
 | NPU passthrough | NOT STARTED | No hardware command proof |
 | NPU neural operator | NOT STARTED | No hardware neural operator proof |
 | NPU metadata probe | HARDWARE QUERY PASSED | Local Rust probe identified `0000:14:00.1` / `1022:1502` / `amdxdna`; one AIE metadata GET_INFO succeeded and returned 5×6, AIE 1.1; no BO/HWCTX/EXEC_CMD |
-| Rust-only compiler/toolchain | BLOCKED; SOURCE-AUDITED AIE2 SINGLE-SLOT ENCODING CANDIDATE; PEANO LLVM-AIE TARGET TOOLS FOUND; ASSEMBLER PROBE PENDING | Public LLVM-AIE snapshot `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64` provides the ADD, VADD.16 and VMAC reference layouts/golden fixtures. Owner audit `zero-aie2-toolchain-audit-20261204-142252.log` found Peano LLVM-AIE 19.0 `llc` and `llvm-objdump` with `aie2` registered; no `llvm-mc` exists. Peano clang 19.0 is present at source revision `31d2aa6e9f865e4e2a567252244e033a381a1ba1`, but integrated assembler target support has not yet been tested; checkout is dirty in two X86 files. Next: probe clang `--target=aie2-none-unknown-elf` and compare objdump raw bytes with pinned fixtures. External tool remains research-only; no C++/Python production dependency. |
+| Rust-only compiler/toolchain | AIE2 INTEGRATED ASSEMBLER PASS; 3/3 SINGLE-SLOT GOLDEN-BYTE MATCH; RUST ENCODER NEXT | Owner report `zero-phoenix-aie2-clang-assembler-20261204-142540.log`: existing Peano Clang 19.0.0 assembled scalar ADD, vector VADD.16 and dense VMAC with `--target=aie2-none-unknown-elf`; matching LLVM-AIE objdump decoded all three. Bytes match pinned public LLVM-AIE `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64` fixtures exactly: ADD `99 20 ca 10` (`alu.mir`), VADD.16 `39 2b 00 1a` and VMAC `09 54 11 4b` (`vector-alu.mir`). Local checkout revision `31d2aa6e9f865e4e2a567252244e033a381a1ba1` remains dirty in two X86 files and full source/build provenance is still open. Next: dependency-free Rust encoder for these three constrained single-slot forms with operand validation and golden tests. External tools remain research-only; no C++/Python production dependency. |
 | Phoenix CDO/PDI accounting | **OWNER REAL-FIXTURE BYTE-EXACT REPLAY PASS** | Owner report `zero-phoenix-cdo-fixture-comparison-20261204-134431.log`: 42,880-byte replay exactly matches extracted partition; 1,024 semantic commands equivalent; 6,848 DMA payload words match; all 35 generated NOP positions reproduced. CI #561 parser, #593 replay, #596 fixture checkpoint PASS. Host-only; no hardware access. |
 | IREE/Bootgen provenance | EMBEDDED LIBRARY PROVENANCE VERIFIED; FINAL LINK RESPONSE-FILE CHAIN PENDING | Build-tree and installed `libIREECompiler.so` hashes/Build IDs match; Bootgen symbols and Ninja dependencies confirm embedded implementation. Owner report 2026-12-04 records archive/object hashes and BIF/fixture identity; first final-link extraction found no direct archive args. Enhanced collector now inspects response files, all nested source checkouts and compiler tool identities from the lab/PATH; CI #610/#622 synthetic regressions pass. Owner rerun pending; four zero-byte lock-file origins remain unknown. |
 | Complete NPU classifier | NOT STARTED | No end-to-end model proof; NPU argmax/rejection unproven |
@@ -892,3 +892,19 @@ Research details: `docs/research/PHOENIX-CDO-PDI-BOOTGEN-INVESTIGATION.md`, sect
 - [x] Add owner-side probe and synthetic CI regression test; CI now invokes `scripts/tests/test-phoenix-aie2-clang-integrated-assembler.sh`.
 
 **Safety:** read-only compiler-reference use only; no install, rebuild, source edit, device node, ioctl, firmware, BO/HWCTX, command submission or inference.
+
+
+## 2026-12-04 — owner AIE2 integrated assembler and golden-byte verification
+
+- [x] Owner ran `bash scripts/research/probe-phoenix-aie2-clang-integrated-assembler.sh` at local HEAD `192ea84a66fb77eb85d325b1f9f8e8d83a30d85d`; report `zero-phoenix-aie2-clang-assembler-20261204-142540.log`.
+- [x] Peano Clang 19.0.0 integrated assembler accepted target `aie2-none-unknown-elf`; all three fixture instructions assembled successfully.
+- [x] LLVM-AIE 19.0.0 objdump decoded the ELF32-AIE object and reported:
+  - scalar `add r5, r3, r2` — `99 20 ca 10`;
+  - vector `vadd.16 x4, x5, x6` — `39 2b 00 1a`;
+  - dense `vmac cm5, cm6, x4, x5, r9` — `09 54 11 4b`.
+- [x] Independently compare the exact bytes with public LLVM-AIE BinaryOutput fixtures at `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64`: ADD in `aie2/BinaryOutput/alu.mir`; VADD.16 and VMAC in `aie2/BinaryOutput/vector-alu.mir`. All three match exactly.
+- [ ] Review the complete enhanced compiler/Bootgen provenance report and establish whether local source/build/tool identities can be tied to the pinned public source snapshot. Preserve the dirty two-file X86 checkout unchanged.
+- [ ] Implement the first dependency-free Rust encoder for exactly these three 32-bit single-slot forms; add golden-byte tests, invalid-register/operand tests and explicit no-composite/no-relocation constraints.
+- [ ] Keep multi-slot packet generation, scheduling, memory instructions, relocations, ELF/CDO/PDI generation and hardware execution separately gated.
+
+**Safety:** host-only assembler/disassembler and public-source fixture comparison. No device node, ioctl, firmware, BO/HWCTX, command submission or inference occurred.
