@@ -369,6 +369,15 @@ mod tests {
     }
 
     #[test]
+    fn auto_aligned_output_is_idempotent_under_a_second_postprocess_pass() {
+        let input = fixture(&[(6 << 16) | CMD_DMA_WRITE as u32, 0, 0x1004, 1, 2, 3, 4]);
+        let first = replay_bootgen_cdo_v2(&[&input]).unwrap();
+        let first_parsed = parse_cdo_v2(&first.merged_bytes).unwrap();
+        let second = replay_bootgen_cdo_v2(&[&first_parsed]).unwrap();
+        assert_eq!(first.merged_bytes, second.merged_bytes);
+    }
+
+    #[test]
     fn scalarizes_npi_head_and_tail_words_before_alignment() {
         let input = fixture(&[
             (8 << 16) | CMD_DMA_WRITE as u32,
