@@ -148,6 +148,20 @@ The same public snapshot contains a more relevant neural-compute path than scala
 
 This gives a plausible bounded first neural kernel candidate: dense integer vector MAC with fixed register classes and a tightly constrained, manually scheduled instruction stream. The packet formulas above are derived from TableGen bit-field concatenations. They still need exact local-toolchain confirmation, register allocation constraints, data movement/load instructions, and a full artifact/transaction path before they can be used by ZERO.
 
+### Exact source references
+
+All paths below are pinned to the same public reference commit `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64`:
+
+- [AIE2 slot widths and slot instruction classes](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2Slots.td)
+- [AIE2 composite packet layouts](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2CompositeFormats.td)
+- [AIE2 scalar and vector instruction format classes](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenInstrFormats.td)
+- [AIE2 generated scalar instruction definitions](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenInstrInfo.td)
+- [AIE2 vector, VMAC and VLDA/VLDB instruction definitions](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenFixupInstrInfo.td)
+- [AIE2 GPR and vector/accumulator register encodings](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2GenRegisterInfo.td)
+- [AIE2 schedule and operand/resource latencies](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/aie2/AIE2Schedule.td)
+- [AIE2 assembler parser](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/AsmParser/AIE2AsmParser.cpp)
+- [AIE2 MC code emitter](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/MCTargetDesc/AIE2MCCodeEmitter.cpp)
+
 ### Engineering conclusion
 
 A **bounded single-slot scalar ALU encoder** is plausible in Rust because the register encodings, ALU slot fields and standalone 32-bit packet format are explicitly described in the source. It is a much smaller first proof than implementing the complete AIE2 backend. However, the encoding must be checked against the exact local compiler version and actual `llvm-mc` output before it is committed as authoritative. A successful scalar ADD/MUL encoding would prove only that narrow instruction subset; it would not prove vector instructions, multi-slot packets, memory operations, control flow, relocations, scheduling, ELF, TXN, CDO or PDI generation.
