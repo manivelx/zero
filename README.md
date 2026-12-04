@@ -46,7 +46,7 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - Rust NPU identity/fail-closed contract.
 - Rust Phoenix backend bridge into the fail-closed NPU engine, with explicit `amdxdna`, `npu1_4col`, 4×4 geometry, model-contract checks, input-shape/class-range validation, and NPU-side final class selection.
 - Rust typed intent mapping, command router, exact-action confirmation, plus an allowlisted Linux skill executor using fixed commands/arguments without a shell.
-- Deterministic Rust audio preprocessing (mono downmix, resampling, log-Mel, streaming energy VAD/endpointing and fixed-shape feature packing); PipeWire capture remains pending.
+- Deterministic Rust audio preprocessing (mono downmix, resampling, log-Mel, streaming energy VAD/endpointing and fixed-shape feature packing); PipeWire raw capture transport is implemented using a persistent pw-cat process; owner-side device validation and end-to-end integration remain pending.
 - Native Rust-to-IREE C API adapter, trained model, NPU-side class/rejection graph and Linux skill execution remain in progress.
 
 ## Development

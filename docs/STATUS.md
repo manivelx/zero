@@ -43,14 +43,14 @@ The owner successfully ran the IREE AMD-AIE end-to-end matmul test on the actual
 | Native Rust-to-IREE C runtime integration | Concrete feature-gated Rust adapter added: explicit amdxdna driver/device, persistent session/call, VMFB load, input buffer dispatch and scalar i32 class-ID readback. Pinned-header compile CI passes; local shared-runtime link/hardware dispatch are pending |
 | ZERO trained command model | Not yet present or trained |
 | NPU-side confidence/rejection/argmax graph | Contract enforced; actual model graph not yet implemented |
-| Audio preprocessing/features | Rust mono/resample/log-Mel, streaming energy VAD/endpointing and fixed-shape feature packing implemented with tests; PipeWire capture and frozen model tensor contract remain pending |
+| Audio preprocessing/features | Rust PipeWire raw capture transport, mono/resample/log-Mel, streaming energy VAD/endpointing and fixed-shape feature packing implemented with tests; owner-side device validation, voice-loop integration and frozen model tensor contract remain pending |
 | Wake phrase and command recognition | Not yet implemented |
 | Linux skill execution and confirmation flow | First fixed-allowlist Rust executor implemented (time, media, volume, terminal, lock, power); end-to-end model/audio integration and stronger postcondition verification remain pending |
 | Complete ZERO voice assistant | Not complete |
 
 ## Audio preprocessing milestone — 2026-12-04
 
-A dependency-free Rust crate, `zero-audio-features`, validates finite audio, downmixes 1–8 interleaved channels, linearly resamples to 16 kHz, emits deterministic frame-major 40-band log-Mel energies using a radix-2 FFT, detects speech with bounded pre-roll/trailing-silence endpointing, and packs features to a static frame count. Defaults are explicitly experimental v0, not yet a frozen training/inference contract. PipeWire capture, golden waveform-to-feature vectors, microphone calibration and real-time performance measurements remain mandatory.
+A dependency-free Rust crate, `zero-audio-features`, validates finite audio, downmixes 1–8 interleaved channels, linearly resamples to 16 kHz, emits deterministic frame-major 40-band log-Mel energies using a radix-2 FFT, detects speech with bounded pre-roll/trailing-silence endpointing, and packs features to a static frame count. Defaults are explicitly experimental v0, not yet a frozen training/inference contract. The PipeWire transport now reads bounded interleaved f32 chunks from pw-cat; owner-side device testing, integration with VAD/features, golden waveform-to-feature vectors, microphone calibration and real-time performance measurements remain mandatory.
 
 ## Linux skill adapter milestone — 2026-12-04
 
