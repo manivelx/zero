@@ -223,6 +223,108 @@ pub fn parse_cdo_v2(bytes: &[u8]) -> Result<CdoV2, CdoParseError> {
     })
 }
 
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CdoSemanticDifference {
+    pub semantic_index: usize,
+    pub input_file_index: Option<usize>,
+    pub input_offset_words: Option<usize>,
+    pub output_offset_words: Option<usize>,
+    pub input_kind: Option<CdoCommandKind>,
+    pub output_kind: Option<CdoCommandKind>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CdoSemanticComparison {
+    pub input_semantic_commands: usize,
+    pub output_semantic_commands: usize,
+    pub first_difference: Option<CdoSemanticDifference>,
+}
+
+impl CdoSemanticComparison {
+    pub fn is_equivalent(&self) -> bool {
+        self.first_difference.is_none()
+            && self.input_semantic_commands == self.output_semantic_commands
+    }
+}
+
+fn command_semantics_match(input: &CdoCommand, output: &CdoCommand) -> bool {
+    if input.kind != output.kind {
+        return false;
+    }
+    match input.kind {
+        CdoCommandKind::DmaWrite { .. } => {
+            input.raw_arguments.get(2..) == output.raw_arguments.get(2..)
+        }
+        _ => true,
+    }
+}
+
+/// Compare the semantic command stream from multiple source CDOs, in caller
+/// supplied BIF order, with one merged output CDO. NOP records are omitted
+/// from the semantic stream because this comparison does not attribute
+/// padding or prove alignment. DMA payload words are compared byte-for-byte.
+pub fn compare_cdo_semantics(inputs: &[&CdoV2], output: &CdoV2) -> CdoSemanticComparison {
+    let input_commands: Vec<(usize, &CdoCommand)> = inputs
+        .iter()
+        .enumerate()
+        .flat_map(|(file_index, cdo)| {
+            cdo.commands
+                .iter()
+                .filter(|command| command.kind != CdoCommandKind::Nop)
+                .map(move |command| (file_index, command))
+        })
+        .collect();
+    let output_commands: Vec<&CdoCommand> = output
+        .commands
+        .iter()
+        .filter(|command| command.kind != CdoCommandKind::Nop)
+        .collect();
+
+    let shared = input_commands.len().min(output_commands.len());
+    let mut first_difference = None;
+    for index in 0..shared {
+        let (file_index, input) = input_commands[index];
+        let actual = output_commands[index];
+        if !command_semantics_match(input, actual) {
+            first_difference = Some(CdoSemanticDifference {
+                semantic_index: index,
+                input_file_index: Some(file_index),
+                input_offset_words: Some(input.offset_words),
+                output_offset_words: Some(actual.offset_words),
+                input_kind: Some(input.kind.clone()),
+                output_kind: Some(actual.kind.clone()),
+            });
+            break;
+        }
+    }
+    if first_difference.is_none() && input_commands.len() != output_commands.len() {
+        let index = shared;
+        let (input_file_index, input_offset_words, input_kind) = input_commands
+            .get(index)
+            .map(|(file, command)| (Some(*file), Some(command.offset_words), Some(command.kind.clone())))
+            .unwrap_or((None, None, None));
+        let (output_offset_words, output_kind) = output_commands
+            .get(index)
+            .map(|command| (Some(command.offset_words), Some(command.kind.clone())))
+            .unwrap_or((None, None));
+        first_difference = Some(CdoSemanticDifference {
+            semantic_index: index,
+            input_file_index,
+            input_offset_words,
+            output_offset_words,
+            input_kind,
+            output_kind,
+        });
+    }
+
+    CdoSemanticComparison {
+        input_semantic_commands: input_commands.len(),
+        output_semantic_commands: output_commands.len(),
+        first_difference,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,6 +334,40 @@ mod tests {
         words[4] = !(words[0].wrapping_add(words[1]).wrapping_add(words[2]).wrapping_add(words[3]));
         words.extend_from_slice(payload);
         words.into_iter().flat_map(u32::to_le_bytes).collect()
+    }
+
+
+    #[test]
+    fn semantic_comparison_ignores_nop_growth_and_normalises_write_width() {
+        let input_a = parse_cdo_v2(&fixture(&[
+            (3 << 16) | CMD_WRITE64 as u32, 0, 0x1234, 0x55,
+            (0 << 16) | CMD_NOP as u32,
+        ])).unwrap();
+        let input_b = parse_cdo_v2(&fixture(&[
+            (4 << 16) | CMD_MASK_WRITE64 as u32, 0, 0x5678, 0xff, 0x11,
+        ])).unwrap();
+        let output = parse_cdo_v2(&fixture(&[
+            (1 << 16) | CMD_NOP as u32, 0,
+            (2 << 16) | CMD_WRITE as u32, 0x1234, 0x55,
+            (3 << 16) | CMD_MASK_WRITE as u32, 0x5678, 0xff, 0x11,
+        ])).unwrap();
+        let comparison = compare_cdo_semantics(&[&input_a, &input_b], &output);
+        assert!(comparison.is_equivalent());
+        assert_eq!(comparison.input_semantic_commands, 2);
+        assert_eq!(comparison.output_semantic_commands, 2);
+    }
+
+    #[test]
+    fn semantic_comparison_detects_dma_payload_changes() {
+        let input = parse_cdo_v2(&fixture(&[
+            (4 << 16) | CMD_DMA_WRITE as u32, 0, 0xf600_1000, 0x1111, 0x2222,
+        ])).unwrap();
+        let output = parse_cdo_v2(&fixture(&[
+            (4 << 16) | CMD_DMA_WRITE as u32, 0, 0xf600_1000, 0x1111, 0x3333,
+        ])).unwrap();
+        let comparison = compare_cdo_semantics(&[&input], &output);
+        assert!(!comparison.is_equivalent());
+        assert_eq!(comparison.first_difference.unwrap().semantic_index, 0);
     }
 
     #[test]
