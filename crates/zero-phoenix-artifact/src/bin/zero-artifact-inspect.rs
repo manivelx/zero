@@ -148,9 +148,18 @@ fn run() -> Result<(), Box<dyn Error>> {
                                 blockwrite_operation,
                                 payload_bytes,
                                 descriptor_words,
-                            } => println!(
-                                "      BD_CONFIG: BLOCKWRITE[op {blockwrite_operation}] payload={payload_bytes} bytes descriptor_words={descriptor_words}"
-                            ),
+                                raw_words,
+                            } => {
+                                println!(
+                                    "      BD_CONFIG: BLOCKWRITE[op {blockwrite_operation}] payload={payload_bytes} bytes descriptor_words={descriptor_words}"
+                                );
+                                let words = raw_words[..descriptor_words]
+                                    .iter()
+                                    .map(|word| format!("{word:08x}"))
+                                    .collect::<Vec<_>>()
+                                    .join(" ");
+                                println!("      BD_WORDS: {words}");
+                            },
                             TctBdConfigurationStatus::MissingPriorBlockWrite => println!(
                                 "      BD_CONFIG: no earlier BLOCKWRITE for this tile/BD address"
                             ),
