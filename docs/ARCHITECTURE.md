@@ -6,15 +6,19 @@ ZERO v1 is a local-first direct voice-command assistant, not a conversational AI
 
 ## Active development strategy
 
-The first complete build uses existing NPU compiler/runtime infrastructure. ZERO's application logic remains Rust. The former all-Rust compiler/runtime requirement is deferred to branch `rust-only` and will be revisited after the hybrid product is complete and hardware-validated.
+The first complete build uses an existing Phoenix NPU compiler/runtime. ZERO's application, core, skills, safety policy, orchestration and Linux integration remain Rust. The former all-Rust compiler/runtime requirement is deferred to branch `rust-only`.
 
-Leading NPU toolchain candidate:
-- Xilinx MLIR-AIE / IRON for Phoenix NPU1 / AIE2 workload compilation.
-- Peano / LLVM-AIE as the AIE2 compiler backend.
-- HRX / `libhrx`, an IREE-based `amdxdna` HAL, as an XRT-userspace-free runtime candidate.
-- Rust FFI to the native runtime C ABI for the final application path, only after ABI, memory ownership, artifact compatibility and hardware execution are proven.
+### Primary toolchain candidate
 
-This stack is a candidate, not yet validated on the owner's exact CachyOS kernel 6.18.66 family and firmware 1.5.2.380. No CPU tensor fallback is allowed. The initial NPU smoke must force the selected backend explicitly and verify NPU execution.
+- **IREE AMD-AIE:** model compiler and runtime plugin.
+- **Peano / LLVM-AIE:** AIE2 tile compiler backend.
+- **IREE `amdxdna` HAL:** native runtime path to the in-tree Linux `amdxdna` driver.
+- **Target:** `npu1_4col` for Phoenix XDNA1, not XDNA2 `npu2`.
+- **Product integration:** Rust FFI to IREE's C runtime API after its ABI, model loading, buffer ownership and async/sync lifetime contracts are audited.
+
+The user's previous lab already built compile-only Phoenix artifacts through IREE AMD-AIE. A separate PDI context smoke passed, but no ERT command or inference was run. Existing community evidence reports Phoenix execution through IREE's `amdxdna` HAL; that evidence used different kernel/firmware versions and does not establish compatibility with the owner's current firmware 1.5.2.380.
+
+The XRT C API no-go finding applies to the previously inspected XRT executor API, not to IREE's own `amdxdna` HAL. Do not add XRT merely because the compiler or other projects use it. HRX/MLIR-AIE remains an alternative only after its XDNA1 compatibility is established; its current HRX runbook is XDNA2-oriented.
 
 ## Process architecture
 
@@ -29,11 +33,11 @@ PipeWire microphone / explicit test audio
                  |
          Rust NPU worker / IPC
                  |
-       Rust FFI adapter (candidate)
+       Rust FFI adapter (IREE C API)
                  |
-       native HRX / libhrx runtime
+          IREE amdxdna HAL
                  |
-       Phoenix XDNA1 NPU (NPU1)
+       Phoenix XDNA1 NPU (npu1_4col)
                  |
         final class/intent ID only
                  |
@@ -56,16 +60,16 @@ PipeWire microphone / explicit test audio
 
 - **Core:** lifecycle, typed events/intents, skill registry, authorization, confirmation state machine and orchestration.
 - **NPU worker:** device identity, artifact verification, runtime/context lifecycle, reusable buffers, dispatch, completion, timeouts and telemetry.
-- **Runtime adapter:** safe wrapper around the audited native C ABI; unsafe FFI and memory mapping isolated in one crate.
+- **Runtime adapter:** safe wrapper around the audited IREE C runtime API; unsafe FFI and memory mapping isolated in one crate.
 - **Audio engine:** PipeWire capture, bounded ring buffers, deterministic preprocessing and feature-contract versioning.
 - **Skills:** typed capability declarations, parameter schemas, authorization class, preconditions, execution and postcondition verification.
 - **Platform adapters:** Linux D-Bus, MPRIS, Polkit, systemd/logind, XDG and X11/Wayland specifics stay behind platform-neutral Rust contracts. Do not implement Windows now.
 
 ## Toolchain boundary
 
-External compiler and runtime dependencies are third-party components, not ZERO-authored code. They require immutable version pins, hashes, licence/provenance review and host compatibility validation. Build-time Python tooling may be used to drive an external compiler and initial test harness. It must not silently become a persistent ZERO product process. The preferred final product path is Rust calling a documented native runtime ABI directly.
+External compiler/runtime dependencies are third-party components, not ZERO-authored code. They require immutable version pins, hashes, licence/provenance review and exact-host compatibility validation. External Python/C++ build tools may be used where required by the selected toolchain. The final application should call a native C API from Rust rather than launching a process for each inference.
 
-No third-party source is copied into ZERO without review. Do not use unpinned moving dependencies for reproducible builds. Do not auto-select a backend that can fall back to CPU tensors.
+No third-party source is copied into ZERO without review. Do not use unpinned moving dependencies. Do not auto-select a backend that can fall back to CPU inference.
 
 ## Model pipeline
 
