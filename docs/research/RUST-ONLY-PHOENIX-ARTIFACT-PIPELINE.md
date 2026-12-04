@@ -231,7 +231,7 @@ The TCT queue-push analyzer now attaches the correct decoded descriptor variant 
 
 The descriptor arithmetic helper was also hardened to use checked multiplication when inferring a shim descriptor's implicit d2 extent from caller-constructed values.
 
-**Verification:** CI run #710 had already passed the operand-range parser change. The follow-on descriptor-decoder change passed the full workspace CI on commit `9082907432762fed429d02fe5f9b485dbc1f2ec9`: formatting, Rust-only policy, fail-closed NPU policy, all 182 workspace tests, Clippy, shell checks, provenance regression and AIE2 golden-byte regressions. This is host-only source/fixture validation; no NPU operation occurred.
+**Verification:** CI run #710 had already passed the operand-range parser change. The follow-on descriptor-decoder change passed ZERO CI run #727 (`47325650462`) on commit `9082907432762fed429d02fe5f9b485dbc1f2ec9`: formatting, Rust-only policy, fail-closed NPU policy, all 182 workspace tests, Clippy, shell checks, provenance regression and AIE2 golden-byte regressions. This is host-only source/fixture validation; no NPU operation occurred.
 
 ## 2026-12-04 — first guarded hardware-context bring-up path
 
