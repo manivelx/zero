@@ -44,6 +44,15 @@ name = "zero-iree-sys"
 version = "0.1.0"
 
 [[package]]
+name = "zero-iree-runtime"
+version = "0.1.0"
+dependencies = [
+ "zero-iree-sys",
+ "zero-npu-contract",
+ "zero-runtime-contract",
+]
+
+[[package]]
 name = "zero-linux-skills"
 version = "0.1.0"
 dependencies = [

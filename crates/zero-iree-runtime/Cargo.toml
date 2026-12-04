@@ -1,0 +1,15 @@
+[package]
+name = "zero-iree-runtime"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Native Rust adapter for the pinned IREE AMD XDNA HAL runtime"
+
+[features]
+default = []
+native-iree = ["zero-iree-sys/link-runtime"]
+
+[dependencies]
+zero-iree-sys = { path = "../zero-iree-sys" }
+zero-npu-contract = { path = "../zero-npu-contract" }
+zero-runtime-contract = { path = "../zero-runtime-contract" }
