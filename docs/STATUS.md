@@ -332,3 +332,18 @@ The owner ran `scripts/research/probe-phoenix-aie2-clang-integrated-assembler.sh
 - **Next engineering step:** implement a small dependency-free Rust encoder for only these three single-slot 32-bit instruction forms, with exhaustive operand-range validation and golden-byte unit tests. Keep VLIW composite packet generation, scheduling, memory operations, relocations, ELF/CDO/PDI generation and hardware execution as separate gates.
 
 **Safety boundary:** host-only assembly/disassembly. No device node, ioctl, firmware, BO/HWCTX, command submission or inference was used. No lab artifact, source checkout, compiler installation or system configuration was modified.
+
+
+## 2026-12-04 — first Rust-native AIE2 single-slot encoder implementation
+
+Added workspace crate `zero-aie2-encode` (no external dependencies; `#![forbid(unsafe_code)]`) with three bounded encoders:
+
+- `encode_add(dst, src0, src1)`: scalar GPR r0..r31, AIE2 scalar ALU slot.
+- `encode_vadd_16(dst, src0, src1)`: vector x0..x15, AIE2 move slot, fixed VADD.16 operation/size fields.
+- `encode_vmac_dense(dst_cm, acc_cm, src0_x, src1_x, control_r)`: dense integer CM accumulators cm0..cm8, X registers x0..x15, scalar control GPR r0..r31.
+
+The crate has golden-byte unit tests for the exact three owner-verified instructions, operand-range rejection tests, and fixed four-byte little-endian output tests. Its encoding field layouts were transcribed from the pinned LLVM-AIE TableGen definitions at `92ac8eebf63aef08ef055b0a309cba7dbf4a8a64` and checked against the owner's local Clang/objdump golden-byte report.
+
+**Explicitly out of scope:** arbitrary opcode decoding, instruction scheduling, multi-slot VLIW packet construction, memory/load/store operations, relocations, ELF/CDO/PDI generation, compiler/runtime integration, device access and inference. This is the first bounded encoder slice, not a complete AIE2 compiler.
+
+Workspace membership and `Cargo.lock` were updated. Owner-side validation is now required: `cargo fmt --all -- --check`, `cargo test -p zero-aie2-encode`, `cargo test --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and the repaired synthetic AIE2 probe regression. No hardware access is involved.
