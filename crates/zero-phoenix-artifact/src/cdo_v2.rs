@@ -18,17 +18,47 @@ const CMD_END_SENTINEL: u32 = u32::MAX;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CdoParseError {
-    NotWordAligned { byte_len: usize },
-    HeaderTooShort { word_count: usize },
-    InvalidHeaderWords { actual: u32 },
-    InvalidIdentifier { actual: u32 },
-    UnsupportedVersion { actual: u32 },
-    LengthMismatch { declared_words: u32, actual_words: usize },
-    HeaderChecksumMismatch { expected: u32, actual: u32 },
-    TruncatedExtendedLength { offset_words: usize },
-    TruncatedCommand { offset_words: usize, declared_args: usize, remaining: usize },
-    UnsupportedOpcode { opcode: u16, offset_words: usize },
-    InvalidArgumentCount { opcode: u16, offset_words: usize, expected: &'static str, actual: usize },
+    NotWordAligned {
+        byte_len: usize,
+    },
+    HeaderTooShort {
+        word_count: usize,
+    },
+    InvalidHeaderWords {
+        actual: u32,
+    },
+    InvalidIdentifier {
+        actual: u32,
+    },
+    UnsupportedVersion {
+        actual: u32,
+    },
+    LengthMismatch {
+        declared_words: u32,
+        actual_words: usize,
+    },
+    HeaderChecksumMismatch {
+        expected: u32,
+        actual: u32,
+    },
+    TruncatedExtendedLength {
+        offset_words: usize,
+    },
+    TruncatedCommand {
+        offset_words: usize,
+        declared_args: usize,
+        remaining: usize,
+    },
+    UnsupportedOpcode {
+        opcode: u16,
+        offset_words: usize,
+    },
+    InvalidArgumentCount {
+        opcode: u16,
+        offset_words: usize,
+        expected: &'static str,
+        actual: usize,
+    },
     IntegerOverflow,
 }
 
@@ -82,11 +112,14 @@ pub struct CdoV2 {
 
 fn read_words(bytes: &[u8]) -> Result<Vec<u32>, CdoParseError> {
     if bytes.len() % 4 != 0 {
-        return Err(CdoParseError::NotWordAligned { byte_len: bytes.len() });
+        return Err(CdoParseError::NotWordAligned {
+            byte_len: bytes.len(),
+        });
     }
-    Ok(bytes.chunks_exact(4).map(|chunk| {
-        u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
-    }).collect())
+    Ok(bytes
+        .chunks_exact(4)
+        .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+        .collect())
 }
 
 /// Parse a CDO v2.0 file using the little-endian representation emitted by
@@ -95,7 +128,9 @@ fn read_words(bytes: &[u8]) -> Result<Vec<u32>, CdoParseError> {
 pub fn parse_cdo_v2(bytes: &[u8]) -> Result<CdoV2, CdoParseError> {
     let words = read_words(bytes)?;
     if words.len() < 5 {
-        return Err(CdoParseError::HeaderTooShort { word_count: words.len() });
+        return Err(CdoParseError::HeaderTooShort {
+            word_count: words.len(),
+        });
     }
     if words[0] != 4 {
         return Err(CdoParseError::InvalidHeaderWords { actual: words[0] });
@@ -107,16 +142,25 @@ pub fn parse_cdo_v2(bytes: &[u8]) -> Result<CdoV2, CdoParseError> {
         return Err(CdoParseError::UnsupportedVersion { actual: words[2] });
     }
     let declared_payload_words = words[3];
-    let actual_payload_words = words.len().checked_sub(5).ok_or(CdoParseError::IntegerOverflow)?;
+    let actual_payload_words = words
+        .len()
+        .checked_sub(5)
+        .ok_or(CdoParseError::IntegerOverflow)?;
     if declared_payload_words as usize != actual_payload_words {
         return Err(CdoParseError::LengthMismatch {
             declared_words: declared_payload_words,
             actual_words: actual_payload_words,
         });
     }
-    let expected_checksum = !(words[0].wrapping_add(words[1]).wrapping_add(words[2]).wrapping_add(words[3]));
+    let expected_checksum = !(words[0]
+        .wrapping_add(words[1])
+        .wrapping_add(words[2])
+        .wrapping_add(words[3]));
     if words[4] != expected_checksum {
-        return Err(CdoParseError::HeaderChecksumMismatch { expected: expected_checksum, actual: words[4] });
+        return Err(CdoParseError::HeaderChecksumMismatch {
+            expected: expected_checksum,
+            actual: words[4],
+        });
     }
 
     let mut commands = Vec::new();
@@ -133,19 +177,27 @@ pub fn parse_cdo_v2(bytes: &[u8]) -> Result<CdoV2, CdoParseError> {
         if opcode == CMD_END_MARK {
             if argument_count != 0 {
                 return Err(CdoParseError::InvalidArgumentCount {
-                    opcode, offset_words: command_offset, expected: "zero", actual: argument_count,
+                    opcode,
+                    offset_words: command_offset,
+                    expected: "zero",
+                    actual: argument_count,
                 });
             }
             break;
         }
         if argument_count == 0xff {
             let Some(&extended) = words.get(cursor) else {
-                return Err(CdoParseError::TruncatedExtendedLength { offset_words: command_offset });
+                return Err(CdoParseError::TruncatedExtendedLength {
+                    offset_words: command_offset,
+                });
             };
-            argument_count = usize::try_from(extended).map_err(|_| CdoParseError::IntegerOverflow)?;
+            argument_count =
+                usize::try_from(extended).map_err(|_| CdoParseError::IntegerOverflow)?;
             cursor += 1;
         }
-        let end = cursor.checked_add(argument_count).ok_or(CdoParseError::IntegerOverflow)?;
+        let end = cursor
+            .checked_add(argument_count)
+            .ok_or(CdoParseError::IntegerOverflow)?;
         if end > words.len() {
             return Err(CdoParseError::TruncatedCommand {
                 offset_words: command_offset,
@@ -179,24 +231,34 @@ pub fn parse_cdo_v2(bytes: &[u8]) -> Result<CdoV2, CdoParseError> {
             CMD_NOP => CdoCommandKind::Nop,
             CMD_WRITE | CMD_WRITE64 => {
                 return Err(CdoParseError::InvalidArgumentCount {
-                    opcode, offset_words: command_offset,
+                    opcode,
+                    offset_words: command_offset,
                     expected: if opcode == CMD_WRITE { "2" } else { "3" },
                     actual: args.len(),
                 });
             }
             CMD_MASK_WRITE | CMD_MASK_WRITE64 => {
                 return Err(CdoParseError::InvalidArgumentCount {
-                    opcode, offset_words: command_offset,
+                    opcode,
+                    offset_words: command_offset,
                     expected: if opcode == CMD_MASK_WRITE { "3" } else { "4" },
                     actual: args.len(),
                 });
             }
             CMD_DMA_WRITE => {
                 return Err(CdoParseError::InvalidArgumentCount {
-                    opcode, offset_words: command_offset, expected: "at least 2", actual: args.len(),
+                    opcode,
+                    offset_words: command_offset,
+                    expected: "at least 2",
+                    actual: args.len(),
                 });
             }
-            _ => return Err(CdoParseError::UnsupportedOpcode { opcode, offset_words: command_offset }),
+            _ => {
+                return Err(CdoParseError::UnsupportedOpcode {
+                    opcode,
+                    offset_words: command_offset,
+                })
+            }
         };
         commands.push(CdoCommand {
             offset_words: command_offset,
@@ -222,7 +284,6 @@ pub fn parse_cdo_v2(bytes: &[u8]) -> Result<CdoV2, CdoParseError> {
         commands,
     })
 }
-
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CdoSemanticDifference {
@@ -302,7 +363,13 @@ pub fn compare_cdo_semantics(inputs: &[&CdoV2], output: &CdoV2) -> CdoSemanticCo
         let index = shared;
         let (input_file_index, input_offset_words, input_kind) = input_commands
             .get(index)
-            .map(|(file, command)| (Some(*file), Some(command.offset_words), Some(command.kind.clone())))
+            .map(|(file, command)| {
+                (
+                    Some(*file),
+                    Some(command.offset_words),
+                    Some(command.kind.clone()),
+                )
+            })
             .unwrap_or((None, None, None));
         let (output_offset_words, output_kind) = output_commands
             .get(index)
@@ -331,26 +398,44 @@ mod tests {
 
     fn fixture(payload: &[u32]) -> Vec<u8> {
         let mut words = vec![4, CDO_V2_ID, CDO_V2_VERSION, payload.len() as u32, 0];
-        words[4] = !(words[0].wrapping_add(words[1]).wrapping_add(words[2]).wrapping_add(words[3]));
+        words[4] = !(words[0]
+            .wrapping_add(words[1])
+            .wrapping_add(words[2])
+            .wrapping_add(words[3]));
         words.extend_from_slice(payload);
         words.into_iter().flat_map(u32::to_le_bytes).collect()
     }
 
-
     #[test]
     fn semantic_comparison_ignores_nop_growth_and_normalises_write_width() {
         let input_a = parse_cdo_v2(&fixture(&[
-            (3 << 16) | CMD_WRITE64 as u32, 0, 0x1234, 0x55,
+            (3 << 16) | CMD_WRITE64 as u32,
+            0,
+            0x1234,
+            0x55,
             (0 << 16) | CMD_NOP as u32,
-        ])).unwrap();
+        ]))
+        .unwrap();
         let input_b = parse_cdo_v2(&fixture(&[
-            (4 << 16) | CMD_MASK_WRITE64 as u32, 0, 0x5678, 0xff, 0x11,
-        ])).unwrap();
+            (4 << 16) | CMD_MASK_WRITE64 as u32,
+            0,
+            0x5678,
+            0xff,
+            0x11,
+        ]))
+        .unwrap();
         let output = parse_cdo_v2(&fixture(&[
-            (1 << 16) | CMD_NOP as u32, 0,
-            (2 << 16) | CMD_WRITE as u32, 0x1234, 0x55,
-            (3 << 16) | CMD_MASK_WRITE as u32, 0x5678, 0xff, 0x11,
-        ])).unwrap();
+            (1 << 16) | CMD_NOP as u32,
+            0,
+            (2 << 16) | CMD_WRITE as u32,
+            0x1234,
+            0x55,
+            (3 << 16) | CMD_MASK_WRITE as u32,
+            0x5678,
+            0xff,
+            0x11,
+        ]))
+        .unwrap();
         let comparison = compare_cdo_semantics(&[&input_a, &input_b], &output);
         assert!(comparison.is_equivalent());
         assert_eq!(comparison.input_semantic_commands, 2);
@@ -360,11 +445,21 @@ mod tests {
     #[test]
     fn semantic_comparison_detects_dma_payload_changes() {
         let input = parse_cdo_v2(&fixture(&[
-            (4 << 16) | CMD_DMA_WRITE as u32, 0, 0xf600_1000, 0x1111, 0x2222,
-        ])).unwrap();
+            (4 << 16) | CMD_DMA_WRITE as u32,
+            0,
+            0xf600_1000,
+            0x1111,
+            0x2222,
+        ]))
+        .unwrap();
         let output = parse_cdo_v2(&fixture(&[
-            (4 << 16) | CMD_DMA_WRITE as u32, 0, 0xf600_1000, 0x1111, 0x3333,
-        ])).unwrap();
+            (4 << 16) | CMD_DMA_WRITE as u32,
+            0,
+            0xf600_1000,
+            0x1111,
+            0x3333,
+        ]))
+        .unwrap();
         let comparison = compare_cdo_semantics(&[&input], &output);
         assert!(!comparison.is_equivalent());
         assert_eq!(comparison.first_difference.unwrap().semantic_index, 0);
@@ -372,23 +467,65 @@ mod tests {
 
     #[test]
     fn parses_64_bit_write_and_compact_32_bit_write_as_same_semantics() {
-        let wide = parse_cdo_v2(&fixture(&[(3 << 16) | CMD_WRITE64 as u32, 1, 0x2345_6789, 0xaabb_ccdd])).unwrap();
-        let compact = parse_cdo_v2(&fixture(&[(2 << 16) | CMD_WRITE as u32, 0x2345_6789, 0xaabb_ccdd])).unwrap();
+        let wide = parse_cdo_v2(&fixture(&[
+            (3 << 16) | CMD_WRITE64 as u32,
+            1,
+            0x2345_6789,
+            0xaabb_ccdd,
+        ]))
+        .unwrap();
+        let compact = parse_cdo_v2(&fixture(&[
+            (2 << 16) | CMD_WRITE as u32,
+            0x2345_6789,
+            0xaabb_ccdd,
+        ]))
+        .unwrap();
         assert_eq!(wide.commands[0].kind, compact.commands[0].kind);
-        assert_eq!(wide.commands[0].kind, CdoCommandKind::Write { address: 0x2345_6789, value: 0xaabb_ccdd });
+        assert_eq!(
+            wide.commands[0].kind,
+            CdoCommandKind::Write {
+                address: 0x2345_6789,
+                value: 0xaabb_ccdd
+            }
+        );
     }
 
     #[test]
     fn parses_64_bit_mask_write_and_compact_form() {
-        let wide = parse_cdo_v2(&fixture(&[(4 << 16) | CMD_MASK_WRITE64 as u32, 0, 0x1234, 0xffff, 0x55])).unwrap();
-        let compact = parse_cdo_v2(&fixture(&[(3 << 16) | CMD_MASK_WRITE as u32, 0x1234, 0xffff, 0x55])).unwrap();
+        let wide = parse_cdo_v2(&fixture(&[
+            (4 << 16) | CMD_MASK_WRITE64 as u32,
+            0,
+            0x1234,
+            0xffff,
+            0x55,
+        ]))
+        .unwrap();
+        let compact = parse_cdo_v2(&fixture(&[
+            (3 << 16) | CMD_MASK_WRITE as u32,
+            0x1234,
+            0xffff,
+            0x55,
+        ]))
+        .unwrap();
         assert_eq!(wide.commands[0].kind, compact.commands[0].kind);
     }
 
     #[test]
     fn parses_dma_write_and_preserves_payload_words() {
-        let parsed = parse_cdo_v2(&fixture(&[(4 << 16) | CMD_DMA_WRITE as u32, 0, 0xf600_1000, 0x1111, 0x2222])).unwrap();
-        assert_eq!(parsed.commands[0].kind, CdoCommandKind::DmaWrite { address: 0xf600_1000 });
+        let parsed = parse_cdo_v2(&fixture(&[
+            (4 << 16) | CMD_DMA_WRITE as u32,
+            0,
+            0xf600_1000,
+            0x1111,
+            0x2222,
+        ]))
+        .unwrap();
+        assert_eq!(
+            parsed.commands[0].kind,
+            CdoCommandKind::DmaWrite {
+                address: 0xf600_1000
+            }
+        );
         assert_eq!(&parsed.commands[0].raw_arguments[2..], &[0x1111, 0x2222]);
     }
 
@@ -422,21 +559,30 @@ mod tests {
         let parsed = parse_cdo_v2(&fixture(&payload)).unwrap();
         assert_eq!(parsed.commands.len(), 1);
         assert_eq!(parsed.commands[0].raw_arguments.len(), 255);
-        assert!(parsed.commands[0].raw_arguments.iter().all(|word| *word == 0x5a5a_5a5a));
+        assert!(parsed.commands[0]
+            .raw_arguments
+            .iter()
+            .all(|word| *word == 0x5a5a_5a5a));
     }
 
     #[test]
     fn rejects_declared_payload_length_mismatch() {
         let mut bytes = fixture(&[]);
         bytes[12..16].copy_from_slice(&1u32.to_le_bytes());
-        assert!(matches!(parse_cdo_v2(&bytes), Err(CdoParseError::LengthMismatch { .. })));
+        assert!(matches!(
+            parse_cdo_v2(&bytes),
+            Err(CdoParseError::LengthMismatch { .. })
+        ));
     }
 
     #[test]
     fn rejects_bad_header_checksum() {
         let mut bytes = fixture(&[]);
         bytes[16] ^= 1;
-        assert!(matches!(parse_cdo_v2(&bytes), Err(CdoParseError::HeaderChecksumMismatch { .. })));
+        assert!(matches!(
+            parse_cdo_v2(&bytes),
+            Err(CdoParseError::HeaderChecksumMismatch { .. })
+        ));
     }
 
     #[test]
