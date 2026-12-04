@@ -520,11 +520,15 @@ pub fn encode_txn_stream(
             }
             TxnOperation::DdrPatch { .. } => 48usize,
         };
-        total_size = total_size.checked_add(record_size).ok_or(TxnError::SizeOverflow)?;
+        total_size = total_size
+            .checked_add(record_size)
+            .ok_or(TxnError::SizeOverflow)?;
     }
     let total_size_u32 = u32::try_from(total_size).map_err(|_| TxnError::SizeOverflow)?;
     let mut bytes = Vec::new();
-    bytes.try_reserve_exact(total_size).map_err(|_| TxnError::AllocationFailed)?;
+    bytes
+        .try_reserve_exact(total_size)
+        .map_err(|_| TxnError::AllocationFailed)?;
 
     let word0 = (u32::from(header.rows) << 24)
         | (u32::from(header.device_generation) << 16)
@@ -556,7 +560,9 @@ pub fn encode_txn_stream(
                 payload,
                 ..
             } => {
-                let record_size = 16usize.checked_add(payload.len()).ok_or(TxnError::SizeOverflow)?;
+                let record_size = 16usize
+                    .checked_add(payload.len())
+                    .ok_or(TxnError::SizeOverflow)?;
                 let record_size = u32::try_from(record_size).map_err(|_| TxnError::SizeOverflow)?;
                 push_word(&mut bytes, *op_header);
                 push_word(&mut bytes, *tile_coordinates);
@@ -585,9 +591,8 @@ pub fn encode_txn_stream(
                 column_count,
                 row_count,
             } => {
-                let coordinates = u32::from(*direction)
-                    | (u32::from(*row) << 8)
-                    | (u32::from(*column) << 16);
+                let coordinates =
+                    u32::from(*direction) | (u32::from(*row) << 8) | (u32::from(*column) << 16);
                 let route = (u32::from(*row_count) << 8)
                     | (u32::from(*column_count) << 16)
                     | (u32::from(*channel) << 24);
