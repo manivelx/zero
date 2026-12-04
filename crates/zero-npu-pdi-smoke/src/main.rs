@@ -19,6 +19,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::ptr;
 
+use zero_amdxdna_abi::sync::{plan_sync_bo, SyncDirection};
 use zero_amdxdna_abi::uapi::{
     AieMetadata, ConfigHwctx, CreateBo, CreateHwctx, CuConfigEntry, CuConfigHeader, DestroyHwctx,
     GetBoInfo, GetInfo, QosInfo, SyncBo, AMDXDNA_BO_DEV, AMDXDNA_BO_DEV_HEAP, AMDXDNA_INVALID_ADDR,
@@ -215,12 +216,13 @@ fn run() -> Result<(), Box<dyn Error>> {
         ptr::copy_nonoverlapping(pdi.as_ptr(), pdi_info.vaddr as usize as *mut u8, pdi.len());
     }
 
-    let mut sync = SyncBo {
-        handle: pdi_handle,
-        direction: 0,
-        offset: 0,
-        size: pdi.len() as u64,
-    };
+    let mut sync = plan_sync_bo(
+        pdi_handle,
+        SyncDirection::HostToDevice,
+        pdi.len() as u64,
+        0,
+        pdi.len() as u64,
+    )?;
     ioctl_call(fd, DRM_IOCTL_AMDXDNA_SYNC_BO, &mut sync, "SYNC_BO(PDI)")?;
 
     let mut cu_param = CuConfigParam {
