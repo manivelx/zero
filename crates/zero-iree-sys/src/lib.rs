@@ -8,3 +8,16 @@ pub const NATIVE_IREE_BINDINGS_ENABLED: bool = false;
 
 #[cfg(feature = "native-iree")]
 pub const NATIVE_IREE_BINDINGS_ENABLED: bool = true;
+
+#[cfg(feature = "link-runtime")]
+pub fn runtime_link_probe() -> usize {
+    iree_runtime_instance_create as usize
+}
+
+#[cfg(all(test, feature = "link-runtime"))]
+mod runtime_link_tests {
+    #[test]
+    fn resolves_shared_iree_runtime_instance_symbol() {
+        assert_ne!(super::runtime_link_probe(), 0);
+    }
+}

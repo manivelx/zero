@@ -5,9 +5,30 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=ZERO_IREE_INCLUDE_DIRS");
+    println!("cargo:rerun-if-env-changed=ZERO_IREE_LIB_DIR");
+
+    if env::var_os("CARGO_FEATURE_LINK_RUNTIME").is_some() {
+        // Linking requires the generated declarations below as well.
+    }
 
     if env::var_os("CARGO_FEATURE_NATIVE_IREE").is_none() {
         return;
+    }
+
+    if env::var_os("CARGO_FEATURE_LINK_RUNTIME").is_some() {
+        let lib_dir = env::var_os("ZERO_IREE_LIB_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| panic!("link-runtime requires ZERO_IREE_LIB_DIR"));
+        let library = lib_dir.join("libiree_runtime_unified.so");
+        if !library.is_file() {
+            panic!(
+                "link-runtime requires the shared IREE runtime library: {}",
+                library.display()
+            );
+        }
+        println!("cargo:rustc-link-search=native={}", lib_dir.display());
+        println!("cargo:rustc-link-lib=dylib=iree_runtime_unified");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib_dir.display());
     }
 
     let include_dirs = env::var_os("ZERO_IREE_INCLUDE_DIRS")

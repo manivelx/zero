@@ -8,6 +8,7 @@ description = "Optional generated Rust bindings for the pinned IREE C runtime"
 [features]
 default = []
 native-iree = []
+link-runtime = ["native-iree"]
 
 [lib]
 path = "src/lib.rs"
