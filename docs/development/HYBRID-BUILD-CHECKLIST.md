@@ -9,7 +9,7 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [ ] Verify branch heads and record the exact `rust-only` snapshot commit SHA in release notes.
 
 ## H1 — Toolchain preflight and pinning
-- [x] Add read-only consolidated host/toolchain preflight script.
+- [x] Add read-only consolidated host/toolchain preflight script.\n- [x] Add explicit IREE AMD-AIE / amdxdna known-answer NPU smoke script; shell syntax passed CI.
 - [ ] Owner runs preflight and uploads the report.
 - [ ] Locate and validate the existing IREE AMD-AIE source/build/install tree and compile-only artifacts.
 - [ ] Pin IREE AMD-AIE and all IREE submodules by immutable commit.
