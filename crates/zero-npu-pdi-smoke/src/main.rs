@@ -142,10 +142,10 @@ fn run() -> Result<(), Box<dyn Error>> {
 
     let heap_handle = create_bo(fd, HEAP_SIZE as u64, AMDXDNA_BO_DEV_HEAP)?;
     let heap_info = get_bo_info(fd, heap_handle)?;
-    if heap_info.map_offset == AMDXDNA_INVALID_ADDR {
+    if heap_info.map_offset == AMDXDNA_INVALID_ADDR || heap_info.map_offset % 4096 != 0 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "DEV_HEAP returned an invalid mmap offset",
+            "DEV_HEAP returned an invalid or unaligned mmap offset",
         )
         .into());
     }
@@ -201,10 +201,16 @@ fn run() -> Result<(), Box<dyn Error>> {
         )
         .into());
     }
+    if !heap_mapping.contains(pdi_info.vaddr, pdi.len()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "PDI DEV BO host range is outside the mapped DEV_HEAP",
+        )
+        .into());
+    }
 
-    // SAFETY: GET_BO_INFO returned the mapped host address for this DEV BO.
-    // The PDI allocation is at least pdi.len() bytes and remains live until
-    // the file descriptor is closed after context teardown.
+    // SAFETY: GET_BO_INFO returned a host range wholly contained in the live
+    // DEV_HEAP mapping; the PDI allocation is at least pdi.len() bytes.
     unsafe {
         ptr::copy_nonoverlapping(pdi.as_ptr(), pdi_info.vaddr as usize as *mut u8, pdi.len());
     }
@@ -393,6 +399,13 @@ fn verify_host_identity() -> io::Result<()> {
     }
 
     let device_path = Path::new(SYSFS_DEVICE);
+    let accel_device = fs::canonicalize("/sys/class/accel/accel0/device")?;
+    if accel_device.file_name().and_then(|name| name.to_str()) != Some("0000:14:00.1") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "accel0 does not resolve to the expected Phoenix PCI function",
+        ));
+    }
     let vendor = parse_hex_id(&fs::read_to_string(device_path.join("vendor"))?)?;
     let device = parse_hex_id(&fs::read_to_string(device_path.join("device"))?)?;
     let driver_path = fs::canonicalize(device_path.join("driver"))?;
@@ -528,6 +541,19 @@ struct HeapMapping {
 }
 
 impl HeapMapping {
+    fn contains(&self, address: u64, length: usize) -> bool {
+        let Ok(start) = usize::try_from(address) else {
+            return false;
+        };
+        let Some(end) = start.checked_add(length) else {
+            return false;
+        };
+        let Some(mapping_end) = (self.mapped as usize).checked_add(self.size) else {
+            return false;
+        };
+        start >= self.mapped as usize && end <= mapping_end
+    }
+
     fn new(fd: RawFd, map_offset: u64, size: usize) -> io::Result<Self> {
         if size != HEAP_SIZE || size % HEAP_ALIGNMENT != 0 {
             return Err(io::Error::new(
