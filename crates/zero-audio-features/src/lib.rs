@@ -298,7 +298,6 @@ fn mel_filterbank(config: &AudioConfig) -> Vec<Vec<f64>> {
                     } else {
                         (right - hz) / (right - center)
                     }
-                    .max(0.0)
                 })
                 .collect()
         })
@@ -306,18 +305,58 @@ fn mel_filterbank(config: &AudioConfig) -> Vec<Vec<f64>> {
 }
 
 fn real_power_spectrum(frame: &[f64]) -> Vec<f64> {
-    let bins = frame.len() / 2 + 1;
-    (0..bins)
-        .map(|bin| {
-            let mut real = 0.0;
-            let mut imaginary = 0.0;
-            for (sample_index, sample) in frame.iter().enumerate() {
-                let angle = 2.0 * std::f64::consts::PI * bin as f64 * sample_index as f64
-                    / frame.len() as f64;
-                real += sample * angle.cos();
-                imaginary -= sample * angle.sin();
+    let size = frame.len();
+    debug_assert!(size.is_power_of_two());
+    let mut real = frame.to_vec();
+    let mut imaginary = vec![0.0_f64; size];
+
+    // In-place bit-reversal permutation.
+    let mut reversed = 0usize;
+    for index in 1..size {
+        let mut bit = size >> 1;
+        while reversed & bit != 0 {
+            reversed ^= bit;
+            bit >>= 1;
+        }
+        reversed ^= bit;
+        if index < reversed {
+            real.swap(index, reversed);
+            imaginary.swap(index, reversed);
+        }
+    }
+
+    // Iterative radix-2 Cooley-Tukey FFT.
+    let mut width = 2usize;
+    while width <= size {
+        let half = width / 2;
+        let angle_step = -2.0 * std::f64::consts::PI / width as f64;
+        for start in (0..size).step_by(width) {
+            for offset in 0..half {
+                let angle = angle_step * offset as f64;
+                let twiddle_real = angle.cos();
+                let twiddle_imaginary = angle.sin();
+                let even = start + offset;
+                let odd = even + half;
+                let odd_real = real[odd] * twiddle_real
+                    - imaginary[odd] * twiddle_imaginary;
+                let odd_imaginary = real[odd] * twiddle_imaginary
+                    + imaginary[odd] * twiddle_real;
+                let even_real = real[even];
+                let even_imaginary = imaginary[even];
+                real[even] = even_real + odd_real;
+                imaginary[even] = even_imaginary + odd_imaginary;
+                real[odd] = even_real - odd_real;
+                imaginary[odd] = even_imaginary - odd_imaginary;
             }
-            (real * real + imaginary * imaginary) / frame.len() as f64
+        }
+        width *= 2;
+    }
+
+    real.iter()
+        .zip(imaginary.iter())
+        .take(size / 2 + 1)
+        .map(|(real, imaginary)| {
+            (real * real + imaginary * imaginary) / size as f64
         })
         .collect()
 }
