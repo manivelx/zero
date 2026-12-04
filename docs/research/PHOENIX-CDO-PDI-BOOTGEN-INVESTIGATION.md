@@ -353,3 +353,30 @@ Added the Rust binary zero-cdo-inspect and scripts/research/compare-phoenix-cdo-
 The new zero-cdo-inspect binary and compare-phoenix-cdo-fixture.sh passed GitHub Actions CI #574 / run 47293501686 at commit 6c1a9cf4a23f7c0676a658cb859ae905df153cc0. Rust-only policy, formatting, locked workspace tests, all-target/all-feature Clippy and diagnostic shell syntax passed. Initial compile/Clippy/format findings were corrected before this passing run.
 
 This is build/test evidence only. The owner must still run the comparator on the exact four compile-produced CDO inputs and extracted merged partition. No real-fixture semantic equivalence, NOP attribution or byte-exact Bootgen replay is claimed.
+
+
+## 11. Source-pinned Bootgen auto-align replay implementation (2026-12-04)
+
+Added `crates/zero-phoenix-artifact/src/bootgen_replay.rs` and exported `replay_bootgen_cdo_v2`. The implementation is a bounded, host-only replay of the command subset admitted by the strict parser; it is not a general Bootgen implementation.
+
+The replay follows the pinned `Xilinx/bootgen@92e09bf37ea17d7b1f0e102a2548f27fb768651c` source path:
+
+- `VersalImageHeader::ParseCdos` serializes each BIF input, calls `cdocmd_post_process_cdo`, strips the resulting five-word CDO header and appends the processed body in BIF order, then writes one merged CDO v2.0 header.
+- `cdocmd_post_process_cdo` enables `auto_align=1` and re-encodes the decoded command sequence.
+- The replay starts each input at word position 5, applies the source-confirmed WRITE/WRITE64 and MASK_WRITE/MASK_WRITE64 compaction, preserves original NOP payloads, and models DMA_WRITE alignment, including the NPI-window head/tail scalarization rule.
+- Every generated padding event records the input index, source DMA command offset, NOP word count, position before padding, position after the DMA header/address and destination word lane.
+- The four processed input bodies are concatenated in caller-provided BIF order and wrapped in a regenerated five-word header.
+
+**Auto-align state nuance:** Bootgen stores `auto_align` in a file-static variable. The post-process function sets it to one and the inspected path does not reset it. Consequently, after the first input, the next input's preliminary `cdoseq_to_binary` may already run with alignment enabled before its own post-process pass. The Rust replay models the final per-input aligned encoding once. A synthetic idempotence regression verifies that a supported already-aligned stream remains byte-identical under another replay pass; this does not replace comparison against the actual compiler-produced fixture.
+
+### Replay validation state
+
+- [x] Add source-bounded replay for WRITE, MASK_WRITE, DMA_WRITE and NOP commands.
+- [x] Add tests for wide-write compaction, original NOP preservation, DMA alignment padding, per-input position reset, NPI head/tail scalarization and auto-align idempotence.
+- [x] CI #586 / run 47294504399 passed at commit `ced0f0fd0da31a4cd7bef0f75965b8c16e42f521`: Rust-only policy, formatting, workspace tests, all-target/all-feature Clippy and diagnostic shell syntax.
+- [ ] Owner reruns `bash scripts/research/compare-phoenix-cdo-fixture.sh` against the preserved four compile-produced inputs and extracted partition. The inspector now prints every generated padding event and compares the replayed bytes with the extracted merged CDO.
+- [ ] Confirm `byte_exact=true`; if not, use the first differing byte plus per-input event trace to correct the model before making any replay claim.
+
+The owner-side semantic comparison already reports 1,024 input semantic commands and 1,024 output semantic commands with `equivalent=true`. That result excludes NOPs and is not byte-exact replay evidence. The real replay gate remains open until the updated runner is executed against the preserved files.
+
+**Safety boundary:** all replay operations read ordinary files and run on the host. No device node, ioctl, firmware operation, BO/HWCTX creation, command submission, DMA execution or inference is performed.
