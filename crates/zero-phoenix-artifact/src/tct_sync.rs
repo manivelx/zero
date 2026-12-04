@@ -553,6 +553,39 @@ mod tests {
     }
 
     #[test]
+    fn preserves_little_endian_words_from_matched_bd_blockwrite() {
+        let expected = [1u32, 2, 3, 4, 5, 6, 7, 8];
+        let bytes = expected
+            .into_iter()
+            .flat_map(u32::to_le_bytes)
+            .collect::<Vec<_>>();
+        let payload = Box::leak(bytes.into_boxed_slice());
+        let operations = vec![
+            TxnOperation::BlockWrite {
+                record_offset: 0,
+                payload_offset: 16,
+                op_header: 1,
+                tile_coordinates: 0,
+                address: 0x0001_D040,
+                payload,
+            },
+            push(0x0001_D204, ISSUE_TOKEN_BIT | 2),
+            wait(0, 0, 0, 0, 1, 1),
+        ];
+        let reports = analyze_npu1_tct_sync(&header(), &operations);
+        let candidate = &analyzed(&reports[0]).0[0];
+        assert_eq!(
+            candidate.bd_configuration,
+            TctBdConfigurationStatus::Matched {
+                blockwrite_operation: 0,
+                payload_bytes: 32,
+                descriptor_words: 8,
+                raw_words: expected,
+            }
+        );
+    }
+
+    #[test]
     fn correlates_queue_push_with_exact_prior_shim_bd_blockwrite() {
         let operations = vec![
             blockwrite(0x0201_D040, 32),
