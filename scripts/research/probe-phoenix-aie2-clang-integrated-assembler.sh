@@ -87,11 +87,34 @@ else
 fi
 
 echo
-echo "===== REVIEW REQUIREMENTS ====="
-echo "Confirm all three mnemonics and their raw 32-bit instruction bytes against the pinned LLVM-AIE BinaryOutput fixtures."
-echo "This probe intentionally does not claim golden-byte parity from assembly success alone."
+echo "===== PINNED PUBLIC GOLDEN-BYTE CHECK ====="
+GOLDEN_OK=1
+check_golden() {
+  local pattern="$1"
+  local label="$2"
+  if grep -Eq "$pattern" "$DIS"; then
+    echo "GOLDEN_PASS=$label"
+  else
+    echo "GOLDEN_FAIL=$label"
+    GOLDEN_OK=0
+  fi
+}
+# LLVM-AIE 92ac8eebf63aef08ef055b0a309cba7dbf4a8a64:
+# aie2/BinaryOutput/alu.mir and aie2/BinaryOutput/vector-alu.mir.
+check_golden '0:[[:space:]]+99 20 ca 10[[:space:]]+add[[:space:]]+r5, r3, r2' "ADD 99 20 ca 10"
+check_golden '4:[[:space:]]+39 2b 00 1a[[:space:]]+vadd\.16[[:space:]]+x4, x5, x6' "VADD.16 39 2b 00 1a"
+check_golden '8:[[:space:]]+09 54 11 4b[[:space:]]+vmac[[:space:]]+cm5, cm6, x4, x5, r9' "VMAC 09 54 11 4b"
+if (( GOLDEN_OK )); then
+  echo "RESULT=ASSEMBLY_DISASSEMBLY_AND_3_OF_3_GOLDEN_BYTES_PASS"
+else
+  echo "RESULT=GOLDEN_BYTE_MISMATCH"
+  echo "Expected public reference commit: 92ac8eebf63aef08ef055b0a309cba7dbf4a8a64"
+  echo "No /dev/accel access, ioctl, firmware, BO/HWCTX, command submission or inference."
+  echo "Report: $REPORT"
+  exit 3
+fi
+echo "Golden source: https://github.com/Xilinx/llvm-aie/tree/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/test/CodeGen/AIE/aie2/BinaryOutput"
 echo "No /dev/accel access, ioctl, firmware, BO/HWCTX, command submission or inference."
 echo "No source checkout, lab artifact, compiler install or system configuration was modified."
-echo "RESULT=ASSEMBLY_AND_DISASSEMBLY_AVAILABLE_REVIEW_BYTES"
 echo "Finished: $(date --iso-8601=seconds)"
 echo "Report: $REPORT"
