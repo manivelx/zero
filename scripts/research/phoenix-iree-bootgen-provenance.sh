@@ -147,7 +147,7 @@ mkdir -p "$OUT_DIR" || exit 2
       stat -c 'size=%s bytes mtime=%y ctime=%z inode=%i' "$artifact" 2>&1 || true
       sha256sum "$artifact" 2>&1 || true
       file "$artifact" 2>&1 || true
-    done < <(find "$LAB" -type f \\( -name 'aie_cdo_*.bin' -o -name 'design.pdi' -o -name 'aie_image.0.0.bin' \\) -print0 2>/dev/null | sort -z)
+    done < <(find "$LAB" -type f \( -name 'aie_cdo_*.bin' -o -name 'design.pdi' -o -name 'aie_image.0.0.bin' \) -print0 2>/dev/null | sort -z)
 
     while IFS= read -r -d '' bif; do
       echo
