@@ -174,6 +174,17 @@ All paths below are pinned to the same public reference commit `92ac8eebf63aef08
 - [AIE2 assembler parser](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/AsmParser/AIE2AsmParser.cpp)
 - [AIE2 MC code emitter](https://github.com/Xilinx/llvm-aie/blob/92ac8eebf63aef08ef055b0a309cba7dbf4a8a64/llvm/lib/Target/AIE/MCTargetDesc/AIE2MCCodeEmitter.cpp)
 
+### MC emission and VLIW bundle boundary
+
+The backend's MC layer confirms why a complete emitter is larger than the individual instruction formulas:
+
+- `AIEBaseMCCodeEmitter::encodeInstruction` obtains the generated encoding and writes it in 16-bit chunks using little-endian byte order.
+- A composite instruction can contain nested slot instructions as MC operands. The emitter encodes each sub-instruction, identifies its slot in the selected packet format, extracts the slot bits and places them at the packet's little-endian slot offset. Relocation fixups from a sub-instruction are translated into the composite packet's scope.
+- The `nop_slot` is an artificial one-bit slot. The source comments explain that an inserted NOP can force selection of a larger composite format when two candidate formats otherwise encode the same slot set.
+- The AIE2 BinaryOutput tests exercise a two-way check: LLVM emits object code and disassembles it, then emits assembly, reassembles it with `llvm-mc -triple aie2`, and disassembles again. This provides a useful reference validation pattern for ZERO's eventual Rust encoder.
+
+A realistic first Rust milestone should therefore be explicitly constrained to a small set of **single-slot 32-bit packets** (for example scalar ADD, vector VADD and dense VMAC), with no nested multi-slot bundles or relocations. It must still model the documented instruction latencies and insert explicit schedule NOPs. Multi-slot packet selection, sub-instruction relocation translation, delay slots, long instructions and 16/48/64/80/96/112/128-bit composites remain separate later work.
+
 ### Engineering conclusion
 
 A **bounded single-slot scalar ALU encoder** is plausible in Rust because the register encodings, ALU slot fields and standalone 32-bit packet format are explicitly described in the source. It is a much smaller first proof than implementing the complete AIE2 backend. However, the encoding must be checked against the exact local compiler version and actual `llvm-mc` output before it is committed as authoritative. A successful scalar ADD/MUL encoding would prove only that narrow instruction subset; it would not prove vector instructions, multi-slot packets, memory operations, control flow, relocations, scheduling, ELF, TXN, CDO or PDI generation.
