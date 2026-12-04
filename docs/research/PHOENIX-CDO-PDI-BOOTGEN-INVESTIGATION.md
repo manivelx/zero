@@ -213,6 +213,33 @@ The uploaded `cdo_inventory.py` copy still has stale opcode names in its `NAMES`
 3. Replay the pinned Bootgen `ParseCdos -> cdoseq_to_binary -> cdocmd_post_process_cdo` sequence in the exact input order and compare output bytes with the extracted partition.
 4. Keep the test host-only and read-only; no NPU device operation or firmware acceptance test is part of this phase.
 
+
+## 6A. Pinned encoder alignment rules — source audit (2026-12-04)
+
+The exact pinned source `Xilinx/bootgen@92e09bf37ea17d7b1f0e102a2548f27fb768651c` was re-read in `cdo-binary.c`. This narrows the possible origins of alignment-generated NOP records; it does **not** yet assign the observed 35 extra NOP commands to individual commands in the retained output.
+
+### Alignment-generated NOP sites in `encode_v2_cmd`
+
+1. **`CdoCmdWrite` / DMA_WRITE path** (`cdo-binary.c`, around lines 1590–1650): when auto-align is enabled and the destination is in `[0xf6000000, 0xf8000000)`, the encoder first scalarizes leading words until the destination reaches a 16-byte boundary and scalarizes a trailing remainder so the DMA body length is a multiple of four words. It then tries a 0–3-word NOP prefix before `CMD2_DMA_WRITE`. After writing the DMA header and two address words, it accepts the placement only when `(pos & 3) == ((dstaddr >> 2) & 3)`. Thus the DMA payload's stream-word alignment is made consistent with the destination's word offset.
+2. **`CdoCmdWriteKeyhole`** (around lines 1660–1685): the encoder tries a 0–3-word NOP prefix before `CMD2_DMA_WRITE_KEYHOLE`; after its header, address and value fields, it applies the same `(pos & 3) == ((dstaddr >> 2) & 3)` condition.
+3. **`CdoCmdCframeRead`** (around lines 1780–1810): the encoder tries a 0–3-word NOP prefix before `CMD2_CFRAME_READ` and requires `(pos & 3) == 0` after its fixed fields, aligning the read payload to a four-word boundary.
+4. **Enclosing `CdoCmdProc`** (around lines 1915–1965): if a nested command reports that it needs alignment, the encoder can insert a NOP before the PROC record and retry header sizing/placement until the PROC payload is aligned. These outer-container NOPs must not be misattributed to the nested DMA command itself.
+
+For each of these sites, a generated padding value `p` is represented as one NOP record of `p` total words: one command header plus `p-1` zero payload words. The source bounds `p` below four. Existing input `CdoCmdNop` records are separately serialized from their original count/payload and must be distinguished from generated zero-padding NOPs during comparison.
+
+### WRITE64 / MASK_WRITE64 source reconciliation
+
+The pinned decoder maps `CMD2_WRITE64` to the same internal `CdoCmdWrite` representation as `CMD2_WRITE`, reconstructing the 64-bit destination from high and low words. It similarly maps `CMD2_MASK_WRITE64` to the same internal `CdoCmdMaskWrite` representation as the 32-bit form. The encoder then selects `CMD2_WRITE` or `CMD2_WRITE64`, and `CMD2_MASK_WRITE` or `CMD2_MASK_WRITE64`, based on whether the upper 32 address bits are zero. Therefore the observed one-word compaction is directly explained by the pinned decoder/encoder path; exact per-record address/value equivalence still requires comparing the actual input and output command streams.
+
+### What this source audit does and does not prove
+
+- It identifies the only direct `CMD2_NOP` insertion sites in the pinned `encode_v2_cmd` implementation: DMA_WRITE, DMA_WRITE_KEYHOLE, CFRAME_READ and enclosing PROC alignment.
+- It explains why NOP records may be 1, 2 or 3 words and why an NOP immediately preceding a DMA command is not, by itself, enough to establish which alignment site created it.
+- It source-confirms the zero-high-word compaction rule for WRITE64 and MASK_WRITE64.
+- It does **not** establish which of the 35 additional NOP records in this particular merged CDO came from each insertion site, nor the command's expected stream position before padding.
+- It does **not** establish byte-for-byte replay or semantic equivalence of the four input command streams.
+
+**Next evidence required:** a host-only parser/comparator must read the four original CDOs in exact BIF order and the extracted merged CDO, retain command offsets/argument words/nesting, classify original versus generated NOPs, and test the pinned alignment predicates against each candidate insertion. The owner must supply the original CDO inputs, merged partition and exact BIF together; aggregate histograms are insufficient. No hardware/device operation is part of this gate.
 ## 7. Evidence boundaries
 
 ### Established
