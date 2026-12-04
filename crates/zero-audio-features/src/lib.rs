@@ -51,6 +51,17 @@ impl Default for AudioConfig {
 }
 
 impl AudioConfig {
+    /// Maximum log-Mel frame count implied by the current experimental config.
+    pub fn max_feature_frames(&self) -> usize {
+        let maximum_samples = (self.target_sample_rate as u128 * self.max_audio_seconds as u128)
+            .min(usize::MAX as u128) as usize;
+        if maximum_samples <= self.frame_samples {
+            1
+        } else {
+            1 + (maximum_samples - self.frame_samples) / self.hop_samples.max(1)
+        }
+    }
+
     pub fn validate(&self) -> Result<(), AudioError> {
         if self.target_sample_rate == 0
             || self.frame_samples == 0
@@ -95,6 +106,9 @@ pub enum AudioError {
     EmptyAudio,
     NonFiniteSample { index: usize },
     AudioTooLong { samples: usize, maximum: usize },
+    InvalidFeatureTensor,
+    InvalidPaddingValue,
+    FeatureTensorTooLong { frames: usize, maximum: usize },
 }
 
 impl fmt::Display for AudioError {
@@ -116,6 +130,11 @@ impl fmt::Display for AudioError {
             Self::AudioTooLong { samples, maximum } => {
                 write!(f, "audio contains {samples} samples; maximum is {maximum}")
             }
+            Self::InvalidFeatureTensor => write!(f, "feature tensor dimensions do not match its values"),
+            Self::InvalidPaddingValue => write!(f, "feature padding value must be finite"),
+            Self::FeatureTensorTooLong { frames, maximum } => {
+                write!(f, "feature tensor has {frames} frames; fixed model input allows {maximum}")
+            }
         }
     }
 }
@@ -134,6 +153,38 @@ impl FeatureTensor {
     pub fn shape(&self) -> (usize, usize) {
         (self.frames, self.bands)
     }
+
+    /// Flattens frame-major features and pads to a static frame count for an
+    /// NPU model with fixed input dimensions. This does not choose a model size.
+    pub fn pad_to_frames(
+        &self,
+        target_frames: usize,
+        padding_value: f32,
+    ) -> Result<Vec<f32>, AudioError> {
+        if self.frames == 0
+            || self.bands == 0
+            || self.values.len() != self.frames.saturating_mul(self.bands)
+        {
+            return Err(AudioError::InvalidFeatureTensor);
+        }
+        if !padding_value.is_finite() {
+            return Err(AudioError::InvalidPaddingValue);
+        }
+        if self.frames > target_frames {
+            return Err(AudioError::FeatureTensorTooLong {
+                frames: self.frames,
+                maximum: target_frames,
+            });
+        }
+        let target_len = target_frames
+            .checked_mul(self.bands)
+            .ok_or(AudioError::InvalidFeatureTensor)?;
+        let mut output = Vec::with_capacity(target_len);
+        output.extend_from_slice(&self.values);
+        output.resize(target_len, padding_value);
+        Ok(output)
+    }
+}
 }
 
 /// Downmix interleaved float audio to mono and linearly resample it to the
@@ -588,6 +639,35 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(first.shape(), (3, DEFAULT_MEL_BANDS));
         assert!(first.values.iter().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn pads_feature_tensor_to_static_frame_count() {
+        let tensor = FeatureTensor {
+            frames: 2,
+            bands: 3,
+            values: vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        };
+        assert_eq!(
+            tensor.pad_to_frames(4, -10.0).unwrap(),
+            vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, -10.0, -10.0, -10.0, -10.0, -10.0, -10.0]
+        );
+    }
+
+    #[test]
+    fn rejects_feature_tensor_that_exceeds_static_shape() {
+        let tensor = FeatureTensor {
+            frames: 3,
+            bands: 2,
+            values: vec![0.0; 6],
+        };
+        assert_eq!(
+            tensor.pad_to_frames(2, 0.0),
+            Err(AudioError::FeatureTensorTooLong {
+                frames: 3,
+                maximum: 2
+            })
+        );
     }
 
     #[test]
