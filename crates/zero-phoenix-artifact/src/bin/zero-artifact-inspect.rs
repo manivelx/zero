@@ -96,38 +96,54 @@ fn run() -> Result<(), Box<dyn Error>> {
                 _ => "unknown",
             };
             match &sync.status {
-                TctSyncStatus::MatchedCandidate {
-                    queue_write_operation,
-                    bd_id_low_bits,
-                } => println!(
-                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} candidate=WRITE[op {}] bd-low={:#x}",
-                    sync.operation_index,
-                    sync.column,
-                    sync.row,
-                    sync.channel,
-                    queue_write_operation,
-                    bd_id_low_bits
-                ),
-                TctSyncStatus::EarlierQueuePushWithoutToken {
-                    queue_write_operation,
-                } => println!(
-                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} NO-TOKEN queue push at WRITE[op {}]",
-                    sync.operation_index,
-                    sync.column,
-                    sync.row,
-                    sync.channel,
-                    queue_write_operation
-                ),
-                TctSyncStatus::NoEarlierQueuePush => println!(
-                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} no earlier recognized queue push in this run",
-                    sync.operation_index, sync.column, sync.row, sync.channel
-                ),
+                TctSyncStatus::AnalyzedRange {
+                    candidates,
+                    missing_tiles,
+                    pushes_without_token,
+                } => {
+                    println!(
+                        "  TCT[op {}]: tile=({}, {}) {direction} channel={} range={}x{} candidates={} missing_tiles={} no_token_pushes={}",
+                        sync.operation_index,
+                        sync.column,
+                        sync.row,
+                        sync.channel,
+                        sync.column_count,
+                        sync.row_count,
+                        candidates.len(),
+                        missing_tiles.len(),
+                        pushes_without_token.len()
+                    );
+                    for candidate in candidates {
+                        println!(
+                            "    candidate tile=({}, {}) WRITE[op {}] bd={}",
+                            candidate.column,
+                            candidate.row,
+                            candidate.queue_write_operation,
+                            candidate.bd_id
+                        );
+                    }
+                    for tile in missing_tiles {
+                        println!(
+                            "    no earlier token-requesting queue push for tile=({}, {})",
+                            tile.column, tile.row
+                        );
+                    }
+                    for push in pushes_without_token {
+                        println!(
+                            "    earlier queue push without token bit: tile=({}, {}) WRITE[op {}] bd={}",
+                            push.column,
+                            push.row,
+                            push.queue_write_operation,
+                            push.bd_id
+                        );
+                    }
+                }
                 TctSyncStatus::UnsupportedDirection => println!(
                     "  TCT[op {}]: tile=({}, {}) {direction} channel={} unsupported direction",
                     sync.operation_index, sync.column, sync.row, sync.channel
                 ),
-                TctSyncStatus::UnsupportedTileRange => println!(
-                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} unsupported range={}x{}",
+                TctSyncStatus::InvalidTileRange => println!(
+                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} invalid range={}x{}",
                     sync.operation_index,
                     sync.column,
                     sync.row,
@@ -135,9 +151,14 @@ fn run() -> Result<(), Box<dyn Error>> {
                     sync.column_count,
                     sync.row_count
                 ),
-                TctSyncStatus::TileOutsideHeaderGeometry => println!(
-                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} outside TXN geometry",
-                    sync.operation_index, sync.column, sync.row, sync.channel
+                TctSyncStatus::TileRangeOutsideHeaderGeometry => println!(
+                    "  TCT[op {}]: tile=({}, {}) {direction} channel={} range={}x{} outside TXN geometry",
+                    sync.operation_index,
+                    sync.column,
+                    sync.row,
+                    sync.channel,
+                    sync.column_count,
+                    sync.row_count
                 ),
             }
         }
