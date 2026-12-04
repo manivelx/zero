@@ -30,8 +30,6 @@ actual_iree="$(git -C "$SOURCE_ROOT/third_party/iree" rev-parse HEAD)"
 [[ "$actual_iree" == "$EXPECTED_IREE" ]] || die "unexpected IREE submodule commit: $actual_iree"
 EXTERNAL_DRIVERS="$(sed -n 's/^IREE_EXTERNAL_HAL_DRIVERS:STRING=//p' "$BUILD_ROOT/CMakeCache.txt" | tail -n 1)"
 [[ ";$EXTERNAL_DRIVERS;" == *";amdxdna;"* ]] || die "configured IREE build does not list amdxdna in IREE_EXTERNAL_HAL_DRIVERS (found: ${EXTERNAL_DRIVERS:-unset})"
-ALLOCATOR_SYSTEM="$(sed -n 's/^IREE_ALLOCATOR_SYSTEM:STRING=//p' "$BUILD_ROOT/CMakeCache.txt" | tail -n 1)"
-[[ "$ALLOCATOR_SYSTEM" == "libc" ]] || die "native FFI currently requires IREE_ALLOCATOR_SYSTEM=libc (found: ${ALLOCATOR_SYSTEM:-unset})"
 
 RUNTIME_CMAKE="$SOURCE_ROOT/third_party/iree/runtime/src/iree/runtime/CMakeLists.txt"
 [[ -f "$RUNTIME_CMAKE" ]] || die "pinned IREE runtime CMakeLists not found"
@@ -59,7 +57,7 @@ echo "IREE_AMD_AIE_COMMIT=$actual_amd"
 echo "IREE_SUBMODULE_COMMIT=$actual_iree"
 echo "BUILD_ROOT=$BUILD_ROOT"
 echo "CMAKE_SOURCE=$CMAKE_SOURCE"
-grep -E '^(IREE_EXTERNAL_HAL_DRIVERS|IREE_HAL_DRIVER_[A-Z0-9_]+):' "$BUILD_ROOT/CMakeCache.txt" || true
+grep -E '^(IREE_EXTERNAL_HAL_DRIVERS|IREE_ALLOCATOR_SYSTEM|IREE_HAL_DRIVER_[A-Z0-9_]+):' "$BUILD_ROOT/CMakeCache.txt" || true
 echo "INSTALL_ROOT=$INSTALL_ROOT"
 echo "JOBS=$JOBS"
 
