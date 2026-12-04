@@ -220,3 +220,12 @@ The owner audit `zero-aie2-toolchain-audit-20261204-142252.log` identified a usa
 A new owner-side script `scripts/research/probe-phoenix-aie2-clang-integrated-assembler.sh` probes the existing clang with `--target=aie2-none-unknown-elf` and disassembles using the AIE-enabled LLVM 19 objdump. Its synthetic regression is included in CI. The owner must still run it locally. A successful assembly/disassembly is only a toolchain milestone; the three instruction words must be compared byte-for-byte with the pinned public LLVM-AIE BinaryOutput fixtures before claiming local golden-byte parity.
 
 The Peano tools remain research references only. They are not added to ZERO production or its dependency graph; the production compiler/emitter remains Rust-only. No NPU/device operation is part of this probe.
+
+
+## 2026-12-04 — first guarded hardware-context bring-up path
+
+The new `zero-npu-pdi-smoke` Rust binary is an isolated Phase-5A hardware gate. It consumes only the previously preserved compile-only PDI fixture (43,216 bytes; SHA-256 `22fcdb16999da3cfdc76c9cb9c0d3ebbc30fcbdafef982e0259190a261b471c0`) and checks its exact hash before touching the device. The fixture remains outside the repository and is not a production artifact.
+
+The binary transcribes the pinned IREE AMD-XDNA KMQ setup parameters: 64 MiB DEV_HEAP, 64 MiB mapping alignment, 2048 max operations per cycle, Phoenix core tile geometry derived from metadata, one PDI DEV BO and one CU with function index 0. It requires an explicit `--confirm-pdi-load` argument, checks the existing memlock limit without changing it, and tears down the context. It never creates a command BO or calls EXEC_CMD.
+
+This allows a bounded driver/PDI-configuration test before the full Rust-only artifact compiler is complete. It does **not** validate the AIE instruction stream, transaction execution, DMA, command completion or inference, and it does not close the Phase-4 Rust-only compiler gate. Owner hardware execution is pending.
