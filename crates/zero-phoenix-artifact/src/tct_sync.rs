@@ -51,18 +51,9 @@ pub enum TctBdConfigurationStatus {
 /// accepted or executed the descriptor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TctBdPoolStatus {
-    InChannelPool {
-        first_bd: u8,
-        end_bd_exclusive: u8,
-    },
-    OutsideChannelPool {
-        first_bd: u8,
-        end_bd_exclusive: u8,
-    },
-    UnsupportedChannel {
-        channel: u8,
-        channel_count: u8,
-    },
+    InChannelPool { first_bd: u8, end_bd_exclusive: u8 },
+    OutsideChannelPool { first_bd: u8, end_bd_exclusive: u8 },
+    UnsupportedChannel { channel: u8, channel_count: u8 },
 }
 
 /// One earlier queue push and its conservative descriptor-configuration
@@ -192,10 +183,7 @@ pub fn analyze_npu1_tct_sync<'a>(
                                         queue_write_operation: push.operation_index,
                                         bd_id: push.bd_id,
                                         bd_pool: inspect_bd_pool(
-                                            tile_row,
-                                            *channel,
-                                            push.bd_id,
-                                            header,
+                                            tile_row, *channel, push.bd_id, header,
                                         ),
                                         bd_configuration: inspect_prior_bd_configuration(
                                             operations,
@@ -312,12 +300,7 @@ fn decode_npu1_dma_queue_address(address: u32, header: &TxnHeader) -> Option<Que
 /// their 48 BDs into two 24-entry pools: even channels use 0..24, odd
 /// channels use 24..48. The AIE2 pool selection is channel parity and is
 /// independent of DMA direction.
-fn inspect_bd_pool(
-    row: u8,
-    channel: u8,
-    bd_id: u8,
-    header: &TxnHeader,
-) -> TctBdPoolStatus {
+fn inspect_bd_pool(row: u8, channel: u8, bd_id: u8, header: &TxnHeader) -> TctBdPoolStatus {
     let (channel_count, first_bd, pool_size) = if row == 0 {
         (2u8, 0u8, 16u8)
     } else if row <= header.memory_tile_rows {
