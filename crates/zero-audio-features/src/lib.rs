@@ -197,7 +197,6 @@ impl FeatureTensor {
         Ok(output)
     }
 }
-}
 
 /// Downmix interleaved float audio to mono and linearly resample it to the
 /// configured target rate. This is deterministic preprocessing, not inference.
