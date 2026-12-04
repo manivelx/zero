@@ -60,7 +60,7 @@ PipeWire microphone / explicit test audio
 
 - **Core:** lifecycle, typed events/intents, skill registry, authorization, confirmation state machine and orchestration.
 - **NPU worker:** device identity, artifact verification, runtime/context lifecycle, reusable buffers, dispatch, completion, timeouts and telemetry.
-- **Runtime adapter:** fail-closed Rust runtime/model contract and Phoenix backend bridge are implemented; a concrete feature-gated IREE C-API adapter now creates the explicit driver/device, loads a VMFB, reuses a call, dispatches input buffers and reads a scalar NPU-selected class ID. Pinned-header compilation, local shared-runtime linking and Phoenix dispatch remain unvalidated.
+- **Runtime adapter:** fail-closed Rust runtime/model contract and Phoenix backend bridge are implemented; a concrete feature-gated IREE C-API adapter now creates the explicit driver/device, loads a VMFB, reuses a call, dispatches input buffers and reads a scalar NPU-selected class ID. Pinned-header compilation now passes in GitHub Actions; local shared-runtime linking and Phoenix dispatch remain unvalidated.
 - **Audio engine:** experimental deterministic mono/resampling/log-Mel preprocessing is implemented; PipeWire capture, bounded ring buffers, VAD/endpointing and frozen feature-contract versioning remain pending.
 - **Skills:** fixed-allowlist Linux process executor is implemented for time, media, volume, terminal, lock and confirmed power actions; capability declarations, full preconditions and verified postconditions remain pending.
 - **Platform adapters:** Linux D-Bus, MPRIS, Polkit, systemd/logind, XDG and X11/Wayland specifics stay behind platform-neutral Rust contracts. Do not implement Windows now.

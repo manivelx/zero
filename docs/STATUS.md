@@ -37,7 +37,7 @@ The owner successfully ran the IREE AMD-AIE end-to-end matmul test on the actual
 | Component | Status |
 |---|---|
 | Rust NPU identity/fail-closed contract | Implemented with unit tests |
-| IREE runtime/model contract | Rust Phoenix backend bridge and fail-closed model contract implemented; concrete native FFI adapter is now implemented behind native-api/native-iree features, with pinned-header compile and owner-side link/dispatch validation pending |
+| IREE runtime/model contract | Rust Phoenix backend bridge and fail-closed model contract implemented; concrete native FFI adapter is now implemented behind native-api/native-iree features, with pinned-header compile CI passing; owner-side shared-runtime link and dispatch validation pending |
 | Typed ZERO Core intent boundary | Provisional class mapping, command router, exact-action confirmation gate and authorization-token boundary implemented; fixed-allowlist Linux executor is in place, but no trained model or voice-to-skill integration exists yet |
 | IREE AMD-AIE Phoenix matmul dispatch | Owner hardware PASS; all matmul output elements checked against generated reference |
 | Native Rust-to-IREE C runtime integration | Concrete feature-gated Rust adapter added: explicit amdxdna driver/device, persistent session/call, VMFB load, input buffer dispatch and scalar i32 class-ID readback. Pinned-header compile CI and local shared-runtime link/hardware dispatch are pending |
@@ -58,7 +58,7 @@ The Rust Linux adapter now accepts only the unforgeable AuthorizedIntent token f
 
 ## Native IREE adapter implementation — 2026-12-04
 
-A concrete adapter now lives in zero-iree-runtime behind native-api/native-iree features. It uses generated bindings from the pinned IREE headers, checks the owner PCI/sysfs identity, selects only amdxdna at /dev/accel/accel0 with 4×4 geometry, loads one VMFB into a persistent session, serializes calls, and validates scalar i32 class-ID output. It never exposes logits or chooses a class on the host. The pinned-header compile job and the owner-side shared-runtime link/device-dispatch tests are the remaining acceptance gates; this code must not be treated as hardware-validated yet.
+A concrete adapter now lives in zero-iree-runtime behind native-api/native-iree features. It uses generated bindings from the pinned IREE headers, checks the owner PCI/sysfs identity, selects only amdxdna at /dev/accel/accel0 with 4×4 geometry, loads one VMFB into a persistent session, serializes calls, and validates scalar i32 class-ID output. It never exposes logits or chooses a class on the host. The pinned-header compile job now passes in GitHub Actions. Owner-side shared-runtime linking and device-dispatch tests remain the acceptance gates; this code must not be treated as hardware-validated yet.
 
 ## Next engineering gates
 
