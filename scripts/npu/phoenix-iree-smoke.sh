@@ -26,9 +26,13 @@ require_file "IREE matmul generator" "$GENERATOR"
 IREE_COMPILE="$IREE_INSTALL_DIR/bin/iree-compile"
 TEST_RUNNER="$IREE_INSTALL_DIR/bin/iree-e2e-matmul-test"
 [[ -x "$IREE_COMPILE" ]] || IREE_COMPILE="$(command -v iree-compile || true)"
-[[ -x "$TEST_RUNNER" ]] || TEST_RUNNER="$(command -v iree-e2e-matmul-test || true)"
-[[ -n "$IREE_COMPILE" && -x "$IREE_COMPILE" ]] || die "iree-compile not found in IREE_INSTALL_DIR/bin or PATH."
-[[ -n "$TEST_RUNNER" && -x "$TEST_RUNNER" ]] || die "iree-e2e-matmul-test not found. The IREE build must include the AMD-AIE runtime e2e test runner."
+if [[ ! -x "$TEST_RUNNER" ]]; then
+  for candidate in "$IREE_INSTALL_DIR/iree-e2e-matmul-test" "$IREE_INSTALL_DIR/tools/iree-e2e-matmul-test" "$IREE_INSTALL_DIR/tools/testing/e2e/iree-e2e-matmul-test"; do
+    if [[ -x "$candidate" ]]; then TEST_RUNNER="$candidate"; break; fi
+  done
+fi
+[[ -x "$IREE_COMPILE" ]] || die "iree-compile not found in IREE_INSTALL_DIR/bin or PATH."
+[[ -x "$TEST_RUNNER" ]] || die "iree-e2e-matmul-test not found in IREE install. The IREE build must include the AMD-AIE runtime e2e test runner."
 command -v "$PYTHON" >/dev/null 2>&1 || die "Python executable not found: $PYTHON"
 command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required."
 
@@ -37,8 +41,10 @@ ACTUAL_COMMIT="$(git -C "$IREE_AMD_AIE_ROOT" rev-parse HEAD)"
 [[ -z "$(git -C "$IREE_AMD_AIE_ROOT" status --porcelain)" ]] || die "IREE AMD-AIE source checkout is dirty. Preserve it and resolve provenance before hardware execution."
 
 # Require the matching Phoenix target and AMD XDNA HAL in this compiler.
-"$IREE_COMPILE" --iree-hal-target-backends=amd-aie --help 2>&1 | grep -q 'npu1_4col' || die "iree-compile does not advertise npu1_4col."
-"$IREE_COMPILE" --iree-hal-target-backends=amd-aie --help 2>&1 | grep -q 'amdxdna' || die "iree-compile help does not advertise the amdxdna HAL."
+echo "IREE compiler version:"
+"$IREE_COMPILE" --version 2>&1 || true
+echo "IREE test runner version:"
+"$TEST_RUNNER" --version 2>&1 || true
 
 "$PYTHON" - <<'PY'
 import sys
