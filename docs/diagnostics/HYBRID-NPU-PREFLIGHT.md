@@ -8,10 +8,13 @@ bash scripts/diagnostics/zero-hybrid-npu-preflight.sh
 
 The script creates one timestamped report in `~/Downloads/zero-hybrid-npu-preflight-*.log`.
 
-It is intentionally read-only. It checks the Phoenix PCI identity, bound driver, available device nodes, kernel, firmware attributes, memlock, development commands, Python package discovery, runtime shared libraries and relevant Arch packages. It does not open `/dev/accel`, issue ioctls, create buffers/contexts, submit a command, install anything, or change host configuration.
+It is intentionally read-only. It checks Phoenix PCI identity, bound driver, device nodes, kernel, firmware attributes, memlock, IREE/Peano commands, Python package discovery, runtime shared libraries, Arch packages and hashes/sizes of known local Phoenix lab artifacts. It does not open `/dev/accel`, issue ioctls, create buffers/contexts, submit a command, install anything, or change host configuration.
+
+The primary toolchain candidate is IREE AMD-AIE with Peano/LLVM-AIE and IREE's `amdxdna` HAL targeting `npu1_4col`. The preflight only inventories files and binaries; it does not prove the HAL can initialize or execute on this host.
 
 Important:
-- A found `libhrx` path proves only that the library is discoverable, not that it can initialize the NPU.
+- A found IREE binary, library or PDI proves availability only, not NPU execution.
 - A found NPU device node proves only device discovery, not command execution.
-- HRX must be explicitly selected in the later smoke harness. The MLIR-AIE default `auto` mode may use CPU-only tensors when XRT is missing; that is forbidden for ZERO.
+- The later smoke harness must force the `amdxdna` HAL explicitly and fail if it selects a CPU backend.
+- HRX/MLIR-AIE is a secondary candidate; do not assume its current runbook supports Phoenix NPU1.
 - Do not install XRT or modify the kernel/driver/firmware/permissions based on this report alone.
