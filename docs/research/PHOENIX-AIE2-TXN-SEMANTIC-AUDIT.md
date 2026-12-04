@@ -180,13 +180,27 @@ The implementation adds synthetic regressions for exact shim address association
 
 This association does **not** interpret the descriptor payload words, validate per-channel BD pool membership, infer channel ownership from the descriptor, or prove that the device applied the descriptor. Those are separate follow-up checks. No hardware operation is involved.
 
+### AIE2 DMA channel and BD-pool validation (2026-12-04)
+
+The analyzer now checks the queue-push BD id against the pinned AIE2 target model's channel count and BD pool:
+
+- Shim NOC/PL tiles: 2 MM2S and 2 S2MM channels; one BD pool spanning IDs `[0, 16)`.
+- Core tiles: 2 MM2S and 2 S2MM channels; one BD pool spanning IDs `[0, 16)`.
+- Memtiles: 6 MM2S and 6 S2MM channels; 48 BDs split by channel parity into `[0, 24)` for even channels and `[24, 48)` for odd channels. The AIE2 implementation's pool selector is `channel & 1`, independent of direction.
+
+Source references are pinned to MLIR-AIE `04e049f3e6e60fb77b9fe3a759e9315bab105610`: `AIE2TargetModel::getNumBDs`, `getBdPoolId`, `getBdPoolStartId`, `getNumBDsInPool`; `AIETargetModel::getNumDMAChannels` and `isDmaChannelSupported`; and AIE2 shim/core/memtile switchbox connection counts. The inspector now reports `BD_POOL: valid ids=...` or an explicit unsupported-channel/out-of-pool status.
+
+Regression tests cover shim/core channel limits and 16-entry pools, memtile six-channel limits, even/odd pool ranges and wrong-pool IDs. GitHub Actions CI #478 passed on `d7e126de991836d77c281afc75b99bf042a84eb4`: 137 workspace tests, formatting, Rust-only policy, Clippy and shell syntax. The owner's real-PDIR rerun against the new `BD_POOL` output is still required before claiming 12/12 real-artifact pool validation.
+
+This checks static compatibility with the pinned AIE2 target model only. It does not prove firmware accepted the queue push or descriptor, that tokens were delivered, or that the NPU executed the run.
+
 ## Current ZERO coverage and remaining gaps
 
 - Structural decoding and bounded record sizes: implemented for the five supported operations.
 - PDIR patch-table / TXN DDR_PATCH-to-BLOCKWRITE association: cross-validated when the compiler host patch table is present.
 - TXN header and exact stream consumption: implemented.
 - DDR_PATCH action/padding field offset: corrected and regression-tested.
-- TCT field layout and DMA direction values: source-backed and decoded; candidate correlation to earlier S2MM/MM2S queue pushes is implemented for rectangular tile ranges. Firmware token delivery, tile-specific channel limits, channel-specific BD-pool membership and cross-run synchronization remain open; exact prior BLOCKWRITE address/size association is implemented but awaits CI and owner-artifact rerun.
+- TCT field layout and DMA direction values: source-backed and decoded; candidate correlation to earlier S2MM/MM2S queue pushes is implemented for rectangular tile ranges. Firmware token delivery, raw descriptor field validation and cross-run synchronization remain open. Exact prior BLOCKWRITE address/size association is owner-verified on the real PDIR; static AIE2 channel/BD-pool checks are CI-verified but await owner-artifact rerun.
 - BLOCKWRITE address resolution and Phoenix NPU1 address-field layout: source-backed; unconditional coordinate/address equality remains intentionally unenforced because the TXN record loses the producer's address-resolution branch.
 - DDR_PATCH firmware effects and Phoenix PDI/ERT_START_CU argument-aperture translation: remain open; NPU4 cmd-chain host-patching is explicitly out of scope.
 - Full opcode coverage, firmware acceptance, PDI/TXN compatibility and byte-for-byte CDO replay: not established.
