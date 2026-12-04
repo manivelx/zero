@@ -1,0 +1,189 @@
+#![forbid(unsafe_code)]
+
+//! A deliberately narrow, dependency-free encoder for three verified AIE2
+//! single-slot instruction forms. This crate does not schedule instructions,
+//! construct composite VLIW packets, emit relocations or ELF, or access NPU
+//! hardware. Encoded words are returned in the target's little-endian byte order.
+
+use core::fmt;
+
+/// Invalid register number for one of the supported instruction operands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegisterOutOfRange {
+    pub operand: &'static str,
+    pub value: u8,
+    pub max: u8,
+}
+
+impl fmt::Display for RegisterOutOfRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} register index {} is outside 0..={}",
+            self.operand, self.value, self.max
+        )
+    }
+}
+
+impl std::error::Error for RegisterOutOfRange {}
+
+#[inline]
+fn check_register(
+    operand: &'static str,
+    value: u8,
+    max: u8,
+) -> Result<u32, RegisterOutOfRange> {
+    if value > max {
+        return Err(RegisterOutOfRange {
+            operand,
+            value,
+            max,
+        });
+    }
+    Ok(u32::from(value))
+}
+
+#[inline]
+fn little_endian(word: u32) -> [u8; 4] {
+    word.to_le_bytes()
+}
+
+/// Encode `add rD, rS0, rS1` using the AIE2 scalar ALU slot.
+///
+/// All three GPR operands use the architectural r0..r31 encoding.
+pub fn encode_add(
+    dst: u8,
+    src0: u8,
+    src1: u8,
+) -> Result<[u8; 4], RegisterOutOfRange> {
+    let dst = check_register("dst GPR", dst, 31)?;
+    let src0 = check_register("src0 GPR", src0, 31)?;
+    let src1 = check_register("src1 GPR", src1, 31)?;
+
+    // AIE2GenInstrFormats.td:
+    // alu = {mRx0, mRx, mRy, op=0000, 1}
+    // instr32 = {00010, alu, 001}; final 32-bit composite suffix = 1001.
+    let word = (0b00010_u32 << 27)
+        | (src0 << 22)
+        | (dst << 17)
+        | (src1 << 12)
+        | (1 << 7)
+        | (0b001 << 4)
+        | 0b1001;
+
+    Ok(little_endian(word))
+}
+
+/// Encode `vadd.16 xD, xS0, xS1` in the AIE2 move slot.
+///
+/// Vector register indices use the four-bit x0..x15 hardware encoding.
+pub fn encode_vadd_16(
+    dst: u8,
+    src0: u8,
+    src1: u8,
+) -> Result<[u8; 4], RegisterOutOfRange> {
+    let dst = check_register("dst X", dst, 15)?;
+    let src0 = check_register("src0 X", src0, 15)?;
+    let src1 = check_register("src1 X", src1, 15)?;
+
+    // VADD_16 has op=00000 and vec_size=01.
+    // instr32 = {00011, {d, 000, op, s1, s2, vec_size}, 1}.
+    let word = (0b00011_u32 << 27)
+        | (dst << 23)
+        | (src0 << 11)
+        | (src1 << 7)
+        | (0b01 << 5)
+        | (1 << 4)
+        | 0b1001;
+
+    Ok(little_endian(word))
+}
+
+/// Encode dense integer `vmac cmD, cmA, xS0, xS1, rC`.
+///
+/// CM accumulator registers are cm0..cm8 on this AIE2 target. X operands are
+/// x0..x15 and the scalar control operand is r0..r31.
+pub fn encode_vmac_dense(
+    dst_cm: u8,
+    acc_cm: u8,
+    src0_x: u8,
+    src1_x: u8,
+    control_r: u8,
+) -> Result<[u8; 4], RegisterOutOfRange> {
+    let dst_cm = check_register("dst CM", dst_cm, 8)?;
+    let acc_cm = check_register("acc CM", acc_cm, 8)?;
+    let src0_x = check_register("src0 X", src0_x, 15)?;
+    let src1_x = check_register("src1 X", src1_x, 15)?;
+    let control_r = check_register("control GPR", control_r, 31)?;
+
+    // Dense VMAC: vmac_cm_core_0={c}; vmac_cm_core_1={s1,s2}.
+    // vmac={c,acc1,0,s1,s2,dst,mdm=0,md1=0,0};
+    // vec={vmac,0}; instr32={vec,00}; final suffix=1001.
+    let word = (control_r << 27)
+        | (acc_cm << 23)
+        | (src0_x << 18)
+        | (src1_x << 14)
+        | (dst_cm << 10)
+        | 0b1001;
+
+    Ok(little_endian(word))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scalar_add_matches_pinned_aie2_golden_bytes() {
+        assert_eq!(encode_add(5, 3, 2).unwrap(), [0x99, 0x20, 0xca, 0x10]);
+    }
+
+    #[test]
+    fn vector_vadd_16_matches_pinned_aie2_golden_bytes() {
+        assert_eq!(
+            encode_vadd_16(4, 5, 6).unwrap(),
+            [0x39, 0x2b, 0x00, 0x1a]
+        );
+    }
+
+    #[test]
+    fn dense_vmac_matches_pinned_aie2_golden_bytes() {
+        assert_eq!(
+            encode_vmac_dense(5, 6, 4, 5, 9).unwrap(),
+            [0x09, 0x54, 0x11, 0x4b]
+        );
+    }
+
+    #[test]
+    fn add_rejects_each_gpr_operand_above_r31() {
+        assert_eq!(
+            encode_add(32, 3, 2),
+            Err(RegisterOutOfRange { operand: "dst GPR", value: 32, max: 31 })
+        );
+        assert!(encode_add(5, 32, 2).is_err());
+        assert!(encode_add(5, 3, 32).is_err());
+    }
+
+    #[test]
+    fn vadd_rejects_each_vector_operand_above_x15() {
+        assert!(encode_vadd_16(16, 5, 6).is_err());
+        assert!(encode_vadd_16(4, 16, 6).is_err());
+        assert!(encode_vadd_16(4, 5, 16).is_err());
+    }
+
+    #[test]
+    fn dense_vmac_rejects_registers_outside_their_classes() {
+        assert!(encode_vmac_dense(9, 6, 4, 5, 9).is_err());
+        assert!(encode_vmac_dense(5, 9, 4, 5, 9).is_err());
+        assert!(encode_vmac_dense(5, 6, 16, 5, 9).is_err());
+        assert!(encode_vmac_dense(5, 6, 4, 16, 9).is_err());
+        assert!(encode_vmac_dense(5, 6, 4, 5, 32).is_err());
+    }
+
+    #[test]
+    fn all_encoders_return_exactly_one_little_endian_word() {
+        assert_eq!(encode_add(0, 0, 0).unwrap().len(), 4);
+        assert_eq!(encode_vadd_16(0, 0, 0).unwrap().len(), 4);
+        assert_eq!(encode_vmac_dense(0, 0, 0, 0, 0).unwrap().len(), 4);
+    }
+}
