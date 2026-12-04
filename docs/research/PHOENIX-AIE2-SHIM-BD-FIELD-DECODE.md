@@ -70,3 +70,8 @@ GitHub Actions ZERO CI #502 passed on commit `e267c540b8b27d6409e0ae9ea54573b85b
 The shared `BdLowering.cpp::encodeBdCommon` formula was traced at the same pinned source revision. For non-linear shim descriptors with nonzero d0/d1 sizes and an exact quotient, the decoder now reports `implied_d2_size = buffer_length / (d0_size * d1_size)` and reports d2 stride in granules only when that inferred extent is greater than one. This is explicitly a lowering-derived inference, not a separately stored BD field. Expected real-PDIR values are 1 (S2MM ch0), 2 (MM2S ch0), and 1 (MM2S ch1). New unit assertions cover all three patterns; CI and owner rerun are pending.
 
 CI update: ZERO CI #508 passed on code commit `d8ad0319a62d3e2fe81989d66e5848125f0a0752` with 143 workspace tests, formatting, Rust-only policy, Clippy and shell syntax. Owner-side real-PDIR validation of the new inferred d2 fields is still pending.
+
+
+## Complete field reporting and CI #517
+
+The inspector now prints all decoded shim fields, including packet enable/type/IDs, iteration current/size/stride, next-BD controls, validity and lock release/acquire values. A synthetic regression test sets and checks every packet, AXI-cache, iteration and lock bitfield. ZERO CI #517 passed on `3cebc4159a7029a312ee4fbef9322de6553ac50e` with 144 workspace tests, formatting, Rust-only policy, Clippy and diagnostic shell syntax. Owner-side validation against the recovered PDIR remains pending for the updated complete `BD_FIELDS` line and inferred d2 fields.
