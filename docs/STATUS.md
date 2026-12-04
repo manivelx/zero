@@ -25,6 +25,13 @@ Owner report: `zero-pdi-hardware-20261204-162836.log` (owner-local path `~/Downl
 - **CI #710 PASS** on commit `3992d5e3e606a280369941b88d554e1c3fb78343`: Rust-only policy, formatting, workspace tests (178 passed), Clippy, shell checks, provenance response-file regression and AIE2 reference-encoding regressions.
 - **Remaining boundary:** this closes the pinned producer-side source trace and adds host-only structural validation. The actual SHMEM GET_BO_INFO address on the owner's Phoenix host and firmware interpretation remain unverified. No BO was created and no NPU command was submitted.
 
+
+## 2026-12-04 — owner-side AIE2 ELF32 writer validation
+
+Owner ran `scripts/research/validate-aie2-elf-writer.sh` at `211ee40b5f38c9a4551d01a09a947ba7eb5176bd`. The 248-byte ELF32 little-endian ET_EXEC has EM_AIE `0x108`, EF_AIE_AIE2 `0x02`, one PT_LOAD at `0x2000`, and a 24-byte `.text`. The uploaded ELF SHA-256 independently recomputes to `8c0e7d9ae2cc0e646b3e80deb65e8238b8238b9073fc66d8758b3f2f0c739483`. Peano LLVM-AIE objdump recognized `elf32-aie` and decoded six instructions; all six golden-byte checks passed. Focused Rust tests: 18/18 ELF + 14/14 encoder; Clippy passed.
+
+**Boundary:** this is host-side ELF serialization/disassembly evidence only. It does not prove Phoenix tile-loader acceptance, overlay/package completeness, ERT command execution, DMA or inference. The raw ELF entry field is zero; loader start semantics remain unasserted. No hardware access occurred.
+
 ## Executive status
 
 ZERO remains a research-stage project, not a usable voice assistant. The existing Rust workspace contains NPU diagnostics and bounded ELF/TXN research readers. Audio capture, VAD, command recognition, intent mapping, policy, skills, IPC runtime and response playback are not yet implemented as an end-to-end product.
