@@ -308,11 +308,13 @@ mod tests {
 #[cfg(test)]
 mod adapter_tests {
     use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
 
     struct FakeRuntime {
         identity: DeviceIdentity,
-        loads: usize,
-        inferences: usize,
+        loads: Rc<Cell<usize>>,
+        inferences: Rc<Cell<usize>>,
     }
 
     impl IreeNpuRuntime for FakeRuntime {
@@ -329,12 +331,12 @@ mod adapter_tests {
                 stage: "MODEL",
                 detail: error.to_string(),
             })?;
-            self.loads += 1;
+            self.loads.set(self.loads.get() + 1);
             Ok(())
         }
 
         fn infer_class_id(&mut self, _input: &[f32]) -> Result<ClassId, RuntimeError> {
-            self.inferences += 1;
+            self.inferences.set(self.inferences.get() + 1);
             Ok(ClassId(2))
         }
     }
@@ -366,16 +368,18 @@ mod adapter_tests {
 
     #[test]
     fn phoenix_backend_loads_once_and_returns_only_class_id() {
+        let loads = Rc::new(Cell::new(0));
+        let inferences = Rc::new(Cell::new(0));
         let runtime = FakeRuntime {
             identity: identity(),
-            loads: 0,
-            inferences: 0,
+            loads: Rc::clone(&loads),
+            inferences: Rc::clone(&inferences),
         };
         let backend = PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract()).unwrap();
+        assert_eq!(loads.get(), 1);
         let mut engine = NpuOnlyEngine::initialize(backend).unwrap();
         assert_eq!(engine.infer(&[0.25, 0.5]).unwrap(), ClassId(2));
-        assert_eq!(engine.backend.runtime.loads, 1);
-        assert_eq!(engine.backend.runtime.inferences, 1);
+        assert_eq!(inferences.get(), 1);
     }
 
     #[test]
@@ -384,8 +388,8 @@ mod adapter_tests {
         wrong.device_id = 0x9999;
         let runtime = FakeRuntime {
             identity: wrong,
-            loads: 0,
-            inferences: 0,
+            loads: Rc::new(Cell::new(0)),
+            inferences: Rc::new(Cell::new(0)),
         };
         let result = PhoenixIreeBackend::initialize(runtime, "model.vmfb", &contract());
         assert!(matches!(
