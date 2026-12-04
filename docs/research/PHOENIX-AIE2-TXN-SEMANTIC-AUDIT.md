@@ -53,7 +53,7 @@ The producer emits a 16-byte custom record. Word 0 is opcode 128; word 1 is the 
 
 The pinned `AIE_NpuSyncOp` definition in `include/aie/Dialect/AIEX/IR/AIEX.td` documents the operation as a blocking wait for a task-complete token on the specified column, row, direction and channel, optionally across a column-by-row tile range. It defines direction using `DMAChannelDir`: 0 = S2MM, 1 = MM2S, 2 = ControlMM2S, 3 = TraceS2MM. The dialect-level programming guide states that S2MM BDs issue tokens by default, while MM2S requires `issue_token = true`.
 
-ZERO now decodes the six fields into named values, rejects direction values outside 0..=3, and validates both producer-reserved regions: the upper byte of the coordinate word and the low byte of the route word must be zero. Regression tests cover both reserved-field failures. The new whole-run analyzer performs a candidate correlation for 1x1 S2MM/MM2S waits. It still does not validate tile-specific channel limits, BD-id pool membership, whether the corresponding BD was configured, or firmware token delivery.
+ZERO now decodes the six fields into named values, rejects direction values outside 0..=3, and validates both producer-reserved regions: the upper byte of the coordinate word and the low byte of the route word must be zero. Regression tests cover both reserved-field failures. The whole-run analyzer expands rectangular TCT waits over every covered tile and performs a candidate correlation independently for each tile/channel. It reports token-requesting pushes, missing tiles, and earlier pushes without the token bit separately. It still does not validate tile-specific channel limits, BD-id pool membership, whether the corresponding BD was configured, or firmware token delivery.
 
 ### DDR_PATCH
 
@@ -142,7 +142,23 @@ The tile coordinates are encoded in the NPU1 AIE2 address fields (column shift 2
 
 The inspector now prints the candidate queue WRITE operation and BD-id low bits for each match. This is intentionally a **candidate correlation**, not a firmware-level proof: the analyzer does not yet validate that the BD id belongs to the channel's pool, that the preceding BLOCKWRITE configured that exact BD, that the hardware emitted/delivered the token, or that a token may not originate in another instruction run or pre-existing device state. A wait with no earlier push in this run is therefore not automatically an invalid executable.
 
-The current user-provided PDIR summary reports 12 WRITE and 3 TCT operations, but it does not include the individual WRITE addresses/values or TCT fields. Consequently, no conclusion about those three actual waits is recorded here until the updated inspector is run against the user's real PDIR file.
+### Recovered compiler-produced Phoenix PDIR evidence (2026-12-04)
+
+The original `amdaie-pdi-fb.fb` member was re-extracted from the preserved `phoenix_matmul.vmfb` archive. The raw PDIR is 45,112 bytes (SHA-256 `224f46842dd731d78065ec1506caccdceca2bbb1f6565275b958e947be444037`). The embedded PDI is 43,216 bytes. The selected entry point is `matmul_64x64_64xbf16__dispatch_0_matmul_64_0`.
+
+The compiler-produced instruction run is 1,504 bytes / 376 words and contains 39 operations: 12 WRITE, 12 BLOCKWRITE, 3 TCT and 12 DDR_PATCH. The host patch table is present and all 12 triples validate against the TXN-derived records.
+
+Direct decoding of the actual TXN words establishes three TCT waits, all starting at tile (0,0) and covering a 4-column × 1-row rectangle:
+
+| TCT operation | Direction | Channel | Covered tiles |
+|---|---|---:|---|
+| 36 | S2MM | 0 | columns 0–3, row 0 |
+| 37 | MM2S | 0 | columns 0–3, row 0 |
+| 38 | MM2S | 1 | columns 0–3, row 0 |
+
+The 12 earlier queue writes form four pushes for each awaited channel/direction, one per shim column 0–3. All set command bit 31 (`issue_token`). Their BD IDs are respectively 2 for S2MM channel 0, 0 for MM2S channel 0, and 1 for MM2S channel 1. The operation ordering places each tile's corresponding 48-byte BD BLOCKWRITE before its DDR_PATCH and queue push. This is strong static compiler-artifact correlation, not proof that hardware accepted the image or delivered tokens.
+
+The restored artifact was inspected read-only. No BOs, HWCTX objects, firmware commands, or NPU execution were performed.
 
 ## Current ZERO coverage and remaining gaps
 
@@ -150,7 +166,7 @@ The current user-provided PDIR summary reports 12 WRITE and 3 TCT operations, bu
 - PDIR patch-table / TXN DDR_PATCH-to-BLOCKWRITE association: cross-validated when the compiler host patch table is present.
 - TXN header and exact stream consumption: implemented.
 - DDR_PATCH action/padding field offset: corrected and regression-tested.
-- TCT field layout and DMA direction values: source-backed and decoded; candidate correlation to earlier 1x1 S2MM/MM2S queue pushes is implemented. Firmware token delivery, tile-specific channel limits, ranged waits and cross-run synchronization remain open.
+- TCT field layout and DMA direction values: source-backed and decoded; candidate correlation to earlier S2MM/MM2S queue pushes is implemented for rectangular tile ranges. Firmware token delivery, tile-specific channel limits, BD-id pool membership, exact BD-configuration association and cross-run synchronization remain open.
 - BLOCKWRITE address resolution and Phoenix NPU1 address-field layout: source-backed; unconditional coordinate/address equality remains intentionally unenforced because the TXN record loses the producer's address-resolution branch.
 - DDR_PATCH firmware effects and Phoenix PDI/ERT_START_CU argument-aperture translation: remain open; NPU4 cmd-chain host-patching is explicitly out of scope.
 - Full opcode coverage, firmware acceptance, PDI/TXN compatibility and byte-for-byte CDO replay: not established.
