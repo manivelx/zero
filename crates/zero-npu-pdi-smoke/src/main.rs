@@ -13,7 +13,7 @@ use std::fs;
 use std::io;
 use std::mem::{size_of, MaybeUninit};
 use std::os::fd::{AsRawFd, RawFd};
-use std::os::raw::{c_int, c_long, c_ulong, c_void};
+use std::os::raw::{c_int, c_ulong, c_void};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::ptr;
@@ -73,7 +73,7 @@ struct CuConfigParam {
 
 const _: [(); 16] = [(); size_of::<CuConfigParam>()];
 
-unsafe extern "C" {
+extern "C" {
     fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
     fn mmap(
         address: *mut c_void,
@@ -176,7 +176,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("CREATE_HWCTX: context {}", context.handle);
 
     let pdi_handle = create_bo(fd, pdi.len() as u64, AMDXDNA_BO_DEV)?;
-    let mut pdi_info = get_bo_info(fd, pdi_handle)?;
+    let pdi_info = get_bo_info(fd, pdi_handle)?;
     if pdi_info.vaddr == 0 || pdi_info.vaddr == AMDXDNA_INVALID_ADDR {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "PDI DEV BO did not return a usable host mapping").into());
     }
@@ -246,10 +246,10 @@ fn validate_pdi_fixture(pdi: &[u8]) -> io::Result<()> {
             format!("PDI size mismatch: expected {EXPECTED_PDI_BYTES}, got {}", pdi.len()),
         ));
     }
-    if pdi.get(0x28..0x2c) != Some(&EXPECTED_PDI_ID_CODE.to_le_bytes()) {
+    if pdi[0x28..0x2c] != EXPECTED_PDI_ID_CODE.to_le_bytes() {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "PDI id_code does not match the Phoenix fixture"));
     }
-    if pdi.get(0x38..0x3c) != Some(EXPECTED_PDI_MARKER.as_slice()) {
+    if pdi[0x38..0x3c] != EXPECTED_PDI_MARKER[..] {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "PDI marker does not match the Phoenix PPDI fixture"));
     }
     Ok(())
@@ -553,14 +553,10 @@ mod tests {
             },
         };
         assert_eq!(size_of::<CuConfigParam>(), 16);
-        let bytes = unsafe {
-            std::slice::from_raw_parts(
-                (&param as *const CuConfigParam) as *const u8,
-                size_of::<CuConfigParam>(),
-            )
-        };
-        assert_eq!(&bytes[0..2], &1u16.to_ne_bytes());
-        assert_eq!(&bytes[8..12], &7u32.to_ne_bytes());
-        assert_eq!(bytes[12], 0);
+        assert_eq!(param.header.num_cus, 1);
+        assert_eq!(param.header.pad, [0; 3]);
+        assert_eq!(param.entry.cu_bo, 7);
+        assert_eq!(param.entry.cu_func, 0);
+        assert_eq!(param.entry.pad, [0; 3]);
     }
 }
