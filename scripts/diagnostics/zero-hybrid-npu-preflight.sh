@@ -20,8 +20,13 @@ printf 'kernel=%s\n' "$(uname -r)"
 printf 'architecture=%s\n' "$(uname -m)"
 grep -E '^(NAME|PRETTY_NAME|ID|BUILD_ID)=' /etc/os-release 2>/dev/null || true
 printf 'memlock_kib=%s\n' "$(ulimit -l 2>/dev/null || echo unknown)"
+LAB="${HOME}/Downloads/zero-npu-lab/phoenix"
+if [[ -z "${IREE_AMD_AIE_ROOT:-}" && -d "$LAB/source/.git" ]]; then
+  IREE_AMD_AIE_ROOT="$LAB/source"
+fi
 printf 'IREE_AMD_AIE_ROOT=%s\n' "${IREE_AMD_AIE_ROOT:-unset}"
-printf 'IREE_INSTALL=%s\n' "${IREE_INSTALL:-unset}"\nprintf 'IREE_INSTALL_DIR=%s\n' "${IREE_INSTALL_DIR:-unset}"
+printf 'IREE_INSTALL=%s\n' "${IREE_INSTALL:-unset}"
+printf 'IREE_INSTALL_DIR=%s\n' "${IREE_INSTALL_DIR:-unset}"
 printf 'IREE_BUILD_DIR=%s\n' "${IREE_BUILD_DIR:-unset}"
 printf 'PEANO_INSTALL_DIR=%s\n' "${PEANO_INSTALL_DIR:-unset}"
 
@@ -104,6 +109,21 @@ for name in ("iree", "iree.compiler", "torch", "onnx", "yaml", "aie", "mlir_aie"
     except Exception as exc:
         print(f"{name}: probe-error: {type(exc).__name__}: {exc}")
 PY
+
+section "Existing lab virtual environments and build directories"
+for d in "$LAB/venv" "$LAB/.venv" "$LAB/source/.venv" "$LAB/build" "$LAB/build-release" "$LAB/build-debug" "$LAB/output-compile"; do
+  [[ -d "$d" ]] && printf 'directory=%s\n' "$d"
+done
+if [[ -x "$LAB/venv/bin/python" ]]; then
+  "$LAB/venv/bin/python" --version 2>&1 || true
+  "$LAB/venv/bin/python" -m pip list --format=columns 2>&1 | head -n 100 || true
+fi
+if [[ -n "${IREE_AMD_AIE_ROOT:-}" ]]; then
+  find "$IREE_AMD_AIE_ROOT" -maxdepth 5 -type f \( -name iree-compile -o -name iree-e2e-matmul-test -o -name 'libiree*.so*' -o -name 'libIREE*.so*' \) -print 2>/dev/null | head -n 100
+fi
+if [[ -n "${IREE_BUILD_DIR:-}" && -d "$IREE_BUILD_DIR" ]]; then
+  find "$IREE_BUILD_DIR" -maxdepth 5 -type f \( -name iree-compile -o -name iree-e2e-matmul-test -o -name 'libiree*.so*' -o -name 'libIREE*.so*' \) -print 2>/dev/null | head -n 100
+fi
 
 section "Existing Phoenix lab artifacts (hashes only)"
 LAB="${HOME}/Downloads/zero-npu-lab/phoenix"
