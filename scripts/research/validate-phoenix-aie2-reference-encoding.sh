@@ -114,6 +114,7 @@ else
 fi
 
 NORMALIZED="$(tr '[:upper:]' '[:lower:]' <"$DIS")"
+MATCH_FAIL=0
 check_expected() {
   local name="$1"
   local bytes="$2"
@@ -122,6 +123,7 @@ check_expected() {
     echo "$name=PASS"
   else
     echo "$name=MISMATCH"
+    MATCH_FAIL=1
   fi
 }
 
@@ -137,6 +139,12 @@ echo "This is an offline compiler-reference test, not a ZERO production encoder.
 echo "It does not access /dev/accel, issue ioctls, load firmware, create BO/HWCTX, submit commands or run inference."
 echo "No lab artifact, source checkout, compiler installation or system configuration was modified."
 echo "Temporary files were created under $TMP and are removed on exit."
+if [[ "$MATCH_FAIL" -eq 0 ]]; then
+  echo "RESULT=PASS_REFERENCE_BYTES_MATCH"
+else
+  echo "RESULT=REFERENCE_BYTES_MISMATCH_REVIEW_REQUIRED"
+fi
 echo "Finished: $(date --iso-8601=seconds)"
 echo "Report: $REPORT"
-echo "Exit: 0"
+echo "Exit: $MATCH_FAIL"
+exit "$MATCH_FAIL"
