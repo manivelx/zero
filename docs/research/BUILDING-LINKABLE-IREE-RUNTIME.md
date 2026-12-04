@@ -14,7 +14,7 @@ The script:
 - does not install packages or change the host kernel, driver, firmware, boot, udev, permissions or desktop,
 - temporarily edits only the pinned IREE runtime CMakeLists and restores it via an EXIT trap,
 - builds the shared unified runtime target with a bounded default of four parallel jobs,
-- checks seven required C API symbols and driver-name evidence,
-- copies the library to the IREE install prefix.
+- checks eight required C API symbols (including the libc allocator callback) and driver-name evidence,
+- copies the library to the IREE install prefix. The Rust adapter uses the exported `iree_allocator_libc_ctl` callback for host allocations; if the configured runtime does not export it, the helper fails closed.
 
 This is a build prerequisite, not adapter acceptance. ZERO must still initialize the explicit amdxdna driver, create the Phoenix device, load a deterministic VMFB, dispatch it, validate the NPU-selected class ID and prove no fallback on the actual device.
