@@ -92,6 +92,8 @@ impl fmt::Display for TxnError {
                 f,
                 "TXN stream ended at {offset}, but file size is {file_size}"
             ),
+            Self::SizeOverflow => write!(f, "TXN encoded size exceeds supported limits"),
+            Self::AllocationFailed => write!(f, "unable to reserve TXN output buffer"),
         }
     }
 }
