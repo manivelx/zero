@@ -60,16 +60,9 @@ impl PhoenixIreeRuntime {
         unsafe {
             sys::iree_runtime_instance_options_use_all_available_drivers(&mut options);
         }
-        check_status(
-            "INSTANCE_CREATE",
-            unsafe {
-                sys::iree_runtime_instance_create(
-                    &options,
-                    allocator,
-                    &mut self.instance,
-                )
-            },
-        )?;
+        check_status("INSTANCE_CREATE", unsafe {
+            sys::iree_runtime_instance_create(&options, allocator, &mut self.instance)
+        })?;
 
         let registry = unsafe { sys::iree_runtime_instance_driver_registry(self.instance) };
         if registry.is_null() {
@@ -80,17 +73,14 @@ impl PhoenixIreeRuntime {
         }
 
         let driver_name = string_view(AMD_XDNA_DRIVER);
-        check_status(
-            "DRIVER_CREATE",
-            unsafe {
-                sys::iree_hal_driver_registry_try_create(
-                    registry,
-                    driver_name,
-                    allocator,
-                    &mut self.driver,
-                )
-            },
-        )?;
+        check_status("DRIVER_CREATE", unsafe {
+            sys::iree_hal_driver_registry_try_create(
+                registry,
+                driver_name,
+                allocator,
+                &mut self.driver,
+            )
+        })?;
 
         // The path is passed through the explicit driver path argument. The
         // rows/columns/command-chain options are passed as typed key/value pairs.
@@ -99,21 +89,18 @@ impl PhoenixIreeRuntime {
             string_pair("amdxdna_n_core_cols", "4"),
             string_pair("amdxdna_cmd_chain", "0"),
         ];
-        check_status(
-            "DEVICE_CREATE",
-            unsafe {
-                sys::iree_hal_driver_create_device_by_path(
-                    self.driver,
-                    driver_name,
-                    string_view(PHOENIX_ACCEL_NODE),
-                    params.len(),
-                    params.as_ptr(),
-                    std::ptr::null(),
-                    allocator,
-                    &mut self.device,
-                )
-            },
-        )?;
+        check_status("DEVICE_CREATE", unsafe {
+            sys::iree_hal_driver_create_device_by_path(
+                self.driver,
+                driver_name,
+                string_view(PHOENIX_ACCEL_NODE),
+                params.len(),
+                params.as_ptr(),
+                std::ptr::null(),
+                allocator,
+                &mut self.device,
+            )
+        })?;
         if self.device.is_null() {
             return Err(runtime_error(
                 "DEVICE_CREATE",
@@ -123,11 +110,7 @@ impl PhoenixIreeRuntime {
         Ok(())
     }
 
-    fn load_model(
-        &mut self,
-        path: &str,
-        contract: &ModelContract,
-    ) -> Result<(), RuntimeError> {
+    fn load_model(&mut self, path: &str, contract: &ModelContract) -> Result<(), RuntimeError> {
         if self.device.is_null() || !self.session.is_null() || self.call_initialized {
             return Err(runtime_error(
                 "MODEL_STATE",
@@ -154,39 +137,30 @@ impl PhoenixIreeRuntime {
         }
         let session_options = unsafe { session_options.assume_init() };
 
-        check_status(
-            "SESSION_CREATE",
-            unsafe {
-                sys::iree_runtime_session_create_with_device(
-                    self.instance,
-                    &session_options,
-                    self.device,
-                    allocator,
-                    &mut self.session,
-                )
-            },
-        )?;
-        check_status(
-            "VMFB_LOAD",
-            unsafe {
-                sys::iree_runtime_session_append_bytecode_module_from_file(
-                    self.session,
-                    c_path.as_ptr(),
-                )
-            },
-        )?;
+        check_status("SESSION_CREATE", unsafe {
+            sys::iree_runtime_session_create_with_device(
+                self.instance,
+                &session_options,
+                self.device,
+                allocator,
+                &mut self.session,
+            )
+        })?;
+        check_status("VMFB_LOAD", unsafe {
+            sys::iree_runtime_session_append_bytecode_module_from_file(
+                self.session,
+                c_path.as_ptr(),
+            )
+        })?;
 
         let mut call = MaybeUninit::<sys::iree_runtime_call_t>::zeroed();
-        check_status(
-            "FUNCTION_LOOKUP",
-            unsafe {
-                sys::iree_runtime_call_initialize_by_name(
-                    self.session,
-                    string_view(&contract.entry_point),
-                    call.as_mut_ptr(),
-                )
-            },
-        )?;
+        check_status("FUNCTION_LOOKUP", unsafe {
+            sys::iree_runtime_call_initialize_by_name(
+                self.session,
+                string_view(&contract.entry_point),
+                call.as_mut_ptr(),
+            )
+        })?;
         self.call = call;
         self.call_initialized = true;
         self.input_feature_count = contract.input_feature_count as usize;
@@ -240,22 +214,19 @@ impl PhoenixIreeRuntime {
         let buffer_params = unsafe { std::mem::zeroed::<sys::iree_hal_buffer_params_t>() };
         let mut input_view = std::ptr::null_mut();
 
-        check_status(
-            "INPUT_BUFFER",
-            unsafe {
-                sys::iree_hal_buffer_view_allocate_buffer_copy(
-                    self.device,
-                    device_allocator,
-                    1,
-                    &shape,
-                    IREE_ELEMENT_FLOAT_32,
-                    IREE_ENCODING_DENSE_ROW_MAJOR,
-                    buffer_params,
-                    input_span,
-                    &mut input_view,
-                )
-            },
-        )?;
+        check_status("INPUT_BUFFER", unsafe {
+            sys::iree_hal_buffer_view_allocate_buffer_copy(
+                self.device,
+                device_allocator,
+                1,
+                &shape,
+                IREE_ELEMENT_FLOAT_32,
+                IREE_ENCODING_DENSE_ROW_MAJOR,
+                buffer_params,
+                input_span,
+                &mut input_view,
+            )
+        })?;
         if input_view.is_null() {
             return Err(runtime_error(
                 "INPUT_BUFFER",
@@ -264,27 +235,22 @@ impl PhoenixIreeRuntime {
         }
 
         let call = unsafe { self.call.assume_init_mut() };
-        let push_status = unsafe {
-            sys::iree_runtime_call_inputs_push_back_buffer_view(call, input_view)
-        };
+        let push_status =
+            unsafe { sys::iree_runtime_call_inputs_push_back_buffer_view(call, input_view) };
         unsafe { sys::iree_hal_buffer_view_release(input_view) };
         check_status("INPUT_BIND", push_status)?;
 
-        if let Err(error) = check_status(
-            "NPU_DISPATCH",
-            unsafe { sys::iree_runtime_call_invoke(call, 0) },
-        ) {
+        if let Err(error) = check_status("NPU_DISPATCH", unsafe {
+            sys::iree_runtime_call_invoke(call, 0)
+        }) {
             unsafe { sys::iree_runtime_call_reset(call) };
             return Err(error);
         }
 
         let mut output_view = std::ptr::null_mut();
-        if let Err(error) = check_status(
-            "OUTPUT_READ",
-            unsafe {
-                sys::iree_runtime_call_outputs_pop_front_buffer_view(call, &mut output_view)
-            },
-        ) {
+        if let Err(error) = check_status("OUTPUT_READ", unsafe {
+            sys::iree_runtime_call_outputs_pop_front_buffer_view(call, &mut output_view)
+        }) {
             unsafe { sys::iree_runtime_call_reset(call) };
             return Err(error);
         }
@@ -359,9 +325,9 @@ fn read_class_id(
     class_count: u16,
 ) -> Result<ClassId, RuntimeError> {
     let rank = unsafe { sys::iree_hal_buffer_view_shape_rank(output_view) };
-    if rank > 1 || (rank == 1 && unsafe {
-        sys::iree_hal_buffer_view_shape_dim(output_view, 0) != 1
-    }) {
+    if rank > 1
+        || (rank == 1 && unsafe { sys::iree_hal_buffer_view_shape_dim(output_view, 0) != 1 })
+    {
         return Err(runtime_error(
             "OUTPUT_SHAPE",
             format!("expected scalar or [1] class ID output, received rank {rank}"),
@@ -383,21 +349,21 @@ fn read_class_id(
     }
     let buffer = unsafe { sys::iree_hal_buffer_view_buffer(output_view) };
     if buffer.is_null() {
-        return Err(runtime_error("OUTPUT_BUFFER", "output view has no backing buffer"));
+        return Err(runtime_error(
+            "OUTPUT_BUFFER",
+            "output view has no backing buffer",
+        ));
     }
 
     let mut raw_class_id = 0_i32;
-    check_status(
-        "OUTPUT_MAP",
-        unsafe {
-            sys::iree_hal_buffer_map_read(
-                buffer,
-                0,
-                (&mut raw_class_id as *mut i32).cast::<c_void>(),
-                std::mem::size_of::<i32>() as u64,
-            )
-        },
-    )?;
+    check_status("OUTPUT_MAP", unsafe {
+        sys::iree_hal_buffer_map_read(
+            buffer,
+            0,
+            (&mut raw_class_id as *mut i32).cast::<c_void>(),
+            std::mem::size_of::<i32>() as u64,
+        )
+    })?;
     if raw_class_id < 0 || raw_class_id as u32 >= class_count as u32 {
         return Err(runtime_error(
             "OUTPUT_CLASS_ID",
@@ -443,7 +409,10 @@ fn runtime_error(stage: &'static str, detail: impl Into<String>) -> RuntimeError
 fn read_phoenix_identity() -> Result<DeviceIdentity, RuntimeError> {
     let sysfs_device = Path::new("/sys/class/accel/accel0/device");
     let canonical = fs::canonicalize(sysfs_device).map_err(|error| {
-        runtime_error("SYSFS_IDENTITY", format!("cannot resolve NPU sysfs device: {error}"))
+        runtime_error(
+            "SYSFS_IDENTITY",
+            format!("cannot resolve NPU sysfs device: {error}"),
+        )
     })?;
     let bdf = canonical
         .file_name()
@@ -451,8 +420,9 @@ fn read_phoenix_identity() -> Result<DeviceIdentity, RuntimeError> {
         .ok_or_else(|| runtime_error("SYSFS_IDENTITY", "invalid PCI BDF in sysfs path"))?;
     let vendor_id = parse_hex_id(&canonical.join("vendor"))?;
     let device_id = parse_hex_id(&canonical.join("device"))?;
-    let driver_path = fs::canonicalize(canonical.join("driver"))
-        .map_err(|error| runtime_error("SYSFS_IDENTITY", format!("cannot resolve driver: {error}")))?;
+    let driver_path = fs::canonicalize(canonical.join("driver")).map_err(|error| {
+        runtime_error("SYSFS_IDENTITY", format!("cannot resolve driver: {error}"))
+    })?;
     let driver = driver_path
         .file_name()
         .and_then(|name| name.to_str())
@@ -484,8 +454,16 @@ fn read_phoenix_identity() -> Result<DeviceIdentity, RuntimeError> {
 }
 
 fn parse_hex_id(path: &Path) -> Result<u16, RuntimeError> {
-    let value = fs::read_to_string(path)
-        .map_err(|error| runtime_error("SYSFS_IDENTITY", format!("cannot read {}: {error}", path.display())))?;
-    u16::from_str_radix(value.trim().trim_start_matches("0x"), 16)
-        .map_err(|error| runtime_error("SYSFS_IDENTITY", format!("invalid PCI ID in {}: {error}", path.display())))
+    let value = fs::read_to_string(path).map_err(|error| {
+        runtime_error(
+            "SYSFS_IDENTITY",
+            format!("cannot read {}: {error}", path.display()),
+        )
+    })?;
+    u16::from_str_radix(value.trim().trim_start_matches("0x"), 16).map_err(|error| {
+        runtime_error(
+            "SYSFS_IDENTITY",
+            format!("invalid PCI ID in {}: {error}", path.display()),
+        )
+    })
 }
