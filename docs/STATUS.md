@@ -303,3 +303,16 @@ Owner ran the combined validation at `07edcacc8b41ad290c0e5be49e60fc3ec45c5dcf`.
 - **Safety:** no system/lab changes, device access, ioctl, firmware action, BO/HWCTX, command submission or inference.
 
 The existing CDO fixture gate remains closed for the preserved 42,880-byte compile-produced fixture at report `zero-phoenix-cdo-fixture-comparison-20261204-134431.log`; this new probe does not reopen it.
+
+
+## 2026-12-04 — Peano LLVM-AIE toolchain discovery
+
+The owner's read-only audit `zero-aie2-toolchain-audit-20261204-142252.log` found an existing target-enabled reference toolchain under `phoenix/peano/llvm-aie/bin`:
+
+- `llc` 19.0.0: registered targets include `aie2`; SHA-256 `ef4d258df8eb1f2ef8b2dd68d7baed47990c16e4eb0f2a9223706e489e09a815`.
+- `llvm-objdump` 19.0.0: registered targets include `aie2`; SHA-256 `9887d6fde07b9ab524351a8db83be94e6e10cf14e986d6f0445c46d50f16f860`.
+- `clang` 19.0.0 is present from LLVM-AIE revision `31d2aa6e9f865e4e2a567252244e033a381a1ba1`; integrated assembler AIE2 support is not yet verified.
+- No `llvm-mc` exists. The separate LLVM 23.0.0git `llvm-objdump` candidates register only x86/x86-64 and are unsuitable for AIE2.
+- LLVM-AIE source checkout is dirty in two X86 files. Preserve its state; no rebuild or cleanup is authorized by this research step.
+
+**Next gate:** run the new offline clang integrated-assembler probe with target triple `aie2-none-unknown-elf`, then inspect AIE2 disassembly and compare raw bytes against pinned public BinaryOutput fixtures. Until those bytes match, local reference encoding remains unverified. This does not change ZERO's Rust-only production policy. No hardware operation occurred.
