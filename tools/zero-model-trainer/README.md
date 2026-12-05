@@ -6,9 +6,10 @@ This standalone Rust package trains and evaluates the bounded ZERO v1 command cl
 
 The tab-separated manifest must have this exact header:
 
-`sample_id	speaker_id	split	label	transcript	audio_path	source_id	license_id	consent_scope`
+`sample_id	speaker_id	session_id	split	label	transcript	audio_path	source_id	license_id	consent_scope`
 
-- `session_id` identifies one recording session and may not cross splits.\n- `split` is `train`, `validation`, or `test`.
+- `session_id` identifies one recording session and may not cross splits.
+- `split` is `train`, `validation`, or `test`.
 - `label` must match one of `models/manifests/command-v1.labels`.
 - `audio_path` is relative to the dataset root and must resolve inside it.
 - WAV audio must be PCM 16/24/32-bit or IEEE float32. It is converted to mono 16 kHz by the existing Rust audio feature crate.
