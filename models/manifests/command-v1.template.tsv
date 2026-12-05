@@ -1,1 +1,1 @@
-sample_id	speaker_id	split	label	transcript	audio_path	source_id	license_id	consent_scope
+sample_id	speaker_id	session_id	split	label	transcript	audio_path	source_id	license_id	consent_scope
