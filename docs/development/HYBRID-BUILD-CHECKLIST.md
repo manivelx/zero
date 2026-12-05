@@ -134,3 +134,10 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - The Rust collector now plays each captured WAV through PipeWire's `pw-play` and requires explicit `y/yes` approval or `r/retry` before writing the manifest row.
 - Rejected takes are deleted and never become labelled training samples. Playback/review errors also remove the candidate file and fail closed.
 - This reduces prompt/recording mismatch risk but does not replace later dataset-level quality review or independent label audit.
+
+
+## Voice feedback policy correction
+
+- Removed `spd-say` and `espeak-ng` runtime TTS invocation from the live assistant because no external TTS dependency or voice asset has been approved for v1.
+- Feedback now uses a short locally generated WAV beep and suppresses microphone re-entry while it plays.
+- Natural-language prerecorded feedback remains blocked until a source/licence/redistribution manifest and content hashes are approved.
