@@ -7,11 +7,9 @@ use std::time::{Duration, Instant};
 use zero_audio_capture::{CaptureConfig, PipeWireCapture};
 use zero_audio_features::{SpeechSegment, VadConfig, VoiceActivityDetector};
 use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
-use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
 use zero_model_trainer::audio::extract_fixed_features_from_capture;
-use zero_npu_contract::NpuModelRunner;
-use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
+use zero_model_trainer::npu_ipc::NpuWorkerClient;
 
 const SAMPLE_RATE: u32 = 48_000;
 const INPUT_FEATURES: usize = 1_280;
@@ -37,26 +35,18 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), String> {
     let args = parse_args()?;
-    let contract = ModelContract {
-        target: PHOENIX_TARGET.to_owned(),
-        entry_point: args.entry_point,
-        input_feature_count: INPUT_FEATURES as u32,
-        class_count: CLASS_COUNT,
-        output: ModelOutput::NpuSelectedClassId,
-        learned_ops_on_npu: true,
-        normalization_on_npu: true,
-        confidence_and_rejection_on_npu: true,
-        argmax_on_npu: true,
-    };
-    let mut backend = PhoenixIreeBackend::initialize_with_normalization(
-        PhoenixIreeRuntime::new(),
-        args.vmfb
-            .to_str()
-            .ok_or_else(|| "VMFB path is not valid UTF-8".to_owned())?,
-        &contract,
+    let worker_executable = env::current_exe()
+        .map_err(|error| format!("cannot locate ZERO assistant executable: {error}"))?
+        .with_file_name("zero-npu-worker");
+    let mut backend = NpuWorkerClient::spawn(
+        &worker_executable,
+        &args.vmfb,
         &args.normalization,
+        &args.entry_point,
+        INPUT_FEATURES,
+        CLASS_COUNT,
     )
-    .map_err(|error| format!("Phoenix model initialization failed: {error}"))?;
+    .map_err(|error| format!("Phoenix NPU worker initialization failed: {error}"))?;
 
     let mut router = CommandRouter::default();
     let mut executor = LinuxSkillExecutor::new(SystemProcessRunner);
@@ -65,7 +55,8 @@ fn run() -> Result<(), String> {
 
     println!("ZERO_ASSISTANT=READY");
     println!("NPU_TARGET=Phoenix_XDNA1");
-    println!("ENTRY_POINT={}", contract.entry_point);
+    println!("NPU_WORKER=READY");
+    println!("ENTRY_POINT={}", args.entry_point);
     println!("INPUT_FEATURES={INPUT_FEATURES}");
     println!("CLASS_COUNT={CLASS_COUNT}");
     println!("HOST_ARGMAX=NOT_PERFORMED");
@@ -174,7 +165,7 @@ fn capture_command() -> Result<Option<SpeechSegment>, String> {
 fn process_segment(
     samples: &[f32],
     sample_rate: u32,
-    backend: &mut PhoenixIreeBackend<PhoenixIreeRuntime>,
+    backend: &mut NpuWorkerClient,
     router: &mut CommandRouter,
     executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
     dry_run: bool,
@@ -192,7 +183,7 @@ fn process_segment(
     }
 
     let class_id = backend
-        .run_model(&features)
+        .infer(&features)
         .map_err(|error| format!("Phoenix NPU inference failed: {error}"))?;
     println!("NPU_CLASS_ID={}", class_id.0);
     let decision = if router.pending_intent().is_some() {
