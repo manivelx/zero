@@ -59,6 +59,8 @@ required_flags=(
   iree-amdaie-lower-to-aie-pipeline
   iree-amdaie-tile-pipeline
   iree-amdaie-packet-flow-strategy
+  iree-amdaie-enable-control-packet
+  iree-scheduling-optimize-bindings
   iree-amd-aie-peano-install-dir
   iree-amd-aie-install-dir
   iree-amdaie-device-hal
@@ -107,7 +109,8 @@ COMPILE=(
   --iree-amdaie-target-device=npu1_4col
   --iree-amdaie-lower-to-aie-pipeline=objectFifo
   --iree-amdaie-tile-pipeline=general-copy
-  --iree-amdaie-packet-flow-strategy=none
+  --iree-amdaie-enable-control-packet=true
+  --iree-amdaie-packet-flow-strategy=auto
   "--iree-amd-aie-peano-install-dir=$PEANO"
   "--iree-amd-aie-install-dir=$IREE_INSTALL"
   --iree-amdaie-device-hal=amdxdna
@@ -115,6 +118,7 @@ COMPILE=(
   --iree-amd-aie-enable-chess=false
   --iree-amd-aie-enable-chess-for-ukernel=false
   "--iree-hal-dump-executable-files-to=$OUT/dumped-executables"
+  --iree-scheduling-optimize-bindings=false
   --iree-hal-memoization=false
   --iree-hal-indirect-command-buffers=false
   --mlir-elide-resource-strings-if-larger=10
