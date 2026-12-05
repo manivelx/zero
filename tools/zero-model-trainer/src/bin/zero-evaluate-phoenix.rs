@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_model_trainer::audio::extract_fixed_features;
+use zero_model_trainer::integrity::sha256_hex;
 use zero_npu_contract::NpuModelRunner;
 use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
 
@@ -85,6 +86,7 @@ fn run() -> Result<(), String> {
     let mut known_total = 0usize;
     let mut known_false_rejects = 0usize;
     let mut prediction_rows = Vec::new();
+    let mut test_audio_hashes = Vec::new();
     let mut latencies_ms = Vec::new();
 
     for (line_index, line) in lines.enumerate() {
@@ -130,6 +132,7 @@ fn run() -> Result<(), String> {
         }
         let audio = fs::read(&canonical)
             .map_err(|error| format!("cannot read test audio {sample_id}: {error}"))?;
+        test_audio_hashes.push((sample_id.to_owned(), sha256_hex(&audio)));
         let features = extract_fixed_features(&audio)
             .map_err(|error| format!("feature extraction failed for {sample_id}: {error}"))?;
         let started = Instant::now();
@@ -251,8 +254,29 @@ fn run() -> Result<(), String> {
             label
         );
     }
+    let vmfb_sha256 = sha256_hex(&fs::read(&args.vmfb).map_err(|error| format!("cannot hash VMFB: {error}"))?);
+    let normalization_sha256 = sha256_hex(&fs::read(&args.normalization).map_err(|error| format!("cannot hash normalization artifact: {error}"))?);
+    let manifest_sha256 = sha256_hex(&fs::read(&args.manifest).map_err(|error| format!("cannot hash dataset manifest: {error}"))?);
+    test_audio_hashes.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut test_audio_manifest = String::new();
+    for (sample_id, digest) in &test_audio_hashes {
+        writeln!(test_audio_manifest, "{sample_id}\t{digest}").map_err(|error| error.to_string())?;
+    }
+    let test_audio_set_sha256 = sha256_hex(test_audio_manifest.as_bytes());
+    writeln!(report, "# vmfb_sha256={vmfb_sha256}").map_err(|error| error.to_string())?;
+    writeln!(report, "# normalization_sha256={normalization_sha256}").map_err(|error| error.to_string())?;
+    writeln!(report, "# manifest_sha256={manifest_sha256}").map_err(|error| error.to_string())?;
+    writeln!(report, "# test_audio_set_sha256={test_audio_set_sha256}").map_err(|error| error.to_string())?;
+    writeln!(report, "# test_audio_sample_hashes").map_err(|error| error.to_string())?;
+    for (sample_id, digest) in &test_audio_hashes {
+        writeln!(report, "# audio={sample_id}:{digest}").map_err(|error| error.to_string())?;
+    }
     report.sync_all().map_err(|error| error.to_string())?;
 
+    println!("VMFB_SHA256={vmfb_sha256}");
+    println!("NORMALIZATION_SHA256={normalization_sha256}");
+    println!("MANIFEST_SHA256={manifest_sha256}");
+    println!("TEST_AUDIO_SET_SHA256={test_audio_set_sha256}");
     println!("NPU_TEST_SAMPLE_COUNT={total}");
     println!("NPU_TEST_ACCURACY={accuracy:.8}");
     println!("NPU_FALSE_ACCEPT_RATE={false_accept_rate:.8}");
