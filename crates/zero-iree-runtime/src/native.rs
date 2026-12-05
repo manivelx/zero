@@ -53,8 +53,11 @@ impl PhoenixIreeRuntime {
             detail: error.to_string(),
         })?;
 
-        if !self.registry.is_null() || !self.instance.is_null() || !self.driver.is_null()
-            || !self.device.is_null() || !self.session.is_null()
+        if !self.registry.is_null()
+            || !self.instance.is_null()
+            || !self.driver.is_null()
+            || !self.device.is_null()
+            || !self.session.is_null()
         {
             return Err(runtime_error(
                 "RUNTIME_STATE",
@@ -553,7 +556,7 @@ fn parse_hex_id(path: &Path) -> Result<u16, RuntimeError> {
     u16::from_str_radix(value.trim().trim_start_matches("0x"), 16).map_err(|error| {
         runtime_error(
             "SYSFS_IDENTITY",
-            format!("invalid PCI ID in {}: {error}", path.display()),
+            format!("invalid PCI ID in {}: {error}"),
         )
     })
 }
