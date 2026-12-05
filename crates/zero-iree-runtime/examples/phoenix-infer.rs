@@ -55,12 +55,8 @@ fn run() -> Result<(), String> {
         argmax_on_npu: true,
     };
 
-    let mut backend = PhoenixIreeBackend::initialize(
-        PhoenixIreeRuntime::new(),
-        &vmfb,
-        &contract,
-    )
-    .map_err(|error| format!("Phoenix IREE initialization failed: {error}"))?;
+    let mut backend = PhoenixIreeBackend::initialize(PhoenixIreeRuntime::new(), &vmfb, &contract)
+        .map_err(|error| format!("Phoenix IREE initialization failed: {error}"))?;
 
     // The backend exposes only the NPU-produced final class ID. It has no
     // host-side logits, confidence threshold, rejection, or argmax path.
@@ -131,7 +127,10 @@ fn parse_args() -> Result<Args, String> {
         return Err(format!("VMFB does not exist: {}", args.vmfb.display()));
     }
     if !args.input.is_file() {
-        return Err(format!("input file does not exist: {}", args.input.display()));
+        return Err(format!(
+            "input file does not exist: {}",
+            args.input.display()
+        ));
     }
     Ok(args)
 }
