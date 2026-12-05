@@ -893,7 +893,6 @@ fn write_mlir(path: &Path, model: &Model) -> Result<(), Box<dyn Error>> {
     writeln!(mlir, "        linalg.yield %sum : f32")?;
     writeln!(mlir, "    }} -> tensor<1x{CLASSES}xf32>")?;
 
-    writeln!(mlir, "    %idx0 = arith.constant 0 : index")?;
     for class in 0..CLASSES {
         writeln!(mlir, "    %idx{class} = arith.constant {class} : index")?;
         writeln!(mlir, "    %id{class} = arith.constant {class} : i32")?;
