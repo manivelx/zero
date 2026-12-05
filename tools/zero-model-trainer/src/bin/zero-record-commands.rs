@@ -196,7 +196,11 @@ fn safe_id(value: String) -> Result<String, String> {
 }
 
 fn clean_field(value: &str) -> String {
-    value.trim().replace(['\t', '\r', '\n'], " ")
+    value
+        .trim()
+        .replace('\t', " ")
+        .replace('\r', " ")
+        .replace('\n', " ")
 }
 
 fn prompt_transcript(input: &mut impl BufRead) -> Result<String, String> {
