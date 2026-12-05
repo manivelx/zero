@@ -2,6 +2,20 @@
 
 This checklist is active on `development`. The original Rust-only checklist remains on `rust-only`.
 
+## Current authoritative state — 2026-12-05
+
+This section supersedes contradictory statements in the earlier chronological session notes below.
+
+- The 2026-12-04 owner decision explicitly authorizes the hybrid IREE AMD-AIE/Peano toolchain on `development`; the separate `rust-only` branch remains preserved. The architecture-governance conflict is resolved for this first hybrid product build.
+- CI #1217 passed both jobs on commit `217b28a9`. That green run includes the NPU-normalization source correction, Rust SHA-256/integrity work, spoken power confirmation, human-reviewed recording collector, media-state verification and removal of unapproved TTS. The newer terminal push-to-talk change is being checked by CI #1222 and must not inherit #1217's result.
+- Training-derived normalization is emitted as graph constants and applied in generated MLIR before the first dense layer. The runtime passes raw DSP features. Compiler lowering and actual graph placement remain unverified.
+- Training emits a Rust-native SHA-256 integrity TSV covering model, normalization, MLIR, metrics and every source recording. Phoenix evaluation binds its report to VMFB, normalization, manifest and held-out WAV hashes; the launch script checks the evaluated artifacts.
+- The collector plays each WAV back and requires explicit human approval before adding its prompt-derived label to the manifest. This is a quality gate, not independent transcription.
+- Destructive actions require the same spoken intent within 15 seconds. The live assistant uses terminal Enter-to-speak push-to-talk; the dedicated `Hey Zero` wake-word model remains future work.
+- Feedback is a locally generated beep. Natural-language prerecorded feedback is blocked until a voice asset has approved provenance, licence, redistribution terms and hashes. No external TTS is invoked.
+- No real command corpus, trained ZERO model, compiled command VMFB, physical command-model inference or full voice-to-action acceptance is claimed. Those require genuine recordings and owner-side toolchain/NPU testing.
+- Root `Cargo.lock` remains unchanged by these code changes.
+
 ## H0 — Architecture preservation
 - [x] Create `rust-only` snapshot branch from the pre-transition `development` head.
 - [x] Record ADR-0001 and update README, architecture, plan and status.
@@ -75,9 +89,9 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [x] Preserve complete owner log and generated artifacts under `~/Downloads/zero-npu-real-inference-20261204-201230`.
 
 ## H3 — ZERO command model
-- [ ] Audit repository and local lab for existing model/data assets and provenance.
-- [ ] Define Indian-English command labels, unknown/reject class and audio feature contract.
-- [ ] Select model architecture compatible with NPU1 compiler/operator support.
+- [x] Audit repository and owner-provided local lab evidence for existing model/data assets and provenance; no reusable command corpus or trained model was found.
+- [x] Define the nine Indian-English command labels, unknown/reject class and deterministic audio feature contract.
+- [x] Select a provisional compact 1,280→32→9 MLP candidate based on available NPU1 operator research; final compiler support/quality remains a gate.
 - [ ] Obtain/train the model and record dataset/licence provenance.
 - [ ] Compile complete model and all learned post-processing to NPU artifacts.
 - [ ] Validate golden vectors and final class selection on NPU.
@@ -89,18 +103,22 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [x] Open the actual Phoenix device through the Rust adapter and cleanly release it after the latest source changes; owner hardware report: `zero-phoenix-device-20261205-131050/device-init.log`.
 - [x] Re-run host link/build preflight after the latest proactor-pool and formatting commits.
 - [ ] Load a deterministic VMFB fixture, dispatch it on Phoenix and verify the returned class ID.
-- [ ] Harden partial-initialization cleanup, persistent input-buffer reuse, artifact hashing and lifecycle stress tests.
+- [ ] Harden partial-initialization cleanup, persistent input-buffer reuse and lifecycle stress tests.
+- [x] Add Rust-native artifact/sample SHA-256 recording and evaluation-to-launch artifact binding; CI verification passed through #1217.
 - [ ] Implement persistent NPU worker/context and reusable buffers.
-- [ ] Enforce artifact hashes, device identity, timeouts and fail-closed behavior.
+- [x] Enforce Phoenix device identity, NPU-only model contract and fail-closed inference.
+- [ ] Add bounded inference/dispatch timeouts and runtime lifecycle stress coverage.
 - [ ] Prove no compiler/helper process is needed for each product inference.
 
 ## H5 — ZERO application
 - [ ] Rust core, typed intents, IPC and skill registry.
-- [ ] PipeWire audio capture, deterministic preprocessing and push-to-talk test mode.
+- [x] PipeWire audio capture, deterministic preprocessing and terminal push-to-talk capture mode.
 - [ ] NPU-only wake phrase and command-classifier integration.
-- [ ] Safety confirmations, Polkit boundary and postcondition checks.
+- [x] Spoken same-intent destructive-action confirmation with a 15-second expiry.
+- [ ] Trusted Polkit/admin authentication boundary and complete skill postcondition checks.
 - [ ] Initial Linux system/application/desktop/media/network/file/developer skills.
-- [ ] Local audio confirmations with asset provenance/licence validation.
+- [x] Local beep feedback with microphone capture stopped during playback.
+- [ ] Prerecorded natural-language audio confirmations with approved asset provenance/licence/hash manifest.
 
 ## H6 — Ready for owner NPU acceptance
 - [ ] Clean reproducible build.
