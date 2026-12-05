@@ -114,3 +114,6 @@ The 1,280→32→9 candidate graph is emitted by the Rust trainer. Training-deri
 Each release must contain a model version, SHA-256, feature-contract version, ordered labels, dataset provenance/licences, training configuration and seed, compiler/toolchain pins, golden feature inputs, expected class IDs, evaluation report, and hardware-dispatch report.
 
 A VMFB that compiles is not a trained model. A model that trains successfully is not accepted until its full graph—including rejection and final class selection—has been dispatched and validated on the actual Phoenix NPU.
+
+
+**Release gate:** successful completion of the held-out NPU batch run is recorded as `ZERO_PHOENIX_BATCH_EVAL=COMPLETE`. This is not model acceptance. The live assistant additionally requires an independently established `MODEL_ACCEPTANCE=PASS` and verifies the exact evaluated VMFB, normalization, prediction and report hashes. Until owner-approved quality thresholds and genuine labelled recordings exist, the evaluator emits `MODEL_ACCEPTANCE=NOT_CLAIMED` and live OS actions remain blocked.
