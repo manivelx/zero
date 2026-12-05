@@ -2,17 +2,16 @@
 //! and the isolated Phoenix NPU worker. Only final NPU-selected class IDs cross
 //! back to the assistant process.
 
-use std::ffi::c_void;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use zero_iree_runtime::{unix_current_uid, unix_parent_pid, unix_peer_credentials};
 use zero_npu_contract::{ClassId, NpuModelRunner};
 
 const MAGIC: [u8; 4] = *b"ZNPU";
@@ -26,54 +25,11 @@ const MAX_FEATURES: usize = 4_096;
 const MAX_PAYLOAD: usize = 12 + MAX_FEATURES * 4;
 const PEER_TIMEOUT: Duration = Duration::from_secs(5);
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct UCred {
-    pid: i32,
-    uid: u32,
-    gid: u32,
-}
-
-extern "C" {
-    fn getsockopt(
-        socket: i32,
-        level: i32,
-        option: i32,
-        value: *mut c_void,
-        length: *mut u32,
-    ) -> i32;
-    fn getuid() -> u32;
-    fn getppid() -> i32;
-}
-
-fn peer_credentials(stream: &UnixStream) -> io::Result<UCred> {
-    let mut credentials = std::mem::MaybeUninit::<UCred>::uninit();
-    let mut length = std::mem::size_of::<UCred>() as u32;
-    let status = unsafe {
-        getsockopt(
-            stream.as_raw_fd(),
-            1,  // SOL_SOCKET
-            17, // SO_PEERCRED on Linux
-            credentials.as_mut_ptr().cast(),
-            &mut length,
-        )
-    };
-    if status != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    if length as usize != std::mem::size_of::<UCred>() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "SO_PEERCRED returned an unexpected structure size",
-        ));
-    }
-    Ok(unsafe { credentials.assume_init() })
-}
 
 fn verify_peer(stream: &UnixStream, expected_pid: i32) -> Result<(), String> {
-    let credentials =
-        peer_credentials(stream).map_err(|error| format!("cannot verify IPC peer: {error}"))?;
-    let expected_uid = unsafe { getuid() };
+    let credentials = unix_peer_credentials(stream)
+        .map_err(|error| format!("cannot verify IPC peer: {error}"))?;
+    let expected_uid = unix_current_uid();
     if credentials.uid != expected_uid || credentials.pid != expected_pid {
         return Err(format!(
             "IPC peer rejected: expected pid/uid {expected_pid}/{expected_uid}, received {}/{}",
@@ -358,7 +314,7 @@ pub fn serve_worker<R: NpuModelRunner>(
     let (mut stream, _) = listener
         .accept()
         .map_err(|error| format!("NPU worker accept failed: {error}"))?;
-    let expected_parent = unsafe { getppid() };
+    let expected_parent = unix_parent_pid();
     verify_peer(&stream, expected_parent)?;
     stream
         .set_write_timeout(Some(PEER_TIMEOUT))
