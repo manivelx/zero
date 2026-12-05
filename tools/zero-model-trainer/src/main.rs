@@ -494,10 +494,6 @@ impl Model {
         (normalized, pre_activation, logits)
     }
 
-    fn predict(&self, input: &[f32], mean: &[f32], inverse_std: &[f32]) -> usize {
-        let (_, _, logits) = self.forward(input, mean, inverse_std);
-        argmax(&logits)
-    }
 }
 
 #[derive(Default)]
@@ -766,16 +762,36 @@ fn evaluate_detailed(
     }
     let mut confusion = vec![vec![0usize; CLASSES]; CLASSES];
     let mut correct = 0usize;
+    let mut unknown_total = 0usize;
+    let mut false_accepts = 0usize;
+    let mut known_total = 0usize;
+    let mut false_rejects = 0usize;
     for &index in indices {
         let sample = &samples[index];
-        let predicted = model.predict(&sample.features, mean, inverse_std);
+        let (_, _, logits) = model.forward(&sample.features, mean, inverse_std);
+        let (top_class, top, second) = top_two(&logits);
+        let rejected = top_class == 0 || (top - second) < model.reject_margin_threshold;
+        let predicted = if rejected { 0 } else { top_class };
         confusion[sample.label][predicted] += 1;
         if predicted == sample.label {
             correct += 1;
         }
+        if sample.label == 0 {
+            unknown_total += 1;
+            if !rejected {
+                false_accepts += 1;
+            }
+        } else {
+            known_total += 1;
+            if rejected {
+                false_rejects += 1;
+            }
+        }
     }
     Ok(DetailedReport {
         accuracy: correct as f32 / indices.len() as f32,
+        false_accept_rate: ratio(false_accepts, unknown_total),
+        false_reject_rate: ratio(false_rejects, known_total),
         confusion,
     })
 }
