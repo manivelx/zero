@@ -893,7 +893,7 @@ fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> {
     if bytes_per_sample == 0 || data.len() % bytes_per_sample != 0 {
         return Err("WAV data is not aligned to its sample width".into());
     }
-    let samples = match (format, bits) {
+    let samples: Vec<f32> = match (format, bits) {
         (1, 16) => data
             .chunks_exact(2)
             .map(|chunk| i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0)
