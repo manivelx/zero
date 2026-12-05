@@ -214,12 +214,20 @@ fn dispatch(
         }
         Ok(ExecutionOutcome::Rejected) => {
             println!("COMMAND_REJECTED=YES");
-            speak_feedback(executor, "I did not understand that command.", ignore_audio_until);
+            speak_feedback(
+                executor,
+                "I did not understand that command.",
+                ignore_audio_until,
+            );
         }
         Err(error) => {
             eprintln!("SKILL_EXECUTION=FAIL_CLOSED");
             eprintln!("SKILL_ERROR={}", error.message);
-            speak_feedback(executor, "The command could not be completed.", ignore_audio_until);
+            speak_feedback(
+                executor,
+                "The command could not be completed.",
+                ignore_audio_until,
+            );
         }
     }
 }
