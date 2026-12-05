@@ -412,7 +412,8 @@ fn parse_args() -> Result<Args, String> {
 
 fn parse_integrity_manifest(content: &str) -> Result<HashMap<String, String>, String> {
     let mut lines = content.lines();
-    if lines.next() != Some("artifact_or_sample_id\tsha256") {
+    if lines.next()
+        != Some("artifact_or_sample_id\tsha256") {
         return Err("training integrity manifest has an invalid header".into());
     }
     let mut entries = HashMap::new();
