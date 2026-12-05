@@ -1,6 +1,6 @@
 # ZERO v1 — Speech Dataset and Training Pipeline
 
-**Status:** engineering plan; no ZERO command model has been trained or accepted.  
+**Status:** Rust trainer, real-audio collector, fixed DSP frontend, model exporter and Phoenix runtime path are implemented; no real command corpus has been collected and no ZERO command model has been trained or accepted.  
 **Implementation policy:** Rust-only application, preprocessing, training, evaluation and export.  
 **Inference target:** AMD Phoenix XDNA1 through IREE AMD-AIE / `amdxdna`.
 
@@ -8,17 +8,17 @@
 
 ZERO v1 is a bounded direct voice-command classifier. It does not generate transcripts, interpret arbitrary language, or provide conversational responses. The model returns one bounded class ID. ZERO Core maps that ID through a versioned manifest into a typed intent.
 
-Candidate classes (IDs are not frozen yet):
+Current versioned v1 candidate map (`models/manifests/command-v1.labels`; subject to final dataset/model validation):
 
-1. `reject_unknown`
-2. `show_time`
-3. `media_play_pause`
-4. `volume_up`
-5. `volume_down`
-6. `open_terminal`
-7. `lock_screen`
-8. `shutdown`
-9. `restart`
+0. `unknown` — explicit reject/unknown class
+1. `show_time`
+2. `media_play_pause`
+3. `volume_up`
+4. `volume_down`
+5. `open_terminal`
+6. `lock_screen`
+7. `shutdown`
+8. `restart`
 
 Power actions remain subject to a fresh exact-intent confirmation in ZERO Core. A classifier result is never shell text.
 
@@ -67,7 +67,7 @@ The manifest parser rejects missing fields, unknown labels, path traversal, dupl
 
 A Rust PipeWire/VAD collector now records genuine utterances locally, writes PCM WAV files, and appends the ten-column manifest. It never uploads recordings. For the personal single-speaker use case, collect separate train, validation and test sessions with the same anonymized speaker ID and distinct session IDs, then use the explicit `session-independent` split policy. This measures repeatability across recording sessions, not cross-speaker generalization. The default training policy remains speaker-independent.
 
-The collector records all nine command labels, including real non-command speech for the `unknown` class. It prompts for the exact transcript and records provenance/consent metadata. Power-action phrases are only recorded as recognition examples; recording them must never execute those actions.
+The collector records all nine command labels, including at least 10 real examples per class in each split and non-command speech for the `unknown` class. It prompts for the exact transcript and records provenance/consent metadata. Power-action phrases are only recorded as recognition examples; recording them must never execute those actions.
 
 ## 4. Recording and quality policy
 
@@ -79,22 +79,22 @@ The collector records all nine command labels, including real non-command speech
 - Keep source-level provenance, licence text, checksums and a manifest of every included sample.
 - Never commit raw voice recordings or personal audio to the public Git repository.
 
-The initial acceptance target is speaker-independent evaluation with per-class precision/recall, confusion matrix, false accept rate, false reject rate, rejection coverage and latency. Dataset adequacy is a measured gate, not a fixed claim based on total clip count.
+The acceptance target is per-class precision/recall, confusion matrix, false accept rate, false reject rate, rejection coverage and latency. Use speaker-independent evaluation for multi-speaker models or the explicit session-independent policy for the personal single-speaker model. Dataset adequacy is a measured gate, not a fixed claim based on total clip count.
 
 ## 5. Feature and candidate model shape
 
-The current Rust log-Mel implementation is experimental v0: 16 kHz mono, 25 ms frames, 10 ms hop, 40 Mel bands. Its output shape and normalization are not yet frozen.
+The current shared Rust log-Mel frontend remains experimental v0: 16 kHz mono, 25 ms frames, 10 ms hop, 40 Mel bands. The trainer and inference path now share this implementation; its final acceptance remains pending waveform/microphone golden vectors.
 
 A compiler-friendly MLP is the first candidate, not a final architecture decision:
 
 - CPU deterministic frontend: 40-band log-Mel.
-- Fixed temporal pooling: 16 ordered time bins × 40 bands = 640 input features.
-- Dense layer: 640 → 32, bias + ReLU.
+- Fixed temporal pooling: 32 ordered time bins × 40 bands = 1,280 input features, padded to 256 frames; utterances exceeding the fixed 2.55-second capture window are rejected.
+- Dense layer: 1,280 → 32, bias + ReLU.
 - Dense classifier: 32 → 9 scores.
 - NPU-side confidence/rejection and top-class selection.
 - NPU returns exactly one i32 class ID; host must not receive logits or calculate softmax, thresholds, confidence or argmax.
 
-The 640→32→9 candidate is a starting graph to prototype against the pinned compiler. The input pooling, feature normalization, hidden width and numeric precision must be tuned using real data and confirmed compiler support. Do not claim this candidate is trained or accepted.
+The 1,280→32→9 candidate graph is emitted by the Rust trainer; compiler lowering and physical NPU execution are still required. The input pooling, feature normalization, hidden width and numeric precision must be tuned using real data and confirmed compiler support. Do not claim this candidate is trained or accepted.
 
 ## 6. Rust-only training and export stages
 
@@ -102,12 +102,12 @@ The 640→32→9 candidate is a starting graph to prototype against the pinned c
 2. Decode supported real audio formats and run the same versioned Rust preprocessing used by inference.
 3. Produce deterministic fixed-shape feature tensors and golden waveform-to-feature fixtures.
 4. Train the compact classifier in Rust; training may use host computation, but deployed learned inference may not.
-5. Evaluate against the untouched speaker-independent test split and save complete per-class metrics.
-6. Export learned weights, normalization constants and ordered labels into a deterministic model artifact.
-7. Generate the IREE input graph from that artifact; compile the complete graph for `amd-aie`, `npu1_4col`, `amdxdna`.
+5. Calibrate the top-two logit-margin rejection threshold on validation only; evaluate against the untouched test split under the declared split policy and save per-class metrics, false-accept and false-reject rates.
+6. Export learned weights, normalization constants, ordered labels and provenance into the `.zmodel`, normalization sidecar, generated MLIR, metrics and release manifest.
+7. Compile the generated IREE graph for `amd-aie`, `npu1_4col`, `amdxdna` using the pinned compile script.
 8. Verify that learned layers, rejection and class selection are all in the NPU executable.
 9. Run golden vectors on the physical Phoenix NPU and compare every returned class ID.
-10. Only then bind the accepted model manifest to ZERO Core and enable voice-to-skill execution.
+10. Only then mark the model accepted and enable the live voice-to-skill loop. The live loop code exists but must remain gated on a real trained model and hardware evaluation.
 
 ## 7. Model release contents
 
