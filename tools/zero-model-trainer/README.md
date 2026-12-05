@@ -110,9 +110,9 @@ bash scripts/npu/evaluate-phoenix-command-model.sh \
 
 A passing batch run means all held-out samples were dispatched and classified successfully on Phoenix. It does not automatically accept the model; review class-wise accuracy, false accepts, false rejects and the source/licence record.
 
-## Run the live assistant after hardware acceptance
+## Run the assistant in dry-run mode after NPU evaluation
 
-After the model has been trained, its MLIR compiled, and held-out WAV vectors validated on the physical NPU:
+After the model has been trained, its MLIR compiled, and the held-out evaluation completed on the physical NPU:
 
 ```sh
 bash scripts/model/run-zero-assistant.sh \
@@ -122,6 +122,17 @@ bash scripts/model/run-zero-assistant.sh \
 ```
 
 The assistant uses terminal push-to-talk (press Enter, then speak one command), starts PipeWire capture only for that utterance, stops capture before NPU inference and feedback, and applies normalization inside the Phoenix graph. Shutdown/restart require the same spoken intent again within 15 seconds. `--dry-run` verifies the microphone/NPU/intent path without executing Linux skills. Live mode additionally requires `MODEL_ACCEPTANCE=PASS`, which is not yet available until genuine labelled recordings and owner-approved quality thresholds pass. Feedback is a local beep; no external TTS is invoked. No packages are installed by this launcher.
+
+## Enable live Linux actions after model acceptance
+
+The command without `--dry-run` is intentionally blocked until the evaluation result and log both contain `MODEL_ACCEPTANCE=PASS`. The current evaluator emits `MODEL_ACCEPTANCE=NOT_CLAIMED`, so this live command must fail closed until genuine labelled data pass an owner-approved quality policy:
+
+```sh
+bash scripts/model/run-zero-assistant.sh \
+  "$HOME/Downloads/zero-phoenix-command-model-<timestamp>/zero-command-v1.vmfb" \
+  "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.norm.f32le" \
+  "$HOME/Downloads/zero-phoenix-command-eval-<timestamp>/RESULT.txt"
+```
 
 ## Compile the generated graph
 
