@@ -320,13 +320,12 @@ pub fn serve_worker<R: NpuModelRunner>(
         .set_write_timeout(Some(PEER_TIMEOUT))
         .map_err(|error| format!("cannot set NPU worker write timeout: {error}"))?;
 
-    let (kind, hello) =
-        read_frame(&mut stream).map_err(|error| format!("invalid NPU worker handshake: {error}"))?;
+    let (kind, hello) = read_frame(&mut stream)
+        .map_err(|error| format!("invalid NPU worker handshake: {error}"))?;
     if kind != MSG_HELLO || hello.len() != 8 {
         return Err("invalid NPU worker handshake message".into());
     }
-    let requested_features =
-        u32::from_le_bytes([hello[0], hello[1], hello[2], hello[3]]) as usize;
+    let requested_features = u32::from_le_bytes([hello[0], hello[1], hello[2], hello[3]]) as usize;
     let requested_classes = u16::from_le_bytes([hello[4], hello[5]]);
     let status = if requested_features == input_features && requested_classes == class_count {
         0_u16
@@ -401,7 +400,8 @@ mod tests {
     #[test]
     fn versioned_frame_round_trips_with_bounded_payload() {
         let (mut left, mut right) = UnixStream::pair().unwrap();
-        let writer = thread::spawn(move || write_frame(&mut left, MSG_INFER, &[1, 2, 3, 4]).unwrap());
+        let writer =
+            thread::spawn(move || write_frame(&mut left, MSG_INFER, &[1, 2, 3, 4]).unwrap());
         let (kind, payload) = read_frame(&mut right).unwrap();
         writer.join().unwrap();
         assert_eq!(kind, MSG_INFER);
