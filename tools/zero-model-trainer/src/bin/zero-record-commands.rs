@@ -833,10 +833,10 @@ mod tests {
 
     #[test]
     fn recording_review_requires_explicit_acceptance_or_retry() {
-        assert_eq!(parse_review_response("y").unwrap(), true);
-        assert_eq!(parse_review_response(" YES ").unwrap(), true);
-        assert_eq!(parse_review_response("r").unwrap(), false);
-        assert_eq!(parse_review_response("retry").unwrap(), false);
+        assert!(parse_review_response("y").unwrap());
+        assert!(parse_review_response(" YES ").unwrap());
+        assert!(!parse_review_response("r").unwrap());
+        assert!(!parse_review_response("retry").unwrap());
         assert!(parse_review_response("maybe").is_err());
     }
 
