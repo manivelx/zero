@@ -368,7 +368,9 @@ fn read_manifest(
         if split_mode == SplitMode::SpeakerIndependent {
             if let Some(previous) = speaker_splits.insert(speaker_id.to_owned(), split) {
                 if previous != split {
-                    return Err(format!("speaker {speaker_id} appears in more than one split").into());
+                    return Err(
+                        format!("speaker {speaker_id} appears in more than one split").into(),
+                    );
                 }
             }
         }
@@ -1123,23 +1125,51 @@ fn write_release_manifest(
     let mut file = fs::File::create(path)?;
     writeln!(file, "# ZERO command model v1 — training candidate")?;
     writeln!(file)?;
-    writeln!(file, "- Status: trained candidate; Phoenix model acceptance is pending")?;
+    writeln!(
+        file,
+        "- Status: trained candidate; Phoenix model acceptance is pending"
+    )?;
     writeln!(file, "- Architecture: MLP {INPUTS} → {HIDDEN} → {CLASSES}")?;
     writeln!(file, "- Feature contract: {FEATURE_CONTRACT_VERSION}")?;
     writeln!(file, "- Raw feature shape: [{TEMPORAL_BINS}, {MEL_BANDS}]")?;
     writeln!(file, "- Flattened input count: {INPUTS}")?;
     writeln!(file, "- Output: one NPU-selected i32 class ID")?;
-    writeln!(file, "- NPU graph: dense + ReLU + dense + top-two margin rejection + class selection")?;
-    writeln!(file, "- Host inference: no learned operations, confidence, rejection or argmax")?;
+    writeln!(
+        file,
+        "- NPU graph: dense + ReLU + dense + top-two margin rejection + class selection"
+    )?;
+    writeln!(
+        file,
+        "- Host inference: no learned operations, confidence, rejection or argmax"
+    )?;
     writeln!(file, "- Split policy: {split_mode:?}")?;
     writeln!(file, "- Maximum training epochs: {max_epochs}")?;
     writeln!(file, "- Random seed: {seed}")?;
-    writeln!(file, "- Validation-calibrated rejection margin: {:.8}", model.reject_margin_threshold)?;
+    writeln!(
+        file,
+        "- Validation-calibrated rejection margin: {:.8}",
+        model.reject_margin_threshold
+    )?;
     writeln!(file, "- Distinct recording sessions: {session_count}")?;
-    writeln!(file, "- Train/validation/test rows: {train_count}/{validation_count}/{test_count}")?;
-    writeln!(file, "- Test accuracy after rejection: {:.8}", report.accuracy)?;
-    writeln!(file, "- Test false-accept rate: {:.8}", report.false_accept_rate)?;
-    writeln!(file, "- Test false-reject rate: {:.8}", report.false_reject_rate)?;
+    writeln!(
+        file,
+        "- Train/validation/test rows: {train_count}/{validation_count}/{test_count}"
+    )?;
+    writeln!(
+        file,
+        "- Test accuracy after rejection: {:.8}",
+        report.accuracy
+    )?;
+    writeln!(
+        file,
+        "- Test false-accept rate: {:.8}",
+        report.false_accept_rate
+    )?;
+    writeln!(
+        file,
+        "- Test false-reject rate: {:.8}",
+        report.false_reject_rate
+    )?;
     writeln!(file)?;
     writeln!(file, "## Ordered class IDs")?;
     for (class_id, label) in LABELS.iter().enumerate() {
@@ -1147,8 +1177,16 @@ fn write_release_manifest(
     }
     writeln!(file)?;
     writeln!(file, "## Recorded provenance markers")?;
-    writeln!(file, "Source IDs: {}", sources.into_iter().collect::<Vec<_>>().join(", "))?;
-    writeln!(file, "Licence IDs: {}", licenses.into_iter().collect::<Vec<_>>().join(", "))?;
+    writeln!(
+        file,
+        "Source IDs: {}",
+        sources.into_iter().collect::<Vec<_>>().join(", ")
+    )?;
+    writeln!(
+        file,
+        "Licence IDs: {}",
+        licenses.into_iter().collect::<Vec<_>>().join(", ")
+    )?;
     writeln!(
         file,
         "Consent scopes: {}",
