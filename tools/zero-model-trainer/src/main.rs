@@ -7,7 +7,10 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use zero_audio_features::{extract_log_mel, normalize_features, prepare_mono, AudioConfig};
+use zero_audio_features::normalize_features;
+use zero_model_trainer::audio::{
+    extract_fixed_features, FEATURE_FRAMES, INPUTS, MEL_BANDS, TEMPORAL_BINS,
+};
 
 const LABELS: [&str; 9] = [
     "unknown",
@@ -1147,100 +1150,6 @@ impl XorShift64 {
             values.swap(index, swap);
         }
     }
-}
-
-fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> {
-    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
-        return Err("audio file is not a RIFF/WAVE file".into());
-    }
-    let mut cursor = 12usize;
-    let mut format = None;
-    let mut channels = None;
-    let mut sample_rate = None;
-    let mut bits_per_sample = None;
-    let mut audio_data = None;
-
-    while cursor + 8 <= bytes.len() {
-        let chunk_id = &bytes[cursor..cursor + 4];
-        let chunk_size = u32::from_le_bytes(bytes[cursor + 4..cursor + 8].try_into()?) as usize;
-        let start = cursor + 8;
-        let end = start
-            .checked_add(chunk_size)
-            .ok_or("WAV chunk size overflow")?;
-        if end > bytes.len() {
-            return Err("WAV chunk extends beyond file".into());
-        }
-        if chunk_id == b"fmt " {
-            if chunk_size < 16 {
-                return Err("WAV fmt chunk is too short".into());
-            }
-            format = Some(u16::from_le_bytes(bytes[start..start + 2].try_into()?));
-            channels = Some(u16::from_le_bytes(bytes[start + 2..start + 4].try_into()?));
-            sample_rate = Some(u32::from_le_bytes(bytes[start + 4..start + 8].try_into()?));
-            bits_per_sample = Some(u16::from_le_bytes(
-                bytes[start + 14..start + 16].try_into()?,
-            ));
-        } else if chunk_id == b"data" && audio_data.is_none() {
-            audio_data = Some(bytes[start..end].to_vec());
-        }
-        cursor = end + (chunk_size & 1);
-    }
-
-    let format = format.ok_or("WAV fmt chunk is missing")?;
-    let channels = channels.ok_or("WAV channel count is missing")?;
-    let sample_rate = sample_rate.ok_or("WAV sample rate is missing")?;
-    let bits = bits_per_sample.ok_or("WAV bit depth is missing")?;
-    let data = audio_data.ok_or("WAV data chunk is missing")?;
-    if !(1..=8).contains(&channels) || sample_rate == 0 {
-        return Err("WAV channel count or sample rate is invalid".into());
-    }
-
-    let bytes_per_sample = (bits / 8) as usize;
-    if bytes_per_sample == 0 || data.len() % bytes_per_sample != 0 {
-        return Err("WAV data is not aligned to its sample width".into());
-    }
-    let samples: Vec<f32> = match (format, bits) {
-        (1, 16) => data
-            .chunks_exact(2)
-            .map(|chunk| i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0)
-            .collect(),
-        (1, 24) => data
-            .chunks_exact(3)
-            .map(|chunk| {
-                let raw = (chunk[0] as i32) | ((chunk[1] as i32) << 8) | ((chunk[2] as i32) << 16);
-                let signed = if raw & 0x0080_0000 != 0 {
-                    raw | !0x00ff_ffff
-                } else {
-                    raw
-                };
-                signed as f32 / 8_388_608.0
-            })
-            .collect(),
-        (1, 32) => data
-            .chunks_exact(4)
-            .map(|chunk| {
-                i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as f32
-                    / 2_147_483_648.0
-            })
-            .collect(),
-        (3, 32) => data
-            .chunks_exact(4)
-            .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
-            .collect(),
-        _ => {
-            return Err(format!(
-                "unsupported WAV encoding: format={format}, bits_per_sample={bits}"
-            )
-            .into())
-        }
-    };
-    if samples.is_empty() || samples.len() % channels as usize != 0 {
-        return Err("WAV contains no complete interleaved audio frames".into());
-    }
-    if samples.iter().any(|sample| !sample.is_finite()) {
-        return Err("WAV contains NaN or infinite samples".into());
-    }
-    Ok((sample_rate, channels, samples))
 }
 
 #[cfg(test)]
