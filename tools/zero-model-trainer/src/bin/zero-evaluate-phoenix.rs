@@ -432,3 +432,34 @@ fn parse_integrity_manifest(content: &str) -> Result<HashMap<String, String>, St
     }
     Ok(entries)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::parse_integrity_manifest;
+
+    #[test]
+    fn parses_training_integrity_manifest() {
+        let content = format!(
+            "artifact_or_sample_id\\tsha256\\nnormalization\\t{}\\nsample:test-1\\t{}\\n",
+            "a".repeat(64),
+            "b".repeat(64)
+        );
+        let entries = parse_integrity_manifest(&content).unwrap();
+        assert_eq!(entries.get("normalization"), Some(&"a".repeat(64)));
+        assert_eq!(entries.get("sample:test-1"), Some(&"b".repeat(64)));
+    }
+
+    #[test]
+    fn rejects_duplicate_or_malformed_integrity_entries() {
+        let duplicate = format!(
+            "artifact_or_sample_id\\tsha256\\nnormalization\\t{}\\nnormalization\\t{}\\n",
+            "a".repeat(64),
+            "b".repeat(64)
+        );
+        assert!(parse_integrity_manifest(&duplicate).is_err());
+
+        let malformed = "artifact_or_sample_id\\tsha256\\nnormalization\\txyz\\n";
+        assert!(parse_integrity_manifest(malformed).is_err());
+    }
+}
