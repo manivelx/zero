@@ -40,6 +40,8 @@ echo "No audio is uploaded. Only record your own voice or voices with explicit c
   --split train \
   --samples-per-class "$SAMPLES_PER_CLASS"
 
+read -r -p "Training session 1 complete. Take a 5-10 minute break, then press Enter to continue: "
+
 if [[ "$TRAINING_SESSIONS" -eq 2 ]]; then
   "$RECORDER" \
     --dataset-root "$DATASET_ROOT" \
@@ -48,6 +50,7 @@ if [[ "$TRAINING_SESSIONS" -eq 2 ]]; then
     --split train \
     --samples-per-class "$SAMPLES_PER_CLASS" \
     --prompt-offset 10
+  read -r -p "Training session 2 complete. Take a 5-10 minute break, then press Enter to continue: "
 fi
 
 "$RECORDER" \
@@ -57,6 +60,8 @@ fi
   --split validation \
   --samples-per-class "$SAMPLES_PER_CLASS" \
   --prompt-offset 20
+
+read -r -p "Validation session complete. Take a 5-10 minute break, then press Enter to continue: "
 
 "$RECORDER" \
   --dataset-root "$DATASET_ROOT" \
