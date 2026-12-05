@@ -772,7 +772,12 @@ mod tests {
     }
 
     #[test]
-    fn every_command_class_has_forty_prompt_phrases() {
+    fn every_command_class_has_forty_unique_prompt_phrases() {
         assert!(PROMPTS.iter().all(|phrases| phrases.len() == 40));
+        let all_phrases: HashSet<&str> = PROMPTS
+            .iter()
+            .flat_map(|class_prompts| class_prompts.iter().copied())
+            .collect();
+        assert_eq!(all_phrases.len(), 360);
     }
 }
