@@ -109,3 +109,12 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [x] Add one consolidated owner acceptance script and a read-only native IREE prerequisite audit.
 - [ ] Owner hardware report proves model dispatch and correct outputs.
 - [ ] Update status only with evidence-backed acceptance claims.
+
+
+## Engineering update — 2026-12-05 (normalization graph correction)
+
+- The Rust trainer now accepts the training-derived mean and inverse-standard-deviation vectors when emitting MLIR and embeds both as graph constants.
+- The generated graph applies `(input - mean) * inverse_std` through an NPU-side linalg.generic before the first dense layer. The dense layer consumes `%normalized_input`.
+- The runtime contract now validates the retained normalization sidecar but passes raw DSP features to the IREE runtime; it no longer applies normalization on the CPU.
+- Trainer unit coverage now checks that the generated MLIR contains the normalization operation and that the first matrix multiply consumes the normalized tensor.
+- This is a source-level correction only. The generated MLIR has not yet been compiled with the owner's pinned compiler, lowered-IR placement has not been inspected, and physical NPU parity has not been measured. Those gates remain open.
