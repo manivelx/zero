@@ -7,5 +7,6 @@ description = "Rust-only trainer and evaluator for ZERO's Phoenix command classi
 
 [dependencies]
 zero-audio-features = { path = "../../crates/zero-audio-features" }
+zero-audio-capture = { path = "../../crates/zero-audio-capture" }
 
 [workspace]
