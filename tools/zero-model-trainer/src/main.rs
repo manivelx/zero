@@ -190,6 +190,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             ("normalization", normalization_path.as_path()),
             ("mlir", mlir_path.as_path()),
             ("metrics", metrics_path.as_path()),
+            ("dataset_manifest", args.manifest.as_path()),
         ],
         &samples,
     )?;
