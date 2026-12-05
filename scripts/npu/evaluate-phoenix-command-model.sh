@@ -46,7 +46,7 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
   --manifest "$MANIFEST" \
   --output "$REPORT/npu-test-predictions.tsv" 2>&1 | tee "$REPORT/evaluation.log"
 
-grep -Fq "ZERO_PHOENIX_BATCH_EVAL=PASS" "$REPORT/evaluation.log"
+grep -Fq "ZERO_PHOENIX_BATCH_EVAL=COMPLETE" "$REPORT/evaluation.log"
 VMFB_SHA256="$(awk -F= '/^VMFB_SHA256=/{value=$2} END{print value}' "$REPORT/evaluation.log")"
 NORMALIZATION_SHA256="$(awk -F= '/^NORMALIZATION_SHA256=/{value=$2} END{print value}' "$REPORT/evaluation.log")"
 MANIFEST_SHA256="$(awk -F= '/^MANIFEST_SHA256=/{value=$2} END{print value}' "$REPORT/evaluation.log")"
@@ -61,7 +61,7 @@ done
 PREDICTIONS_SHA256="$(sha256sum "$REPORT/npu-test-predictions.tsv" | awk '{print $1}')"
 EVALUATION_LOG_SHA256="$(sha256sum "$REPORT/evaluation.log" | awk '{print $1}')"
 {
-  echo "ZERO_PHOENIX_BATCH_EVAL=PASS"
+  echo "ZERO_PHOENIX_BATCH_EVAL=COMPLETE"
   echo "VMFB_SHA256=$VMFB_SHA256"
   echo "NORMALIZATION_SHA256=$NORMALIZATION_SHA256"
   echo "MANIFEST_SHA256=$MANIFEST_SHA256"
