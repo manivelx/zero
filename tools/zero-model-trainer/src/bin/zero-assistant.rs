@@ -1,10 +1,11 @@
 use std::env;
+use std::io::{self, BufRead};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use zero_audio_capture::{CaptureConfig, PipeWireCapture};
-use zero_audio_features::{VadConfig, VoiceActivityDetector};
+use zero_audio_features::{SpeechSegment, VadConfig, VoiceActivityDetector};
 use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
 use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
@@ -56,12 +57,64 @@ fn run() -> Result<(), String> {
     )
     .map_err(|error| format!("Phoenix model initialization failed: {error}"))?;
 
-    let capture = PipeWireCapture::start(CaptureConfig {
-        sample_rate: SAMPLE_RATE,
-        channels: 1,
-        queue_chunks: 512,
-    })
-    .map_err(|error| format!("PipeWire capture could not start: {error}"))?;
+    let mut router = CommandRouter::default();
+    let mut executor = LinuxSkillExecutor::new(SystemProcessRunner);
+    let stdin = io::stdin();
+    let mut input = stdin.lock();
+
+    println!("ZERO_ASSISTANT=READY");
+    println!("NPU_TARGET=Phoenix_XDNA1");
+    println!("ENTRY_POINT={}", contract.entry_point);
+    println!("INPUT_FEATURES={INPUT_FEATURES}");
+    println!("CLASS_COUNT={CLASS_COUNT}");
+    println!("HOST_ARGMAX=NOT_PERFORMED");
+    println!("HOST_CONFIDENCE=NOT_PERFORMED");
+    println!("POWER_ACTIONS_REQUIRE_SPOKEN_CONFIRMATION=YES");
+    println!("INPUT_MODE=PUSH_TO_TALK");
+    println!("Press Enter, then speak one command. Type q and Enter to stop.");
+
+    loop {
+        print!("ZERO> ");
+        use std::io::Write as _;
+        io::stdout()
+            .flush()
+            .map_err(|error| format!("cannot flush command prompt: {error}"))?;
+        let mut trigger = String::new();
+        if input
+            .read_line(&mut trigger)
+            .map_err(|error| format!("cannot read push-to-talk trigger: {error}"))?
+            == 0
+        {
+            break;
+        }
+        if matches!(trigger.trim().to_ascii_lowercase().as_str(), "q" | "quit" | "exit") {
+            break;
+        }
+        let Some(segment) = capture_command()? else {
+            println!("VOICE_COMMAND=NO_SPEECH_DETECTED");
+            continue;
+        };
+        process_segment(
+            &segment.samples,
+            segment.sample_rate,
+            &mut backend,
+            &mut router,
+            &mut executor,
+        )?;
+    }
+    println!("ZERO_ASSISTANT=STOPPED");
+    Ok(())
+}
+
+fn capture_command() -> Result<Option<SpeechSegment>, String> {
+    let mut capture = Some(
+        PipeWireCapture::start(CaptureConfig {
+            sample_rate: SAMPLE_RATE,
+            channels: 1,
+            queue_chunks: 32,
+        })
+        .map_err(|error| format!("PipeWire capture could not start: {error}"))?,
+    );
     let mut vad = VoiceActivityDetector::new(VadConfig {
         sample_rate: SAMPLE_RATE,
         frame_samples: 480,
@@ -73,45 +126,38 @@ fn run() -> Result<(), String> {
         max_segment_seconds: 3,
     })
     .map_err(|error| format!("VAD configuration failed: {error}"))?;
-    let mut router = CommandRouter::default();
-    let mut executor = LinuxSkillExecutor::new(SystemProcessRunner);
-    let mut ignore_audio_until = Instant::now();
-
-    println!("ZERO_ASSISTANT=READY");
-    println!("NPU_TARGET=Phoenix_XDNA1");
-    println!("ENTRY_POINT={}", contract.entry_point);
-    println!("INPUT_FEATURES={INPUT_FEATURES}");
-    println!("CLASS_COUNT={CLASS_COUNT}");
-    println!("HOST_ARGMAX=NOT_PERFORMED");
-    println!("HOST_CONFIDENCE=NOT_PERFORMED");
-    println!("POWER_ACTIONS_REQUIRE_SPOKEN_CONFIRMATION=YES");
-    println!("Press Ctrl+C to stop.");
+    let started = Instant::now();
+    println!("LISTENING=YES");
 
     loop {
+        if started.elapsed() > Duration::from_secs(10) {
+            if let Some(capture) = capture.take() {
+                capture
+                    .stop()
+                    .map_err(|error| format!("PipeWire stop failed: {error}"))?;
+            }
+            println!("LISTENING=NO");
+            return Ok(None);
+        }
         let chunk = capture
-            .read_chunk_timeout(Duration::from_millis(500))
+            .as_ref()
+            .expect("capture remains active")
+            .read_chunk_timeout(Duration::from_millis(250))
             .map_err(|error| format!("PipeWire capture failed: {error}"))?;
         let Some(chunk) = chunk else {
             continue;
         };
-        if Instant::now() < ignore_audio_until {
-            continue;
-        }
         let segments = vad
             .push_samples(&chunk)
             .map_err(|error| format!("voice activity detection failed: {error}"))?;
-        for segment in segments {
-            if Instant::now() < ignore_audio_until {
-                break;
+        if let Some(segment) = segments.into_iter().next() {
+            if let Some(capture) = capture.take() {
+                capture
+                    .stop()
+                    .map_err(|error| format!("PipeWire stop failed: {error}"))?;
             }
-            process_segment(
-                &segment.samples,
-                segment.sample_rate,
-                &mut backend,
-                &mut router,
-                &mut executor,
-                &mut ignore_audio_until,
-            )?;
+            println!("LISTENING=NO");
+            return Ok(Some(segment));
         }
     }
 }
@@ -122,13 +168,12 @@ fn process_segment(
     backend: &mut PhoenixIreeBackend<PhoenixIreeRuntime>,
     router: &mut CommandRouter,
     executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
-    ignore_audio_until: &mut Instant,
 ) -> Result<(), String> {
     let features = match extract_fixed_features_from_capture(samples, sample_rate, 1) {
         Ok(features) => features,
         Err(error) => {
             println!("AUDIO_REJECTED={error}");
-            play_feedback_beep(executor, "Please repeat that command.", ignore_audio_until);
+            play_feedback_beep(executor, "Please repeat that command.");
             return Ok(());
         }
     };
@@ -156,26 +201,17 @@ fn process_segment(
                 _ => "Say the exact action again within 15 seconds to confirm.",
             };
             println!("CONFIRMATION_REQUIRED={intent:?}");
-            play_feedback_beep(executor, prompt, ignore_audio_until);
-            println!("{prompt}");
+            play_feedback_beep(executor, prompt);
         }
         DispatchDecision::ConfirmationMismatch => {
             println!("ACTION_CANCELLED=CONFIRMATION_MISMATCH");
-            play_feedback_beep(
-                executor,
-                "Confirmation did not match. Action cancelled.",
-                ignore_audio_until,
-            );
+            play_feedback_beep(executor, "Confirmation did not match. Action cancelled.");
         }
         DispatchDecision::ConfirmationExpired => {
             println!("ACTION_CANCELLED=CONFIRMATION_EXPIRED");
-            play_feedback_beep(
-                executor,
-                "Confirmation expired. Please repeat the command.",
-                ignore_audio_until,
-            );
+            play_feedback_beep(executor, "Confirmation expired. Please repeat the command.");
         }
-        other => dispatch(other, executor, ignore_audio_until),
+        other => dispatch(other, executor),
     }
     Ok(())
 }
@@ -183,52 +219,33 @@ fn process_segment(
 fn dispatch(
     decision: DispatchDecision,
     executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
-    ignore_audio_until: &mut Instant,
 ) {
     match execute_decision(decision, executor) {
         Ok(ExecutionOutcome::Executed(intent)) => {
-            let output = executor
-                .last_status()
-                .and_then(|status| status.output.clone());
+            println!("ACTION_EXECUTED={intent:?}");
             let feedback = match intent {
-                Intent::ShowTime => format!(
-                    "The time is {}.",
-                    output.as_deref().unwrap_or("unavailable")
-                ),
-                Intent::MediaPlayPause => "Media playback toggled.".into(),
-                Intent::VolumeUp => "Volume increased.".into(),
-                Intent::VolumeDown => "Volume decreased.".into(),
-                Intent::OpenTerminal => "Opening terminal.".into(),
-                Intent::LockScreen => "Locking the session.".into(),
-                Intent::Shutdown => "Powering off.".into(),
-                Intent::Restart => "Restarting.".into(),
-                Intent::Unknown => "Unknown command.".into(),
+                Intent::ShowTime => "The current time is displayed.",
+                Intent::MediaPlayPause => "Media playback state changed.",
+                Intent::VolumeUp => "Volume increased.",
+                Intent::VolumeDown => "Volume decreased.",
+                Intent::OpenTerminal => "Terminal opened.",
+                Intent::LockScreen => "Locking the session.",
+                Intent::Shutdown => "Shutting down.",
+                Intent::Restart => "Restarting.",
+                Intent::Unknown => "Unknown command.",
             };
-            println!("SKILL_EXECUTED={intent:?}");
-            if let Some(output) = output.as_deref() {
-                println!("SKILL_OUTPUT={output}");
-            }
-            play_feedback_beep(executor, &feedback, ignore_audio_until);
+            play_feedback_beep(executor, feedback);
         }
         Ok(ExecutionOutcome::AwaitingConfirmation(intent)) => {
-            println!("CONFIRMATION_REQUIRED={intent:?}");
+            println!("ACTION_AWAITING_CONFIRMATION={intent:?}");
         }
         Ok(ExecutionOutcome::Rejected) => {
-            println!("COMMAND_REJECTED=YES");
-            play_feedback_beep(
-                executor,
-                "I did not understand that command.",
-                ignore_audio_until,
-            );
+            println!("ACTION_REJECTED=YES");
+            play_feedback_beep(executor, "I did not understand that command.");
         }
         Err(error) => {
-            eprintln!("SKILL_EXECUTION=FAIL_CLOSED");
-            eprintln!("SKILL_ERROR={}", error.message);
-            play_feedback_beep(
-                executor,
-                "The command could not be completed.",
-                ignore_audio_until,
-            );
+            println!("ACTION_FAILED={}", error.message);
+            play_feedback_beep(executor, "The command could not be completed.");
         }
     }
 }
@@ -236,7 +253,6 @@ fn dispatch(
 fn play_feedback_beep(
     executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
     _message: &str,
-    ignore_audio_until: &mut Instant,
 ) {
     let runner = executor.runner_mut();
     if let Ok(beep_path) = write_feedback_beep() {
@@ -244,7 +260,6 @@ fn play_feedback_beep(
         for program in ["pw-play", "aplay"] {
             if runner.program_exists(program) && runner.run(program, &[&path_text]).is_ok() {
                 let _ = std::fs::remove_file(&beep_path);
-                *ignore_audio_until = Instant::now() + Duration::from_secs(1);
                 return;
             }
         }
