@@ -1230,6 +1230,6 @@ mod tests {
 
     #[test]
     fn rejects_non_wav_input() {
-        assert!(decode_wav(b"not a wav").is_err());
+        assert!(zero_model_trainer::audio::decode_wav(b"not a wav").is_err());
     }
 }
