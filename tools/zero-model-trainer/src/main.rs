@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use zero_audio_features::{extract_log_mel, prepare_mono, AudioConfig};
+use zero_audio_features::{extract_log_mel, normalize_features, prepare_mono, AudioConfig};
 
 const LABELS: [&str; 9] = [
     "unknown",
@@ -107,8 +107,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             )
             .into());
         }
-        let padded = tensor.pad_to_frames(FEATURE_FRAMES, SILENCE_LOG_FLOOR)?;
-        let features = temporal_pool(&padded)?;
+        let features = tensor.pool_to_bins(FEATURE_FRAMES, TEMPORAL_BINS, SILENCE_LOG_FLOOR)?;
         if features.len() != INPUTS || features.iter().any(|value| !value.is_finite()) {
             return Err(format!("sample {} produced invalid model features", row.sample_id).into());
         }
@@ -393,24 +392,6 @@ fn indices_for(samples: &[Sample], split: Split) -> Vec<usize> {
         .collect()
 }
 
-fn temporal_pool(frames: &[f32]) -> Result<Vec<f32>, Box<dyn Error>> {
-    if frames.len() != FEATURE_FRAMES * MEL_BANDS {
-        return Err("padded log-Mel tensor has an unexpected shape".into());
-    }
-    let mut pooled = vec![0.0_f32; INPUTS];
-    for bin in 0..TEMPORAL_BINS {
-        for band in 0..MEL_BANDS {
-            let mut sum = 0.0_f32;
-            for frame in 0..FRAMES_PER_BIN {
-                let index = (bin * FRAMES_PER_BIN + frame) * MEL_BANDS + band;
-                sum += frames[index];
-            }
-            pooled[bin * MEL_BANDS + band] = sum / FRAMES_PER_BIN as f32;
-        }
-    }
-    Ok(pooled)
-}
-
 fn fit_normalization(
     samples: &[Sample],
     indices: &[usize],
@@ -479,11 +460,9 @@ impl Model {
         input: &[f32],
         mean: &[f32],
         inverse_std: &[f32],
-    ) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
-        let mut normalized = vec![0.0_f32; INPUTS];
-        for index in 0..INPUTS {
-            normalized[index] = (input[index] - mean[index]) * inverse_std[index];
-        }
+    ) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), zero_audio_features::AudioError> {
+        let mut normalized = input.to_vec();
+        normalize_features(&mut normalized, mean, inverse_std)?;
         let mut pre_activation = self.b1.clone();
         for input_index in 0..INPUTS {
             let value = normalized[input_index];
@@ -501,7 +480,7 @@ impl Model {
                 logits[class] += value * self.w2[row + class];
             }
         }
-        (normalized, pre_activation, logits)
+        Ok((normalized, pre_activation, logits))
     }
 }
 
@@ -588,7 +567,7 @@ fn train_epoch(
         for &sample_index in batch {
             let sample = &samples[sample_index];
             let (normalized, pre_activation, logits) =
-                model.forward(&sample.features, mean, inverse_std);
+                model.forward(&sample.features, mean, inverse_std)?;
             let mut probabilities = softmax(&logits);
             probabilities[sample.label] -= 1.0;
 
@@ -1249,17 +1228,6 @@ mod tests {
         assert_eq!(LABELS[0], "unknown");
         assert_eq!(LABELS[5], "open_terminal");
         assert_eq!(LABELS[8], "restart");
-    }
-
-    #[test]
-    fn temporal_pool_preserves_fixed_ordered_shape() {
-        let frames: Vec<f32> = (0..FEATURE_FRAMES * MEL_BANDS)
-            .map(|value| value as f32)
-            .collect();
-        let pooled = temporal_pool(&frames).unwrap();
-        assert_eq!(pooled.len(), INPUTS);
-        assert_eq!(pooled[0], 140.0);
-        assert_eq!(pooled[MEL_BANDS], 460.0);
     }
 
     #[test]
