@@ -18,8 +18,12 @@ INCLUDE_DIRS="$LAB/source/third_party/iree/runtime/src:$LAB/source/iree-build/ru
 [[ -s "$VMFB" ]] || { echo "Missing model VMFB: $VMFB" >&2; exit 2; }
 [[ -s "$NORMALIZATION" ]] || { echo "Missing normalization artifact: $NORMALIZATION" >&2; exit 2; }
 [[ -s "$EVAL_RESULT" ]] || { echo "Missing NPU evaluation result: $EVAL_RESULT" >&2; exit 2; }
-grep -Fq "ZERO_PHOENIX_BATCH_EVAL=PASS" "$EVAL_RESULT" || {
-  echo "Held-out Phoenix NPU evaluation has not passed" >&2
+grep -Fq "ZERO_PHOENIX_BATCH_EVAL=COMPLETE" "$EVAL_RESULT" || {
+  echo "Held-out Phoenix NPU evaluation has not completed" >&2
+  exit 2
+}
+grep -Fq "MODEL_ACCEPTANCE=PASS" "$EVAL_RESULT" || {
+  echo "Model quality acceptance has not been established; live OS actions remain disabled" >&2
   exit 2
 }
 EXPECTED_VMFB_SHA256="$(awk -F= '/^VMFB_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
@@ -59,8 +63,12 @@ grep -Fxq "NORMALIZATION_SHA256=$EXPECTED_NORMALIZATION_SHA256" "$REPORT_DIR/eva
   echo "Evaluation log does not identify the expected normalization artifact" >&2
   exit 2
 }
-grep -Fq "ZERO_PHOENIX_BATCH_EVAL=PASS" "$REPORT_DIR/evaluation.log" || {
-  echo "Evaluation log does not contain the successful NPU evaluation marker" >&2
+grep -Fq "ZERO_PHOENIX_BATCH_EVAL=COMPLETE" "$REPORT_DIR/evaluation.log" || {
+  echo "Evaluation log does not contain the completed NPU batch marker" >&2
+  exit 2
+}
+grep -Fq "MODEL_ACCEPTANCE=PASS" "$REPORT_DIR/evaluation.log" || {
+  echo "Evaluation log does not establish model quality acceptance" >&2
   exit 2
 }
 [[ "$(sha256sum "$REPORT_DIR/npu-test-predictions.tsv" | awk '{print $1}')" == "$EXPECTED_PREDICTIONS_SHA256" ]] || {
