@@ -55,7 +55,17 @@ A new deterministic BF16 matmul + F32 bias-add fixture and a pinned compile-only
 - `models/fixtures/phoenix-fused-matmul-bias-smoke.manifest.md`
 - `scripts/research/compile-phoenix-fused-matmul-fixture.sh`
 
-This is an upstream-shaped compiler probe, not a trained model. Owner-side compilation is the next gate. No VMFB, fused dispatch, confidence/rejection, class selection or learned inference has passed yet.
+The owner compiled this fixture on 2026-12-05 at 08:53 UTC. Lowering reached AIE core generation and emitted a matmul kernel using `aievec.matmul`, but PDI translation failed during packet-flow routing:
+- `aie.device` could not create a valid routing configuration.
+- `failed to convert packet flows to amsels and rules`.
+- The dump contained a 4×4 core layout and a generated runtime sequence, but no VMFB was produced.
+- No NPU device was opened and no dispatch was attempted.
+
+This is later than the standalone ObjectFIFO failure, but it is not a successful compile. The compile log is `~/Downloads/zero-phoenix-fused-matmul-20261205-085311/compile.log`.
+
+The next bounded experiment constrains the same 32×32 BF16/F32 fused graph to a 2×2 core geometry. The pinned upstream NPU1_4COL test configuration explicitly exercises this same 32×32 BF16→F32 matmul shape on 2×2 cores; that is evidence for a smaller matmul geometry, not proof that full-bias packet routing will pass. The script now records and enforces this geometry. Do not change tensor shapes or compiler versions until this experiment is inspected.
+
+This remains a deterministic compiler probe, not a trained model. No VMFB, fused dispatch, confidence/rejection, class selection or learned inference has passed yet.
 
 ## Architecture and product requirements
 
@@ -80,7 +90,7 @@ This is an upstream-shaped compiler probe, not a trained model. Owner-side compi
 | Phoenix IREE BF16 matmul | Owner hardware PASS; all output elements checked against generated reference |
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; no model loaded and no inference run |
 | Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |
-| Fused matmul + bias fixture | Added using pinned upstream MatmulFullBias path; owner compile pending |
+| Fused matmul + bias fixture | First compile reached AIE core generation but failed packet-flow routing; 2×2 geometry retry prepared |
 | ZERO trained command model | Not present or trained |
 | NPU-side confidence/rejection/argmax graph | Contract requires NPU execution; actual model graph not implemented |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
@@ -101,7 +111,7 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 
 ## Next engineering gates
 
-1. Re-run the deterministic dispatch fixture with the upstream-aligned pinned IREE AMD-AIE/Peano flags; if tile assignment still fails, isolate the FIFO placement path against the pinned backend rather than varying tensor shapes. Inspect executable/PDI/ELF artifacts only after a successful compile.
+1. Re-run the fused BF16 matmul + F32 bias fixture with pinned IREE AMD-AIE/Peano and upstream-tested 2×2 core geometry. If routing still fails, isolate the packet-flow/AMSEL assignment path against the pinned backend. Inspect PDI/ELF artifacts only after a successful compile.
 2. Run the fixture through the Rust adapter on Phoenix for both golden inputs; prove VMFB load, input binding, NPU dispatch and output readback.
 3. Separately prove NPU-side confidence/rejection and final class selection; the dispatch fixture does not satisfy this gate.
 4. Freeze the versioned Indian-English audio feature contract only after golden waveform-to-feature vectors and microphone measurements.
@@ -110,4 +120,4 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 7. Add end-to-end failure injection, postcondition verification, packaging and rollback tests.
 8. Run clean reproducible build and actual Phoenix hardware acceptance before marking ZERO complete.
 
-GitHub Actions run `47499235761` for the latest pre-fixture commit completed successfully: both `rust-policy` and `native-iree-api` passed. The new fixture/script commit has its own CI run pending. Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.
+GitHub Actions run `47500231946` for commit `914d3a226d0daa5575189391ef1a842b5823b9d2` completed successfully: both `rust-policy` and `native-iree-api` passed, including compilation of the native Rust adapter and Phoenix inference harness. The follow-up 2×2 compile-script change is committed separately and its CI is pending. Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.
