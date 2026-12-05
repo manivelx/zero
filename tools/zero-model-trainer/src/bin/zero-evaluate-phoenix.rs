@@ -91,7 +91,10 @@ fn run() -> Result<(), String> {
         }
         let fields: Vec<&str> = line.split('\t').collect();
         if fields.len() != 10 {
-            return Err(format!("manifest line {} does not have ten fields", line_index + 2));
+            return Err(format!(
+                "manifest line {} does not have ten fields",
+                line_index + 2
+            ));
         }
         let sample_id = fields[0];
         let split = fields[3];
