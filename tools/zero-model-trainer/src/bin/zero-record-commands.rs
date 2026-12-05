@@ -186,9 +186,9 @@ fn parse_args() -> Result<Args, String> {
 fn safe_id(value: String) -> Result<String, String> {
     if value.is_empty()
         || value.len() > 64
-        || !value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '-' || character == '_')
+        || !value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        })
     {
         return Err("speaker and session IDs may contain only ASCII letters, digits, '-' and '_' (max 64 chars)".into());
     }
@@ -196,9 +196,7 @@ fn safe_id(value: String) -> Result<String, String> {
 }
 
 fn clean_field(value: &str) -> String {
-    value
-        .trim()
-        .replace(['\t', '\r', '\n'], " ")
+    value.trim().replace(['\t', '\r', '\n'], " ")
 }
 
 fn prompt_transcript(input: &mut impl BufRead) -> Result<String, String> {
@@ -237,7 +235,9 @@ fn record_one_utterance() -> Result<SpeechSegment, String> {
             if let Some(capture) = capture.take() {
                 let _ = capture.stop();
             }
-            return Err("no complete speech segment detected within 15 seconds; rerun this sample".into());
+            return Err(
+                "no complete speech segment detected within 15 seconds; rerun this sample".into(),
+            );
         }
         let chunk = capture
             .as_ref()
@@ -255,7 +255,10 @@ fn record_one_utterance() -> Result<SpeechSegment, String> {
                         .map_err(|error| format!("PipeWire stop failed: {error}"))?;
                 }
                 if segment.samples.len() > (SAMPLE_RATE as usize * 255 / 100) {
-                    return Err("utterance exceeded the 2.55-second model window; repeat more briefly".into());
+                    return Err(
+                        "utterance exceeded the 2.55-second model window; repeat more briefly"
+                            .into(),
+                    );
                 }
                 return Ok(segment);
             }
@@ -269,7 +272,9 @@ fn ensure_manifest(path: &Path) -> Result<(), String> {
         let text = fs::read_to_string(path)
             .map_err(|error| format!("cannot read existing manifest: {error}"))?;
         if text.lines().next() != Some(MANIFEST_HEADER) {
-            return Err("existing manifest header does not match the current ten-column schema".into());
+            return Err(
+                "existing manifest header does not match the current ten-column schema".into(),
+            );
         }
         return Ok(());
     }
@@ -314,9 +319,16 @@ fn write_wav(path: &Path, segment: &SpeechSegment) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|error| format!("cannot create audio directory: {error}"))?;
     }
-    let data_size = segment.samples.len().checked_mul(2).ok_or("WAV size overflow")?;
+    let data_size = segment
+        .samples
+        .len()
+        .checked_mul(2)
+        .ok_or("WAV size overflow")?;
     let data_size_u32 = u32::try_from(data_size).map_err(|_| "WAV is too large")?;
-    let byte_rate = segment.sample_rate.checked_mul(2).ok_or("WAV byte rate overflow")?;
+    let byte_rate = segment
+        .sample_rate
+        .checked_mul(2)
+        .ok_or("WAV byte rate overflow")?;
     let mut file = fs::File::create(path).map_err(|error| format!("cannot create WAV: {error}"))?;
     file.write_all(b"RIFF")
         .and_then(|_| file.write_all(&(36_u32 + data_size_u32).to_le_bytes()))
