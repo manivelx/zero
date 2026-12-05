@@ -9,8 +9,8 @@ use zero_audio_features::{VadConfig, VoiceActivityDetector};
 use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
 use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
-use zero_npu_contract::NpuModelRunner;
 use zero_model_trainer::audio::extract_fixed_features_from_capture;
+use zero_npu_contract::NpuModelRunner;
 use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
 
 const SAMPLE_RATE: u32 = 48_000;
