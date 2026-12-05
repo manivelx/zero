@@ -106,7 +106,7 @@ fi
 export ZERO_IREE_INCLUDE_DIRS="$INCLUDE_DIRS"
 export ZERO_IREE_LIB_DIR="$LIB_DIR"
 export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target/zero-model-trainer}"
 
 cd "$ROOT"
 echo "ZERO_ASSISTANT_BUILD=START"
