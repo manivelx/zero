@@ -36,3 +36,32 @@ A successful run prints `ZERO_PHOENIX_INFER=PASS`, the fixed target and `NPU_CLA
 This harness is an integration tool, not a trained model and not proof that an arbitrary VMFB obeys the model contract. The booleans in the Rust contract are assertions supplied by the caller; model graph inspection, compiler placement evidence, golden-vector comparison and full command-model evaluation remain mandatory. It also does not yet connect microphone capture, VAD/features, command routing or Linux skills.
 
 The first hardware run must use a deterministic, independently checked fixture VMFB and a known golden input/class pair. Only after that succeeds should the harness be used with a trained command model.
+
+
+## Deterministic dispatch smoke fixture
+
+A separate test-only fixture is provided at `models/fixtures/phoenix-dispatch-smoke.mlir`. It performs an input-dependent f32 comparison and i32 class selection inside one `linalg.generic` region. It is intentionally **not a trained model** and has no learned weights, confidence calibration, rejection logic or argmax. The dedicated `phoenix-dispatch-smoke` Rust example bypasses the production model contract specifically so this limited test cannot be mistaken for classifier acceptance.
+
+Golden cases:
+- one f32 value of 0.75 -> i32 class ID 2;
+- one f32 value of 0.25 -> i32 class ID 8.
+
+Compile it without touching the device:
+
+```bash
+bash scripts/research/compile-phoenix-dispatch-fixture.sh \
+  "$HOME/Downloads/zero-npu-lab/phoenix/source" \
+  "$HOME/Downloads/zero-npu-lab/phoenix/iree-install" \
+  "$PEANO_INSTALL"
+```
+
+The source argument is the parent AMD-AIE checkout at `phoenix/source` (the directory containing `third_party/iree`); the Peano argument must be the exact installation directory already used by the existing pinned compile-only research script. The compile script enforces the AMD-AIE/IREE/Peano pins and writes a report directory under `~/Downloads`. It does not open `/dev/accel` or run inference.
+
+Then run the hardware dispatch smoke on Phoenix:
+
+```bash
+bash scripts/npu/run-phoenix-dispatch-smoke.sh \
+  "$HOME/Downloads/zero-phoenix-dispatch-fixture-<timestamp>"
+```
+
+The hardware runner builds the native Rust example, verifies shared IREE library resolution, and submits both golden inputs through the explicit `amdxdna` runtime. A pass establishes only VMFB load, input binding, dispatch and class-ID output agreement for this tiny deterministic fixture. It does **not** establish learned inference or full ZERO acceptance.

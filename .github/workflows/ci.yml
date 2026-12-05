@@ -56,4 +56,4 @@ jobs:
       - name: Compile native Rust adapter and Phoenix inference harness
         env:
           ZERO_IREE_INCLUDE_DIRS: ${{ runner.temp }}/iree/runtime/src
-        run: cargo check -p zero-iree-runtime --all-targets --features native-api --locked
+        run: cargo check -p zero-iree-runtime --all-targets --features native-api,dispatch-smoke --locked

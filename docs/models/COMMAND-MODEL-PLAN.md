@@ -49,6 +49,10 @@ An MLP is the first low-risk candidate to prototype because the pinned IREE AMD-
 
 Prefer a compact architecture with bounded static input/output shapes. If a graph operation is unsupported, redesign the model or lower it explicitly; never move a learned operation to CPU.
 
+### Additional pinned compiler evidence — 2026-12-05
+
+The pinned AMD-AIE source also contains f32 elementwise `linalg.generic` samples with `arith.cmpf` and `arith.select`, including `compiler/plugins/target/AMD-AIE/iree-amd-aie/Test/samples/matmul_elementwise_pack_peel_air_e2e.mlir`. This supports prototyping an input-dependent dispatch. It does not prove that the exact one-element i32 output fixture compiles or executes on this Phoenix host; that is the purpose of the separate dispatch smoke gate. The smoke fixture is not a learned model and does not satisfy the production post-processing requirement.
+
 ## Mandatory NPU-side post-processing
 
 The pinned backend source includes an NPU1 softmax microkernel and compiler lowering support for softmax, but the source search did not establish a ready-made `argmax` operator path. Treat NPU-side top-class selection as a separate compiler gate: prototype a supported reduction or a dedicated NPU kernel and verify its placement and output on Phoenix. Do not use host-side argmax as a temporary fallback.

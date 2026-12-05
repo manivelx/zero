@@ -64,6 +64,7 @@ This proves that the Rust native adapter can register the AMD-XDNA driver, creat
 | Native Rust-to-IREE C runtime adapter | Implemented behind opt-in features; local host build/link and actual Phoenix device initialization/cleanup passed |
 | Phoenix IREE BF16 matmul | Owner hardware PASS; all output elements checked against generated reference |
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; no model loaded and no inference run |
+| Deterministic Phoenix dispatch fixture | Rust harness and MLIR candidate added; pinned compiler and owner hardware validation pending |
 | ZERO trained command model | Not present or trained |
 | NPU-side confidence/rejection/argmax graph | Contract requires NPU execution; actual model graph not implemented |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
@@ -84,12 +85,13 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 
 ## Next engineering gates
 
-1. Build a deterministic minimal VMFB fixture with a known output and run it through the Rust adapter on Phoenix.
-2. Prove NPU dispatch and output readback, then verify NPU-side confidence/rejection and final class selection in the fixture graph.
-3. Freeze the versioned Indian-English audio feature contract only after golden waveform-to-feature vectors and microphone measurements.
-4. Audit dataset provenance/licences, collect consented Indian-English recordings and train/evaluate the first command model. Do not present synthetic or fabricated data as user speech.
-5. Integrate PipeWire capture, deterministic preprocessing, NPU inference, typed intents, authorization, safe Linux skills and audio confirmation.
-6. Add end-to-end failure injection, postcondition verification, packaging and rollback tests.
-7. Run clean reproducible build and actual Phoenix hardware acceptance before marking ZERO complete.
+1. Compile the deterministic dispatch fixture with the exact pinned IREE AMD-AIE/Peano toolchain; inspect its emitted executable, PDI and NPU instruction artifacts.
+2. Run the fixture through the Rust adapter on Phoenix for both golden inputs; prove VMFB load, input binding, NPU dispatch and output readback.
+3. Separately prove NPU-side confidence/rejection and final class selection; the dispatch fixture does not satisfy this gate.
+4. Freeze the versioned Indian-English audio feature contract only after golden waveform-to-feature vectors and microphone measurements.
+5. Audit dataset provenance/licences, collect consented Indian-English recordings and train/evaluate the first command model. Do not present synthetic or fabricated data as user speech.
+6. Integrate PipeWire capture, deterministic preprocessing, NPU inference, typed intents, authorization, safe Linux skills and audio confirmation.
+7. Add end-to-end failure injection, postcondition verification, packaging and rollback tests.
+8. Run clean reproducible build and actual Phoenix hardware acceptance before marking ZERO complete.
 
-The latest GitHub Actions run for commit `74a99362d03f1851cf3fafdadc290ec1e9ecc9f7` completed successfully: `rust-policy` (formatting, fail-closed policy tests, Clippy and probes) and `native-iree-api` (native adapter/header compilation) both passed. Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.
+The latest GitHub Actions run for documentation commit `5f5692f5c1a966e99715ad82118d09c38c03c0d0` completed successfully: `rust-policy` (formatting, fail-closed policy tests, Clippy and probes) and `native-iree-api` (native adapter/header compilation) both passed. Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.

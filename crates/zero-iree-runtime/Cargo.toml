@@ -10,6 +10,7 @@ build = "build.rs"
 default = []
 native-api = ["zero-iree-sys/native-iree"]
 native-iree = ["native-api", "zero-iree-sys/link-runtime"]
+dispatch-smoke = ["native-api"]
 
 [dependencies]
 zero-iree-sys = { path = "../zero-iree-sys" }
@@ -25,3 +26,8 @@ required-features = ["native-api"]
 name = "phoenix-device-smoke"
 path = "examples/phoenix-device-smoke.rs"
 required-features = ["native-iree"]
+
+[[example]]
+name = "phoenix-dispatch-smoke"
+path = "examples/phoenix-dispatch-smoke.rs"
+required-features = ["dispatch-smoke"]

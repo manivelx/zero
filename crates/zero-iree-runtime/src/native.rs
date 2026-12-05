@@ -177,16 +177,58 @@ impl PhoenixIreeRuntime {
     }
 
     fn load_model(&mut self, path: &str, contract: &ModelContract) -> Result<(), RuntimeError> {
+        contract.validate().map_err(|error| RuntimeError {
+            stage: "MODEL_CONTRACT",
+            detail: error.to_string(),
+        })?;
+        self.load_model_inner(
+            path,
+            &contract.entry_point,
+            contract.input_feature_count as usize,
+            contract.class_count,
+        )
+    }
+
+    #[cfg(feature = "dispatch-smoke")]
+    fn load_dispatch_fixture(
+        &mut self,
+        path: &str,
+        entry_point: &str,
+        input_feature_count: usize,
+        class_count: u16,
+    ) -> Result<(), RuntimeError> {
+        if entry_point.trim().is_empty()
+            || !entry_point.contains('.')
+            || entry_point.starts_with('.')
+            || entry_point.ends_with('.')
+        {
+            return Err(runtime_error(
+                "FIXTURE_ENTRY_POINT",
+                "fixture entry point must be fully qualified as module.function",
+            ));
+        }
+        if input_feature_count == 0 || class_count < 2 {
+            return Err(runtime_error(
+                "FIXTURE_CONTRACT",
+                "fixture dimensions must be positive and class count must be at least two",
+            ));
+        }
+        self.load_model_inner(path, entry_point, input_feature_count, class_count)
+    }
+
+    fn load_model_inner(
+        &mut self,
+        path: &str,
+        entry_point: &str,
+        input_feature_count: usize,
+        class_count: u16,
+    ) -> Result<(), RuntimeError> {
         if self.device.is_null() || !self.session.is_null() || self.call_initialized {
             return Err(runtime_error(
                 "MODEL_STATE",
                 "runtime must have one device and no previously loaded model",
             ));
         }
-        contract.validate().map_err(|error| RuntimeError {
-            stage: "MODEL_CONTRACT",
-            detail: error.to_string(),
-        })?;
         if !Path::new(path).is_file() {
             return Err(runtime_error(
                 "MODEL_PATH",
@@ -223,15 +265,46 @@ impl PhoenixIreeRuntime {
         check_status("FUNCTION_LOOKUP", unsafe {
             sys::iree_runtime_call_initialize_by_name(
                 self.session,
-                string_view(&contract.entry_point),
+                string_view(entry_point),
                 call.as_mut_ptr(),
             )
         })?;
         self.call = call;
         self.call_initialized = true;
-        self.input_feature_count = contract.input_feature_count as usize;
-        self.class_count = contract.class_count;
+        self.input_feature_count = input_feature_count;
+        self.class_count = class_count;
         Ok(())
+    }
+
+    /// Opens only the configured Phoenix XDNA1 device for a deterministic dispatch fixture.
+    /// This does not claim that the fixture is a trained or accepted command model.
+    #[cfg(feature = "dispatch-smoke")]
+    pub fn initialize_phoenix(&mut self) -> Result<DeviceIdentity, RuntimeError> {
+        let identity = read_phoenix_identity()?;
+        self.initialize_runtime(&RuntimeConfig::phoenix())?;
+        Ok(identity)
+    }
+
+    /// Loads a test-only VMFB without asserting that it contains learned inference,
+    /// confidence/rejection logic, or NPU-side argmax.
+    #[cfg(feature = "dispatch-smoke")]
+    pub fn load_phoenix_dispatch_fixture(
+        &mut self,
+        path: &str,
+        entry_point: &str,
+        input_feature_count: usize,
+        class_count: u16,
+    ) -> Result<(), RuntimeError> {
+        self.load_dispatch_fixture(path, entry_point, input_feature_count, class_count)
+    }
+
+    /// Dispatches a test fixture and reads its bounded i32 result from the NPU output.
+    #[cfg(feature = "dispatch-smoke")]
+    pub fn run_phoenix_dispatch_fixture(
+        &mut self,
+        input: &[f32],
+    ) -> Result<ClassId, RuntimeError> {
+        self.infer(input)
     }
 
     fn infer(&mut self, input: &[f32]) -> Result<ClassId, RuntimeError> {
