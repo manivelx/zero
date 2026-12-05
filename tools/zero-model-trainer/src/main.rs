@@ -1313,7 +1313,10 @@ fn write_artifact_integrity(
         entries.push(((*name).to_owned(), sha256_hex(&bytes)));
     }
     for sample in samples {
-        entries.push((format!("sample:{}", sample.sample_id), sample.audio_sha256.clone()));
+        entries.push((
+            format!("sample:{}", sample.sample_id),
+            sample.audio_sha256.clone(),
+        ));
     }
     entries.sort_by(|left, right| left.0.cmp(&right.0));
     let mut content = String::from("artifact_or_sample_id\tsha256\n");
