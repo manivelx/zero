@@ -90,6 +90,7 @@ OUT="$HOME/Downloads/zero-phoenix-dispatch-fixture-$(date -u +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT/dumped-executables"
 LOG="$OUT/compile.log"
 VMFB="$OUT/phoenix-dispatch-smoke.vmfb"
+echo "REPORT_DIR=$OUT" | tee "$LOG"
 {
   echo "ZERO_PHOENIX_DISPATCH_FIXTURE_COMPILE=START"
   echo "IREE_AMD_AIE_SHA=$actual_aie"
@@ -98,7 +99,7 @@ VMFB="$OUT/phoenix-dispatch-smoke.vmfb"
   echo "TARGET=npu1_4col"
   echo "BACKEND=amdxdna"
   echo "FIXTURE=$FIXTURE"
-} | tee "$LOG"
+} | tee -a "$LOG"
 
 COMPILE=(
   "$IREE_COMPILE" "$FIXTURE"
