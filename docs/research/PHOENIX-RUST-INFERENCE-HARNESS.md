@@ -52,10 +52,10 @@ Compile it without touching the device:
 bash scripts/research/compile-phoenix-dispatch-fixture.sh \
   "$HOME/Downloads/zero-npu-lab/phoenix/source" \
   "$HOME/Downloads/zero-npu-lab/phoenix/iree-install" \
-  "$PEANO_INSTALL"
+  "$HOME/Downloads/zero-npu-lab/phoenix/peano/llvm-aie"
 ```
 
-The source argument is the parent AMD-AIE checkout at `phoenix/source` (the directory containing `third_party/iree`); the Peano argument must be the exact installation directory already used by the existing pinned compile-only research script. The compile script enforces the AMD-AIE/IREE/Peano pins and writes a report directory under `~/Downloads`. It does not open `/dev/accel` or run inference.
+The source argument is the parent AMD-AIE checkout at `phoenix/source` (the directory containing `third_party/iree`). The Peano path shown is the owner's previously verified LLVM-AIE install. The compile script enforces the AMD-AIE/IREE/Peano pins and writes a report directory under `~/Downloads`. It does not open `/dev/accel` or run inference.
 
 Then run the hardware dispatch smoke on Phoenix:
 
