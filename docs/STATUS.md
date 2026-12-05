@@ -79,7 +79,8 @@ This is an upstream-shaped compiler probe, not a trained model. Owner-side compi
 | Native Rust-to-IREE C runtime adapter | Implemented behind opt-in features; local host build/link and actual Phoenix device initialization/cleanup passed |
 | Phoenix IREE BF16 matmul | Owner hardware PASS; all output elements checked against generated reference |
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; no model loaded and no inference run |
-| Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |\n| Fused matmul + bias fixture | Added using pinned upstream MatmulFullBias path; owner compile pending |
+| Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |
+| Fused matmul + bias fixture | Added using pinned upstream MatmulFullBias path; owner compile pending |
 | ZERO trained command model | Not present or trained |
 | NPU-side confidence/rejection/argmax graph | Contract requires NPU execution; actual model graph not implemented |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
