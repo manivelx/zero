@@ -7,17 +7,19 @@ description = "Rust-only trainer and evaluator for ZERO's Phoenix command classi
 
 [features]
 default = []
-native-iree = [
+native-api = [
     "dep:zero-core",
     "dep:zero-iree-runtime",
     "dep:zero-linux-skills",
     "dep:zero-npu-contract",
     "dep:zero-runtime-contract",
+    "zero-iree-runtime/native-api",
 ]
+native-iree = ["native-api", "zero-iree-runtime/native-iree"]
 
 [dependencies]
 zero-core = { path = "../../crates/zero-core", optional = true }
-zero-iree-runtime = { path = "../../crates/zero-iree-runtime", optional = true, default-features = false, features = ["native-iree"] }
+zero-iree-runtime = { path = "../../crates/zero-iree-runtime", optional = true, default-features = false }
 zero-linux-skills = { path = "../../crates/zero-linux-skills", optional = true }
 zero-npu-contract = { path = "../../crates/zero-npu-contract", optional = true }
 zero-runtime-contract = { path = "../../crates/zero-runtime-contract", optional = true }
@@ -29,7 +31,7 @@ zero-audio-capture = { path = "../../crates/zero-audio-capture" }
 [[bin]]
 name = "zero-assistant"
 path = "src/bin/zero-assistant.rs"
-required-features = ["native-iree"]
+required-features = ["native-api"]
 
 [[bin]]
 name = "zero-evaluate-phoenix"
