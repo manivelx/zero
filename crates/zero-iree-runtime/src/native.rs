@@ -29,6 +29,7 @@ pub struct PhoenixIreeRuntime {
     call: MaybeUninit<sys::iree_runtime_call_t>,
     call_initialized: bool,
     input_feature_count: usize,
+    output_element_count: usize,
     class_count: u16,
 }
 
@@ -43,6 +44,7 @@ impl PhoenixIreeRuntime {
             call: MaybeUninit::zeroed(),
             call_initialized: false,
             input_feature_count: 0,
+            output_element_count: 0,
             class_count: 0,
         }
     }
@@ -186,6 +188,7 @@ impl PhoenixIreeRuntime {
             &contract.entry_point,
             contract.input_feature_count as usize,
             contract.class_count,
+            1,
         )
     }
 
@@ -213,7 +216,7 @@ impl PhoenixIreeRuntime {
                 "fixture dimensions must be positive and class count must be at least two",
             ));
         }
-        self.load_model_inner(path, entry_point, input_feature_count, class_count)
+        self.load_model_inner(path, entry_point, input_feature_count, class_count, input_feature_count)
     }
 
     fn load_model_inner(
@@ -222,6 +225,7 @@ impl PhoenixIreeRuntime {
         entry_point: &str,
         input_feature_count: usize,
         class_count: u16,
+        output_element_count: usize,
     ) -> Result<(), RuntimeError> {
         if self.device.is_null() || !self.session.is_null() || self.call_initialized {
             return Err(runtime_error(
@@ -272,6 +276,7 @@ impl PhoenixIreeRuntime {
         self.call = call;
         self.call_initialized = true;
         self.input_feature_count = input_feature_count;
+        self.output_element_count = output_element_count;
         self.class_count = class_count;
         Ok(())
     }
@@ -407,7 +412,7 @@ impl PhoenixIreeRuntime {
             ));
         }
 
-        let result = read_class_id(output_view, self.class_count, self.input_feature_count);
+        let result = read_class_id(output_view, self.class_count, self.output_element_count);
         unsafe {
             sys::iree_hal_buffer_view_release(output_view);
             sys::iree_runtime_call_reset(call);
