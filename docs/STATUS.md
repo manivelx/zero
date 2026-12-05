@@ -113,6 +113,8 @@ This proves actual Phoenix execution of a deterministic fused matmul+bias fixtur
 | Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |
 | Fused matmul + embedded bias fixture | Compiler generated VMFB/PDI/AIE2 ELF; actual Phoenix Rust dispatch passed 1,024 outputs with zero mismatches (1×1 geometry, embedded bias) |
 | Rust command-model trainer | Implemented: strict WAV/TSV ingestion, speaker-independent splits, MLP training, validation-calibrated rejection, per-class test metrics, binary model/normalization export and generated IREE MLIR; CI validation pending |
+| Real command-data collector | Rust PipeWire/VAD collector records consented WAV utterances and a session-aware manifest locally; no owner recordings have been collected yet |
+| Phoenix model normalization | Runtime-contract loader validates the training-derived sidecar and applies deterministic CPU feature normalization before NPU dispatch |
 | ZERO trained command model | Not present or trained; no eligible command-labelled corpus has been ingested |
 | NPU-side confidence/rejection/class selection | Rust exporter now emits an MLP graph with NPU-side top-two margin rejection and one i32 class output; compiler and hardware validation pending |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
@@ -133,13 +135,12 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 
 ## Next engineering gates
 
-1. Generalize the Rust IREE model contract and runtime input/output handling for the production model graph; production inference must return exactly one NPU-selected class ID while the historical dispatch fixture retains its vector-output test contract.
-2. Prototype a small dense/ReLU/dense command-classifier graph with embedded learned weights, NPU-side rejection and final class selection; compile it with the pinned IREE AMD-AIE toolchain and inspect every intermediate graph operation.
-3. Build the Rust-only dataset ingestion/training/evaluation/export pipeline, preserving speaker-independent splits and per-class metrics.
-4. Complete a source-by-source speech dataset licence audit; use real recordings only. Collect consented Indian-English command utterances where open licences do not cover the required command vocabulary. Do not synthesize or fabricate speech data.
-5. Freeze the versioned Indian-English feature contract only after waveform golden vectors and microphone measurements.
-6. Integrate PipeWire capture, deterministic preprocessing, NPU inference, typed intents, authorization, safe Linux skills and audio confirmation.
-7. Add end-to-end failure injection, postcondition verification, packaging and rollback tests.
-8. Run clean reproducible build and actual Phoenix hardware acceptance before marking ZERO complete.
+1. Complete CI validation of the Rust trainer, WAV frontend, PipeWire/VAD collector, normalization loader and generated MLIR exporter.
+2. Collect genuine consented Indian-English command utterances locally; for the personal model, use separate recording sessions and the explicit session-independent split policy. No data has been recorded yet.
+3. Train/evaluate the first candidate on the real nine-class corpus and review per-class precision/recall, false accepts and false rejects.
+4. Compile the generated dense/ReLU/dense graph with the pinned IREE AMD-AIE/Peano toolchain, inspect pass-by-pass MLIR, and verify NPU-side top-two margin rejection and scalar class output survive lowering.
+5. Load the resulting VMFB and normalization sidecar through the Rust runtime, then run held-out WAV vectors on the physical Phoenix NPU.
+6. Freeze the versioned Indian-English feature contract only after waveform golden vectors and microphone measurements.
+7. Integrate live microphone streaming, typed intents, authorization, safe Linux skills, confirmations, audio feedback, failure injection and end-to-end acceptance.
 
 GitHub Actions run #996 (`47505790931`) passed for commit `82c8d07dfb289527f518bce2a78e5b6fb1956d01`. The production Rust runtime output contract was then corrected so the production VMFB returns exactly one i32 class ID, while the deterministic dispatch fixture retains its repeated-vector output contract. The native-API CI job passed for commit `1a2c567f0ef805d6a6fc7ae0de7d2fc08f91aaf1`; its policy job caught a rustfmt-only issue, which was corrected in commit `1fd8d7c348b8006213d8b94423c016be93508b97`. The follow-up CI run is pending. Repository CI/unit tests do not substitute for owner hardware acceptance. The fused embedded-bias fixture has passed actual Phoenix execution, but ZERO learned command-model inference remains unproven.
