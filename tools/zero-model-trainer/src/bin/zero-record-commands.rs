@@ -696,7 +696,11 @@ fn record_one_utterance() -> Result<SpeechSegment, String> {
 }
 
 fn parse_review_response(response: &str) -> Result<bool, String> {
-    parse_review_response(&response)
+    match response.trim().to_ascii_lowercase().as_str() {
+        "y" | "yes" => Ok(true),
+        "r" | "retry" => Ok(false),
+        _ => Err("recording review requires y/yes or r/retry; no sample was accepted".into()),
+    }
 }
 
 fn review_recording(path: &Path) -> Result<bool, String> {
@@ -713,11 +717,7 @@ fn review_recording(path: &Path) -> Result<bool, String> {
     io::stdin()
         .read_line(&mut response)
         .map_err(|error| format!("cannot read recording review decision: {error}"))?;
-    match response.trim().to_ascii_lowercase().as_str() {
-        "y" | "yes" => Ok(true),
-        "r" | "retry" => Ok(false),
-        _ => Err("recording review requires y/yes or r/retry; no sample was accepted".into()),
-    }
+    parse_review_response(&response)
 }
 
 fn ensure_manifest(path: &Path) -> Result<(), String> {
