@@ -76,7 +76,7 @@ echo "NATIVE_BINDING_GENERATION=$NATIVE_BINDING_RESULT"
 NATIVE_RUNTIME_API_RESULT=SKIPPED
 if [[ "$NATIVE_BINDING_RESULT" == "PASS" ]]; then
   echo "===== Compile native Rust adapter against pinned IREE headers ====="
-  if cargo check -p zero-iree-runtime --features native-api --locked; then
+  if cargo check -p zero-iree-runtime --all-targets --features native-api --locked; then
     NATIVE_RUNTIME_API_RESULT=PASS
   else
     NATIVE_RUNTIME_API_RESULT=FAIL
@@ -110,4 +110,4 @@ echo "NATIVE_RUNTIME_LINK=$NATIVE_RUNTIME_LINK_RESULT"
 
 echo "REPOSITORY_VALIDATION=PASS"
 echo "PHOENIX_MATMUL_CORRECTNESS=PASS"
-echo "NOTE=This does not yet represent ZERO voice-model or Rust-IREE integration acceptance."
+echo "NOTE=Rust/IREE link acceptance covers symbol resolution and harness linking only; no ZERO classifier VMFB has yet been dispatched through this adapter."
