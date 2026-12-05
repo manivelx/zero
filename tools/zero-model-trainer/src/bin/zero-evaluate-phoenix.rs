@@ -71,6 +71,13 @@ fn run() -> Result<(), String> {
     if integrity.get("normalization") != Some(&normalization_sha256) {
         return Err("normalization artifact does not match the training integrity manifest".into());
     }
+    let manifest_sha256 = sha256_hex(
+        &fs::read(&args.manifest)
+            .map_err(|error| format!("cannot hash dataset manifest: {error}"))?,
+    );
+    if integrity.get("dataset_manifest") != Some(&manifest_sha256) {
+        return Err("dataset manifest does not match the training integrity manifest".into());
+    }
     let mut lines = manifest.lines();
     let expected_header = "sample_id\tspeaker_id\tsession_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope";
     if lines.next() != Some(expected_header) {
@@ -285,10 +292,6 @@ fn run() -> Result<(), String> {
     let normalization_sha256 = sha256_hex(
         &fs::read(&args.normalization)
             .map_err(|error| format!("cannot hash normalization artifact: {error}"))?,
-    );
-    let manifest_sha256 = sha256_hex(
-        &fs::read(&args.manifest)
-            .map_err(|error| format!("cannot hash dataset manifest: {error}"))?,
     );
     test_audio_hashes.sort_by(|left, right| left.0.cmp(&right.0));
     let mut test_audio_manifest = String::new();
