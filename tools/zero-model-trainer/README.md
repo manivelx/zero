@@ -21,13 +21,13 @@ The tab-separated manifest must have this exact header:
 
 The repository includes a PipeWire/VAD collector. It stores recordings locally and does not upload audio. Only record your own voice or voices for which explicit consent has been obtained.
 
-For convenience, one script runs the three sessions and records 10 real utterances per class in each:
+For convenience, one script records two distinct training sessions plus separate validation and test sessions, with 10 real utterances per class in each:
 
 ```sh
 bash scripts/model/record-personal-command-corpus.sh "$HOME/zero-speech-data" owner-01 10
 ```
 
-It records 270 utterances in total. You can also run the recorder manually per split if you prefer to pause between sessions.
+It records 360 utterances in total by default (270 if you pass `1` as the fourth argument to use one training session). Training, validation and test use disjoint phrase text so the held-out metrics do not simply memorize the prompts. You can also run the recorder manually per split if you prefer to pause between sessions.
 
 For a personal single-speaker model, record three distinct sessions. Use the same anonymized speaker ID, but a different session ID and split each time:
 
