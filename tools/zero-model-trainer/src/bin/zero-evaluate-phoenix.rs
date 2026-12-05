@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fmt::Write as FmtWrite;
 use std::fs;
@@ -30,6 +30,8 @@ const INPUT_FEATURES: u32 = 1_280;
 struct Args {
     vmfb: PathBuf,
     normalization: PathBuf,
+    integrity: PathBuf,
+    integrity_sha256: String,
     dataset_root: PathBuf,
     manifest: PathBuf,
     output: PathBuf,
@@ -52,6 +54,23 @@ fn run() -> Result<(), String> {
         .map_err(|error| format!("cannot resolve dataset root: {error}"))?;
     let manifest = fs::read_to_string(&args.manifest)
         .map_err(|error| format!("cannot read manifest: {error}"))?;
+    let integrity_bytes = fs::read(&args.integrity)
+        .map_err(|error| format!("cannot read integrity manifest: {error}"))?;
+    let integrity_sha256 = sha256_hex(&integrity_bytes);
+    if integrity_sha256 != args.integrity_sha256 {
+        return Err("training integrity manifest SHA-256 does not match trainer output".into());
+    }
+    let integrity = parse_integrity_manifest(
+        std::str::from_utf8(&integrity_bytes)
+            .map_err(|error| format!("integrity manifest is not UTF-8: {error}"))?,
+    )?;
+    let normalization_sha256 = sha256_hex(
+        &fs::read(&args.normalization)
+            .map_err(|error| format!("cannot hash normalization artifact: {error}"))?,
+    );
+    if integrity.get("normalization") != Some(&normalization_sha256) {
+        return Err("normalization artifact does not match the training integrity manifest".into());
+    }
     let mut lines = manifest.lines();
     let expected_header = "sample_id\tspeaker_id\tsession_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope";
     if lines.next() != Some(expected_header) {
@@ -134,7 +153,12 @@ fn run() -> Result<(), String> {
         }
         let audio = fs::read(&canonical)
             .map_err(|error| format!("cannot read test audio {sample_id}: {error}"))?;
-        test_audio_hashes.push((sample_id.to_owned(), sha256_hex(&audio)));
+        let audio_sha256 = sha256_hex(&audio);
+        let integrity_key = format!("sample:{sample_id}");
+        if integrity.get(&integrity_key) != Some(&audio_sha256) {
+            return Err(format!("test audio hash mismatch for {sample_id}"));
+        }
+        test_audio_hashes.push((sample_id.to_owned(), audio_sha256));
         let features = extract_fixed_features(&audio)
             .map_err(|error| format!("feature extraction failed for {sample_id}: {error}"))?;
         let started = Instant::now();
@@ -273,6 +297,8 @@ fn run() -> Result<(), String> {
             .map_err(|error| error.to_string())?;
     }
     let test_audio_set_sha256 = sha256_hex(test_audio_manifest.as_bytes());
+    writeln!(report, "# integrity_sha256={integrity_sha256}")
+        .map_err(|error| error.to_string())?;
     writeln!(report, "# vmfb_sha256={vmfb_sha256}").map_err(|error| error.to_string())?;
     writeln!(report, "# normalization_sha256={normalization_sha256}")
         .map_err(|error| error.to_string())?;
@@ -285,6 +311,7 @@ fn run() -> Result<(), String> {
     }
     report.sync_all().map_err(|error| error.to_string())?;
 
+    println!("INTEGRITY_SHA256={integrity_sha256}");
     println!("VMFB_SHA256={vmfb_sha256}");
     println!("NORMALIZATION_SHA256={normalization_sha256}");
     println!("MANIFEST_SHA256={manifest_sha256}");
@@ -325,6 +352,8 @@ fn parse_args() -> Result<Args, String> {
     let mut values = env::args().skip(1);
     let mut vmfb = None;
     let mut normalization = None;
+    let mut integrity = None;
+    let mut integrity_sha256 = None;
     let mut dataset_root = None;
     let mut manifest = None;
     let mut output = None;
@@ -336,6 +365,8 @@ fn parse_args() -> Result<Args, String> {
         match flag.as_str() {
             "--vmfb" => vmfb = Some(PathBuf::from(value)),
             "--normalization" => normalization = Some(PathBuf::from(value)),
+            "--integrity" => integrity = Some(PathBuf::from(value)),
+            "--integrity-sha256" => integrity_sha256 = Some(value),
             "--dataset-root" => dataset_root = Some(PathBuf::from(value)),
             "--manifest" => manifest = Some(PathBuf::from(value)),
             "--output" => output = Some(PathBuf::from(value)),
@@ -346,16 +377,55 @@ fn parse_args() -> Result<Args, String> {
     let args = Args {
         vmfb: vmfb.ok_or_else(|| "missing --vmfb".to_owned())?,
         normalization: normalization.ok_or_else(|| "missing --normalization".to_owned())?,
+        integrity: integrity.ok_or_else(|| "missing --integrity".to_owned())?,
+        integrity_sha256: integrity_sha256
+            .ok_or_else(|| "missing --integrity-sha256".to_owned())?,
         dataset_root: dataset_root.ok_or_else(|| "missing --dataset-root".to_owned())?,
         manifest: manifest.ok_or_else(|| "missing --manifest".to_owned())?,
         output: output.ok_or_else(|| "missing --output".to_owned())?,
     };
     if !args.vmfb.is_file()
         || !args.normalization.is_file()
+        || !args.integrity.is_file()
         || !args.dataset_root.is_dir()
         || !args.manifest.is_file()
     {
-        return Err("one or more model or dataset inputs do not exist".into());
+        return Err("one or more model, integrity or dataset inputs do not exist".into());
+    }
+    if args.integrity_sha256.len() != 64
+        || !args
+            .integrity_sha256
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+    {
+        return Err("--integrity-sha256 must be 64 lowercase hexadecimal characters".into());
     }
     Ok(args)
+}
+
+fn parse_integrity_manifest(content: &str) -> Result<HashMap<String, String>, String> {
+    let mut lines = content.lines();
+    if lines.next() != Some("artifact_or_sample_id\tsha256") {
+        return Err("training integrity manifest has an invalid header".into());
+    }
+    let mut entries = HashMap::new();
+    for (index, line) in lines.enumerate() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 2
+            || fields[0].is_empty()
+            || fields[1].len() != 64
+            || !fields[1]
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+        {
+            return Err(format!("invalid integrity manifest row {}", index + 2));
+        }
+        if entries
+            .insert(fields[0].to_owned(), fields[1].to_owned())
+            .is_some()
+        {
+            return Err(format!("duplicate integrity entry {}", fields[0]));
+        }
+    }
+    Ok(entries)
 }
