@@ -160,8 +160,12 @@ impl NpuWorkerClient {
         ));
         fs::create_dir(&socket_dir)
             .map_err(|error| format!("cannot create private NPU socket directory: {error}"))?;
-        fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o700))
-            .map_err(|error| format!("cannot secure NPU socket directory: {error}"))?;
+        if let Err(error) =
+            fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o700))
+        {
+            let _ = fs::remove_dir_all(&socket_dir);
+            return Err(format!("cannot secure NPU socket directory: {error}"));
+        }
         let socket_path = socket_dir.join("worker.sock");
 
         let mut child = match Command::new(worker_executable)
@@ -194,12 +198,18 @@ impl NpuWorkerClient {
             match UnixStream::connect(&socket_path) {
                 Ok(stream) => break stream,
                 Err(error) if Instant::now() < deadline => {
-                    if let Some(status) = child
-                        .try_wait()
-                        .map_err(|wait_error| format!("cannot inspect NPU worker: {wait_error}"))?
-                    {
-                        let _ = fs::remove_dir_all(&socket_dir);
-                        return Err(format!("NPU worker exited before connecting: {status}"));
+                    match child.try_wait() {
+                        Ok(Some(status)) => {
+                            let _ = fs::remove_dir_all(&socket_dir);
+                            return Err(format!("NPU worker exited before connecting: {status}"));
+                        }
+                        Ok(None) => {}
+                        Err(wait_error) => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            let _ = fs::remove_dir_all(&socket_dir);
+                            return Err(format!("cannot inspect NPU worker: {wait_error}"));
+                        }
                     }
                     let _ = error;
                     thread::sleep(Duration::from_millis(25));
@@ -213,12 +223,18 @@ impl NpuWorkerClient {
             }
         };
 
-        stream
-            .set_read_timeout(Some(PEER_TIMEOUT))
-            .map_err(|error| format!("cannot set NPU IPC read timeout: {error}"))?;
-        stream
-            .set_write_timeout(Some(PEER_TIMEOUT))
-            .map_err(|error| format!("cannot set NPU IPC write timeout: {error}"))?;
+        if let Err(error) = stream.set_read_timeout(Some(PEER_TIMEOUT)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_dir_all(&socket_dir);
+            return Err(format!("cannot set NPU IPC read timeout: {error}"));
+        }
+        if let Err(error) = stream.set_write_timeout(Some(PEER_TIMEOUT)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_dir_all(&socket_dir);
+            return Err(format!("cannot set NPU IPC write timeout: {error}"));
+        }
         if let Err(error) = verify_peer(&stream, child.id() as i32) {
             let _ = child.kill();
             let _ = child.wait();
@@ -421,7 +437,7 @@ pub fn serve_worker<R: NpuModelRunner>(
 
 #[cfg(test)]
 mod tests {
-    use super::{read_frame, write_frame, MSG_INFER, VERSION};
+    use super::{read_frame, verify_peer, write_frame, MSG_INFER, VERSION};
     use std::io::Write;
     use std::os::unix::net::UnixStream;
     use std::thread;
@@ -435,6 +451,19 @@ mod tests {
         assert_eq!(kind, MSG_INFER);
         assert_eq!(payload, [1, 2, 3, 4]);
         assert_eq!(VERSION, 1);
+    }
+
+    #[test]
+    fn validates_unix_peer_credentials() {
+        let (left, _right) = UnixStream::pair().unwrap();
+        verify_peer(&left, std::process::id() as i32).unwrap();
+        assert!(verify_peer(&left, -1).is_err());
+    }
+
+    #[test]
+    fn rejects_oversized_ipc_payloads() {
+        let (mut left, _right) = UnixStream::pair().unwrap();
+        assert!(write_frame(&mut left, MSG_INFER, &vec![0_u8; super::MAX_PAYLOAD + 1]).is_err());
     }
 
     #[test]
