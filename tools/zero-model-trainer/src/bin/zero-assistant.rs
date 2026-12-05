@@ -42,6 +42,7 @@ fn run() -> Result<(), String> {
         class_count: CLASS_COUNT,
         output: ModelOutput::NpuSelectedClassId,
         learned_ops_on_npu: true,
+        normalization_on_npu: true,
         confidence_and_rejection_on_npu: true,
         argmax_on_npu: true,
     };
