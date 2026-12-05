@@ -3,6 +3,8 @@
 //! Platform-neutral typed intent and confirmation boundary.
 //! Recognition output is never interpreted as shell text.
 
+use std::time::{Duration, Instant};
+
 use zero_npu_contract::ClassId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +67,7 @@ pub enum DispatchDecision {
     NeedsConfirmation(Intent),
     RejectedUnknown,
     ConfirmationMismatch,
+    ConfirmationExpired,
     NoPendingConfirmation,
     Cancelled,
 }
@@ -73,8 +76,10 @@ pub enum DispatchDecision {
 /// pending action so a later unrelated utterance cannot authorize it.
 #[derive(Debug, Default)]
 pub struct ConfirmationGate {
-    pending: Option<Intent>,
+    pending: Option<(Intent, Instant)>,
 }
+
+const CONFIRMATION_TIMEOUT: Duration = Duration::from_secs(15);
 
 impl ConfirmationGate {
     pub fn request(&mut self, intent: Intent) -> DispatchDecision {
@@ -83,7 +88,7 @@ impl ConfirmationGate {
             return DispatchDecision::RejectedUnknown;
         }
         if intent.requires_confirmation() {
-            self.pending = Some(intent);
+            self.pending = Some((intent, Instant::now()));
             return DispatchDecision::NeedsConfirmation(intent);
         }
         self.pending = None;
@@ -92,8 +97,14 @@ impl ConfirmationGate {
 
     pub fn confirm(&mut self, confirmed_intent: Intent) -> DispatchDecision {
         match self.pending.take() {
-            Some(expected) if expected == confirmed_intent => {
+            Some((expected, requested_at))
+                if requested_at.elapsed() <= CONFIRMATION_TIMEOUT
+                    && expected == confirmed_intent =>
+            {
                 DispatchDecision::Dispatch(AuthorizedIntent { intent: expected })
+            }
+            Some((_, requested_at)) if requested_at.elapsed() > CONFIRMATION_TIMEOUT => {
+                DispatchDecision::ConfirmationExpired
             }
             Some(_) => DispatchDecision::ConfirmationMismatch,
             None => DispatchDecision::NoPendingConfirmation,
@@ -105,8 +116,15 @@ impl ConfirmationGate {
         DispatchDecision::Cancelled
     }
 
-    pub fn pending(&self) -> Option<Intent> {
-        self.pending
+    pub fn pending(&mut self) -> Option<Intent> {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|(_, requested_at)| requested_at.elapsed() > CONFIRMATION_TIMEOUT)
+        {
+            self.pending = None;
+        }
+        self.pending.map(|(intent, _)| intent)
     }
 }
 
@@ -128,6 +146,11 @@ impl CommandRouter {
 
     pub fn cancel(&mut self) -> DispatchDecision {
         self.confirmation.cancel()
+    }
+
+    /// Returns the unexpired intent awaiting a spoken, same-intent confirmation.
+    pub fn pending_intent(&mut self) -> Option<Intent> {
+        self.confirmation.pending()
     }
 }
 
@@ -165,6 +188,7 @@ pub fn execute_decision<E: SkillExecutor>(
         }
         DispatchDecision::RejectedUnknown
         | DispatchDecision::ConfirmationMismatch
+        | DispatchDecision::ConfirmationExpired
         | DispatchDecision::NoPendingConfirmation
         | DispatchDecision::Cancelled => Ok(ExecutionOutcome::Rejected),
     }
