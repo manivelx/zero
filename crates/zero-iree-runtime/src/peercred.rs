@@ -1,7 +1,7 @@
+use std::ffi::c_void;
 use std::io;
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::UnixStream;
-use std::ffi::c_void;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnixPeerCredentials {
