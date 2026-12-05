@@ -103,3 +103,8 @@ The current Rust voice loop now follows the spoken-confirmation requirement: aft
 ## Voice feedback implementation — 2026-12-05
 
 The live assistant no longer invokes `spd-say` or `espeak-ng`. Until a prerecorded voice asset has verified source, licence, redistribution terms and content hash, the assistant uses a short locally generated beep for feedback. This preserves the no-unapproved-TTS requirement; the intended Nova voice remains pending an approved asset.
+
+
+## Pre-acceptance integration testing
+
+ZERO may run in explicit `--dry-run` mode after a completed, hash-verified Phoenix batch evaluation. This mode may capture microphone audio and run NPU inference but must not execute Linux actions. Live OS actions require a separately established `MODEL_ACCEPTANCE=PASS`.
