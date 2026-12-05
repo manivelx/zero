@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+export LC_ALL=C
+
+if [[ $# -lt 2 || $# -gt 4 ]]; then
+  echo "Usage: $0 <dataset-root> <manifest.tsv> [epochs=100] [seed=20261205]" >&2
+  exit 2
+fi
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+DATASET_ROOT="$(realpath "$1")"
+MANIFEST="$(realpath "$2")"
+EPOCHS="${3:-100}"
+SEED="${4:-20261205}"
+OUT="$HOME/Downloads/zero-command-model-$(date -u +%Y%m%d-%H%M%S)"
+MODEL="$OUT/zero-command-v1.zmodel"
+
+[[ -d "$DATASET_ROOT" ]] || { echo "Dataset root is not a directory" >&2; exit 2; }
+[[ -f "$MANIFEST" ]] || { echo "Manifest does not exist" >&2; exit 2; }
+[[ "$EPOCHS" =~ ^[0-9]+$ ]] && (( EPOCHS >= 1 && EPOCHS <= 2000 )) || {
+  echo "Epochs must be in 1..=2000" >&2
+  exit 2
+}
+[[ "$SEED" =~ ^[0-9]+$ ]] || { echo "Seed must be an unsigned integer" >&2; exit 2; }
+command -v cargo >/dev/null 2>&1 || { echo "Cargo is required" >&2; exit 2; }
+command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 2; }
+
+mkdir -p "$OUT"
+LOG="$OUT/training.log"
+{
+  echo "ZERO_COMMAND_MODEL_BUILD=START"
+  echo "DATASET_ROOT=$DATASET_ROOT"
+  echo "MANIFEST=$MANIFEST"
+  echo "LABELS=$ROOT/models/manifests/command-v1.labels"
+  echo "OUTPUT_DIR=$OUT"
+  echo "RUST_ONLY_TRAINER=YES"
+  echo "SYNTHETIC_DATA=NO"
+  echo "SPEAKER_INDEPENDENT_SPLITS=REQUIRED"
+} | tee "$LOG"
+
+CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
+  --manifest-path "$ROOT/tools/zero-model-trainer/Cargo.toml" -- \
+  --dataset-root "$DATASET_ROOT" \
+  --manifest "$MANIFEST" \
+  --labels "$ROOT/models/manifests/command-v1.labels" \
+  --output "$MODEL" \
+  --epochs "$EPOCHS" \
+  --seed "$SEED" 2>&1 | tee -a "$LOG"
+
+NORMALIZATION="$MODEL.norm.f32le"
+MLIR="$OUT/zero-command-v1.mlir"
+METRICS="$MODEL.metrics.tsv"
+for artifact in "$MODEL" "$NORMALIZATION" "$MLIR" "$METRICS"; do
+  [[ -s "$artifact" ]] || { echo "Missing or empty model artifact: $artifact" | tee -a "$LOG"; exit 20; }
+done
+
+(
+  cd "$OUT"
+  sha256sum "$(basename "$MODEL")" "$(basename "$NORMALIZATION")" \
+    "$(basename "$MLIR")" "$(basename "$METRICS")" > SHA256SUMS
+)
+{
+  echo "MODEL_SHA256=$(sha256sum "$MODEL" | awk '{print $1}')"
+  echo "NORMALIZATION_SHA256=$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
+  echo "MLIR_SHA256=$(sha256sum "$MLIR" | awk '{print $1}')"
+  echo "ZERO_COMMAND_MODEL_BUILD=PASS"
+  echo "NPU_INFERENCE=NOT_RUN"
+  echo "MODEL_ACCEPTANCE=NOT_CLAIMED"
+  echo "REPORT_DIR=$OUT"
+} | tee -a "$LOG"
