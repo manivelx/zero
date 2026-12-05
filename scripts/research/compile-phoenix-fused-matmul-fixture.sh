@@ -4,8 +4,8 @@
 set -Eeuo pipefail
 export LC_ALL=C
 
-if [[ $# -ne 3 ]]; then
-  echo "Usage: $0 <pinned-iree-amd-aie-source> <iree-install> <peano-install>" >&2
+if [[ $# -lt 3 || $# -gt 6 ]]; then
+  echo "Usage: $0 <pinned-iree-amd-aie-source> <iree-install> <peano-install> [rows=2] [cols=2] [packet-flow=none|auto|inputs|outputs|all]" >&2
   exit 2
 fi
 
@@ -14,6 +14,12 @@ FIXTURE="$ROOT/models/fixtures/phoenix-fused-matmul-bias-smoke.mlir"
 SRC="$(realpath "$1")"
 IREE_INSTALL="$(realpath "$2")"
 PEANO="$(realpath "$3")"
+ROWS="${4:-2}"
+COLS="${5:-2}"
+PACKET_FLOW="${6:-none}"
+[[ "$ROWS" =~ ^[1-4]$ ]] || { echo "Invalid row count: $ROWS" >&2; exit 2; }
+[[ "$COLS" =~ ^[1-4]$ ]] || { echo "Invalid column count: $COLS" >&2; exit 2; }
+case "$PACKET_FLOW" in none|auto|inputs|outputs|all) ;; *) echo "Invalid packet-flow strategy: $PACKET_FLOW" >&2; exit 2 ;; esac
 IREE_COMPILE="$IREE_INSTALL/bin/iree-compile"
 readonly IREE_AIE_SHA=fddfec1be6ceefbdb890079d957947dfa1fe0848
 readonly IREE_SHA=26083307b8753a11870b8caf590afea15c9429fa
@@ -100,11 +106,11 @@ VMFB="$OUT/phoenix-fused-matmul-bias-smoke.vmfb"
   echo "IREE_SHA=$actual_iree"
   echo "PEANO_VERSION=$peano_found"
   echo "TARGET=npu1_4col"
-  echo "CORE_GEOMETRY=2x2"
+  echo "CORE_GEOMETRY=${ROWS}x${COLS}"
   echo "BACKEND=amdxdna"
   echo "TILE_PIPELINE=pack-peel"
   echo "MATMUL_ELEMENTWISE_FUSION=true"
-  echo "PACKET_FLOW_STRATEGY=none"
+  echo "PACKET_FLOW_STRATEGY=$PACKET_FLOW"
   echo "CONTROL_PACKETS=false"
   echo "FIXTURE=$FIXTURE"
   echo "MLIR_IR_DUMP=$OUT/mlir-ir"
@@ -119,14 +125,14 @@ COMPILE=(
   --iree-amdaie-tile-pipeline=pack-peel
   --iree-amdaie-matmul-elementwise-fusion
   --iree-amdaie-enable-control-packet=false
-  --iree-amdaie-packet-flow-strategy=none
+  --iree-amdaie-packet-flow-strategy=$PACKET_FLOW
   "--iree-amd-aie-peano-install-dir=$PEANO"
   "--iree-amd-aie-install-dir=$IREE_INSTALL"
   --iree-amdaie-device-hal=amdxdna
   --iree-amdaie-enable-ukernels=none
   --iree-amdaie-stack-size=1024
-  --iree-amdaie-num-rows=2
-  --iree-amdaie-num-cols=2
+  --iree-amdaie-num-rows=$ROWS
+  --iree-amdaie-num-cols=$COLS
   --iree-amd-aie-enable-chess=false
   --iree-amd-aie-enable-chess-for-ukernel=false
   "--iree-hal-dump-executable-files-to=$OUT/dumped-executables"
