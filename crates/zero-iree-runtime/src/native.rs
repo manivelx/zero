@@ -407,7 +407,7 @@ impl PhoenixIreeRuntime {
             ));
         }
 
-        let result = read_class_id(output_view, self.class_count);
+        let result = read_class_id(output_view, self.class_count, self.input_feature_count);
         unsafe {
             sys::iree_hal_buffer_view_release(output_view);
             sys::iree_runtime_call_reset(call);
@@ -472,14 +472,19 @@ impl Drop for PhoenixIreeRuntime {
 fn read_class_id(
     output_view: *mut sys::iree_hal_buffer_view_t,
     class_count: u16,
+    expected_output_count: usize,
 ) -> Result<ClassId, RuntimeError> {
     let rank = unsafe { sys::iree_hal_buffer_view_shape_rank(output_view) };
-    if rank > 1
-        || (rank == 1 && unsafe { sys::iree_hal_buffer_view_shape_dim(output_view, 0) != 1 })
+    if rank != 1
+        || unsafe {
+            sys::iree_hal_buffer_view_shape_dim(output_view, 0) as usize != expected_output_count
+        }
     {
         return Err(runtime_error(
             "OUTPUT_SHAPE",
-            format!("expected scalar or [1] class ID output, received rank {rank}"),
+            format!(
+                "expected [{expected_output_count}] class IDs, received rank {rank}"
+            ),
         ));
     }
     let element_type = unsafe { sys::iree_hal_buffer_view_element_type(output_view) };
@@ -489,11 +494,12 @@ fn read_class_id(
             format!("expected i32 class ID output, received element type {element_type:#x}"),
         ));
     }
+    let expected_bytes = expected_output_count * std::mem::size_of::<i32>();
     let byte_length = unsafe { sys::iree_hal_buffer_view_byte_length(output_view) };
-    if byte_length != std::mem::size_of::<i32>() {
+    if byte_length != expected_bytes {
         return Err(runtime_error(
             "OUTPUT_LENGTH",
-            format!("expected 4-byte class ID output, received {byte_length} bytes"),
+            format!("expected {expected_bytes} output bytes, received {byte_length} bytes"),
         ));
     }
     let buffer = unsafe { sys::iree_hal_buffer_view_buffer(output_view) };
@@ -504,22 +510,31 @@ fn read_class_id(
         ));
     }
 
-    let mut raw_class_id = 0_i32;
+    let mut raw_class_ids = vec![0_i32; expected_output_count];
     check_status("OUTPUT_MAP", unsafe {
         sys::iree_hal_buffer_map_read(
             buffer,
             0,
-            (&mut raw_class_id as *mut i32).cast::<c_void>(),
-            std::mem::size_of::<i32>(),
+            raw_class_ids.as_mut_ptr().cast::<c_void>(),
+            expected_bytes,
         )
     })?;
-    if raw_class_id < 0 || raw_class_id as u32 >= class_count as u32 {
+    let first = *raw_class_ids
+        .first()
+        .ok_or_else(|| runtime_error("OUTPUT_LENGTH", "NPU returned an empty class-ID vector"))?;
+    if first < 0 || first as u32 >= class_count as u32 {
         return Err(runtime_error(
             "OUTPUT_CLASS_ID",
-            format!("NPU returned class ID {raw_class_id} outside 0..{class_count}"),
+            format!("NPU returned class ID {first} outside 0..{class_count}"),
         ));
     }
-    Ok(ClassId(raw_class_id as u16))
+    if raw_class_ids.iter().any(|&value| value != first) {
+        return Err(runtime_error(
+            "OUTPUT_CONSISTENCY",
+            "NPU returned inconsistent class IDs across the fixture vector",
+        ));
+    }
+    Ok(ClassId(first as u16))
 }
 
 fn string_view(value: &str) -> sys::iree_string_view_t {

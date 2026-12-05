@@ -43,7 +43,7 @@ The first hardware run must use a deterministic, independently checked fixture V
 A separate test-only fixture is provided at `models/fixtures/phoenix-dispatch-smoke.mlir`. It performs an input-dependent f32 comparison and i32 class selection inside one `linalg.generic` region. It is intentionally **not a trained model** and has no learned weights, confidence calibration, rejection logic or argmax. The dedicated `phoenix-dispatch-smoke` Rust example bypasses the production model contract specifically so this limited test cannot be mistaken for classifier acceptance.
 
 Golden cases:
-- one f32 value of 0.75 -> i32 class ID 2;
+- sixteen f32 values of 0.75 -> sixteen i32 values, all class ID 2;
 - one f32 value of 0.25 -> i32 class ID 8.
 
 Compile it without touching the device:

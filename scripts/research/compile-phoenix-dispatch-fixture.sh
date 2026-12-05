@@ -130,8 +130,8 @@ else
 fi
 
 [[ -s "$VMFB" ]] || { echo "Compiler returned success without a VMFB" | tee -a "$LOG"; exit 20; }
-printf '\x00\x00\x40\x3f' > "$OUT/input-high.f32le"
-printf '\x00\x00\x80\x3e' > "$OUT/input-low.f32le"
+for _ in {1..16}; do printf '\x00\x00\x40\x3f'; done > "$OUT/input-high.f32le"
+for _ in {1..16}; do printf '\x00\x00\x80\x3e'; done > "$OUT/input-low.f32le"
 {
   echo "FIXTURE_VMFB=$VMFB"
   echo "INPUT_HIGH=0.75"

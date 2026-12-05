@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use zero_iree_runtime::PhoenixIreeRuntime;
 
 const ENTRY_POINT: &str = "module.zero_dispatch_fixture";
-const INPUT_FEATURE_COUNT: usize = 1;
+const INPUT_FEATURE_COUNT: usize = 16;
 const CLASS_COUNT: u16 = 9;
 
 fn main() -> ExitCode {
@@ -24,14 +24,18 @@ fn run() -> Result<(), String> {
     let args = parse_args()?;
     let bytes = fs::read(&args.input)
         .map_err(|error| format!("cannot read input {}: {error}", args.input.display()))?;
-    if bytes.len() != 4 {
+    if bytes.len() != INPUT_FEATURE_COUNT * 4 {
         return Err(format!(
-            "fixture expects exactly 4 little-endian bytes for one f32; found {}",
+            "fixture expects exactly {} little-endian bytes for {INPUT_FEATURE_COUNT} f32 values; found {}",
+            INPUT_FEATURE_COUNT * 4,
             bytes.len()
         ));
     }
-    let input = [f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])];
-    if !input[0].is_finite() {
+    let input: Vec<f32> = bytes
+        .chunks_exact(4)
+        .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+        .collect();
+    if input.iter().any(|value| !value.is_finite()) {
         return Err("input contains NaN or infinity".into());
     }
     if args.expected_class_id >= CLASS_COUNT {
