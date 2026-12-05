@@ -29,20 +29,24 @@ bash scripts/model/record-personal-command-corpus.sh "$HOME/zero-speech-data" ow
 
 It records 360 utterances in total by default (270 if you pass `1` as the fourth argument to use one training session). Training, validation and test use disjoint phrase text so the held-out metrics do not simply memorize the prompts. You can also run the recorder manually per split if you prefer to pause between sessions.
 
-For a personal single-speaker model, record three distinct sessions. Use the same anonymized speaker ID, but a different session ID and split each time:
+For a personal single-speaker model, record two distinct training sessions plus separate validation and test sessions. Use the same anonymized speaker ID and unique session IDs. The prompt offsets keep the phrase text disjoint across all four sessions:
 
 ```sh
 cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-record-commands -- \
   --dataset-root "$HOME/zero-speech-data" \
-  --speaker-id owner-01 --session-id owner-train-01 --split train --samples-per-class 10
+  --speaker-id owner-01 --session-id owner-train-01 --split train --samples-per-class 10 --prompt-offset 0
 
 cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-record-commands -- \
   --dataset-root "$HOME/zero-speech-data" \
-  --speaker-id owner-01 --session-id owner-validation-01 --split validation --samples-per-class 10
+  --speaker-id owner-01 --session-id owner-train-02 --split train --samples-per-class 10 --prompt-offset 10
 
 cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-record-commands -- \
   --dataset-root "$HOME/zero-speech-data" \
-  --speaker-id owner-01 --session-id owner-test-01 --split test --samples-per-class 10
+  --speaker-id owner-01 --session-id owner-validation-01 --split validation --samples-per-class 10 --prompt-offset 20
+
+cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-record-commands -- \
+  --dataset-root "$HOME/zero-speech-data" \
+  --speaker-id owner-01 --session-id owner-test-01 --split test --samples-per-class 10 --prompt-offset 30
 ```
 
 Each session records 10 distinct human-authored prompt phrases for each of the nine classes, including ordinary non-command speech for `unknown`. The collector displays a distinct human-authored phrase for every class and split; train, validation and test use disjoint prompt text to avoid transcript leakage. Speak each phrase naturally. The audio is captured from the real microphone and the displayed text is stored as its transcript—no generated speech or synthetic audio is used. The default metadata is `owner-recording-consent` and `personal-use-only`. This mode evaluates session-to-session consistency for that speaker; it does not prove multi-speaker generalization. Keep the resulting recordings private and outside Git.
