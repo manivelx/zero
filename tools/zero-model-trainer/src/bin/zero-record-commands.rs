@@ -1,6 +1,6 @@
 use std::env;
 use std::fs::{self, OpenOptions};
-use std::io::{self, BufRead, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
@@ -445,8 +445,6 @@ fn run() -> Result<(), String> {
     println!("SYNTHETIC_AUDIO=NO");
     println!("IMPORTANT=Only record your own voice or voices with explicit consent.");
 
-    let stdin = io::stdin();
-    let mut input = stdin.lock();
     let mut recorded = 0usize;
 
     for (label_id, label) in LABELS.iter().enumerate() {
@@ -460,12 +458,7 @@ fn run() -> Result<(), String> {
             );
             let prompt = PROMPTS[label_id][args.prompt_offset + sample_index];
             println!("Say this phrase naturally: {prompt}");
-            println!("Press Enter when ready; the microphone will stop after speech and trailing silence.");
-            let mut start = String::new();
-            input
-                .read_line(&mut start)
-                .map_err(|error| format!("stdin read failed: {error}"))?;
-
+            println!("Listening for one utterance; speak the displayed phrase now.");
             let segment = record_one_utterance()?;
             let transcript = prompt.to_owned();
             let timestamp = SystemTime::now()
