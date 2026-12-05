@@ -482,9 +482,7 @@ fn read_class_id(
     {
         return Err(runtime_error(
             "OUTPUT_SHAPE",
-            format!(
-                "expected [{expected_output_count}] class IDs, received rank {rank}"
-            ),
+            format!("expected [{expected_output_count}] class IDs, received rank {rank}"),
         ));
     }
     let element_type = unsafe { sys::iree_hal_buffer_view_element_type(output_view) };
