@@ -2,9 +2,9 @@
 
 //! Stable, fail-closed contract between ZERO Core and the native IREE adapter.
 //!
-//! This crate deliberately contains no FFI and does not pretend to be a working
-//! IREE adapter. The adapter must be implemented against the exact installed
-//! IREE headers/libraries and prove dispatch on Phoenix before it is accepted.
+//! This crate deliberately contains no FFI. The concrete native adapter lives
+//! in zero-iree-runtime behind opt-in features and must continue to be validated
+//! against the pinned IREE headers, installed runtime and Phoenix hardware.
 
 use std::error::Error;
 use std::fmt;
@@ -176,7 +176,7 @@ impl fmt::Display for ModelContractError {
 
 impl Error for ModelContractError {}
 
-/// Implemented only by the concrete IREE C-API adapter after its ABI is pinned.
+/// Implemented by the concrete IREE C-API adapter after its ABI is pinned.
 pub trait IreeNpuRuntime {
     /// Initialize only the explicitly requested Phoenix device and return its
     /// identity as observed by the native runtime.
