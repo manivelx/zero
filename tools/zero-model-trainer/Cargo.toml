@@ -36,4 +36,4 @@ required-features = ["native-api"]
 [[bin]]
 name = "zero-evaluate-phoenix"
 path = "src/bin/zero-evaluate-phoenix.rs"
-required-features = ["native-iree"]
+required-features = ["native-api"]
