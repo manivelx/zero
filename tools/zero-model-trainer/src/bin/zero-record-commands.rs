@@ -374,7 +374,9 @@ fn run() -> Result<(), String> {
                 _ => unreachable!("split was validated"),
             };
             let prompt = PROMPTS[label_id][split_offset + sample_index];
-            println!("Say this phrase naturally: {prompt}");
+            println!(
+                "Say this phrase naturally: {prompt}"
+            );
             println!("Press Enter when ready; the microphone will stop after speech and trailing silence.");
             let mut start = String::new();
             input
