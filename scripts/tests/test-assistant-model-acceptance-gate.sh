@@ -8,26 +8,65 @@ trap 'rm -rf "$TMP"' EXIT
 VMFB="$TMP/model.vmfb"
 NORMALIZATION="$TMP/model.norm.f32le"
 RESULT="$TMP/evaluation-result.txt"
+REPORT="$TMP/evaluation"
+LAB="$TMP/lab"
+mkdir -p "$REPORT" "$LAB/iree-install/lib" \
+  "$LAB/source/third_party/iree/runtime/src" "$LAB/source/iree-build/runtime/src"
 printf 'fixture-vmfb' > "$VMFB"
 printf 'fixture-normalization' > "$NORMALIZATION"
-cat > "$RESULT" <<'EOF'
+printf 'fixture-predictions\n' > "$REPORT/npu-test-predictions.tsv"
+
+VMFB_SHA256="$(sha256sum "$VMFB" | awk '{print $1}')"
+NORMALIZATION_SHA256="$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
+MANIFEST_SHA256="$(printf 'manifest' | sha256sum | awk '{print $1}')"
+TEST_AUDIO_SET_SHA256="$(printf 'audio-set' | sha256sum | awk '{print $1}')"
+cat > "$REPORT/evaluation.log" <<EOF
+ZERO_PHOENIX_BATCH_EVAL=COMPLETE
+VMFB_SHA256=$VMFB_SHA256
+NORMALIZATION_SHA256=$NORMALIZATION_SHA256
+MANIFEST_SHA256=$MANIFEST_SHA256
+TEST_AUDIO_SET_SHA256=$TEST_AUDIO_SET_SHA256
+MODEL_ACCEPTANCE=NOT_CLAIMED
+EOF
+(
+  cd "$REPORT"
+  sha256sum npu-test-predictions.tsv evaluation.log > SHA256SUMS
+)
+PREDICTIONS_SHA256="$(sha256sum "$REPORT/npu-test-predictions.tsv" | awk '{print $1}')"
+EVALUATION_LOG_SHA256="$(sha256sum "$REPORT/evaluation.log" | awk '{print $1}')"
+cat > "$RESULT" <<EOF
 ZERO_PHOENIX_BATCH_EVAL=COMPLETE
 MODEL_ACCEPTANCE=NOT_CLAIMED
+VMFB_SHA256=$VMFB_SHA256
+NORMALIZATION_SHA256=$NORMALIZATION_SHA256
+MANIFEST_SHA256=$MANIFEST_SHA256
+TEST_AUDIO_SET_SHA256=$TEST_AUDIO_SET_SHA256
+PREDICTIONS_SHA256=$PREDICTIONS_SHA256
+EVALUATION_LOG_SHA256=$EVALUATION_LOG_SHA256
+REPORT_DIR=$REPORT
 EOF
 
 set +e
-OUTPUT="$(bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" 2>&1)"
-STATUS=$?
+LIVE_OUTPUT="$(ZERO_PHOENIX_LAB="$LAB" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" 2>&1)"
+LIVE_STATUS=$?
 set -e
+if [[ "$LIVE_STATUS" -eq 0 ]] || ! grep -Fq "Model quality acceptance has not been established" <<< "$LIVE_OUTPUT"; then
+  printf '%s\n' "$LIVE_OUTPUT" >&2
+  echo "live assistant launch did not fail closed for an unaccepted model" >&2
+  exit 1
+fi
 
-if [[ "$STATUS" -eq 0 ]]; then
-  echo "assistant launch unexpectedly accepted a model without quality acceptance" >&2
-  exit 1
-fi
-if ! grep -Fq "Model quality acceptance has not been established" <<< "$OUTPUT"; then
-  printf '%s\n' "$OUTPUT" >&2
-  echo "assistant launch did not fail at the model-quality gate" >&2
-  exit 1
-fi
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/cargo" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$ZERO_TEST_CARGO_ARGS"
+exit 0
+EOF
+chmod +x "$TMP/bin/cargo"
+ZERO_TEST_CARGO_ARGS="$TMP/cargo-args.txt"
+export ZERO_TEST_CARGO_ARGS
+DRY_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --dry-run 2>&1)"
+grep -Fq "EXECUTION_MODE=DRY_RUN" <<< "$DRY_OUTPUT"
+grep -Fxq -- "--dry-run" "$ZERO_TEST_CARGO_ARGS"
 
 echo "ZERO_ASSISTANT_MODEL_ACCEPTANCE_GATE=PASS"
