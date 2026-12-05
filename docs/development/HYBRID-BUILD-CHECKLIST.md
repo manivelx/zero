@@ -39,9 +39,9 @@ This checklist is active on `development`. The original Rust-only checklist rema
 ## H4 — Rust product integration
 - [x] Audit the pinned IREE C runtime API surface and `amdxdna` device-creation parameters.
 - [x] Implement the native Rust IREE C-API adapter and Phoenix inference harness; pinned-header compilation passed in the preceding CI run.
-- [x] Build/link the installed shared IREE runtime and resolve it from the Rust executable on the owner's machine (validated before the latest proactor-pool additions; rerun after the latest source changes).
-- [x] Open the actual Phoenix device through the Rust adapter and cleanly release it; owner hardware report: `zero-phoenix-device-20261205-125823/device-init.log`.
-- [ ] Re-run host link/build preflight after the latest proactor-pool and formatting commits.
+- [x] Build/link the installed shared IREE runtime after the proactor-pool additions; all required exports, Rust example compilation and `ldd` runtime resolution passed in owner report `zero-iree-rust-link-20261205-131049/rust-link.log`.
+- [x] Open the actual Phoenix device through the Rust adapter and cleanly release it after the latest source changes; owner hardware report: `zero-phoenix-device-20261205-131050/device-init.log`.
+- [x] Re-run host link/build preflight after the latest proactor-pool and formatting commits.
 - [ ] Load a deterministic VMFB fixture, dispatch it on Phoenix and verify the returned class ID.
 - [ ] Harden partial-initialization cleanup, persistent input-buffer reuse, artifact hashing and lifecycle stress tests.
 - [ ] Implement persistent NPU worker/context and reusable buffers.
