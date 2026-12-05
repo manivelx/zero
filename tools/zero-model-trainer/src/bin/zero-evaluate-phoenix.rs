@@ -437,7 +437,6 @@ fn parse_integrity_manifest(content: &str) -> Result<HashMap<String, String>, St
     Ok(entries)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::parse_integrity_manifest;
