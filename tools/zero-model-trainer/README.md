@@ -16,6 +16,28 @@ The tab-separated manifest must have this exact header:
 - Every included row must carry a source, licence and consent-scope record.
 - No raw recordings or private audio should be committed to Git.
 
+## Record a real personal command corpus
+
+The repository includes a PipeWire/VAD collector. It stores recordings locally and does not upload audio. Only record your own voice or voices for which explicit consent has been obtained.
+
+For a personal single-speaker model, record three distinct sessions. Use the same anonymized speaker ID, but a different session ID and split each time:
+
+```sh
+cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-record-commands -- \
+  --dataset-root "$HOME/zero-speech-data" \
+  --speaker-id owner-01 --session-id owner-train-01 --split train --samples-per-class 10
+
+cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-record-commands -- \
+  --dataset-root "$HOME/zero-speech-data" \
+  --speaker-id owner-01 --session-id owner-validation-01 --split validation --samples-per-class 10
+
+cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-record-commands -- \
+  --dataset-root "$HOME/zero-speech-data" \
+  --speaker-id owner-01 --session-id owner-test-01 --split test --samples-per-class 10
+```
+
+Each session records all nine classes, including ordinary non-command speech for `unknown`. Speak naturally; enter the exact words spoken when prompted. The default metadata is `owner-recording-consent` and `personal-use-only`. This mode evaluates session-to-session consistency for that speaker; it does not prove multi-speaker generalization. Keep the resulting recordings private and outside Git.
+
 ## Run
 
 ```sh
