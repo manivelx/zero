@@ -8,7 +8,7 @@ The tab-separated manifest must have this exact header:
 
 `sample_id	speaker_id	split	label	transcript	audio_path	source_id	license_id	consent_scope`
 
-- `split` is `train`, `validation`, or `test`.
+- `session_id` identifies one recording session and may not cross splits.\n- `split` is `train`, `validation`, or `test`.
 - `label` must match one of `models/manifests/command-v1.labels`.
 - `audio_path` is relative to the dataset root and must resolve inside it.
 - WAV audio must be PCM 16/24/32-bit or IEEE float32. It is converted to mono 16 kHz by the existing Rust audio feature crate.
@@ -51,9 +51,9 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml -- \
 
 The trainer uses a fixed 256-frame × 40-band log-Mel window, pools it into 32 ordered temporal bins (1,280 features), and trains a 1,280 → 32 → 9 MLP. This is an experimental compiler-friendly candidate, not a frozen architecture. Audio exceeding the fixed window is rejected, not silently truncated.
 
-The command writes a binary `.zmodel` containing normalization statistics, learned weights and the validation-calibrated rejection margin; a `.norm.f32le` sidecar for the deterministic CPU feature frontend; a generated `.mlir` graph with both dense layers, ReLU, top-two selection and rejection on the NPU; and a `.metrics.tsv` report with the speaker-independent test confusion matrix, per-class precision/recall, false-accept rate and false-reject rate. The test split is evaluated only after validation-based model selection. The MLIR graph returns exactly one i32 class ID in `tensor<1xi32>`; the runtime host must not calculate argmax or rejection.
+The command writes a binary `.zmodel` containing normalization statistics, learned weights, the validation-calibrated rejection margin and feature-contract version; a `.norm.f32le` sidecar for deterministic CPU preprocessing; a generated `.mlir` graph with both dense layers, ReLU, top-two selection and rejection on the NPU; a `.metrics.tsv` report with test confusion matrix, per-class precision/recall, false-accept rate and false-reject rate; and a provenance-bearing release manifest. The test metrics follow the declared speaker-independent or personal session-independent split policy. The test split is evaluated only after validation-based model selection. The MLIR graph returns exactly one i32 class ID in `tensor<1xi32>`; the runtime host must not calculate argmax or rejection.
 
-This tool performs training only. It does not provide inference or CPU fallback. Deployment requires a separate exporter that emits the complete learned graph, confidence/rejection and class selection for IREE AMD-AIE, followed by real Phoenix NPU execution.
+The package also includes Rust WAV preprocessing, a local PipeWire/VAD recording collector, a batch held-out Phoenix evaluator, and an optional live voice-to-skill assistant. The generated graph must still be compiled with the pinned IREE AMD-AIE toolchain and validated on the physical Phoenix NPU before model acceptance. The runtime has no CPU/GPU inference fallback.
 
 ## Prepare a real WAV for the inference harness
 
