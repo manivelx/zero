@@ -23,7 +23,7 @@ Run scripts/research/compile-phoenix-fused-matmul-fixture.sh with the pinned AMD
 
 The script is compile-only. It does not open /dev/accel, run IREE runtime APIs, or submit NPU work.
 
-The first owner compile at 4x4 core geometry reached AIE core generation but failed while converting packet flows to AMSELs/rules; the AIE device could not create a valid routing configuration. No VMFB was produced. The retry constrains the same graph to 2x2 cores, matching the pinned upstream NPU1_4COL 32x32 BF16-to-F32 matmul geometry, but failed with `Potential arbiter deadlock detected`. The next bounded retry keeps 2x2 geometry and changes only packet flow from `auto` to `inputs`. This is a compiler-routing diagnostic, not an assumed fix.
+The first owner compile at 4x4 core geometry reached AIE core generation but failed while converting packet flows to AMSELs/rules; the AIE device could not create a valid routing configuration. No VMFB was produced. The retry constrains the same graph to 2x2 cores, matching the pinned upstream NPU1_4COL 32x32 BF16-to-F32 matmul geometry, but failed with `Potential arbiter deadlock detected`. The next bounded retry keeps 2x2 geometry and disables packet flows and control packets. This is a compiler-routing diagnostic, not an assumed fix.
 
 ## Acceptance boundary
 
