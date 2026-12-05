@@ -216,7 +216,13 @@ impl PhoenixIreeRuntime {
                 "fixture dimensions must be positive and class count must be at least two",
             ));
         }
-        self.load_model_inner(path, entry_point, input_feature_count, class_count, input_feature_count)
+        self.load_model_inner(
+            path,
+            entry_point,
+            input_feature_count,
+            class_count,
+            input_feature_count,
+        )
     }
 
     fn load_model_inner(
