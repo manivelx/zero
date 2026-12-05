@@ -26,6 +26,7 @@ const LABELS: [&str; 9] = [
 const HIDDEN: usize = 32;
 const CLASSES: usize = LABELS.len();
 const BATCH_SIZE: usize = 16;
+const MIN_SAMPLES_PER_CLASS_PER_SPLIT: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Split {
@@ -433,11 +434,15 @@ fn validate_splits(rows: &[Row], split_mode: SplitMode) -> Result<(), Box<dyn Er
     }
     for split in [Split::Train, Split::Validation, Split::Test] {
         for (label_id, label) in LABELS.iter().enumerate() {
-            if !rows
+            let sample_count = rows
                 .iter()
-                .any(|row| row.split == split && row.label == label_id)
-            {
-                return Err(format!("split {split:?} has no examples for class {label}").into());
+                .filter(|row| row.split == split && row.label == label_id)
+                .count();
+            if sample_count < MIN_SAMPLES_PER_CLASS_PER_SPLIT {
+                return Err(format!(
+                    "split {split:?} has {sample_count} examples for class {label}; requires at least {MIN_SAMPLES_PER_CLASS_PER_SPLIT}"
+                )
+                .into());
             }
         }
     }
