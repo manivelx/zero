@@ -76,6 +76,7 @@ EVAL_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$EVAL_OUTPU
   echo "COMPILER_REPORT=$COMPILE_DIR"
   echo "NPU_EVALUATION_REPORT=$EVAL_DIR"
   echo "MODEL_ACCEPTANCE=NOT_CLAIMED"
-  echo "NEXT=Review NPU metrics and then launch scripts/model/run-zero-assistant.sh"
+  echo "NEXT=Review NPU metrics before launching the live assistant"
+  echo "LIVE_ASSISTANT_COMMAND=bash scripts/model/run-zero-assistant.sh $VMFB $NORMALIZATION $EVAL_DIR/RESULT.txt"
   echo "REPORT_DIR=$REPORT"
 } | tee "$REPORT/RESULT.txt"
