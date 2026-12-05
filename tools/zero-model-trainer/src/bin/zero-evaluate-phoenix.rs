@@ -255,19 +255,28 @@ fn run() -> Result<(), String> {
             label
         );
     }
-    let vmfb_sha256 = sha256_hex(&fs::read(&args.vmfb).map_err(|error| format!("cannot hash VMFB: {error}"))?);
-    let normalization_sha256 = sha256_hex(&fs::read(&args.normalization).map_err(|error| format!("cannot hash normalization artifact: {error}"))?);
-    let manifest_sha256 = sha256_hex(&fs::read(&args.manifest).map_err(|error| format!("cannot hash dataset manifest: {error}"))?);
+    let vmfb_sha256 =
+        sha256_hex(&fs::read(&args.vmfb).map_err(|error| format!("cannot hash VMFB: {error}"))?);
+    let normalization_sha256 = sha256_hex(
+        &fs::read(&args.normalization)
+            .map_err(|error| format!("cannot hash normalization artifact: {error}"))?,
+    );
+    let manifest_sha256 = sha256_hex(
+        &fs::read(&args.manifest).map_err(|error| format!("cannot hash dataset manifest: {error}"))?,
+    );
     test_audio_hashes.sort_by(|left, right| left.0.cmp(&right.0));
     let mut test_audio_manifest = String::new();
     for (sample_id, digest) in &test_audio_hashes {
-        writeln!(test_audio_manifest, "{sample_id}\t{digest}").map_err(|error| error.to_string())?;
+        writeln!(test_audio_manifest, "{sample_id}\t{digest}")
+            .map_err(|error| error.to_string())?;
     }
     let test_audio_set_sha256 = sha256_hex(test_audio_manifest.as_bytes());
     writeln!(report, "# vmfb_sha256={vmfb_sha256}").map_err(|error| error.to_string())?;
-    writeln!(report, "# normalization_sha256={normalization_sha256}").map_err(|error| error.to_string())?;
+    writeln!(report, "# normalization_sha256={normalization_sha256}")
+        .map_err(|error| error.to_string())?;
     writeln!(report, "# manifest_sha256={manifest_sha256}").map_err(|error| error.to_string())?;
-    writeln!(report, "# test_audio_set_sha256={test_audio_set_sha256}").map_err(|error| error.to_string())?;
+    writeln!(report, "# test_audio_set_sha256={test_audio_set_sha256}")
+        .map_err(|error| error.to_string())?;
     writeln!(report, "# test_audio_sample_hashes").map_err(|error| error.to_string())?;
     for (sample_id, digest) in &test_audio_hashes {
         writeln!(report, "# audio={sample_id}:{digest}").map_err(|error| error.to_string())?;
