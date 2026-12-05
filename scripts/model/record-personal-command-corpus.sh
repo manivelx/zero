@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+export LC_ALL=C
+
+if [[ $# -lt 1 || $# -gt 3 ]]; then
+  echo "Usage: $0 <dataset-root> [speaker-id=owner-01] [samples-per-class=10]" >&2
+  exit 2
+fi
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+DATASET_ROOT="$(realpath -m "$1")"
+SPEAKER_ID="${2:-owner-01}"
+SAMPLES_PER_CLASS="${3:-10}"
+STAMP="$(date -u +%Y%m%d-%H%M%S)"
+CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer"
+export CARGO_TARGET_DIR
+cd "$ROOT"
+
+mkdir -p "$DATASET_ROOT"
+cargo build --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-record-commands
+RECORDER="$CARGO_TARGET_DIR/release/zero-record-commands"
+[[ -x "$RECORDER" ]] || { echo "Recorder binary was not built" >&2; exit 1; }
+
+echo "ZERO_PERSONAL_CORPUS=START"
+echo "DATASET_ROOT=$DATASET_ROOT"
+echo "SPEAKER_ID=$SPEAKER_ID"
+echo "SAMPLES_PER_CLASS=$SAMPLES_PER_CLASS"
+echo "TOTAL_UTTERANCES=$((SAMPLES_PER_CLASS * 9 * 3))"
+echo "The same speaker is recorded in three separate sessions; the trainer will use session-independent validation."
+echo "No audio is uploaded. Only record your own voice or voices with explicit consent."
+
+"$RECORDER" \
+  --dataset-root "$DATASET_ROOT" \
+  --speaker-id "$SPEAKER_ID" \
+  --session-id "train-$STAMP" \
+  --split train \
+  --samples-per-class "$SAMPLES_PER_CLASS"
+
+"$RECORDER" \
+  --dataset-root "$DATASET_ROOT" \
+  --speaker-id "$SPEAKER_ID" \
+  --session-id "validation-$STAMP" \
+  --split validation \
+  --samples-per-class "$SAMPLES_PER_CLASS"
+
+"$RECORDER" \
+  --dataset-root "$DATASET_ROOT" \
+  --speaker-id "$SPEAKER_ID" \
+  --session-id "test-$STAMP" \
+  --split test \
+  --samples-per-class "$SAMPLES_PER_CLASS"
+
+echo "ZERO_PERSONAL_CORPUS=PASS"
+echo "MANIFEST=$DATASET_ROOT/manifest.tsv"
+echo "NEXT=bash scripts/model/build-zero-command-model.sh $DATASET_ROOT $DATASET_ROOT/manifest.tsv 100 20261205 session-independent"
