@@ -2,9 +2,14 @@
 set -Eeuo pipefail
 export LC_ALL=C
 
-if [[ $# -ne 3 ]]; then
-  echo "Usage: $0 <compiled-model.vmfb> <model.norm.f32le> <successful-npu-evaluation-RESULT.txt>" >&2
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+  echo "Usage: $0 <compiled-model.vmfb> <model.norm.f32le> <completed-npu-evaluation-RESULT.txt> [--dry-run]" >&2
   exit 2
+fi
+EXECUTION_MODE="LIVE"
+if [[ $# -eq 4 ]]; then
+  [[ "$4" == "--dry-run" ]] || { echo "Unknown optional argument: $4" >&2; exit 2; }
+  EXECUTION_MODE="DRY_RUN"
 fi
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -22,10 +27,12 @@ grep -Fq "ZERO_PHOENIX_BATCH_EVAL=COMPLETE" "$EVAL_RESULT" || {
   echo "Held-out Phoenix NPU evaluation has not completed" >&2
   exit 2
 }
-grep -Fq "MODEL_ACCEPTANCE=PASS" "$EVAL_RESULT" || {
-  echo "Model quality acceptance has not been established; live OS actions remain disabled" >&2
-  exit 2
-}
+if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
+  grep -Fq "MODEL_ACCEPTANCE=PASS" "$EVAL_RESULT" || {
+    echo "Model quality acceptance has not been established; live OS actions remain disabled (use --dry-run for no-side-effect testing)" >&2
+    exit 2
+  }
+fi
 EXPECTED_VMFB_SHA256="$(awk -F= '/^VMFB_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_NORMALIZATION_SHA256="$(awk -F= '/^NORMALIZATION_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_PREDICTIONS_SHA256="$(awk -F= '/^PREDICTIONS_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
@@ -67,10 +74,12 @@ grep -Fq "ZERO_PHOENIX_BATCH_EVAL=COMPLETE" "$REPORT_DIR/evaluation.log" || {
   echo "Evaluation log does not contain the completed NPU batch marker" >&2
   exit 2
 }
-grep -Fq "MODEL_ACCEPTANCE=PASS" "$REPORT_DIR/evaluation.log" || {
-  echo "Evaluation log does not establish model quality acceptance" >&2
-  exit 2
-}
+if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
+  grep -Fq "MODEL_ACCEPTANCE=PASS" "$REPORT_DIR/evaluation.log" || {
+    echo "Evaluation log does not establish model quality acceptance" >&2
+    exit 2
+  }
+fi
 [[ "$(sha256sum "$REPORT_DIR/npu-test-predictions.tsv" | awk '{print $1}')" == "$EXPECTED_PREDICTIONS_SHA256" ]] || {
   echo "Evaluation predictions do not match the result record" >&2
   exit 2
@@ -93,9 +102,15 @@ echo "MODEL_VMFB=$VMFB"
 echo "MODEL_NORMALIZATION=$NORMALIZATION"
 echo "NPU_EVALUATION_RESULT=$EVAL_RESULT"
 echo "NPU_TARGET=Phoenix_XDNA1"
+echo "EXECUTION_MODE=$EXECUTION_MODE"
 echo "MODEL_ACCEPTANCE=REQUIRES_REAL_TRAINED_MODEL_AND_HARDWARE_TEST"
+DRY_RUN_ARGS=()
+if [[ "$EXECUTION_MODE" == "DRY_RUN" ]]; then
+  DRY_RUN_ARGS=(--dry-run)
+fi
 
 cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
   --features native-iree --bin zero-assistant -- \
   --vmfb "$VMFB" \
-  --normalization "$NORMALIZATION"
+  --normalization "$NORMALIZATION" \
+  "${DRY_RUN_ARGS[@]}"
