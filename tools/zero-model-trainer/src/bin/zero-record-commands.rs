@@ -566,7 +566,9 @@ fn parse_args() -> Result<Args, String> {
     if ![0, 10, 20, 30].contains(&prompt_offset)
         || prompt_offset + samples_per_class > PROMPTS[0].len()
     {
-        return Err("--prompt-offset must be 0, 10, 20 or 30 and fit the 40-phrase prompt bank".into());
+        return Err(
+            "--prompt-offset must be 0, 10, 20 or 30 and fit the 40-phrase prompt bank".into(),
+        );
     }
     let license_id = clean_field(&license_id);
     let consent_scope = clean_field(&consent_scope);
