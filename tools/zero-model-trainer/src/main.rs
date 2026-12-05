@@ -1232,6 +1232,49 @@ mod tests {
     }
 
     #[test]
+    fn top_two_returns_winner_and_margin_inputs() {
+        let (class_id, top, second) = top_two(&[0.1, 0.9, 0.4, 0.2]);
+        assert_eq!(class_id, 1);
+        assert_eq!(top, 0.9);
+        assert_eq!(second, 0.4);
+    }
+
+    #[test]
+    fn generated_mlir_keeps_rejection_and_class_selection_on_device() {
+        let path = std::env::temp_dir().join(format!(
+            "zero-command-model-{}.mlir",
+            std::process::id()
+        ));
+        let mut model = Model::new(7);
+        model.reject_margin_threshold = 0.125;
+        write_mlir(&path, &model).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("func.func @zero_command_classifier"));
+        assert!(text.contains("linalg.matmul"));
+        assert!(text.contains("arith.cmpf olt"));
+        assert!(text.contains("arith.ori"));
+        assert!(text.contains("tensor.from_elements %selected_class : tensor<1xi32>"));
+        assert!(text.contains("arith.constant 0.12500000 : f32"));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn normalization_artifact_has_fixed_header_and_shape() {
+        let path = std::env::temp_dir().join(format!(
+            "zero-command-normalization-{}.f32le",
+            std::process::id()
+        ));
+        let mean = vec![0.0_f32; INPUTS];
+        let inverse_std = vec![1.0_f32; INPUTS];
+        write_normalization(&path, &mean, &inverse_std).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(&bytes[..8], b"ZERONRM1");
+        assert_eq!(u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize, INPUTS);
+        assert_eq!(bytes.len(), 12 + INPUTS * 2 * 4);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn xorshift_is_repeatable() {
         let mut first = XorShift64::new(7);
         let mut second = XorShift64::new(7);
