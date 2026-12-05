@@ -66,13 +66,27 @@ mkdir -p "$TMP/bin"
 cat > "$TMP/bin/cargo" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$ZERO_TEST_CARGO_ARGS"
+mkdir -p "$CARGO_TARGET_DIR/release"
+cat > "$CARGO_TARGET_DIR/release/zero-assistant" <<'ASSISTANT'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$ZERO_TEST_ASSISTANT_ARGS"
+exit 0
+ASSISTANT
+chmod +x "$CARGO_TARGET_DIR/release/zero-assistant"
+cat > "$CARGO_TARGET_DIR/release/zero-npu-worker" <<'WORKER'
+#!/usr/bin/env bash
+exit 0
+WORKER
+chmod +x "$CARGO_TARGET_DIR/release/zero-npu-worker"
 exit 0
 EOF
 chmod +x "$TMP/bin/cargo"
 ZERO_TEST_CARGO_ARGS="$TMP/cargo-args.txt"
-export ZERO_TEST_CARGO_ARGS
-DRY_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --dry-run 2>&1)"
+ZERO_TEST_ASSISTANT_ARGS="$TMP/assistant-args.txt"
+export ZERO_TEST_CARGO_ARGS ZERO_TEST_ASSISTANT_ARGS
+DRY_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$TMP/cargo-target" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --dry-run 2>&1)"
 grep -Fq "EXECUTION_MODE=DRY_RUN" <<< "$DRY_OUTPUT"
-grep -Fxq -- "--dry-run" "$ZERO_TEST_CARGO_ARGS"
+grep -Fxq -- "--dry-run" "$ZERO_TEST_ASSISTANT_ARGS"
+grep -Fxq -- "zero-npu-worker" "$ZERO_TEST_CARGO_ARGS"
 
 echo "ZERO_ASSISTANT_MODEL_ACCEPTANCE_GATE=PASS"
