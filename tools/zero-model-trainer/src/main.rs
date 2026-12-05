@@ -1114,6 +1114,11 @@ fn write_release_manifest(
         .filter(|row| row.split == Split::Validation)
         .count();
     let test_count = rows.iter().filter(|row| row.split == Split::Test).count();
+    let session_count: usize = rows
+        .iter()
+        .map(|row| row.session_id.as_str())
+        .collect::<BTreeSet<_>>()
+        .len();
 
     let mut file = fs::File::create(path)?;
     writeln!(file, "# ZERO command model v1 — training candidate")?;
@@ -1130,6 +1135,7 @@ fn write_release_manifest(
     writeln!(file, "- Maximum training epochs: {max_epochs}")?;
     writeln!(file, "- Random seed: {seed}")?;
     writeln!(file, "- Validation-calibrated rejection margin: {:.8}", model.reject_margin_threshold)?;
+    writeln!(file, "- Distinct recording sessions: {session_count}")?;
     writeln!(file, "- Train/validation/test rows: {train_count}/{validation_count}/{test_count}")?;
     writeln!(file, "- Test accuracy after rejection: {:.8}", report.accuracy)?;
     writeln!(file, "- Test false-accept rate: {:.8}", report.false_accept_rate)?;
