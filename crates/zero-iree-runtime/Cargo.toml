@@ -20,3 +20,8 @@ zero-runtime-contract = { path = "../zero-runtime-contract" }
 name = "phoenix-infer"
 path = "examples/phoenix-infer.rs"
 required-features = ["native-api"]
+
+[[example]]
+name = "phoenix-device-smoke"
+path = "examples/phoenix-device-smoke.rs"
+required-features = ["native-iree"]
