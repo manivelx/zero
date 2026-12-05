@@ -109,8 +109,9 @@ mod tests {
 
     #[test]
     fn matches_multiblock_sha256_vector() {
+        let input = [b'a'; 1_000];
         assert_eq!(
-            sha256_hex(&vec![b'a'; 1_000]),
+            sha256_hex(&input),
             "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3"
         );
     }
