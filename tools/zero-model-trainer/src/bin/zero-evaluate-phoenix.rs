@@ -4,6 +4,7 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Instant;
 
 use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_model_trainer::audio::extract_fixed_features;
@@ -84,6 +85,7 @@ fn run() -> Result<(), String> {
     let mut known_total = 0usize;
     let mut known_false_rejects = 0usize;
     let mut prediction_rows = Vec::new();
+    let mut latencies_ms = Vec::new();
 
     for (line_index, line) in lines.enumerate() {
         if line.trim().is_empty() {
@@ -130,9 +132,11 @@ fn run() -> Result<(), String> {
             .map_err(|error| format!("cannot read test audio {sample_id}: {error}"))?;
         let features = extract_fixed_features(&audio)
             .map_err(|error| format!("feature extraction failed for {sample_id}: {error}"))?;
+        let started = Instant::now();
         let class_id = backend
             .run_model(&features)
             .map_err(|error| format!("Phoenix inference failed for {sample_id}: {error}"))?;
+        latencies_ms.push(started.elapsed().as_secs_f64() * 1_000.0);
         let predicted = class_id.0 as usize;
         if predicted >= LABELS.len() {
             return Err(format!("NPU returned out-of-range class ID {}", class_id.0));
@@ -193,11 +197,24 @@ fn run() -> Result<(), String> {
     let accuracy = correct as f64 / total as f64;
     let false_accept_rate = ratio(unknown_false_accepts, unknown_total);
     let false_reject_rate = ratio(known_false_rejects, known_total);
+    latencies_ms.sort_by(f64::total_cmp);
+    let latency_mean_ms = latencies_ms.iter().sum::<f64>() / latencies_ms.len() as f64;
+    let latency_p50_ms = percentile(&latencies_ms, 0.50);
+    let latency_p95_ms = percentile(&latencies_ms, 0.95);
+    let latency_max_ms = *latencies_ms.last().unwrap_or(&0.0);
     writeln!(report, "# sample_count={total}").map_err(|error| error.to_string())?;
     writeln!(report, "# accuracy={accuracy:.8}").map_err(|error| error.to_string())?;
     writeln!(report, "# false_accept_rate={false_accept_rate:.8}")
         .map_err(|error| error.to_string())?;
     writeln!(report, "# false_reject_rate={false_reject_rate:.8}")
+        .map_err(|error| error.to_string())?;
+    writeln!(report, "# dispatch_latency_mean_ms={latency_mean_ms:.3}")
+        .map_err(|error| error.to_string())?;
+    writeln!(report, "# dispatch_latency_p50_ms={latency_p50_ms:.3}")
+        .map_err(|error| error.to_string())?;
+    writeln!(report, "# dispatch_latency_p95_ms={latency_p95_ms:.3}")
+        .map_err(|error| error.to_string())?;
+    writeln!(report, "# dispatch_latency_max_ms={latency_max_ms:.3}")
         .map_err(|error| error.to_string())?;
     writeln!(report, "# confusion_matrix_actual_rows_predicted_columns")
         .map_err(|error| error.to_string())?;
@@ -240,10 +257,24 @@ fn run() -> Result<(), String> {
     println!("NPU_TEST_ACCURACY={accuracy:.8}");
     println!("NPU_FALSE_ACCEPT_RATE={false_accept_rate:.8}");
     println!("NPU_FALSE_REJECT_RATE={false_reject_rate:.8}");
+    println!("NPU_DISPATCH_LATENCY_MEAN_MS={latency_mean_ms:.3}");
+    println!("NPU_DISPATCH_LATENCY_P50_MS={latency_p50_ms:.3}");
+    println!("NPU_DISPATCH_LATENCY_P95_MS={latency_p95_ms:.3}");
+    println!("NPU_DISPATCH_LATENCY_MAX_MS={latency_max_ms:.3}");
     println!("ZERO_PHOENIX_BATCH_EVAL=PASS");
     println!("MODEL_ACCEPTANCE=NOT_CLAIMED");
     println!("REPORT={}", args.output.display());
     Ok(())
+}
+
+fn percentile(sorted_values: &[f64], quantile: f64) -> f64 {
+    if sorted_values.is_empty() {
+        return 0.0;
+    }
+    let index = ((sorted_values.len() as f64 * quantile).ceil() as usize)
+        .saturating_sub(1)
+        .min(sorted_values.len() - 1);
+    sorted_values[index]
 }
 
 fn ratio(numerator: usize, denominator: usize) -> f64 {
