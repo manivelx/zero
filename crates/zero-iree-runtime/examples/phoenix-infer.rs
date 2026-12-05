@@ -1,6 +1,6 @@
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use zero_iree_runtime::PhoenixIreeRuntime;
@@ -55,8 +55,13 @@ fn run() -> Result<(), String> {
         argmax_on_npu: true,
     };
 
-    let mut backend = PhoenixIreeBackend::initialize(PhoenixIreeRuntime::new(), &vmfb, &contract)
-        .map_err(|error| format!("Phoenix IREE initialization failed: {error}"))?;
+    let mut backend = PhoenixIreeBackend::initialize_with_normalization(
+        PhoenixIreeRuntime::new(),
+        &vmfb,
+        &contract,
+        Path::new(&args.normalization),
+    )
+    .map_err(|error| format!("Phoenix IREE initialization failed: {error}"))?;
 
     // The backend exposes only the NPU-produced final class ID. It has no
     // host-side logits, confidence threshold, rejection, or argmax path.
@@ -67,6 +72,7 @@ fn run() -> Result<(), String> {
     println!("ZERO_PHOENIX_INFER=PASS");
     println!("NPU_TARGET={PHOENIX_TARGET}");
     println!("NPU_CLASS_ID={}", class_id.0);
+    println!("HOST_NORMALIZATION=DETERMINISTIC_DSP_ONLY");
     println!("HOST_ARGMAX=NOT_PERFORMED");
     Ok(())
 }
@@ -74,6 +80,7 @@ fn run() -> Result<(), String> {
 struct Args {
     vmfb: PathBuf,
     input: PathBuf,
+    normalization: PathBuf,
     entry_point: String,
     feature_count: usize,
     class_count: u16,
@@ -83,6 +90,7 @@ fn parse_args() -> Result<Args, String> {
     let mut values = env::args().skip(1);
     let mut vmfb = None;
     let mut input = None;
+    let mut normalization = None;
     let mut entry_point = None;
     let mut feature_count = None;
     let mut class_count = None;
@@ -94,6 +102,7 @@ fn parse_args() -> Result<Args, String> {
         match flag.as_str() {
             "--vmfb" => vmfb = Some(PathBuf::from(value)),
             "--input-f32le" => input = Some(PathBuf::from(value)),
+            "--normalization" => normalization = Some(PathBuf::from(value)),
             "--entry-point" => entry_point = Some(value),
             "--feature-count" => {
                 feature_count = Some(
@@ -116,6 +125,7 @@ fn parse_args() -> Result<Args, String> {
     let args = Args {
         vmfb: vmfb.ok_or_else(|| "missing --vmfb".to_string())?,
         input: input.ok_or_else(|| "missing --input-f32le".to_string())?,
+        normalization: normalization.ok_or_else(|| "missing --normalization".to_string())?,
         entry_point: entry_point.ok_or_else(|| "missing --entry-point".to_string())?,
         feature_count: feature_count.ok_or_else(|| "missing --feature-count".to_string())?,
         class_count: class_count.ok_or_else(|| "missing --class-count".to_string())?,
@@ -130,6 +140,12 @@ fn parse_args() -> Result<Args, String> {
         return Err(format!(
             "input file does not exist: {}",
             args.input.display()
+        ));
+    }
+    if !args.normalization.is_file() {
+        return Err(format!(
+            "normalization file does not exist: {}",
+            args.normalization.display()
         ));
     }
     Ok(args)
