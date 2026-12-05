@@ -51,12 +51,12 @@ impl PhoenixIreeRuntime {
             detail: error.to_string(),
         })?;
 
-        let allocator = unsafe { system_allocator() };
+        let allocator = system_allocator();
         let mut options = MaybeUninit::<sys::iree_runtime_instance_options_t>::uninit();
         unsafe {
             sys::iree_runtime_instance_options_initialize(options.as_mut_ptr());
         }
-        let mut options = unsafe { options.assume_init() };
+        let options = unsafe { options.assume_init() };
         // The native adapter creates exactly the amdxdna driver/device below.
         // Do not populate the instance with every compiled-in HAL provider: this
         // keeps backend selection explicit and prevents unrelated providers from
