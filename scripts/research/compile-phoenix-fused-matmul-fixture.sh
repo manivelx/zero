@@ -64,6 +64,8 @@ required_flags=(
   iree-amdaie-device-hal
   iree-amdaie-enable-ukernels
   iree-amdaie-stack-size
+  iree-amdaie-num-rows
+  iree-amdaie-num-cols
   iree-amd-aie-peano-install-dir
   iree-amd-aie-install-dir
   iree-amd-aie-enable-chess
@@ -96,6 +98,7 @@ VMFB="$OUT/phoenix-fused-matmul-bias-smoke.vmfb"
   echo "IREE_SHA=$actual_iree"
   echo "PEANO_VERSION=$peano_found"
   echo "TARGET=npu1_4col"
+  echo "CORE_GEOMETRY=2x2"
   echo "BACKEND=amdxdna"
   echo "TILE_PIPELINE=pack-peel"
   echo "MATMUL_ELEMENTWISE_FUSION=true"
@@ -116,6 +119,8 @@ COMPILE=(
   --iree-amdaie-device-hal=amdxdna
   --iree-amdaie-enable-ukernels=none
   --iree-amdaie-stack-size=1024
+  --iree-amdaie-num-rows=2
+  --iree-amdaie-num-cols=2
   --iree-amd-aie-enable-chess=false
   --iree-amd-aie-enable-chess-for-ukernel=false
   "--iree-hal-dump-executable-files-to=$OUT/dumped-executables"
