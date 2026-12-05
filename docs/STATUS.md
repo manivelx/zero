@@ -112,7 +112,7 @@ This proves actual Phoenix execution of a deterministic fused matmul+bias fixtur
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; also exercised by subsequent fused-operation dispatch |
 | Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |
 | Fused matmul + embedded bias fixture | Compiler generated VMFB/PDI/AIE2 ELF; actual Phoenix Rust dispatch passed 1,024 outputs with zero mismatches (1×1 geometry, embedded bias) |
-| Rust command-model trainer | Implemented: strict WAV/TSV ingestion, speaker-independent splits, MLP training, validation-calibrated rejection, per-class test metrics, binary model/normalization export and generated IREE MLIR; CI validation pending |
+| Rust command-model trainer | Implemented: strict WAV/TSV ingestion, speaker-independent splits, MLP training, validation-calibrated rejection, per-class test metrics, binary model/normalization export and generated IREE MLIR; CI passed through #1217, with newer push-to-talk changes awaiting CI |
 | Real command-data collector | Rust PipeWire/VAD collector records real PCM16 WAV utterances locally from a 360-phrase curated text prompt bank with disjoint train/validation/test text; each sample is played back and requires human approval before manifest insertion; no owner recordings have been collected yet |
 | Artifact integrity | Rust-native SHA-256 records are emitted for model, normalization, MLIR, metrics and each training recording; Phoenix evaluation records model, normalization, manifest and held-out audio hashes, and the live-launch gate checks the evaluated artifacts |
 | Phoenix model normalization | Rust trainer embeds training-derived mean/inverse-standard-deviation constants in the generated NPU graph; runtime validates the sidecar for release consistency and passes raw deterministic DSP features. Compiler lowering and physical graph placement remain unverified |
@@ -138,12 +138,12 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 
 ## Next engineering gates
 
-1. Complete CI validation of the Rust trainer, WAV frontend, PipeWire/VAD collector, normalization loader and generated MLIR exporter.
+1. Complete CI validation for the latest terminal push-to-talk assistant changes; core trainer, WAV frontend, PipeWire/VAD collector, normalization loader and generated MLIR exporter passed through #1217.
 2. Collect genuine consented Indian-English command utterances locally; for the personal model, use separate recording sessions and the explicit session-independent split policy. No data has been recorded yet.
 3. Train/evaluate the first candidate on the real nine-class corpus and review per-class precision/recall, false accepts and false rejects.
 4. Compile the generated dense/ReLU/dense graph with the pinned IREE AMD-AIE/Peano toolchain, inspect pass-by-pass MLIR, and verify NPU-side top-two margin rejection and scalar class output survive lowering.
 5. Load the resulting VMFB and normalization sidecar through the Rust runtime, then run held-out WAV vectors on the physical Phoenix NPU.
 6. Freeze the versioned Indian-English feature contract only after waveform golden vectors and microphone measurements.
-7. Hardware-test the live PipeWire/VAD → Phoenix inference → typed intent → allowlisted skill loop, including confirmation, optional local TTS feedback, failure injection and end-to-end acceptance.
+7. Hardware-test the live push-to-talk → PipeWire/VAD → Phoenix inference → typed intent → allowlisted skill loop, including spoken confirmation, local beep feedback, failure injection and end-to-end acceptance.
 
 GitHub Actions run #996 (`47505790931`) passed for commit `82c8d07dfb289527f518bce2a78e5b6fb1956d01`. The production Rust runtime output contract was then corrected so the production VMFB returns exactly one i32 class ID, while the deterministic dispatch fixture retains its repeated-vector output contract. The native-API CI job passed for commit `1a2c567f0ef805d6a6fc7ae0de7d2fc08f91aaf1`; its policy job caught a rustfmt-only issue, which was corrected in commit `1fd8d7c348b8006213d8b94423c016be93508b97`. The follow-up CI run is pending. Repository CI/unit tests do not substitute for owner hardware acceptance. The fused embedded-bias fixture has passed actual Phoenix execution, but ZERO learned command-model inference remains unproven.
