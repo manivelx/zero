@@ -47,6 +47,13 @@ This checklist is active on `development`. The original Rust-only checklist rema
 6. Compile the actual generated MLIR on the owner toolchain, inspect the full lowered graph and artifact hashes, then run the owner-controlled NPU acceptance when ready.
 7. Finish runtime buffer reuse/lifecycle/timeout hardening and spoken safety confirmation before enabling the complete assistant loop.
 
+## Session update — live launch precondition and current CI
+
+- The held-out evaluator writes sample count, accuracy, false-accept/false-reject rates, confusion matrix and per-class precision/recall, while explicitly emitting `MODEL_ACCEPTANCE=NOT_CLAIMED`. This is an evaluation report, not proof of acceptable quality until owner policy thresholds and real-data results exist.
+- The live assistant build script now requires an evaluation result file containing `ZERO_PHOENIX_BATCH_EVAL=PASS` before proceeding. This is a useful fail-closed prerequisite; it currently checks a marker, not a cryptographic binding of report to VMFB, normalization artifact, dataset and target. Artifact/report binding and integrity verification remain open.
+- Run #1136 for `a385071` completed successfully in both jobs. Rust policy/tests and native IREE API type-check passed for that exact commit. Run #1138 and newer follow-up runs remain in progress at this update; do not transfer #1136's CI verification to later commits.
+- The launch requirement does not remove remaining blockers: no real dataset/model, no generated model compile against the pinned Phoenix toolchain, no whole-graph lowered-IR inspection, and no held-out physical NPU result exists in the evidence reviewed here.
+
 ## H1 — Toolchain preflight and pinning
 - [x] Add read-only consolidated host/toolchain preflight script.
 - [x] Add explicit IREE AMD-AIE / amdxdna known-answer NPU smoke script; shell syntax passed CI.
