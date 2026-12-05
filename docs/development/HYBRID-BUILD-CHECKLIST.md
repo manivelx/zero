@@ -13,7 +13,7 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [x] Owner ran the preflight/inventory and uploaded the report.
 - [x] Locate and validate the existing IREE AMD-AIE source/build/install tree and compile-only artifacts.
 - [x] Pin IREE AMD-AIE source commit `fddfec1be6ceefbdb890079d957947dfa1fe0848` and IREE submodule commit `26083307b8753a11870b8caf590afea15c9429fa`.
-- [ ] Pin Peano/LLVM-AIE revision, build identity and binary hashes.
+- [ ] Pin Peano/LLVM-AIE revision, build identity and binary hashes (prior evidence records commit `31d2aa6e9f865e4e2a567252244e033a381a1ba1` plus a local `SmallVector.h` patch; clean provenance/hash audit pending).
 - [ ] Pin IREE runtime/HAL build and its transitive dependencies.
 - [ ] Audit licences, provenance, ABI and runtime dependencies.
 - [ ] Confirm exact compatibility with CachyOS kernel 6.18.66 family and firmware 1.5.2.380.
@@ -37,7 +37,8 @@ This checklist is active on `development`. The original Rust-only checklist rema
 
 ## H4 — Rust product integration
 - [x] Audit the pinned IREE C runtime API surface and `amdxdna` device-creation parameters; native binding/lifetime implementation remains pending.
-- [ ] Implement Rust FFI wrapper with checked handles, buffers, synchronization and cleanup.
+- [x] Implement initial native Rust IREE C-API wrapper and Phoenix inference harness; CI compiles the opt-in adapter against pinned headers. Local shared-runtime linking, lifecycle stress tests and hardware dispatch remain unverified.
+- [ ] Harden partial-initialization cleanup, persistent input-buffer reuse, artifact hashing and real runtime-device compatibility.
 - [ ] Implement persistent NPU worker/context and reusable buffers.
 - [ ] Enforce artifact hashes, device identity, timeouts and fail-closed behavior.
 - [ ] Prove no compiler/helper process is needed for each product inference.
