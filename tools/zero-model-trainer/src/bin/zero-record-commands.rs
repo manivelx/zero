@@ -459,7 +459,24 @@ fn run() -> Result<(), String> {
             let prompt = PROMPTS[label_id][args.prompt_offset + sample_index];
             println!("Say this phrase naturally: {prompt}");
             println!("Listening for one utterance; speak the displayed phrase now.");
-            let segment = record_one_utterance()?;
+            let mut accepted_segment = None;
+            for attempt in 1..=3 {
+                match record_one_utterance() {
+                    Ok(segment) => {
+                        accepted_segment = Some(segment);
+                        break;
+                    }
+                    Err(error)
+                        if error.contains("no complete speech segment")
+                            || error.contains("utterance exceeded") =>
+                    {
+                        eprintln!("RETRY={attempt}/3 ERROR={error}");
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            let segment = accepted_segment
+                .ok_or_else(|| "three recording attempts failed; resume the corpus collector".to_owned())?;
             let transcript = prompt.to_owned();
             let timestamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
