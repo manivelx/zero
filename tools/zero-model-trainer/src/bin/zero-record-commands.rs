@@ -21,6 +21,116 @@ const LABELS: [&str; 9] = [
     "shutdown",
     "restart",
 ];
+const PROMPTS: [[&str; 10]; 9] = [
+    [
+        "I have a lecture this afternoon.",
+        "The bus is arriving in ten minutes.",
+        "I need to finish my assignment.",
+        "It is raining outside today.",
+        "My laptop is running quietly.",
+        "I will call my friend later.",
+        "The library closes in the evening.",
+        "I am learning artificial intelligence.",
+        "The train is delayed this morning.",
+        "Please keep this notebook on the table.",
+    ],
+    [
+        "What time is it?",
+        "Tell me the current time.",
+        "Can you show the time?",
+        "What is the time right now?",
+        "Please tell me the time.",
+        "Check the current time.",
+        "I want to know the time.",
+        "Display the clock.",
+        "Show me the current time.",
+        "Give me the time.",
+    ],
+    [
+        "Play my music.",
+        "Pause the music.",
+        "Toggle media playback.",
+        "Start playing the song.",
+        "Stop the music for now.",
+        "Resume the audio.",
+        "Pause media playback.",
+        "Continue playing music.",
+        "Play or pause the media.",
+        "Toggle the music player.",
+    ],
+    [
+        "Increase the volume.",
+        "Turn the sound up.",
+        "Make it louder.",
+        "Raise the audio level.",
+        "Set the volume higher.",
+        "Boost the sound.",
+        "Increase audio output.",
+        "Turn up my speakers.",
+        "Make the audio louder.",
+        "Raise the volume a little.",
+    ],
+    [
+        "Decrease the volume.",
+        "Turn the sound down.",
+        "Make it quieter.",
+        "Lower the audio level.",
+        "Set the volume lower.",
+        "Reduce the sound.",
+        "Decrease audio output.",
+        "Turn down my speakers.",
+        "Make the audio quieter.",
+        "Lower the volume a little.",
+    ],
+    [
+        "Open the terminal.",
+        "Launch a terminal window.",
+        "Start the command line.",
+        "Bring up the terminal.",
+        "Open a shell window.",
+        "Show me the terminal.",
+        "Launch the command prompt.",
+        "Start a terminal session.",
+        "Open the console.",
+        "Bring up a shell.",
+    ],
+    [
+        "Lock the screen.",
+        "Lock my computer.",
+        "Please lock the session.",
+        "Secure the desktop.",
+        "Lock this workstation.",
+        "Activate the lock screen.",
+        "Lock the desktop now.",
+        "Secure my session.",
+        "Put the screen on lock.",
+        "Lock the display.",
+    ],
+    [
+        "Shut down the computer.",
+        "Power off the system.",
+        "Turn off my computer.",
+        "Please shut down the PC.",
+        "Power down the machine.",
+        "Shut the system down.",
+        "I want to power off.",
+        "Turn the computer off.",
+        "Please power off the PC.",
+        "Shutdown the system.",
+    ],
+    [
+        "Restart the computer.",
+        "Reboot the system.",
+        "Restart my PC.",
+        "Please reboot the computer.",
+        "Reboot this machine.",
+        "Restart the system now.",
+        "I want to restart.",
+        "Power cycle the computer.",
+        "Please restart the PC.",
+        "Reboot my system.",
+    ],
+];
 const MANIFEST_HEADER: &str =
     "sample_id\tspeaker_id\tsession_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope";
 
@@ -73,10 +183,11 @@ fn run() -> Result<(), String> {
         println!("CLASS {label_id}: {label}");
         for sample_index in 0..args.samples_per_class {
             println!(
-                "Recording {}/{} for {label}. Speak a varied natural phrase for this intent.",
+                "Recording {}/{} for {label}.",
                 sample_index + 1,
                 args.samples_per_class
             );
+            println!("Say this phrase naturally: {}", PROMPTS[label_id][sample_index]);
             println!("Press Enter when ready; the microphone will stop after speech and trailing silence.");
             let mut start = String::new();
             input
@@ -84,10 +195,7 @@ fn run() -> Result<(), String> {
                 .map_err(|error| format!("stdin read failed: {error}"))?;
 
             let segment = record_one_utterance()?;
-            let transcript = prompt_transcript(&mut input)?;
-            if label_id != 0 && transcript.is_empty() {
-                return Err("command recordings require the exact spoken transcript".into());
-            }
+            let transcript = PROMPTS[label_id][sample_index].to_owned();
             let timestamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|error| format!("system clock error: {error}"))?
@@ -160,8 +268,8 @@ fn parse_args() -> Result<Args, String> {
         }
     }
 
-    if !(1..=200).contains(&samples_per_class) {
-        return Err("--samples-per-class must be in 1..=200".into());
+    if !(1..=10).contains(&samples_per_class) {
+        return Err("--samples-per-class must be in 1..=10 so every recording uses a distinct prompted phrase".into());
     }
     let speaker_id = safe_id(speaker_id.ok_or("missing --speaker-id")?)?;
     let session_id = safe_id(session_id.ok_or("missing --session-id")?)?;
@@ -204,15 +312,6 @@ fn clean_field(value: &str) -> String {
         .replace('\t', " ")
         .replace('\r', " ")
         .replace('\n', " ")
-}
-
-fn prompt_transcript(input: &mut impl BufRead) -> Result<String, String> {
-    println!("Type the exact words spoken (leave blank only for non-verbal unknown audio):");
-    let mut transcript = String::new();
-    input
-        .read_line(&mut transcript)
-        .map_err(|error| format!("transcript read failed: {error}"))?;
-    Ok(clean_field(&transcript))
 }
 
 fn record_one_utterance() -> Result<SpeechSegment, String> {
