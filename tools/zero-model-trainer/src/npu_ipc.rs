@@ -413,7 +413,6 @@ mod tests {
     };
     use std::io::Write;
     use std::os::unix::net::UnixStream;
-    use std::path::PathBuf;
     use std::thread;
     use std::time::{Duration, Instant};
     use zero_npu_contract::{BackendError, ClassId, DeviceIdentity, NpuModelRunner};
@@ -476,7 +475,10 @@ mod tests {
         let directory = std::env::temp_dir().join(format!(
             "zero-npu-ipc-test-{}-{}",
             std::process::id(),
-            Instant::now().elapsed().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         std::fs::create_dir(&directory).unwrap();
         let socket_path = directory.join("worker.sock");
