@@ -91,11 +91,9 @@ fn run() -> Result<(), Box<dyn Error>> {
         let path = root.join(&row.audio_path);
         let canonical = fs::canonicalize(&path)?;
         if !canonical.starts_with(&root) {
-            return Err(format!(
-                "sample {} resolves outside the dataset root",
-                row.sample_id
-            )
-            .into());
+            return Err(
+                format!("sample {} resolves outside the dataset root", row.sample_id).into(),
+            );
         }
         let audio = fs::read(&canonical)?;
         let (sample_rate, channels, waveform) = decode_wav(&audio)?;
@@ -147,9 +145,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         )?;
         let (accuracy, loss) =
             evaluate(&model, &samples, &validation_indices, &mean, &inverse_std)?;
-        println!(
-            "EPOCH={epoch} VALIDATION_ACCURACY={accuracy:.6} VALIDATION_LOSS={loss:.6}"
-        );
+        println!("EPOCH={epoch} VALIDATION_ACCURACY={accuracy:.6} VALIDATION_LOSS={loss:.6}");
         if accuracy > best_accuracy || (accuracy == best_accuracy && loss < best_loss) {
             best_accuracy = accuracy;
             best_loss = loss;
@@ -164,13 +160,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         }
     }
 
-    let report = evaluate_detailed(
-        &best_model,
-        &samples,
-        &test_indices,
-        &mean,
-        &inverse_std,
-    )?;
+    let report = evaluate_detailed(&best_model, &samples, &test_indices, &mean, &inverse_std)?;
     write_model(&args.output, &best_model, &mean, &inverse_std)?;
     let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
     write_metrics(&metrics_path, &report)?;
@@ -228,7 +218,10 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
 
 fn validate_label_file(path: &Path) -> Result<(), Box<dyn Error>> {
     let text = fs::read_to_string(path)?;
-    let rows: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+    let rows: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
     if rows.len() != CLASSES {
         return Err(format!("label file must contain exactly {CLASSES} rows").into());
     }
@@ -265,19 +258,40 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
         }
         let fields: Vec<&str> = line.split('\t').collect();
         if fields.len() != 9 {
-            return Err(format!("manifest line {} must have nine tab-separated fields", line_index + 2).into());
+            return Err(format!(
+                "manifest line {} must have nine tab-separated fields",
+                line_index + 2
+            )
+            .into());
         }
         let [sample_id, speaker_id, split_text, label_text, transcript, audio_path, source_id, license_id, consent_scope] =
             <[&str; 9]>::try_from(fields).map_err(|_| "invalid manifest row")?;
 
-        if [sample_id, speaker_id, split_text, label_text, audio_path, source_id, license_id, consent_scope]
-            .iter()
-            .any(|value| value.trim().is_empty())
+        if [
+            sample_id,
+            speaker_id,
+            split_text,
+            label_text,
+            audio_path,
+            source_id,
+            license_id,
+            consent_scope,
+        ]
+        .iter()
+        .any(|value| value.trim().is_empty())
         {
-            return Err(format!("manifest line {} has an empty required field", line_index + 2).into());
+            return Err(format!(
+                "manifest line {} has an empty required field",
+                line_index + 2
+            )
+            .into());
         }
         if transcript.contains('\r') || transcript.contains('\n') {
-            return Err(format!("manifest line {} contains a multiline transcript", line_index + 2).into());
+            return Err(format!(
+                "manifest line {} contains a multiline transcript",
+                line_index + 2
+            )
+            .into());
         }
         if !sample_ids.insert(sample_id.to_owned()) {
             return Err(format!("duplicate sample_id: {sample_id}").into());
@@ -287,7 +301,9 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
             "train" => Split::Train,
             "validation" => Split::Validation,
             "test" => Split::Test,
-            _ => return Err(format!("unknown split {split_text} on line {}", line_index + 2).into()),
+            _ => {
+                return Err(format!("unknown split {split_text} on line {}", line_index + 2).into())
+            }
         };
         if let Some(previous) = speaker_splits.insert(speaker_id.to_owned(), split) {
             if previous != split {
@@ -302,17 +318,24 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
         let relative = PathBuf::from(audio_path);
         if relative.is_absolute()
             || relative.components().any(|component| {
-                matches!(component, std::path::Component::ParentDir | std::path::Component::RootDir)
+                matches!(
+                    component,
+                    std::path::Component::ParentDir | std::path::Component::RootDir
+                )
             })
         {
-            return Err(format!("audio_path must remain relative to dataset root: {audio_path}").into());
+            return Err(
+                format!("audio_path must remain relative to dataset root: {audio_path}").into(),
+            );
         }
         if !audio_paths.insert(relative.clone()) {
             return Err(format!("audio path is listed more than once: {audio_path}").into());
         }
         let resolved = fs::canonicalize(root.join(&relative))?;
         if !resolved.starts_with(root) || !resolved.is_file() {
-            return Err(format!("audio path is missing or escapes dataset root: {audio_path}").into());
+            return Err(
+                format!("audio path is missing or escapes dataset root: {audio_path}").into(),
+            );
         }
 
         rows.push(Row {
@@ -331,7 +354,10 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
 fn validate_splits(rows: &[Row]) -> Result<(), Box<dyn Error>> {
     for split in [Split::Train, Split::Validation, Split::Test] {
         for (label_id, label) in LABELS.iter().enumerate() {
-            if !rows.iter().any(|row| row.split == split && row.label == label_id) {
+            if !rows
+                .iter()
+                .any(|row| row.split == split && row.label == label_id)
+            {
                 return Err(format!("split {split:?} has no examples for class {label}").into());
             }
         }
@@ -426,7 +452,12 @@ impl Model {
         }
     }
 
-    fn forward(&self, input: &[f32], mean: &[f32], inverse_std: &[f32]) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    fn forward(
+        &self,
+        input: &[f32],
+        mean: &[f32],
+        inverse_std: &[f32],
+    ) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
         let mut normalized = vec![0.0_f32; INPUTS];
         for index in 0..INPUTS {
             normalized[index] = (input[index] - mean[index]) * inverse_std[index];
@@ -439,10 +470,7 @@ impl Model {
                 pre_activation[hidden] += value * self.w1[row + hidden];
             }
         }
-        let hidden: Vec<f32> = pre_activation
-            .iter()
-            .map(|value| value.max(0.0))
-            .collect();
+        let hidden: Vec<f32> = pre_activation.iter().map(|value| value.max(0.0)).collect();
         let mut logits = self.b2.clone();
         for hidden_index in 0..HIDDEN {
             let value = hidden[hidden_index];
@@ -569,17 +597,24 @@ fn train_epoch(
                 };
                 gb1[hidden_index] += delta;
                 for input_index in 0..INPUTS {
-                    gw1[input_index * HIDDEN + hidden_index] +=
-                        normalized[input_index] * delta;
+                    gw1[input_index * HIDDEN + hidden_index] += normalized[input_index] * delta;
                 }
             }
         }
 
         let learning_rate = 0.003;
-        optimizers.w1.update(&mut model.w1, &gw1, learning_rate, batch.len());
-        optimizers.b1.update(&mut model.b1, &gb1, learning_rate, batch.len());
-        optimizers.w2.update(&mut model.w2, &gw2, learning_rate, batch.len());
-        optimizers.b2.update(&mut model.b2, &gb2, learning_rate, batch.len());
+        optimizers
+            .w1
+            .update(&mut model.w1, &gw1, learning_rate, batch.len());
+        optimizers
+            .b1
+            .update(&mut model.b1, &gb1, learning_rate, batch.len());
+        optimizers
+            .w2
+            .update(&mut model.w2, &gw2, learning_rate, batch.len());
+        optimizers
+            .b2
+            .update(&mut model.b2, &gb2, learning_rate, batch.len());
 
         if batch_number % 50 == 0 && !model_parameters_finite(model) {
             return Err("training produced non-finite model parameters".into());
@@ -680,7 +715,14 @@ fn write_model(
         write_u32(&mut file, label.len() as u32)?;
         file.write_all(label.as_bytes())?;
     }
-    for values in [mean, inverse_std, &model.w1, &model.b1, &model.w2, &model.b2] {
+    for values in [
+        mean,
+        inverse_std,
+        &model.w1,
+        &model.b1,
+        &model.w2,
+        &model.b2,
+    ] {
         for value in values {
             file.write_all(&value.to_le_bytes())?;
         }
@@ -704,7 +746,11 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
         let actual_count: usize = report.confusion[class].iter().sum();
         let precision = ratio(true_positive, predicted_count);
         let recall = ratio(true_positive, actual_count);
-        writeln!(file, "precision\t{class}\t{}\t{precision:.8}", LABELS[class])?;
+        writeln!(
+            file,
+            "precision\t{class}\t{}\t{precision:.8}",
+            LABELS[class]
+        )?;
         writeln!(file, "recall\t{class}\t{}\t{recall:.8}", LABELS[class])?;
     }
     writeln!(file, "\nconfusion_matrix\tactual\\predicted")?;
@@ -767,7 +813,11 @@ struct XorShift64(u64);
 
 impl XorShift64 {
     fn new(seed: u64) -> Self {
-        Self(if seed == 0 { 0x9e37_79b9_7f4a_7c15 } else { seed })
+        Self(if seed == 0 {
+            0x9e37_79b9_7f4a_7c15
+        } else {
+            seed
+        })
     }
 
     fn next(&mut self) -> u64 {
@@ -808,7 +858,9 @@ fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> {
         let chunk_id = &bytes[cursor..cursor + 4];
         let chunk_size = u32::from_le_bytes(bytes[cursor + 4..cursor + 8].try_into()?) as usize;
         let start = cursor + 8;
-        let end = start.checked_add(chunk_size).ok_or("WAV chunk size overflow")?;
+        let end = start
+            .checked_add(chunk_size)
+            .ok_or("WAV chunk size overflow")?;
         if end > bytes.len() {
             return Err("WAV chunk extends beyond file".into());
         }
@@ -819,7 +871,9 @@ fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> {
             format = Some(u16::from_le_bytes(bytes[start..start + 2].try_into()?));
             channels = Some(u16::from_le_bytes(bytes[start + 2..start + 4].try_into()?));
             sample_rate = Some(u32::from_le_bytes(bytes[start + 4..start + 8].try_into()?));
-            bits_per_sample = Some(u16::from_le_bytes(bytes[start + 14..start + 16].try_into()?));
+            bits_per_sample = Some(u16::from_le_bytes(
+                bytes[start + 14..start + 16].try_into()?,
+            ));
         } else if chunk_id == b"data" && audio_data.is_none() {
             audio_data = Some(bytes[start..end].to_vec());
         }
@@ -847,9 +901,7 @@ fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> {
         (1, 24) => data
             .chunks_exact(3)
             .map(|chunk| {
-                let raw = (chunk[0] as i32)
-                    | ((chunk[1] as i32) << 8)
-                    | ((chunk[2] as i32) << 16);
+                let raw = (chunk[0] as i32) | ((chunk[1] as i32) << 8) | ((chunk[2] as i32) << 16);
                 let signed = if raw & 0x0080_0000 != 0 {
                     raw | !0x00ff_ffff
                 } else {
