@@ -121,8 +121,15 @@ if [[ "$EXECUTION_MODE" == "DRY_RUN" ]]; then
   DRY_RUN_ARGS=(--dry-run)
 fi
 
-cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
-  --features native-iree --bin zero-assistant -- \
+cargo build --release --manifest-path tools/zero-model-trainer/Cargo.toml \
+  --features native-iree --bin zero-assistant --bin zero-npu-worker
+ASSISTANT_BIN="$CARGO_TARGET_DIR/release/zero-assistant"
+WORKER_BIN="$CARGO_TARGET_DIR/release/zero-npu-worker"
+[[ -x "$ASSISTANT_BIN" && -x "$WORKER_BIN" ]] || {
+  echo "ZERO assistant or isolated NPU worker binary was not built" >&2
+  exit 2
+}
+"$ASSISTANT_BIN" \
   --vmfb "$VMFB" \
   --normalization "$NORMALIZATION" \
   "${DRY_RUN_ARGS[@]}"
