@@ -1510,8 +1510,10 @@ mod tests {
 
     #[test]
     fn mlir_export_rejects_invalid_npu_normalization_constants() {
-        let path =
-            std::env::temp_dir().join(format!("zero-invalid-normalization-{}.mlir", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "zero-invalid-normalization-{}.mlir",
+            std::process::id()
+        ));
         let model = Model::new(7);
         let mean = vec![0.0_f32; INPUTS];
         let inverse_std = vec![0.0_f32; INPUTS];
