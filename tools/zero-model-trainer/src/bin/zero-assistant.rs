@@ -13,7 +13,6 @@ use zero_core::{
 };
 use zero_iree_runtime::{PhoenixIreeBackend, PhoenixIreeRuntime};
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
-use zero_npu_contract::ClassId;
 use zero_runtime_contract::{ModelContract, ModelOutput, PHOENIX_TARGET};
 
 const SAMPLE_RATE: u32 = 48_000;
