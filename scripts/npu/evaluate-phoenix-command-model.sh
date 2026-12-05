@@ -47,12 +47,27 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
   --output "$REPORT/npu-test-predictions.tsv" 2>&1 | tee "$REPORT/evaluation.log"
 
 grep -Fq "ZERO_PHOENIX_BATCH_EVAL=PASS" "$REPORT/evaluation.log"
+VMFB_SHA256="$(awk -F= '/^VMFB_SHA256=/{value=$2} END{print value}' "$REPORT/evaluation.log")"
+NORMALIZATION_SHA256="$(awk -F= '/^NORMALIZATION_SHA256=/{value=$2} END{print value}' "$REPORT/evaluation.log")"
+MANIFEST_SHA256="$(awk -F= '/^MANIFEST_SHA256=/{value=$2} END{print value}' "$REPORT/evaluation.log")"
+TEST_AUDIO_SET_SHA256="$(awk -F= '/^TEST_AUDIO_SET_SHA256=/{value=$2} END{print value}' "$REPORT/evaluation.log")"
+for digest in "$VMFB_SHA256" "$NORMALIZATION_SHA256" "$MANIFEST_SHA256" "$TEST_AUDIO_SET_SHA256"; do
+  [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "Evaluation did not emit complete artifact hashes" >&2; exit 3; }
+done
 (
   cd "$REPORT"
   sha256sum npu-test-predictions.tsv evaluation.log > SHA256SUMS
 )
+PREDICTIONS_SHA256="$(sha256sum "$REPORT/npu-test-predictions.tsv" | awk '{print $1}')"
+EVALUATION_LOG_SHA256="$(sha256sum "$REPORT/evaluation.log" | awk '{print $1}')"
 {
   echo "ZERO_PHOENIX_BATCH_EVAL=PASS"
+  echo "VMFB_SHA256=$VMFB_SHA256"
+  echo "NORMALIZATION_SHA256=$NORMALIZATION_SHA256"
+  echo "MANIFEST_SHA256=$MANIFEST_SHA256"
+  echo "TEST_AUDIO_SET_SHA256=$TEST_AUDIO_SET_SHA256"
+  echo "PREDICTIONS_SHA256=$PREDICTIONS_SHA256"
+  echo "EVALUATION_LOG_SHA256=$EVALUATION_LOG_SHA256"
   grep -E '^(NPU_TEST_SAMPLE_COUNT|NPU_TEST_ACCURACY|NPU_FALSE_ACCEPT_RATE|NPU_FALSE_REJECT_RATE|NPU_DISPATCH_LATENCY_)=' "$REPORT/evaluation.log"
   echo "MODEL_ACCEPTANCE=NOT_CLAIMED"
   echo "REPORT_DIR=$REPORT"
