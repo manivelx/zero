@@ -4,8 +4,8 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use zero_model_trainer::audio::{extract_fixed_features, INPUTS, MEL_BANDS, TEMPORAL_BINS};
 use zero_audio_features::FEATURE_CONTRACT_VERSION;
+use zero_model_trainer::audio::{extract_fixed_features, INPUTS, MEL_BANDS, TEMPORAL_BINS};
 
 fn main() -> ExitCode {
     match run() {
@@ -23,7 +23,9 @@ fn run() -> Result<(), String> {
     let mut input = None;
     let mut output = None;
     while let Some(flag) = args.next() {
-        let value = args.next().ok_or_else(|| format!("missing value for {flag}"))?;
+        let value = args
+            .next()
+            .ok_or_else(|| format!("missing value for {flag}"))?;
         match flag.as_str() {
             "--input-wav" => input = Some(PathBuf::from(value)),
             "--output-f32le" => output = Some(PathBuf::from(value)),
@@ -39,10 +41,14 @@ fn run() -> Result<(), String> {
     let bytes = fs::read(&input).map_err(|error| format!("cannot read WAV: {error}"))?;
     let features = extract_fixed_features(&bytes).map_err(|error| error.to_string())?;
     if features.len() != INPUTS {
-        return Err(format!("expected {INPUTS} features, produced {}", features.len()));
+        return Err(format!(
+            "expected {INPUTS} features, produced {}",
+            features.len()
+        ));
     }
     if let Some(parent) = output.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("cannot create output directory: {error}"))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create output directory: {error}"))?;
     }
     let mut file = fs::File::create(&output)
         .map_err(|error| format!("cannot create feature output: {error}"))?;
