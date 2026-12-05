@@ -127,12 +127,30 @@ impl PhoenixIreeRuntime {
             string_pair("amdxdna_n_core_cols", "4"),
             string_pair("amdxdna_cmd_chain", "0"),
         ];
-        // IREE requires a non-null device-create params pointer on every
-        // creation path. Its C inline default helper zero-initializes this
-        // struct; mirror that default without depending on an inline C symbol.
-        let create_params =
+        // AMD-XDNA requires a live async proactor pool in the device-create
+        // parameters. The device retains its own pool reference, so ZERO
+        // releases its temporary reference immediately after device creation.
+        let mut proactor_pool = std::ptr::null_mut();
+        check_status("PROACTOR_POOL_CREATE", unsafe {
+            sys::iree_async_proactor_pool_create(
+                1,
+                std::ptr::null(),
+                sys::iree_async_proactor_pool_options_default(),
+                allocator,
+                &mut proactor_pool,
+            )
+        })?;
+        if proactor_pool.is_null() {
+            return Err(runtime_error(
+                "PROACTOR_POOL_CREATE",
+                "IREE returned success without an async proactor pool",
+            ));
+        }
+
+        let mut create_params =
             unsafe { std::mem::zeroed::<sys::iree_hal_device_create_params_t>() };
-        check_status("DEVICE_CREATE", unsafe {
+        create_params.proactor_pool = proactor_pool;
+        let device_status = unsafe {
             sys::iree_hal_driver_create_device_by_path(
                 self.driver,
                 driver_name,
@@ -143,7 +161,9 @@ impl PhoenixIreeRuntime {
                 allocator,
                 &mut self.device,
             )
-        })?;
+        };
+        unsafe { sys::iree_async_proactor_pool_release(proactor_pool) };
+        check_status("DEVICE_CREATE", device_status)?;
         if self.device.is_null() {
             return Err(runtime_error(
                 "DEVICE_CREATE",
