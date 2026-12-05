@@ -36,7 +36,9 @@ The owner ran the feature-gated Rust `phoenix-device-smoke` example against the 
 - `MODEL_LOADED=NO`
 - `NPU_INFERENCE=NOT_RUN`
 
-Owner report: `~/Downloads/zero-phoenix-device-20261205-125823/device-init.log`.
+Latest owner report: `~/Downloads/zero-phoenix-device-20261205-131050/device-init.log`.
+
+The same run also passed the post-proactor-pool Rust native build/link preflight (`zero-iree-rust-link-20261205-131049/rust-link.log`): all 13 required runtime/AMD-XDNA exports were present, the Rust inference example compiled, and the shared runtime resolved through `ldd`. The owner also ran `cargo fmt --all -- --check` successfully (the command sequence continued under `set -e`).
 
 This proves that the Rust native adapter can register the AMD-XDNA driver, create an IREE instance and async proactor pool, open the Phoenix device, and tear the device down cleanly. It does **not** yet prove VMFB loading, model dispatch, or learned inference.
 
@@ -90,4 +92,4 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 6. Add end-to-end failure injection, postcondition verification, packaging and rollback tests.
 7. Run clean reproducible build and actual Phoenix hardware acceptance before marking ZERO complete.
 
-Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.
+The latest GitHub Actions run for commit `74a99362d03f1851cf3fafdadc290ec1e9ecc9f7` completed successfully: `rust-policy` (formatting, fail-closed policy tests, Clippy and probes) and `native-iree-api` (native adapter/header compilation) both passed. Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.
