@@ -244,7 +244,52 @@ fn speak_feedback(
             return;
         }
     }
+
+    if let Ok(beep_path) = write_feedback_beep() {
+        let path_text = beep_path.to_string_lossy().into_owned();
+        for program in ["pw-play", "aplay"] {
+            if runner.program_exists(program) && runner.run(program, &[&path_text]).is_ok() {
+                let _ = std::fs::remove_file(&beep_path);
+                *ignore_audio_until = Instant::now() + Duration::from_secs(1);
+                return;
+            }
+        }
+        let _ = std::fs::remove_file(beep_path);
+    }
     println!("AUDIO_FEEDBACK=UNAVAILABLE");
+}
+
+fn write_feedback_beep() -> Result<PathBuf, String> {
+    let sample_rate = 48_000u32;
+    let sample_count = sample_rate / 5;
+    let data_size = sample_count * 2;
+    let mut wav = Vec::with_capacity(44 + data_size as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_size).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&sample_rate.to_le_bytes());
+    wav.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_size.to_le_bytes());
+
+    for index in 0..sample_count {
+        let ramp = 240.0f32;
+        let envelope = ((index as f32 / ramp).min(1.0))
+            .min((sample_count - index) as f32 / ramp)
+            .max(0.0);
+        let phase = std::f32::consts::TAU * 660.0 * index as f32 / sample_rate as f32;
+        let sample = (0.16 * envelope * phase.sin() * i16::MAX as f32) as i16;
+        wav.extend_from_slice(&sample.to_le_bytes());
+    }
+
+    let path = std::env::temp_dir().join(format!("zero-feedback-{}.wav", std::process::id()));
+    std::fs::write(&path, wav).map_err(|error| format!("cannot create feedback tone: {error}"))?;
+    Ok(path)
 }
 
 fn parse_args() -> Result<Args, String> {
