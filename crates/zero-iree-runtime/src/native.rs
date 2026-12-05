@@ -127,6 +127,11 @@ impl PhoenixIreeRuntime {
             string_pair("amdxdna_n_core_cols", "4"),
             string_pair("amdxdna_cmd_chain", "0"),
         ];
+        // IREE requires a non-null device-create params pointer on every
+        // creation path. Its C inline default helper zero-initializes this
+        // struct; mirror that default without depending on an inline C symbol.
+        let create_params =
+            unsafe { std::mem::zeroed::<sys::iree_hal_device_create_params_t>() };
         check_status("DEVICE_CREATE", unsafe {
             sys::iree_hal_driver_create_device_by_path(
                 self.driver,
@@ -134,7 +139,7 @@ impl PhoenixIreeRuntime {
                 string_view(PHOENIX_ACCEL_NODE),
                 params.len(),
                 params.as_ptr(),
-                std::ptr::null(),
+                &create_params,
                 allocator,
                 &mut self.device,
             )
