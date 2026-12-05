@@ -12,6 +12,8 @@ DATASET_ROOT="$(realpath -m "$1")"
 SPEAKER_ID="${2:-owner-01}"
 SAMPLES_PER_CLASS="${3:-10}"
 TRAINING_SESSIONS="${4:-2}"
+[[ "$SAMPLES_PER_CLASS" =~ ^([1-9]|10)$ ]] || { echo "Samples per class must be 1..10" >&2; exit 2; }
+[[ "$TRAINING_SESSIONS" =~ ^[12]$ ]] || { echo "Training sessions must be 1 or 2" >&2; exit 2; }
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer"
 export CARGO_TARGET_DIR
@@ -26,7 +28,6 @@ echo "ZERO_PERSONAL_CORPUS=START"
 echo "DATASET_ROOT=$DATASET_ROOT"
 echo "SPEAKER_ID=$SPEAKER_ID"
 echo "SAMPLES_PER_CLASS=$SAMPLES_PER_CLASS"
-[[ "$TRAINING_SESSIONS" =~ ^[12]$ ]] || { echo "Training sessions must be 1 or 2" >&2; exit 2; }
 echo "TRAINING_SESSIONS=$TRAINING_SESSIONS"
 echo "TOTAL_UTTERANCES=$(((TRAINING_SESSIONS + 2) * SAMPLES_PER_CLASS * 9))"
 echo "The same speaker is recorded in separate sessions; training uses disjoint phrase sets and session-independent validation."
