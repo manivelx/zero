@@ -47,7 +47,6 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
   --output "$REPORT/npu-test-predictions.tsv" 2>&1 | tee "$REPORT/evaluation.log"
 
 grep -Fq "ZERO_PHOENIX_BATCH_EVAL=PASS" "$REPORT/evaluation.log"
-cp "$REPORT/npu-test-predictions.tsv" "$REPORT/"
 (
   cd "$REPORT"
   sha256sum npu-test-predictions.tsv evaluation.log > SHA256SUMS
