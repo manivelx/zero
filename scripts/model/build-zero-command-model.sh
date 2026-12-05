@@ -50,11 +50,15 @@ TRAIN_OUTPUT="$(bash scripts/model/train-command-model.sh \
   "$DATASET_ROOT" "$MANIFEST" "$EPOCHS" "$SEED" "$SPLIT_MODE" 2>&1 | tee "$REPORT/training.log")"
 MODEL_FILE="$(awk -F= '/^MODEL_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
 NORMALIZATION="$(awk -F= '/^NORMALIZATION_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
+INTEGRITY_FILE="$(awk -F= '/^INTEGRITY_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
+INTEGRITY_SHA256="$(awk -F= '/^INTEGRITY_SHA256=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
 MLIR="$(awk -F= '/^MLIR_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
 TRAIN_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
-for artifact in "$MODEL_FILE" "$NORMALIZATION" "$MLIR" "$TRAIN_DIR"; do
+for artifact in "$MODEL_FILE" "$NORMALIZATION" "$INTEGRITY_FILE" "$MLIR" "$TRAIN_DIR"; do
   [[ -n "$artifact" && -e "$artifact" ]] || { echo "Training output is incomplete: $artifact" >&2; exit 20; }
 done
+
+[[ "$INTEGRITY_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "Training integrity digest is missing or invalid" >&2; exit 20; }
 
 COMPILE_OUTPUT="$(bash scripts/research/compile-phoenix-command-model.sh \
   "$MLIR" "$IREE_SOURCE" "$IREE_INSTALL" "$PEANO_INSTALL" "$ROWS" "$COLS" 2>&1 | tee "$REPORT/compile.log")"
@@ -63,13 +67,15 @@ COMPILE_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$COMPILE
 [[ -s "$VMFB" ]] || { echo "Phoenix compiler did not produce a VMFB" >&2; exit 21; }
 
 EVAL_OUTPUT="$(bash scripts/npu/evaluate-phoenix-command-model.sh \
-  "$VMFB" "$NORMALIZATION" "$DATASET_ROOT" "$MANIFEST" 2>&1 | tee "$REPORT/npu-evaluation.log")"
+  "$VMFB" "$NORMALIZATION" "$INTEGRITY_FILE" "$INTEGRITY_SHA256" "$DATASET_ROOT" "$MANIFEST" 2>&1 | tee "$REPORT/npu-evaluation.log")"
 EVAL_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$EVAL_OUTPUT")"
 
 {
   echo "ZERO_COMPLETE_MODEL_BUILD=PASS"
   echo "MODEL_FILE=$MODEL_FILE"
   echo "NORMALIZATION_FILE=$NORMALIZATION"
+  echo "INTEGRITY_FILE=$INTEGRITY_FILE"
+  echo "INTEGRITY_SHA256=$INTEGRITY_SHA256"
   echo "MLIR_FILE=$MLIR"
   echo "TRAINING_REPORT=$TRAIN_DIR"
   echo "VMFB=$VMFB"
