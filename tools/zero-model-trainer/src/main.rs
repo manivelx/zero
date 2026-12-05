@@ -23,14 +23,8 @@ const LABELS: [&str; 9] = [
     "shutdown",
     "restart",
 ];
-const MEL_BANDS: usize = 40;
-const FEATURE_FRAMES: usize = 256;
-const TEMPORAL_BINS: usize = 32;
-const INPUTS: usize = MEL_BANDS * TEMPORAL_BINS;
 const HIDDEN: usize = 32;
 const CLASSES: usize = LABELS.len();
-const FRAMES_PER_BIN: usize = FEATURE_FRAMES / TEMPORAL_BINS;
-const SILENCE_LOG_FLOOR: f32 = -23.025_85;
 const BATCH_SIZE: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +43,8 @@ enum SplitMode {
 #[derive(Debug)]
 struct Row {
     sample_id: String,
+    speaker_id: String,
+    session_id: String,
     split: Split,
     label: usize,
     audio_path: PathBuf,
@@ -101,7 +97,6 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("DATASET_ROOT={}", root.display());
 
     let mut samples = Vec::with_capacity(rows.len());
-    let config = AudioConfig::default();
     for (index, row) in rows.iter().enumerate() {
         let path = root.join(&row.audio_path);
         let canonical = fs::canonicalize(&path)?;
@@ -111,17 +106,8 @@ fn run() -> Result<(), Box<dyn Error>> {
             );
         }
         let audio = fs::read(&canonical)?;
-        let (sample_rate, channels, waveform) = decode_wav(&audio)?;
-        let mono = prepare_mono(&waveform, sample_rate, channels, &config)?;
-        let tensor = extract_log_mel(&mono, &config)?;
-        if tensor.frames > FEATURE_FRAMES {
-            return Err(format!(
-                "sample {} has {} feature frames; fixed model accepts at most {} (audio is rejected, not truncated)",
-                row.sample_id, tensor.frames, FEATURE_FRAMES
-            )
-            .into());
-        }
-        let features = tensor.pool_to_bins(FEATURE_FRAMES, TEMPORAL_BINS, SILENCE_LOG_FLOOR)?;
+        let features = extract_fixed_features(&audio)
+            .map_err(|error| format!("sample {}: {error}", row.sample_id))?;
         if features.len() != INPUTS || features.iter().any(|value| !value.is_finite()) {
             return Err(format!("sample {} produced invalid model features", row.sample_id).into());
         }
@@ -197,6 +183,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         &rows,
         args.epochs,
         args.seed,
+        args.split_mode,
     )?;
 
     println!("TRAIN_SAMPLES={}", train_indices.len());
@@ -300,7 +287,7 @@ fn read_manifest(
     let mut lines = text.lines();
     let expected_header = "sample_id\tspeaker_id\tsession_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope";
     if lines.next() != Some(expected_header) {
-        return Err("manifest header does not match the documented nine-column TSV schema".into());
+        return Err("manifest header does not match the documented ten-column TSV schema".into());
     }
 
     let mut rows = Vec::new();
@@ -314,15 +301,25 @@ fn read_manifest(
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() != 9 {
+        if fields.len() != 10 {
             return Err(format!(
-                "manifest line {} must have nine tab-separated fields",
+                "manifest line {} must have ten tab-separated fields",
                 line_index + 2
             )
             .into());
         }
-        let [sample_id, speaker_id, split_text, label_text, transcript, audio_path, source_id, license_id, consent_scope] =
-            <[&str; 9]>::try_from(fields).map_err(|_| "invalid manifest row")?;
+        let [
+            sample_id,
+            speaker_id,
+            session_id,
+            split_text,
+            label_text,
+            transcript,
+            audio_path,
+            source_id,
+            license_id,
+            consent_scope,
+        ] = <[&str; 10]>::try_from(fields).map_err(|_| "invalid manifest row")?;
 
         if [
             sample_id,
@@ -344,9 +341,9 @@ fn read_manifest(
             )
             .into());
         }
-        if transcript.contains('\r') || transcript.contains('\n') {
+        if transcript.contains('\r') || transcript.contains('\n') || transcript.contains('\t') {
             return Err(format!(
-                "manifest line {} contains a multiline transcript",
+                "manifest line {} contains an invalid transcript delimiter",
                 line_index + 2
             )
             .into());
@@ -405,6 +402,8 @@ fn read_manifest(
 
         rows.push(Row {
             sample_id: sample_id.to_owned(),
+            speaker_id: speaker_id.to_owned(),
+            session_id: session_id.to_owned(),
             split,
             label,
             audio_path: relative,
@@ -1100,6 +1099,7 @@ fn write_release_manifest(
     rows: &[Row],
     max_epochs: usize,
     seed: u64,
+    split_mode: SplitMode,
 ) -> Result<(), Box<dyn Error>> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -1126,7 +1126,7 @@ fn write_release_manifest(
     writeln!(file, "- Output: one NPU-selected i32 class ID")?;
     writeln!(file, "- NPU graph: dense + ReLU + dense + top-two margin rejection + class selection")?;
     writeln!(file, "- Host inference: no learned operations, confidence, rejection or argmax")?;
-    writeln!(file, "- Split policy: {:?}", rows.first().map(|_| "declared by training arguments"))?;
+    writeln!(file, "- Split policy: {split_mode:?}")?;
     writeln!(file, "- Maximum training epochs: {max_epochs}")?;
     writeln!(file, "- Random seed: {seed}")?;
     writeln!(file, "- Validation-calibrated rejection margin: {:.8}", model.reject_margin_threshold)?;
