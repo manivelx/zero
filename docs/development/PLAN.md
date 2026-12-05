@@ -29,7 +29,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Add deterministic CPU-side audio/log-Mel preprocessing with shared capture/training feature contract and unit tests.
 - [x] Add Rust trainer, validation-calibrated rejection, MLIR exporter with NPU-side normalization, Phoenix evaluator and SHA-256 integrity manifest covering model/normalization/MLIR/metrics/dataset manifest/source recordings.
 - [x] Add real-microphone PipeWire/VAD collector with playback and explicit human approval before labelled manifest insertion.
-- [x] Add terminal push-to-talk assistant loop, NPU-selected typed intents, 15-second spoken same-intent confirmation, local beep feedback, and dry-run mode that cannot execute Linux skills.
+- [x] Add terminal push-to-talk assistant loop, isolated Rust NPU worker over versioned bounded Unix IPC, peer-credential validation and 5-second request timeout; NPU-selected typed intents, 15-second spoken same-intent confirmation, local beep feedback and dry-run mode that cannot execute Linux skills.
 - [x] Add exact evaluated-artifact and training-integrity checks; live OS actions require separate `MODEL_ACCEPTANCE=PASS`.
 - [x] Add allowlisted Rust Linux skill executor with exact power-action confirmation, media-state postcondition verification and unit tests.
 - [x] CI #1272 passed both `rust-policy` and `native-iree-api` jobs on 2026-12-05.
