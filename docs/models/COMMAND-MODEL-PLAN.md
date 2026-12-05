@@ -5,7 +5,7 @@
 
 ## Product behavior
 
-The first model is a direct command classifier, not a speech-to-text system or conversational model. Start with explicit push-to-talk and a bounded command vocabulary. A separate “Hey Zero” wake-word model is later work; it must also run entirely on the Phoenix NPU.
+The first model is a direct command classifier, not a speech-to-text system or conversational model. Start with explicit push-to-talk and a bounded command vocabulary. The live assistant currently uses a terminal Enter-to-speak trigger and captures only one utterance per trigger. A separate “Hey Zero” wake-word model is later work; it must also run entirely on the Phoenix NPU.
 
 The current `zero-core` class-to-intent mapping is a development fixture only. It must not be treated as the production model label map or enabled for real OS actions until a versioned trained model manifest and golden vectors are committed.
 
