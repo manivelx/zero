@@ -30,3 +30,8 @@ zero-audio-capture = { path = "../../crates/zero-audio-capture" }
 name = "zero-assistant"
 path = "src/bin/zero-assistant.rs"
 required-features = ["native-iree"]
+
+[[bin]]
+name = "zero-evaluate-phoenix"
+path = "src/bin/zero-evaluate-phoenix.rs"
+required-features = ["native-iree"]
