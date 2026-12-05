@@ -443,6 +443,7 @@ fn run() -> Result<(), String> {
     println!("SAMPLES_PER_CLASS={}", args.samples_per_class);
     println!("LOCAL_ONLY=YES");
     println!("SYNTHETIC_AUDIO=NO");
+    println!("HUMAN_AUDIO_REVIEW_REQUIRED=YES");
     println!("IMPORTANT=Only record your own voice or voices with explicit consent.");
 
     let mut recorded = 0usize;
@@ -488,7 +489,14 @@ fn run() -> Result<(), String> {
                     return Err("generated audio path escapes dataset root".into());
                 }
                 write_wav(&output_path, &segment)?;
-                match review_recording(&output_path)? {
+                let approved = match review_recording(&output_path) {
+                    Ok(approved) => approved,
+                    Err(error) => {
+                        let _ = fs::remove_file(&output_path);
+                        return Err(error);
+                    }
+                };
+                match approved {
                     true => {
                         accepted_sample = Some((sample_id, relative_path));
                         break;
@@ -687,6 +695,10 @@ fn record_one_utterance() -> Result<SpeechSegment, String> {
     }
 }
 
+fn parse_review_response(response: &str) -> Result<bool, String> {
+    parse_review_response(&response)
+}
+
 fn review_recording(path: &Path) -> Result<bool, String> {
     let status = Command::new("pw-play")
         .arg(path)
@@ -797,7 +809,7 @@ fn write_wav(path: &Path, segment: &SpeechSegment) -> Result<(), String> {
 mod tests {
     use std::collections::HashSet;
 
-    use super::PROMPTS;
+    use super::{parse_review_response, PROMPTS};
 
     #[test]
     fn recording_prompt_blocks_are_disjoint_for_every_class() {
@@ -817,6 +829,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn recording_review_requires_explicit_acceptance_or_retry() {
+        assert_eq!(parse_review_response("y").unwrap(), true);
+        assert_eq!(parse_review_response(" YES ").unwrap(), true);
+        assert_eq!(parse_review_response("r").unwrap(), false);
+        assert_eq!(parse_review_response("retry").unwrap(), false);
+        assert!(parse_review_response("maybe").is_err());
     }
 
     #[test]
