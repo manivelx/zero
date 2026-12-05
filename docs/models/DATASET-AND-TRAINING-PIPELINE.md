@@ -48,11 +48,11 @@ A source may be used only for the purpose its actual licence permits. A dataset'
 
 ## 3. Required labelled recording manifest
 
-The training pipeline will accept locally stored real audio and a UTF-8 CSV manifest with these columns:
+The training pipeline accepts locally stored real audio and a UTF-8 tab-separated manifest with these columns:
 
 - `sample_id`: stable unique identifier.
 - `speaker_id`: anonymized speaker identifier; never a person's name.
-- `split`: exactly `train`, `validation`, or `test`.
+- `session_id`: unique recording-session identifier; one session cannot cross splits.\n- `split`: exactly `train`, `validation`, or `test`.
 - `label`: one of the versioned class names.
 - `transcript`: what the speaker actually said, for audit only.
 - `audio_path`: path relative to the dataset root.
@@ -60,7 +60,7 @@ The training pipeline will accept locally stored real audio and a UTF-8 CSV mani
 - `license_id`: exact licence identifier or consent record.
 - `consent_scope`: permitted use of the recording.
 
-The manifest parser must reject missing fields, unknown labels, path traversal, duplicate sample IDs, missing audio, invalid split values, and speaker leakage between splits. Test speakers remain held out from training and hyperparameter selection.
+The manifest parser rejects missing fields, unknown labels, path traversal, duplicate sample IDs, missing audio, invalid split values and session leakage. The default `speaker-independent` policy keeps each speaker in one split and reserves test speakers from training/hyperparameter selection. The explicit `session-independent` policy is for a personal assistant: one consenting speaker may appear in all splits, but each split must use distinct recording sessions. This evaluates session-to-session stability only; it does not establish multi-speaker generalization.
 
 ## 4. Recording and quality policy
 
@@ -91,7 +91,7 @@ The 640→32→9 candidate is a starting graph to prototype against the pinned c
 
 ## 6. Rust-only training and export stages
 
-1. Validate the dataset manifest, licences, checksums and speaker-separated splits.
+1. Validate the dataset manifest, licences, checksums and either speaker-separated splits or explicit personal session-separated splits.
 2. Decode supported real audio formats and run the same versioned Rust preprocessing used by inference.
 3. Produce deterministic fixed-shape feature tensors and golden waveform-to-feature fixtures.
 4. Train the compact classifier in Rust; training may use host computation, but deployed learned inference may not.
