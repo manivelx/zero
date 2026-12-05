@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 export LC_ALL=C
 
-if [[ $# -lt 1 || $# -gt 3 ]]; then
-  echo "Usage: $0 <dataset-root> [speaker-id=owner-01] [samples-per-class=10]" >&2
+if [[ $# -lt 1 || $# -gt 4 ]]; then
+  echo "Usage: $0 <dataset-root> [speaker-id=owner-01] [samples-per-class=10] [training-sessions=2]" >&2
   exit 2
 fi
 
@@ -11,6 +11,7 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 DATASET_ROOT="$(realpath -m "$1")"
 SPEAKER_ID="${2:-owner-01}"
 SAMPLES_PER_CLASS="${3:-10}"
+TRAINING_SESSIONS="${4:-2}"
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer"
 export CARGO_TARGET_DIR
@@ -25,7 +26,9 @@ echo "ZERO_PERSONAL_CORPUS=START"
 echo "DATASET_ROOT=$DATASET_ROOT"
 echo "SPEAKER_ID=$SPEAKER_ID"
 echo "SAMPLES_PER_CLASS=$SAMPLES_PER_CLASS"
-echo "TOTAL_UTTERANCES=$((SAMPLES_PER_CLASS * 9 * 3))"
+[[ "$TRAINING_SESSIONS" =~ ^[12]$ ]] || { echo "Training sessions must be 1 or 2" >&2; exit 2; }
+echo "TRAINING_SESSIONS=$TRAINING_SESSIONS"
+echo "TOTAL_UTTERANCES=$(((TRAINING_SESSIONS + 2) * SAMPLES_PER_CLASS * 9))"
 echo "The same speaker is recorded in three separate sessions; the trainer will use session-independent validation."
 echo "No audio is uploaded. Only record your own voice or voices with explicit consent."
 
@@ -36,12 +39,23 @@ echo "No audio is uploaded. Only record your own voice or voices with explicit c
   --split train \
   --samples-per-class "$SAMPLES_PER_CLASS"
 
+if [[ "$TRAINING_SESSIONS" -eq 2 ]]; then
+  "$RECORDER" \
+    --dataset-root "$DATASET_ROOT" \
+    --speaker-id "$SPEAKER_ID" \
+    --session-id "train2-$STAMP" \
+    --split train \
+    --samples-per-class "$SAMPLES_PER_CLASS" \
+    --prompt-offset 10
+fi
+
 "$RECORDER" \
   --dataset-root "$DATASET_ROOT" \
   --speaker-id "$SPEAKER_ID" \
   --session-id "validation-$STAMP" \
   --split validation \
-  --samples-per-class "$SAMPLES_PER_CLASS"
+  --samples-per-class "$SAMPLES_PER_CLASS" \
+  --prompt-offset 20
 
 "$RECORDER" \
   --dataset-root "$DATASET_ROOT" \
