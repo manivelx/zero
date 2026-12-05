@@ -21,6 +21,7 @@ struct Args {
     vmfb: PathBuf,
     normalization: PathBuf,
     entry_point: String,
+    dry_run: bool,
 }
 
 fn main() -> ExitCode {
@@ -71,6 +72,7 @@ fn run() -> Result<(), String> {
     println!("HOST_CONFIDENCE=NOT_PERFORMED");
     println!("POWER_ACTIONS_REQUIRE_SPOKEN_CONFIRMATION=YES");
     println!("INPUT_MODE=PUSH_TO_TALK");
+    println!("EXECUTION_MODE={}", if args.dry_run { "DRY_RUN" } else { "LIVE" });
     println!("Press Enter, then speak one command. Type q and Enter to stop.");
 
     loop {
@@ -103,6 +105,7 @@ fn run() -> Result<(), String> {
             &mut backend,
             &mut router,
             &mut executor,
+            args.dry_run,
         )?;
     }
     println!("ZERO_ASSISTANT=STOPPED");
@@ -171,6 +174,7 @@ fn process_segment(
     backend: &mut PhoenixIreeBackend<PhoenixIreeRuntime>,
     router: &mut CommandRouter,
     executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
+    dry_run: bool,
 ) -> Result<(), String> {
     let features = match extract_fixed_features_from_capture(samples, sample_rate, 1) {
         Ok(features) => features,
@@ -214,12 +218,33 @@ fn process_segment(
             println!("ACTION_CANCELLED=CONFIRMATION_EXPIRED");
             play_feedback_beep(executor, "Confirmation expired. Please repeat the command.");
         }
-        other => dispatch(other, executor),
+        other => dispatch(other, executor, dry_run),
     }
     Ok(())
 }
 
-fn dispatch(decision: DispatchDecision, executor: &mut LinuxSkillExecutor<SystemProcessRunner>) {
+fn dispatch(
+    decision: DispatchDecision,
+    executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
+    dry_run: bool,
+) {
+    if dry_run {
+        match decision {
+            DispatchDecision::Dispatch(authorized) => {
+                println!("DRY_RUN_ACTION={:?}", authorized.intent());
+                play_feedback_beep(executor, "Command recognized. No system action was executed.");
+            }
+            DispatchDecision::RejectedUnknown => println!("DRY_RUN_REJECTED=UNKNOWN"),
+            DispatchDecision::ConfirmationMismatch => println!("DRY_RUN_CONFIRMATION=MISMATCH"),
+            DispatchDecision::ConfirmationExpired => println!("DRY_RUN_CONFIRMATION=EXPIRED"),
+            DispatchDecision::NoPendingConfirmation => println!("DRY_RUN_CONFIRMATION=NONE"),
+            DispatchDecision::Cancelled => println!("DRY_RUN_ACTION=CANCELLED"),
+            DispatchDecision::NeedsConfirmation(intent) => {
+                println!("DRY_RUN_CONFIRMATION_REQUIRED={intent:?}");
+            }
+        }
+        return;
+    }
     match execute_decision(decision, executor) {
         Ok(ExecutionOutcome::Executed(intent)) => {
             println!("ACTION_EXECUTED={intent:?}");
@@ -303,8 +328,13 @@ fn parse_args() -> Result<Args, String> {
     let mut vmfb = None;
     let mut normalization = None;
     let mut entry_point = "module.zero_command_classifier".to_owned();
+    let mut dry_run = false;
 
     while let Some(flag) = values.next() {
+        if flag == "--dry-run" {
+            dry_run = true;
+            continue;
+        }
         let value = values
             .next()
             .ok_or_else(|| format!("missing value for {flag}"))?;
@@ -328,5 +358,6 @@ fn parse_args() -> Result<Args, String> {
         vmfb,
         normalization,
         entry_point,
+        dry_run,
     })
 }
