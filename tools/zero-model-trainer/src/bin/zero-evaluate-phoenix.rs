@@ -221,10 +221,7 @@ fn run() -> Result<(), String> {
     for (class_id, label) in LABELS.iter().enumerate() {
         let true_positive = confusion[class_id][class_id];
         let support = confusion[class_id].iter().sum::<usize>();
-        let predicted = confusion
-            .iter()
-            .map(|row| row[class_id])
-            .sum::<usize>();
+        let predicted = confusion.iter().map(|row| row[class_id]).sum::<usize>();
         let precision = ratio(true_positive, predicted);
         let recall = ratio(true_positive, support);
         writeln!(
