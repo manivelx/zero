@@ -113,6 +113,7 @@ pub struct ModelContract {
     pub class_count: u16,
     pub output: ModelOutput,
     pub learned_ops_on_npu: bool,
+    pub normalization_on_npu: bool,
     pub confidence_and_rejection_on_npu: bool,
     pub argmax_on_npu: bool,
 }
@@ -137,7 +138,10 @@ impl ModelContract {
         if self.output != ModelOutput::NpuSelectedClassId {
             return Err(ModelContractError::HostSelectionForbidden);
         }
-        if !self.learned_ops_on_npu || !self.confidence_and_rejection_on_npu || !self.argmax_on_npu
+        if !self.learned_ops_on_npu
+            || !self.normalization_on_npu
+            || !self.confidence_and_rejection_on_npu
+            || !self.argmax_on_npu
         {
             return Err(ModelContractError::LearnedOperationOutsideNpu);
         }
@@ -437,6 +441,7 @@ mod tests {
             class_count: 9,
             output: ModelOutput::NpuSelectedClassId,
             learned_ops_on_npu: true,
+            normalization_on_npu: true,
             confidence_and_rejection_on_npu: true,
             argmax_on_npu: true,
         }
@@ -481,6 +486,16 @@ mod tests {
         assert_eq!(
             spec.validate(),
             Err(ModelContractError::UnqualifiedEntryPoint)
+        );
+    }
+
+    #[test]
+    fn rejects_host_side_feature_normalization() {
+        let mut spec = model();
+        spec.normalization_on_npu = false;
+        assert_eq!(
+            spec.validate(),
+            Err(ModelContractError::LearnedOperationOutsideNpu)
         );
     }
 
