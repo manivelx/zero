@@ -1,0 +1,11 @@
+[package]
+name = "zero-model-trainer"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Rust-only trainer and evaluator for ZERO's Phoenix command classifier"
+
+[dependencies]
+zero-audio-features = { path = "../../crates/zero-audio-features" }
+
+[workspace]
