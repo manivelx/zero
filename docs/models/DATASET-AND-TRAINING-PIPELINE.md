@@ -67,7 +67,7 @@ The manifest parser rejects missing fields, unknown labels, path traversal, dupl
 
 A Rust PipeWire/VAD collector now records genuine utterances locally, writes PCM WAV files, and appends the ten-column manifest. It never uploads recordings. For the personal single-speaker use case, collect separate train, validation and test sessions with the same anonymized speaker ID and distinct session IDs, then use the explicit `session-independent` split policy. This measures repeatability across recording sessions, not cross-speaker generalization. The default training policy remains speaker-independent.
 
-The collector records all nine command labels, including at least 10 real examples per class in each split and non-command speech for the `unknown` class. It prompts for the exact transcript and records provenance/consent metadata. Power-action phrases are only recorded as recognition examples; recording them must never execute those actions.
+The collector records all nine command labels, including 10 real examples per class in each split and non-command speech for the `unknown` class. It displays human-authored prompt phrases, captures the owner's real microphone speech, stores the displayed transcript and records provenance/consent metadata. No generated speech is used. Power-action phrases are only recorded as recognition examples; recording them must never execute those actions.
 
 ## 4. Recording and quality policy
 
