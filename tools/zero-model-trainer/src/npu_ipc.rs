@@ -23,7 +23,8 @@ const MSG_INFER_RESULT: u16 = 4;
 const HEADER_SIZE: usize = 12;
 const MAX_FEATURES: usize = 4_096;
 const MAX_PAYLOAD: usize = 12 + MAX_FEATURES * 4;
-const PEER_TIMEOUT: Duration = Duration::from_secs(5);
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 
 fn verify_peer(stream: &UnixStream, expected_pid: i32) -> Result<(), String> {
@@ -149,7 +150,7 @@ impl NpuWorkerClient {
             }
         };
 
-        let deadline = Instant::now() + PEER_TIMEOUT;
+        let deadline = Instant::now() + STARTUP_TIMEOUT;
         let mut stream = loop {
             match UnixStream::connect(&socket_path) {
                 Ok(stream) => break stream,
@@ -179,13 +180,13 @@ impl NpuWorkerClient {
             }
         };
 
-        if let Err(error) = stream.set_read_timeout(Some(PEER_TIMEOUT)) {
+        if let Err(error) = stream.set_read_timeout(Some(REQUEST_TIMEOUT)) {
             let _ = child.kill();
             let _ = child.wait();
             let _ = fs::remove_dir_all(&socket_dir);
             return Err(format!("cannot set NPU IPC read timeout: {error}"));
         }
-        if let Err(error) = stream.set_write_timeout(Some(PEER_TIMEOUT)) {
+        if let Err(error) = stream.set_write_timeout(Some(REQUEST_TIMEOUT)) {
             let _ = child.kill();
             let _ = child.wait();
             let _ = fs::remove_dir_all(&socket_dir);
