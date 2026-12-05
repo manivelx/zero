@@ -161,11 +161,19 @@ fn process_segment(
         }
         DispatchDecision::ConfirmationMismatch => {
             println!("ACTION_CANCELLED=CONFIRMATION_MISMATCH");
-            speak_feedback(executor, "Confirmation did not match. Action cancelled.", ignore_audio_until);
+            speak_feedback(
+                executor,
+                "Confirmation did not match. Action cancelled.",
+                ignore_audio_until,
+            );
         }
         DispatchDecision::ConfirmationExpired => {
             println!("ACTION_CANCELLED=CONFIRMATION_EXPIRED");
-            speak_feedback(executor, "Confirmation expired. Please repeat the command.", ignore_audio_until);
+            speak_feedback(
+                executor,
+                "Confirmation expired. Please repeat the command.",
+                ignore_audio_until,
+            );
         }
         other => dispatch(other, executor, ignore_audio_until),
     }
