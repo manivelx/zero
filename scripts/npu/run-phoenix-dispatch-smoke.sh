@@ -28,6 +28,7 @@ export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 REPORT="$OUT/hardware-run-$(date -u +%Y%m%d-%H%M%S)"
 mkdir -p "$REPORT"
+echo "REPORT_DIR=$REPORT"
 cd "$ROOT"
 
 cargo build -p zero-iree-runtime --example phoenix-dispatch-smoke --features dispatch-smoke,native-iree --locked 2>&1 | tee "$REPORT/build.log"
