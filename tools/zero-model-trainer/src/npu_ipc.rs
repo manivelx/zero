@@ -293,9 +293,25 @@ impl Drop for NpuWorkerClient {
 
 pub fn serve_worker<R: NpuModelRunner>(
     socket_path: &Path,
+    runner: R,
+    input_features: usize,
+    class_count: u16,
+) -> Result<(), String> {
+    serve_worker_with_expected_parent(
+        socket_path,
+        runner,
+        input_features,
+        class_count,
+        unix_parent_pid(),
+    )
+}
+
+fn serve_worker_with_expected_parent<R: NpuModelRunner>(
+    socket_path: &Path,
     mut runner: R,
     input_features: usize,
     class_count: u16,
+    expected_parent: i32,
 ) -> Result<(), String> {
     if input_features == 0 || input_features > MAX_FEATURES || class_count == 0 {
         return Err("invalid NPU worker model dimensions".into());
@@ -314,7 +330,6 @@ pub fn serve_worker<R: NpuModelRunner>(
     let (mut stream, _) = listener
         .accept()
         .map_err(|error| format!("NPU worker accept failed: {error}"))?;
-    let expected_parent = unix_parent_pid();
     verify_peer(&stream, expected_parent)?;
     stream
         .set_write_timeout(Some(PEER_TIMEOUT))
@@ -392,10 +407,16 @@ pub fn serve_worker<R: NpuModelRunner>(
 
 #[cfg(test)]
 mod tests {
-    use super::{read_frame, verify_peer, write_frame, MSG_INFER, VERSION};
+    use super::{
+        read_frame, serve_worker_with_expected_parent, verify_peer, write_frame, MSG_HELLO,
+        MSG_HELLO_ACK, MSG_INFER, MSG_INFER_RESULT, VERSION,
+    };
     use std::io::Write;
     use std::os::unix::net::UnixStream;
+    use std::path::PathBuf;
     use std::thread;
+    use std::time::{Duration, Instant};
+    use zero_npu_contract::{BackendError, ClassId, DeviceIdentity, NpuModelRunner};
 
     #[test]
     fn versioned_frame_round_trips_with_bounded_payload() {
@@ -422,6 +443,89 @@ mod tests {
         let mut payload = Vec::new();
         payload.resize(super::MAX_PAYLOAD + 1, 0_u8);
         assert!(write_frame(&mut left, MSG_INFER, &payload).is_err());
+    }
+
+    struct FakeRunner;
+
+    impl NpuModelRunner for FakeRunner {
+        fn identity(&self) -> Result<DeviceIdentity, BackendError> {
+            Ok(DeviceIdentity {
+                vendor_id: 0x1022,
+                device_id: 0x1502,
+                device_node: "/dev/accel/accel0".into(),
+                architecture: "Phoenix".into(),
+                runtime_name: "test-runtime".into(),
+                usable_rows: Some(4),
+                usable_columns: Some(4),
+            })
+        }
+
+        fn run_model(&mut self, input: &[f32]) -> Result<ClassId, BackendError> {
+            if input.len() != 4 {
+                return Err(BackendError {
+                    code: "TEST_SHAPE".into(),
+                    message: "expected four features".into(),
+                });
+            }
+            Ok(ClassId(2))
+        }
+    }
+
+    #[test]
+    fn worker_protocol_round_trips_a_final_class_id() {
+        let directory = std::env::temp_dir().join(format!(
+            "zero-npu-ipc-test-{}-{}",
+            std::process::id(),
+            Instant::now().elapsed().as_nanos()
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        let socket_path = directory.join("worker.sock");
+        let server_path = socket_path.clone();
+        let parent_pid = std::process::id() as i32;
+        let server = thread::spawn(move || {
+            serve_worker_with_expected_parent(&server_path, FakeRunner, 4, 9, parent_pid)
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut stream = loop {
+            match UnixStream::connect(&socket_path) {
+                Ok(stream) => break stream,
+                Err(_) if Instant::now() < deadline => {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => panic!("worker socket did not appear: {error}"),
+            }
+        };
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        verify_peer(&stream, parent_pid).unwrap();
+
+        let mut hello = Vec::new();
+        hello.extend_from_slice(&4_u32.to_le_bytes());
+        hello.extend_from_slice(&9_u16.to_le_bytes());
+        hello.extend_from_slice(&0_u16.to_le_bytes());
+        write_frame(&mut stream, MSG_HELLO, &hello).unwrap();
+        let (kind, ack) = read_frame(&mut stream).unwrap();
+        assert_eq!(kind, MSG_HELLO_ACK);
+        assert_eq!(u16::from_le_bytes([ack[0], ack[1]]), 0);
+
+        let mut request = Vec::new();
+        request.extend_from_slice(&42_u64.to_le_bytes());
+        request.extend_from_slice(&4_u32.to_le_bytes());
+        for feature in [0.1_f32, 0.2, 0.3, 0.4] {
+            request.extend_from_slice(&feature.to_le_bytes());
+        }
+        write_frame(&mut stream, MSG_INFER, &request).unwrap();
+        let (kind, response) = read_frame(&mut stream).unwrap();
+        assert_eq!(kind, MSG_INFER_RESULT);
+        assert_eq!(u64::from_le_bytes(response[0..8].try_into().unwrap()), 42);
+        assert_eq!(u16::from_le_bytes([response[8], response[9]]), 0);
+        assert_eq!(u16::from_le_bytes([response[10], response[11]]), 2);
+
+        drop(stream);
+        server.join().unwrap().unwrap();
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
