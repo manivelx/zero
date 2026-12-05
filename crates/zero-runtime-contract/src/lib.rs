@@ -561,6 +561,39 @@ mod adapter_tests {
     }
 
     #[test]
+    fn loads_training_normalization_and_applies_it_before_inference() {
+        let path = std::env::temp_dir().join(format!(
+            "zero-normalization-{}.f32le",
+            std::process::id()
+        ));
+        let mut bytes = b"ZERONRM1".to_vec();
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        for value in [1.0_f32, 2.0, 0.5, 0.25] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        std::fs::write(&path, bytes).unwrap();
+        let normalization = FeatureNormalization::load(&path, 2).unwrap();
+        assert_eq!(normalization.normalize(&[2.0, 4.0]).unwrap(), vec![0.5, 0.5]);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_normalization_artifact_with_wrong_feature_count() {
+        let path = std::env::temp_dir().join(format!(
+            "zero-normalization-invalid-{}.f32le",
+            std::process::id()
+        ));
+        let mut bytes = b"ZERONRM1".to_vec();
+        bytes.extend_from_slice(&1_u32.to_le_bytes());
+        bytes.extend_from_slice(&0.0_f32.to_le_bytes());
+        bytes.extend_from_slice(&1.0_f32.to_le_bytes());
+        std::fs::write(&path, bytes).unwrap();
+        let error = FeatureNormalization::load(&path, 2).unwrap_err();
+        assert_eq!(error.code, "MODEL_NORMALIZATION_SHAPE");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn phoenix_backend_loads_once_and_returns_only_class_id() {
         let loads = Rc::new(Cell::new(0));
         let inferences = Rc::new(Cell::new(0));
