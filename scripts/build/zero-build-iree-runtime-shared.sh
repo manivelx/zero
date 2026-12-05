@@ -81,6 +81,7 @@ LIBRARY="$BUILD_ROOT/runtime/src/iree/runtime/libiree_runtime_unified.so"
 # pipeline can exit early and make nm/strings receive SIGPIPE, falsely failing
 # a successful symbol/string check.
 DYNAMIC_SYMBOLS="$(nm -D --defined-only "$LIBRARY")"
+DYNAMIC_SYMBOL_NAMES="$(awk '{print $NF}' <<< "$DYNAMIC_SYMBOLS")"
 LIBRARY_STRINGS="$(strings "$LIBRARY")"
 
 REQUIRED_SYMBOLS=(
@@ -97,7 +98,7 @@ REQUIRED_SYMBOLS=(
   iree_hal_amdxdna_device_create
 )
 for symbol in "${REQUIRED_SYMBOLS[@]}"; do
-  if ! grep -Fqx "$symbol" <<< "$DYNAMIC_SYMBOLS"; then
+  if ! grep -Fqx "$symbol" <<< "$DYNAMIC_SYMBOL_NAMES"; then
     die "required exported runtime symbol missing: $symbol"
   fi
   echo "IREE_RUNTIME_SYMBOL=PASS $symbol"
