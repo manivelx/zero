@@ -118,3 +118,12 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - The runtime contract now validates the retained normalization sidecar but passes raw DSP features to the IREE runtime; it no longer applies normalization on the CPU.
 - Trainer unit coverage now checks that the generated MLIR contains the normalization operation and that the first matrix multiply consumes the normalized tensor.
 - This is a source-level correction only. The generated MLIR has not yet been compiled with the owner's pinned compiler, lowered-IR placement has not been inspected, and physical NPU parity has not been measured. Those gates remain open.
+
+
+## Engineering update — voice confirmation and artifact binding
+
+- The live assistant no longer blocks on stdin for destructive-action confirmation. It requires the same NPU-recognized intent to be spoken again within 15 seconds; mismatches and expiry fail closed.
+- ZERO now has a dependency-free Rust SHA-256 implementation with standard empty-string and `abc` test vectors.
+- Training emits an integrity TSV covering the `.zmodel`, normalization sidecar, generated MLIR, metrics and every source recording.
+- Phoenix evaluation records hashes for the VMFB, normalization sidecar, manifest and every held-out WAV, plus an aggregate held-out-audio digest. The launch script checks that the model, normalization artifact, predictions and evaluation log still match the successful evaluation record.
+- These changes remain subject to current CI. No actual trained model, compiled VMFB or physical NPU evaluation is claimed.
