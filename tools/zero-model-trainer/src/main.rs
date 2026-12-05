@@ -300,6 +300,7 @@ fn read_manifest(
     let mut sample_ids = HashSet::new();
     let mut speaker_splits: HashMap<String, Split> = HashMap::new();
     let mut session_splits: HashMap<String, Split> = HashMap::new();
+    let mut transcript_splits: HashMap<String, Split> = HashMap::new();
     let mut audio_paths = HashSet::new();
 
     for (line_index, line) in lines.enumerate() {
@@ -359,6 +360,21 @@ fn read_manifest(
         if let Some(previous) = session_splits.insert(session_id.to_owned(), split) {
             if previous != split {
                 return Err(format!("session {session_id} appears in more than one split").into());
+            }
+        }
+        if split_mode == SplitMode::SessionIndependent && !transcript.trim().is_empty() {
+            let normalized_transcript = transcript
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase();
+            if let Some(previous) = transcript_splits.insert(normalized_transcript, split) {
+                if previous != split {
+                    return Err(format!(
+                        "transcript text appears in both {previous:?} and {split:?} splits"
+                    )
+                    .into());
+                }
             }
         }
         if split_mode == SplitMode::SpeakerIndependent {
