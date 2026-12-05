@@ -23,6 +23,8 @@ Run scripts/research/compile-phoenix-fused-matmul-fixture.sh with the pinned AMD
 
 The script is compile-only. It does not open /dev/accel, run IREE runtime APIs, or submit NPU work.
 
+The first owner compile at 4x4 core geometry reached AIE core generation but failed while converting packet flows to AMSELs/rules; the AIE device could not create a valid routing configuration. No VMFB was produced. The retry constrains the same graph to 2x2 cores, matching the pinned upstream NPU1_4COL 32x32 BF16-to-F32 matmul geometry. This is a bounded diagnostic experiment, not an assumed fix.
+
 ## Acceptance boundary
 
 A successful compile only establishes that the fused graph lowers to a VMFB. A subsequent Rust runtime test must still prove VMFB load, all three input bindings, NPU dispatch and output readback. This graph is not trained, does not implement confidence/rejection or class selection, and must not be treated as ZERO model acceptance.
