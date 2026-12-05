@@ -42,7 +42,22 @@ The same run also passed the post-proactor-pool Rust native build/link preflight
 
 This proves that the Rust native adapter can register the AMD-XDNA driver, create an IREE instance and async proactor pool, open the Phoenix device, and tear the device down cleanly. It does **not** yet prove VMFB loading, model dispatch, or learned inference.
 
-### Phoenix dispatch fixture compile investigation — 2026-12-05\n\nThe owner ran the pinned general-copy fixture compile at 08:24:48 UTC. Lowering reached AMD-AIE ObjectFIFO placement, then failed with `amdaie.logicalobjectfifo.from_memref: No source or target tiles found` and `local tile assignment failed`. The dumped module shows L1/L2/L3 FIFO copies around the elementwise core; no VMFB was produced and `/dev/accel` was not opened.\n\nInspection of the pinned `AMDAIEAssignTiles.cpp` shows the error originates in `getPriorityColumn()` when both source- and target-tile discovery fail for a connected FIFO. The compile script also differed from the pinned backend's upstream CPU-comparison harness: it omitted `--iree-scheduling-optimize-bindings=false`, disabled control packets and forced packet-flow `none`. Commit `cc22187eeaa4b0834adaadf39d0a3e72757918af` aligns those settings with the upstream harness (`enable-control-packet=true`, packet-flow `auto`, scheduling binding optimization disabled). This is an evidence-based configuration alignment, not a confirmed fix; owner compilation must validate it.\n\n## Architecture and product requirements
+### Phoenix dispatch fixture investigation — 2026-12-05
+
+The owner ran the updated standalone elementwise fixture at 08:28:21 UTC. It still failed before VMFB generation with `amdaie.logicalobjectfifo.from_memref: No source or target tiles found` and `local tile assignment failed`. The upstream-aligned control-packet, packet-flow and scheduling flags did not change the failure. The NPU device was not opened and the Rust hardware runner did not execute.
+
+The dumped IR shows unplaced memory-space-1 FIFOs in the transfer path around the elementwise core. This exact failure is tracked upstream in [IREE AMD-AIE issue #1299](https://github.com/nod-ai/iree-amd-aie/issues/1299), whose standalone 1D elementwise reproduction fails at ObjectFIFO distribution/tile assignment. The general-copy pipeline was introduced by [PR #1297](https://github.com/nod-ai/iree-amd-aie/pull/1297), which itself documents that its standalone elementwise example fails during `AMDAIEDistributeCoresAndObjectFifos`. Do not keep changing tensor shapes or retrying compiler flags for this fixture.
+
+The pinned backend already contains a supported alternative: its CPU-comparison harness defines `MatmulFullBias` and `MatmulThinBias` tests, enables `--iree-amdaie-matmul-elementwise-fusion`, and uses the default `pack-peel` pipeline. The matching upstream full-bias MLIR template is `matmul_bias_MxK_KxN_MxN.mlir`. The pinned source includes the merge commit for PR #1297, so this route does not require an unverified compiler upgrade.
+
+A new deterministic BF16 matmul + F32 bias-add fixture and a pinned compile-only script have been added:
+- `models/fixtures/phoenix-fused-matmul-bias-smoke.mlir`
+- `models/fixtures/phoenix-fused-matmul-bias-smoke.manifest.md`
+- `scripts/research/compile-phoenix-fused-matmul-fixture.sh`
+
+This is an upstream-shaped compiler probe, not a trained model. Owner-side compilation is the next gate. No VMFB, fused dispatch, confidence/rejection, class selection or learned inference has passed yet.
+
+## Architecture and product requirements
 
 - ZERO v1 is a local-first direct voice-command assistant, not conversational AI.
 - ZERO application/core, typed intents, policy, skills, orchestration and Linux integration are Rust.
@@ -64,7 +79,7 @@ This proves that the Rust native adapter can register the AMD-XDNA driver, creat
 | Native Rust-to-IREE C runtime adapter | Implemented behind opt-in features; local host build/link and actual Phoenix device initialization/cleanup passed |
 | Phoenix IREE BF16 matmul | Owner hardware PASS; all output elements checked against generated reference |
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; no model loaded and no inference run |
-| Deterministic Phoenix dispatch fixture | Rust harness added; current general-copy compile fails during AMD-AIE tile assignment before VMFB output; hardware not run |
+| Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |\n| Fused matmul + bias fixture | Added using pinned upstream MatmulFullBias path; owner compile pending |
 | ZERO trained command model | Not present or trained |
 | NPU-side confidence/rejection/argmax graph | Contract requires NPU execution; actual model graph not implemented |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
@@ -94,4 +109,4 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 7. Add end-to-end failure injection, postcondition verification, packaging and rollback tests.
 8. Run clean reproducible build and actual Phoenix hardware acceptance before marking ZERO complete.
 
-The latest GitHub Actions run for commit `ae597c1a8bceaa8a536d0f360bde126a26d74675` completed successfully: `rust-policy` (formatting, fail-closed policy tests, Clippy and probes) and `native-iree-api` (native adapter/header compilation, including the new dispatch-smoke example) both passed. Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.
+GitHub Actions run `47499235761` for the latest pre-fixture commit completed successfully: both `rust-policy` and `native-iree-api` passed. The new fixture/script commit has its own CI run pending. Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.
