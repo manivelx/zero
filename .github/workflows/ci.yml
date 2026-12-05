@@ -24,6 +24,10 @@ jobs:
         run: cargo test --workspace --locked
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Check Rust command-model trainer
+        run: |
+          cargo fmt --manifest-path tools/zero-model-trainer/Cargo.toml -- --check
+          cargo test --manifest-path tools/zero-model-trainer/Cargo.toml
       - name: Check diagnostic shell syntax
         run: |
           while IFS= read -r -d '' script; do
