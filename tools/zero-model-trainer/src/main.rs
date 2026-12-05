@@ -128,6 +128,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let test_indices = indices_for(&samples, Split::Test);
     let (mean, inverse_std) = fit_normalization(&samples, &train_indices)?;
     let mut model = Model::new(args.seed);
+    let mut optimizers = Optimizers::new(&model);
     let mut best_model = model.clone();
     let mut best_accuracy = -1.0_f32;
     let mut best_loss = f32::INFINITY;
@@ -141,6 +142,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             &train_indices,
             &mean,
             &inverse_std,
+            &mut optimizers,
             &mut rng,
         )?;
         let (accuracy, loss) =
@@ -474,17 +476,41 @@ impl AdamState {
         }
     }
 
-    fn update(&mut self, parameters: &mut [f32], gradients: &[f32], learning_rate: f32) {
+    fn update(
+        &mut self,
+        parameters: &mut [f32],
+        gradients: &[f32],
+        learning_rate: f32,
+        batch_count: usize,
+    ) {
         self.step += 1;
         let correction1 = 1.0 - 0.9_f32.powf(self.step as f32);
         let correction2 = 1.0 - 0.999_f32.powf(self.step as f32);
         for index in 0..parameters.len() {
-            let gradient = gradients[index] / BATCH_SIZE as f32;
+            let gradient = gradients[index] / batch_count as f32;
             self.first[index] = 0.9 * self.first[index] + 0.1 * gradient;
             self.second[index] = 0.999 * self.second[index] + 0.001 * gradient * gradient;
             let first_hat = self.first[index] / correction1;
             let second_hat = self.second[index] / correction2;
             parameters[index] -= learning_rate * first_hat / (second_hat.sqrt() + 1.0e-8);
+        }
+    }
+}
+
+struct Optimizers {
+    w1: AdamState,
+    b1: AdamState,
+    w2: AdamState,
+    b2: AdamState,
+}
+
+impl Optimizers {
+    fn new(model: &Model) -> Self {
+        Self {
+            w1: AdamState::new(model.w1.len()),
+            b1: AdamState::new(model.b1.len()),
+            w2: AdamState::new(model.w2.len()),
+            b2: AdamState::new(model.b2.len()),
         }
     }
 }
@@ -495,6 +521,7 @@ fn train_epoch(
     indices: &[usize],
     mean: &[f32],
     inverse_std: &[f32],
+    optimizers: &mut Optimizers,
     rng: &mut XorShift64,
 ) -> Result<(), Box<dyn Error>> {
     if indices.is_empty() {
@@ -507,11 +534,6 @@ fn train_epoch(
     let mut gb1 = vec![0.0_f32; model.b1.len()];
     let mut gw2 = vec![0.0_f32; model.w2.len()];
     let mut gb2 = vec![0.0_f32; model.b2.len()];
-    let mut opt_w1 = AdamState::new(model.w1.len());
-    let mut opt_b1 = AdamState::new(model.b1.len());
-    let mut opt_w2 = AdamState::new(model.w2.len());
-    let mut opt_b2 = AdamState::new(model.b2.len());
-
     for (batch_number, batch) in order.chunks(BATCH_SIZE).enumerate() {
         gw1.fill(0.0);
         gb1.fill(0.0);
@@ -554,10 +576,10 @@ fn train_epoch(
         }
 
         let learning_rate = 0.003;
-        opt_w1.update(&mut model.w1, &gw1, learning_rate);
-        opt_b1.update(&mut model.b1, &gb1, learning_rate);
-        opt_w2.update(&mut model.w2, &gw2, learning_rate);
-        opt_b2.update(&mut model.b2, &gb2, learning_rate);
+        optimizers.w1.update(&mut model.w1, &gw1, learning_rate, batch.len());
+        optimizers.b1.update(&mut model.b1, &gb1, learning_rate, batch.len());
+        optimizers.w2.update(&mut model.w2, &gw2, learning_rate, batch.len());
+        optimizers.b2.update(&mut model.b2, &gb2, learning_rate, batch.len());
 
         if batch_number % 50 == 0 && !model_parameters_finite(model) {
             return Err("training produced non-finite model parameters".into());
