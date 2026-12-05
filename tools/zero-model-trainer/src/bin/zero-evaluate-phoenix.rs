@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use zero_iree_runtime::PhoenixIreeRuntime;
-use zero_npu_contract::NpuModelRunner;
 use zero_model_trainer::audio::extract_fixed_features;
+use zero_npu_contract::NpuModelRunner;
 use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
 
 const LABELS: [&str; 9] = [
