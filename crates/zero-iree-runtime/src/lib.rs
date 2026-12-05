@@ -10,7 +10,13 @@
 mod native;
 
 #[cfg(feature = "native-api")]
+mod peercred;
+
+#[cfg(feature = "native-api")]
 pub use native::PhoenixIreeRuntime;
+
+#[cfg(feature = "native-api")]
+pub use peercred::{unix_current_uid, unix_parent_pid, unix_peer_credentials, UnixPeerCredentials};
 
 pub const NATIVE_IREE_API_COMPILED: bool = cfg!(feature = "native-api");
 pub const NATIVE_IREE_RUNTIME_LINKED: bool = cfg!(feature = "native-iree");
