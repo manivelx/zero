@@ -1493,6 +1493,10 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains("func.func @zero_command_classifier"));
         assert!(text.contains("linalg.matmul"));
+        assert!(text.contains("%mean = arith.constant dense<["));
+        assert!(text.contains("%inverse_std = arith.constant dense<["));
+        assert!(text.contains("0.25000000"));
+        assert!(text.contains("2.00000000"));
         assert!(text.contains("%normalized_input = linalg.generic"));
         assert!(text.contains("arith.subf %value, %mean_value"));
         assert!(text.contains("arith.mulf %centered, %scale"));
@@ -1502,6 +1506,17 @@ mod tests {
         assert!(text.contains("tensor.from_elements %selected_class : tensor<1xi32>"));
         assert!(text.contains("arith.constant 0.12500000 : f32"));
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn mlir_export_rejects_invalid_npu_normalization_constants() {
+        let path =
+            std::env::temp_dir().join(format!("zero-invalid-normalization-{}.mlir", std::process::id()));
+        let model = Model::new(7);
+        let mean = vec![0.0_f32; INPUTS];
+        let inverse_std = vec![0.0_f32; INPUTS];
+        assert!(write_mlir(&path, &model, &mean, &inverse_std).is_err());
+        assert!(!path.exists());
     }
 
     #[test]
