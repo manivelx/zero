@@ -410,9 +410,8 @@ impl PhoenixIreeRuntime {
         }
 
         let mut output_view = std::ptr::null_mut();
-        let output_status = unsafe {
-            sys::iree_runtime_call_outputs_pop_front_buffer_view(call, &mut output_view)
-        };
+        let output_status =
+            unsafe { sys::iree_runtime_call_outputs_pop_front_buffer_view(call, &mut output_view) };
         if let Err(error) = check_status("OUTPUT_READ", output_status) {
             unsafe {
                 if !output_view.is_null() {
