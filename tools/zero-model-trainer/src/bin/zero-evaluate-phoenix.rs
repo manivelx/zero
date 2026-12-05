@@ -5,10 +5,9 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use zero_iree_runtime::{PhoenixIreeBackend, PhoenixIreeRuntime};
+use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_model_trainer::audio::extract_fixed_features;
-use zero_npu_contract::ClassId;
-use zero_runtime_contract::{ModelContract, ModelOutput, PHOENIX_TARGET};
+use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
 
 const LABELS: [&str; 9] = [
     "unknown",
