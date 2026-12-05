@@ -89,6 +89,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let args = parse_args()?;
     validate_label_file(&args.labels)?;
     let root = fs::canonicalize(&args.dataset_root)?;
+    let manifest_sha256_before = sha256_hex(&fs::read(&args.manifest)?);
     let rows = read_manifest(&root, &args.manifest, args.split_mode)?;
     validate_splits(&rows, args.split_mode)?;
 
@@ -182,6 +183,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
     write_metrics(&metrics_path, &report)?;
     let release_manifest_path = args.output.with_extension("manifest.md");
+    let manifest_sha256_after = sha256_hex(&fs::read(&args.manifest)?);
+    if manifest_sha256_after != manifest_sha256_before {
+        return Err("dataset manifest changed during training; refusing to emit release artifacts".into());
+    }
     let integrity_path = PathBuf::from(format!("{}.integrity.tsv", args.output.display()));
     let integrity_sha256 = write_artifact_integrity(
         &integrity_path,
