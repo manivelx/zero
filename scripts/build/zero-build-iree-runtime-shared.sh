@@ -91,6 +91,8 @@ REQUIRED_SYMBOLS=(
   iree_runtime_session_append_bytecode_module_from_file
   iree_runtime_call_initialize_by_name
   iree_runtime_call_invoke
+  iree_hal_driver_registry_allocate
+  iree_hal_driver_registry_free
   iree_hal_driver_registry_try_create
   iree_hal_driver_create_device_by_path
   iree_hal_amdxdna_driver_module_register
