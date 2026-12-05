@@ -64,7 +64,13 @@ fn run() -> Result<(), String> {
         std::str::from_utf8(&integrity_bytes)
             .map_err(|error| format!("integrity manifest is not UTF-8: {error}"))?,
     )?;
-    for required in ["model", "normalization", "mlir", "metrics", "dataset_manifest"] {
+    for required in [
+        "model",
+        "normalization",
+        "mlir",
+        "metrics",
+        "dataset_manifest",
+    ] {
         if !integrity.contains_key(required) {
             return Err(format!("training integrity manifest is missing {required}"));
         }
