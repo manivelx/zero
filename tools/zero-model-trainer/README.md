@@ -29,6 +29,20 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml -- \
 
 The trainer uses a fixed 256-frame × 40-band log-Mel window, pools it into 32 ordered temporal bins (1,280 features), and trains a 1,280 → 32 → 9 MLP. This is an experimental compiler-friendly candidate, not a frozen architecture. Audio exceeding the fixed window is rejected, not silently truncated.
 
-The command writes a binary `.zmodel` containing normalization statistics and learned weights, plus a `.metrics.tsv` report with the speaker-independent test confusion matrix and per-class precision/recall. The test split is evaluated only after validation-based model selection.
+The command writes a binary `.zmodel` containing normalization statistics, learned weights and the validation-calibrated rejection margin; a `.norm.f32le` sidecar for the deterministic CPU feature frontend; a generated `.mlir` graph with both dense layers, ReLU, top-two selection and rejection on the NPU; and a `.metrics.tsv` report with the speaker-independent test confusion matrix, per-class precision/recall, false-accept rate and false-reject rate. The test split is evaluated only after validation-based model selection. The MLIR graph returns exactly one i32 class ID in `tensor<1xi32>`; the runtime host must not calculate argmax or rejection.
 
 This tool performs training only. It does not provide inference or CPU fallback. Deployment requires a separate exporter that emits the complete learned graph, confidence/rejection and class selection for IREE AMD-AIE, followed by real Phoenix NPU execution.
+
+## Compile the generated graph
+
+After a real training run has completed, compile its generated MLIR with the owner's pinned Phoenix toolchain:
+
+```sh
+bash scripts/research/compile-phoenix-command-model.sh \
+  "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.mlir" \
+  "$HOME/Downloads/zero-npu-lab/phoenix/source" \
+  "$HOME/Downloads/zero-npu-lab/phoenix/iree-install" \
+  "$HOME/Downloads/zero-npu-lab/phoenix/peano/llvm-aie" 1 1
+```
+
+This compiler step is separate from training and remains compile-only. It does not open the NPU. The VMFB must be loaded and dispatched through the Rust IREE runtime on Phoenix before the model can be accepted.
