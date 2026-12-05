@@ -26,7 +26,11 @@ fn run() -> Result<(), String> {
     println!("NPU_DEVICE_NODE={}", identity.device_node);
     println!("NPU_ARCHITECTURE={}", identity.architecture);
     println!("NPU_RUNTIME={}", identity.runtime_name);
-    println!("NPU_CORE_GEOMETRY={}x{}", identity.usable_rows.unwrap_or(0), identity.usable_columns.unwrap_or(0));
+    println!(
+        "NPU_CORE_GEOMETRY={}x{}",
+        identity.usable_rows.unwrap_or(0),
+        identity.usable_columns.unwrap_or(0)
+    );
     println!("NPU_BACKEND=amdxdna");
     println!("MODEL_LOADED=NO");
     println!("NPU_INFERENCE=NOT_RUN");
