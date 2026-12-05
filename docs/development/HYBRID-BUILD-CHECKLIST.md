@@ -127,3 +127,10 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - Training emits an integrity TSV covering the `.zmodel`, normalization sidecar, generated MLIR, metrics and every source recording.
 - Phoenix evaluation records hashes for the VMFB, normalization sidecar, manifest and every held-out WAV, plus an aggregate held-out-audio digest. The launch script checks that the model, normalization artifact, predictions and evaluation log still match the successful evaluation record.
 - These changes remain subject to current CI. No actual trained model, compiled VMFB or physical NPU evaluation is claimed.
+
+
+## Dataset quality gate — 2026-12-05
+
+- The Rust collector now plays each captured WAV through PipeWire's `pw-play` and requires explicit `y/yes` approval or `r/retry` before writing the manifest row.
+- Rejected takes are deleted and never become labelled training samples. Playback/review errors also remove the candidate file and fail closed.
+- This reduces prompt/recording mismatch risk but does not replace later dataset-level quality review or independent label audit.
