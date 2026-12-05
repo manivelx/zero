@@ -170,6 +170,8 @@ fn run() -> Result<(), Box<dyn Error>> {
     )?;
     let report = evaluate_detailed(&best_model, &samples, &test_indices, &mean, &inverse_std)?;
     write_model(&args.output, &best_model, &mean, &inverse_std)?;
+    let normalization_path = PathBuf::from(format!("{}.norm.f32le", args.output.display()));
+    write_normalization(&normalization_path, &mean, &inverse_std)?;
     let mlir_path = args.output.with_extension("mlir");
     write_mlir(&mlir_path, &best_model)?;
     let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
@@ -187,6 +189,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("TEST_FALSE_ACCEPT_RATE={:.6}", report.false_accept_rate);
     println!("TEST_FALSE_REJECT_RATE={:.6}", report.false_reject_rate);
     println!("MODEL_FILE={}", args.output.display());
+    println!("NORMALIZATION_FILE={}", normalization_path.display());
     println!("MLIR_FILE={}", mlir_path.display());
     println!("METRICS_FILE={}", metrics_path.display());
     println!("MODEL_SHA256_REQUIRED=YES");
@@ -838,6 +841,27 @@ fn write_model(
         for value in values {
             file.write_all(&value.to_le_bytes())?;
         }
+    }
+    file.sync_all()?;
+    Ok(())
+}
+
+fn write_normalization(
+    path: &Path,
+    mean: &[f32],
+    inverse_std: &[f32],
+) -> Result<(), Box<dyn Error>> {
+    if mean.len() != INPUTS || inverse_std.len() != INPUTS {
+        return Err("normalization vectors have an invalid shape".into());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut file = fs::File::create(path)?;
+    file.write_all(b"ZERONRM1")?;
+    write_u32(&mut file, INPUTS as u32)?;
+    for value in mean.iter().chain(inverse_std.iter()) {
+        file.write_all(&value.to_le_bytes())?;
     }
     file.sync_all()?;
     Ok(())
