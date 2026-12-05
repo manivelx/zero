@@ -8,6 +8,7 @@ trap 'rm -rf "$TMP"' EXIT
 VMFB="$TMP/model.vmfb"
 NORMALIZATION="$TMP/model.norm.f32le"
 RESULT="$TMP/evaluation-result.txt"
+INTEGRITY="$TMP/training-integrity.tsv"
 REPORT="$TMP/evaluation"
 LAB="$TMP/lab"
 mkdir -p "$REPORT" "$LAB/iree-install/lib" \
@@ -15,6 +16,8 @@ mkdir -p "$REPORT" "$LAB/iree-install/lib" \
 printf 'fixture-vmfb' > "$VMFB"
 printf 'fixture-normalization' > "$NORMALIZATION"
 printf 'fixture-predictions\n' > "$REPORT/npu-test-predictions.tsv"
+printf 'artifact_or_sample_id\tsha256\nfixture\t%s\n' "$(printf fixture | sha256sum | awk '{print $1}')" > "$INTEGRITY"
+INTEGRITY_SHA256="$(sha256sum "$INTEGRITY" | awk '{print $1}')"
 
 VMFB_SHA256="$(sha256sum "$VMFB" | awk '{print $1}')"
 NORMALIZATION_SHA256="$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
@@ -22,6 +25,7 @@ MANIFEST_SHA256="$(printf 'manifest' | sha256sum | awk '{print $1}')"
 TEST_AUDIO_SET_SHA256="$(printf 'audio-set' | sha256sum | awk '{print $1}')"
 cat > "$REPORT/evaluation.log" <<EOF
 ZERO_PHOENIX_BATCH_EVAL=COMPLETE
+INTEGRITY_SHA256=$INTEGRITY_SHA256
 VMFB_SHA256=$VMFB_SHA256
 NORMALIZATION_SHA256=$NORMALIZATION_SHA256
 MANIFEST_SHA256=$MANIFEST_SHA256
@@ -37,6 +41,8 @@ EVALUATION_LOG_SHA256="$(sha256sum "$REPORT/evaluation.log" | awk '{print $1}')"
 cat > "$RESULT" <<EOF
 ZERO_PHOENIX_BATCH_EVAL=COMPLETE
 MODEL_ACCEPTANCE=NOT_CLAIMED
+INTEGRITY_SHA256=$INTEGRITY_SHA256
+INTEGRITY_FILE=$INTEGRITY
 VMFB_SHA256=$VMFB_SHA256
 NORMALIZATION_SHA256=$NORMALIZATION_SHA256
 MANIFEST_SHA256=$MANIFEST_SHA256
