@@ -9,9 +9,9 @@ use zero_audio_features::{
     extract_log_mel, prepare_mono, AudioConfig, VadConfig, VoiceActivityDetector,
 };
 use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
-use zero_iree_runtime::{PhoenixIreeBackend, PhoenixIreeRuntime};
+use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
-use zero_runtime_contract::{ModelContract, ModelOutput, PHOENIX_TARGET};
+use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
 
 const SAMPLE_RATE: u32 = 48_000;
 const FEATURE_FRAMES: usize = 256;
