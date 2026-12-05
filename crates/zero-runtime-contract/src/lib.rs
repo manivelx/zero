@@ -8,6 +8,8 @@
 
 use std::error::Error;
 use std::fmt;
+use std::fs;
+use std::path::Path;
 
 use zero_npu_contract::{
     BackendError, ClassId, DeviceIdentity, NpuModelRunner, PHOENIX_ACCEL_NODE,
@@ -176,6 +178,114 @@ impl fmt::Display for ModelContractError {
 
 impl Error for ModelContractError {}
 
+/// Training-derived per-feature normalization used by the deterministic CPU
+/// DSP path before the learned model is dispatched to Phoenix.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FeatureNormalization {
+    mean: Vec<f32>,
+    inverse_std: Vec<f32>,
+}
+
+impl FeatureNormalization {
+    pub fn load(path: &Path, expected_count: usize) -> Result<Self, BackendError> {
+        let bytes = fs::read(path).map_err(|error| BackendError {
+            code: "MODEL_NORMALIZATION_READ".into(),
+            message: format!("cannot read normalization artifact: {error}"),
+        })?;
+        if bytes.len() < 12 || &bytes[..8] != b"ZERONRM1" {
+            return Err(BackendError {
+                code: "MODEL_NORMALIZATION_FORMAT".into(),
+                message: "normalization artifact has an invalid header".into(),
+            });
+        }
+        let count = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| BackendError {
+            code: "MODEL_NORMALIZATION_FORMAT".into(),
+            message: "normalization artifact has an invalid feature count".into(),
+        })?) as usize;
+        let expected_length = 12usize
+            .checked_add(count.checked_mul(8).ok_or_else(|| BackendError {
+                code: "MODEL_NORMALIZATION_FORMAT".into(),
+                message: "normalization artifact size overflows".into(),
+            })?)
+            .ok_or_else(|| BackendError {
+                code: "MODEL_NORMALIZATION_FORMAT".into(),
+                message: "normalization artifact size overflows".into(),
+            })?;
+        if count != expected_count || bytes.len() != expected_length {
+            return Err(BackendError {
+                code: "MODEL_NORMALIZATION_SHAPE".into(),
+                message: format!(
+                    "expected {expected_count} features and {expected_length} bytes, found {count} features and {} bytes",
+                    bytes.len()
+                ),
+            });
+        }
+        let mut mean = Vec::with_capacity(count);
+        let mut inverse_std = Vec::with_capacity(count);
+        let mut cursor = 12usize;
+        for _ in 0..count {
+            mean.push(f32::from_le_bytes(bytes[cursor..cursor + 4].try_into().map_err(
+                |_| BackendError {
+                    code: "MODEL_NORMALIZATION_FORMAT".into(),
+                    message: "invalid mean vector encoding".into(),
+                },
+            )?));
+            cursor += 4;
+        }
+        for _ in 0..count {
+            inverse_std.push(f32::from_le_bytes(bytes[cursor..cursor + 4].try_into().map_err(
+                |_| BackendError {
+                    code: "MODEL_NORMALIZATION_FORMAT".into(),
+                    message: "invalid inverse-standard-deviation encoding".into(),
+                },
+            )?));
+            cursor += 4;
+        }
+        if mean.iter().any(|value| !value.is_finite())
+            || inverse_std
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0)
+        {
+            return Err(BackendError {
+                code: "MODEL_NORMALIZATION_VALUES".into(),
+                message: "normalization vectors contain non-finite or non-positive values".into(),
+            });
+        }
+        Ok(Self { mean, inverse_std })
+    }
+
+    pub fn normalize(&self, input: &[f32]) -> Result<Vec<f32>, BackendError> {
+        if input.len() != self.mean.len() {
+            return Err(BackendError {
+                code: "INPUT_SHAPE".into(),
+                message: format!(
+                    "normalization expects {} features, received {}",
+                    self.mean.len(),
+                    input.len()
+                ),
+            });
+        }
+        if input.iter().any(|value| !value.is_finite()) {
+            return Err(BackendError {
+                code: "INPUT_NON_FINITE".into(),
+                message: "model input contains NaN or infinity".into(),
+            });
+        }
+        let normalized: Vec<f32> = input
+            .iter()
+            .zip(self.mean.iter().zip(self.inverse_std.iter()))
+            .map(|(value, (mean, inverse_std))| (value - mean) * inverse_std)
+            .collect();
+        if normalized.iter().any(|value| !value.is_finite()) {
+            return Err(BackendError {
+                code: "INPUT_NORMALIZATION".into(),
+                message: "normalization produced a non-finite model input".into(),
+            });
+        }
+        Ok(normalized)
+    }
+}
+
 /// Implemented by the concrete IREE C-API adapter after its ABI is pinned.
 pub trait IreeNpuRuntime {
     /// Initialize only the explicitly requested Phoenix device and return its
@@ -192,9 +302,25 @@ pub struct PhoenixIreeBackend<R: IreeNpuRuntime> {
     identity: DeviceIdentity,
     input_feature_count: usize,
     class_count: u16,
+    normalization: Option<FeatureNormalization>,
 }
 
 impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
+    pub fn initialize_with_normalization(
+        runtime: R,
+        model_path: &str,
+        contract: &ModelContract,
+        normalization_path: &Path,
+    ) -> Result<Self, BackendError> {
+        let normalization = FeatureNormalization::load(
+            normalization_path,
+            contract.input_feature_count as usize,
+        )?;
+        let mut backend = Self::initialize(runtime, model_path, contract)?;
+        backend.normalization = Some(normalization);
+        Ok(backend)
+    }
+
     pub fn initialize(
         mut runtime: R,
         model_path: &str,
@@ -236,6 +362,7 @@ impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
             identity,
             input_feature_count: contract.input_feature_count as usize,
             class_count: contract.class_count,
+            normalization: None,
         })
     }
 }
@@ -262,9 +389,13 @@ impl<R: IreeNpuRuntime> NpuModelRunner for PhoenixIreeBackend<R> {
                 message: "model input contains NaN or infinity".into(),
             });
         }
+        let normalized_input = match &self.normalization {
+            Some(normalization) => normalization.normalize(input)?,
+            None => input.to_vec(),
+        };
         let class_id = self
             .runtime
-            .infer_class_id(input)
+            .infer_class_id(&normalized_input)
             .map_err(|error| BackendError {
                 code: error.stage.into(),
                 message: error.detail,
