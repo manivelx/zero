@@ -8,9 +8,7 @@ use zero_audio_capture::{CaptureConfig, PipeWireCapture};
 use zero_audio_features::{
     extract_log_mel, prepare_mono, AudioConfig, VadConfig, VoiceActivityDetector,
 };
-use zero_core::{
-    execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent,
-};
+use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
 use zero_iree_runtime::{PhoenixIreeBackend, PhoenixIreeRuntime};
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
 use zero_runtime_contract::{ModelContract, ModelOutput, PHOENIX_TARGET};
@@ -181,10 +179,7 @@ fn process_segment(
     Ok(())
 }
 
-fn dispatch(
-    decision: DispatchDecision,
-    executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
-) {
+fn dispatch(decision: DispatchDecision, executor: &mut LinuxSkillExecutor<SystemProcessRunner>) {
     match execute_decision(decision, executor) {
         Ok(ExecutionOutcome::Executed(intent)) => {
             let output = executor
@@ -222,10 +217,7 @@ fn dispatch(
     }
 }
 
-fn speak_feedback(
-    executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
-    message: &str,
-) {
+fn speak_feedback(executor: &mut LinuxSkillExecutor<SystemProcessRunner>, message: &str) {
     let runner = executor.runner_mut();
     for program in ["spd-say", "espeak-ng"] {
         if runner.program_exists(program) {
