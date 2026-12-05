@@ -1,0 +1,915 @@
+use std::collections::{HashMap, HashSet};
+use std::env;
+use std::error::Error;
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use zero_audio_features::{extract_log_mel, prepare_mono, AudioConfig};
+
+const LABELS: [&str; 9] = [
+    "unknown",
+    "show_time",
+    "media_play_pause",
+    "volume_up",
+    "volume_down",
+    "open_terminal",
+    "lock_screen",
+    "shutdown",
+    "restart",
+];
+const MEL_BANDS: usize = 40;
+const FEATURE_FRAMES: usize = 256;
+const TEMPORAL_BINS: usize = 32;
+const INPUTS: usize = MEL_BANDS * TEMPORAL_BINS;
+const HIDDEN: usize = 32;
+const CLASSES: usize = LABELS.len();
+const FRAMES_PER_BIN: usize = FEATURE_FRAMES / TEMPORAL_BINS;
+const SILENCE_LOG_FLOOR: f32 = -23.025_85;
+const BATCH_SIZE: usize = 16;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Split {
+    Train,
+    Validation,
+    Test,
+}
+
+#[derive(Debug)]
+struct Row {
+    sample_id: String,
+    speaker_id: String,
+    split: Split,
+    label: usize,
+    audio_path: PathBuf,
+}
+
+#[derive(Clone)]
+struct Sample {
+    features: Vec<f32>,
+    label: usize,
+    split: Split,
+}
+
+struct Args {
+    dataset_root: PathBuf,
+    manifest: PathBuf,
+    labels: PathBuf,
+    output: PathBuf,
+    epochs: usize,
+    seed: u64,
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("ZERO_MODEL_TRAINING=FAIL");
+            eprintln!("ERROR={error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
+    let args = parse_args()?;
+    validate_label_file(&args.labels)?;
+    let root = fs::canonicalize(&args.dataset_root)?;
+    let rows = read_manifest(&root, &args.manifest)?;
+    validate_splits(&rows)?;
+
+    println!("ZERO_MODEL_TRAINING=START");
+    println!("MODEL_ARCHITECTURE=MLP_{INPUTS}_{HIDDEN}_{CLASSES}");
+    println!("FEATURE_SHAPE=[{FEATURE_FRAMES},{MEL_BANDS}]");
+    println!("POOLED_FEATURE_SHAPE=[{TEMPORAL_BINS},{MEL_BANDS}]");
+    println!("DATASET_ROWS={}", rows.len());
+    println!("DATASET_ROOT={}", root.display());
+
+    let mut samples = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        let path = root.join(&row.audio_path);
+        let canonical = fs::canonicalize(&path)?;
+        if !canonical.starts_with(&root) {
+            return Err(format!(
+                "sample {} resolves outside the dataset root",
+                row.sample_id
+            )
+            .into());
+        }
+        let audio = fs::read(&canonical)?;
+        let (sample_rate, channels, waveform) = decode_wav(&audio)?;
+        let config = AudioConfig::default();
+        let mono = prepare_mono(&waveform, sample_rate, channels, &config)?;
+        let tensor = extract_log_mel(&mono, &config)?;
+        if tensor.frames > FEATURE_FRAMES {
+            return Err(format!(
+                "sample {} has {} feature frames; fixed model accepts at most {} (audio is rejected, not truncated)",
+                row.sample_id, tensor.frames, FEATURE_FRAMES
+            )
+            .into());
+        }
+        let padded = tensor.pad_to_frames(FEATURE_FRAMES, SILENCE_LOG_FLOOR)?;
+        let features = temporal_pool(&padded)?;
+        if features.len() != INPUTS || features.iter().any(|value| !value.is_finite()) {
+            return Err(format!("sample {} produced invalid model features", row.sample_id).into());
+        }
+        samples.push(Sample {
+            features,
+            label: row.label,
+            split: row.split,
+        });
+        if (index + 1) % 100 == 0 || index + 1 == rows.len() {
+            println!("FEATURES_READY={}/{}", index + 1, rows.len());
+        }
+    }
+
+    let train_indices = indices_for(&samples, Split::Train);
+    let validation_indices = indices_for(&samples, Split::Validation);
+    let test_indices = indices_for(&samples, Split::Test);
+    let (mean, inverse_std) = fit_normalization(&samples, &train_indices)?;
+    let mut model = Model::new(args.seed);
+    let mut best_model = model.clone();
+    let mut best_accuracy = -1.0_f32;
+    let mut best_loss = f32::INFINITY;
+    let mut stale_epochs = 0usize;
+    let mut rng = XorShift64::new(args.seed);
+
+    for epoch in 1..=args.epochs {
+        train_epoch(
+            &mut model,
+            &samples,
+            &train_indices,
+            &mean,
+            &inverse_std,
+            &mut rng,
+        )?;
+        let (accuracy, loss) =
+            evaluate(&model, &samples, &validation_indices, &mean, &inverse_std)?;
+        println!(
+            "EPOCH={epoch} VALIDATION_ACCURACY={accuracy:.6} VALIDATION_LOSS={loss:.6}"
+        );
+        if accuracy > best_accuracy || (accuracy == best_accuracy && loss < best_loss) {
+            best_accuracy = accuracy;
+            best_loss = loss;
+            best_model = model.clone();
+            stale_epochs = 0;
+        } else {
+            stale_epochs += 1;
+        }
+        if stale_epochs >= 12 {
+            println!("EARLY_STOPPING_EPOCH={epoch}");
+            break;
+        }
+    }
+
+    let report = evaluate_detailed(
+        &best_model,
+        &samples,
+        &test_indices,
+        &mean,
+        &inverse_std,
+    )?;
+    write_model(&args.output, &best_model, &mean, &inverse_std)?;
+    let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
+    write_metrics(&metrics_path, &report)?;
+
+    println!("TRAIN_SAMPLES={}", train_indices.len());
+    println!("VALIDATION_SAMPLES={}", validation_indices.len());
+    println!("TEST_SAMPLES={}", test_indices.len());
+    println!("BEST_VALIDATION_ACCURACY={best_accuracy:.6}");
+    println!("TEST_ACCURACY={:.6}", report.accuracy);
+    println!("MODEL_FILE={}", args.output.display());
+    println!("METRICS_FILE={}", metrics_path.display());
+    println!("MODEL_SHA256_REQUIRED=YES");
+    println!("NPU_INFERENCE=NOT_RUN");
+    println!("MODEL_ACCEPTANCE=NOT_CLAIMED");
+    println!("ZERO_MODEL_TRAINING=PASS");
+    Ok(())
+}
+
+fn parse_args() -> Result<Args, Box<dyn Error>> {
+    let mut values = env::args().skip(1);
+    let mut dataset_root = None;
+    let mut manifest = None;
+    let mut labels = None;
+    let mut output = None;
+    let mut epochs = 100usize;
+    let mut seed = 20_261_205_u64;
+
+    while let Some(flag) = values.next() {
+        let value = values
+            .next()
+            .ok_or_else(|| format!("missing value for {flag}"))?;
+        match flag.as_str() {
+            "--dataset-root" => dataset_root = Some(PathBuf::from(value)),
+            "--manifest" => manifest = Some(PathBuf::from(value)),
+            "--labels" => labels = Some(PathBuf::from(value)),
+            "--output" => output = Some(PathBuf::from(value)),
+            "--epochs" => epochs = value.parse()?,
+            "--seed" => seed = value.parse()?,
+            _ => return Err(format!("unknown argument: {flag}").into()),
+        }
+    }
+
+    if epochs == 0 || epochs > 2_000 {
+        return Err("--epochs must be in 1..=2000".into());
+    }
+    Ok(Args {
+        dataset_root: dataset_root.ok_or("--dataset-root is required")?,
+        manifest: manifest.ok_or("--manifest is required")?,
+        labels: labels.ok_or("--labels is required")?,
+        output: output.ok_or("--output is required")?,
+        epochs,
+        seed,
+    })
+}
+
+fn validate_label_file(path: &Path) -> Result<(), Box<dyn Error>> {
+    let text = fs::read_to_string(path)?;
+    let rows: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+    if rows.len() != CLASSES {
+        return Err(format!("label file must contain exactly {CLASSES} rows").into());
+    }
+    for (expected_id, (line, expected_label)) in rows.iter().zip(LABELS.iter()).enumerate() {
+        let (id, label) = line
+            .split_once('\t')
+            .ok_or("label rows must be <id><TAB><label>")?;
+        if id.parse::<usize>()? != expected_id || label != *expected_label {
+            return Err(format!(
+                "label file mismatch at class {expected_id}: expected {expected_label}"
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
+fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
+    let text = fs::read_to_string(path)?;
+    let mut lines = text.lines();
+    let expected_header = "sample_id\tspeaker_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope";
+    if lines.next() != Some(expected_header) {
+        return Err("manifest header does not match the documented nine-column TSV schema".into());
+    }
+
+    let mut rows = Vec::new();
+    let mut sample_ids = HashSet::new();
+    let mut speaker_splits: HashMap<String, Split> = HashMap::new();
+    let mut audio_paths = HashSet::new();
+
+    for (line_index, line) in lines.enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 9 {
+            return Err(format!("manifest line {} must have nine tab-separated fields", line_index + 2).into());
+        }
+        let [sample_id, speaker_id, split_text, label_text, transcript, audio_path, source_id, license_id, consent_scope] =
+            <[&str; 9]>::try_from(fields).map_err(|_| "invalid manifest row")?;
+
+        if [sample_id, speaker_id, split_text, label_text, audio_path, source_id, license_id, consent_scope]
+            .iter()
+            .any(|value| value.trim().is_empty())
+        {
+            return Err(format!("manifest line {} has an empty required field", line_index + 2).into());
+        }
+        if transcript.contains('\r') || transcript.contains('\n') {
+            return Err(format!("manifest line {} contains a multiline transcript", line_index + 2).into());
+        }
+        if !sample_ids.insert(sample_id.to_owned()) {
+            return Err(format!("duplicate sample_id: {sample_id}").into());
+        }
+
+        let split = match split_text {
+            "train" => Split::Train,
+            "validation" => Split::Validation,
+            "test" => Split::Test,
+            _ => return Err(format!("unknown split {split_text} on line {}", line_index + 2).into()),
+        };
+        if let Some(previous) = speaker_splits.insert(speaker_id.to_owned(), split) {
+            if previous != split {
+                return Err(format!("speaker {speaker_id} appears in more than one split").into());
+            }
+        }
+
+        let label = LABELS
+            .iter()
+            .position(|candidate| *candidate == label_text)
+            .ok_or_else(|| format!("unknown command label {label_text}"))?;
+        let relative = PathBuf::from(audio_path);
+        if relative.is_absolute()
+            || relative.components().any(|component| {
+                matches!(component, std::path::Component::ParentDir | std::path::Component::RootDir)
+            })
+        {
+            return Err(format!("audio_path must remain relative to dataset root: {audio_path}").into());
+        }
+        if !audio_paths.insert(relative.clone()) {
+            return Err(format!("audio path is listed more than once: {audio_path}").into());
+        }
+        let resolved = fs::canonicalize(root.join(&relative))?;
+        if !resolved.starts_with(root) || !resolved.is_file() {
+            return Err(format!("audio path is missing or escapes dataset root: {audio_path}").into());
+        }
+
+        rows.push(Row {
+            sample_id: sample_id.to_owned(),
+            speaker_id: speaker_id.to_owned(),
+            split,
+            label,
+            audio_path: relative,
+        });
+    }
+    if rows.is_empty() {
+        return Err("manifest contains no samples".into());
+    }
+    Ok(rows)
+}
+
+fn validate_splits(rows: &[Row]) -> Result<(), Box<dyn Error>> {
+    for split in [Split::Train, Split::Validation, Split::Test] {
+        for (label_id, label) in LABELS.iter().enumerate() {
+            if !rows.iter().any(|row| row.split == split && row.label == label_id) {
+                return Err(format!("split {split:?} has no examples for class {label}").into());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn indices_for(samples: &[Sample], split: Split) -> Vec<usize> {
+    samples
+        .iter()
+        .enumerate()
+        .filter_map(|(index, sample)| (sample.split == split).then_some(index))
+        .collect()
+}
+
+fn temporal_pool(frames: &[f32]) -> Result<Vec<f32>, Box<dyn Error>> {
+    if frames.len() != FEATURE_FRAMES * MEL_BANDS {
+        return Err("padded log-Mel tensor has an unexpected shape".into());
+    }
+    let mut pooled = vec![0.0_f32; INPUTS];
+    for bin in 0..TEMPORAL_BINS {
+        for band in 0..MEL_BANDS {
+            let mut sum = 0.0_f32;
+            for frame in 0..FRAMES_PER_BIN {
+                let index = (bin * FRAMES_PER_BIN + frame) * MEL_BANDS + band;
+                sum += frames[index];
+            }
+            pooled[bin * MEL_BANDS + band] = sum / FRAMES_PER_BIN as f32;
+        }
+    }
+    Ok(pooled)
+}
+
+fn fit_normalization(
+    samples: &[Sample],
+    indices: &[usize],
+) -> Result<(Vec<f32>, Vec<f32>), Box<dyn Error>> {
+    if indices.is_empty() {
+        return Err("training split is empty".into());
+    }
+    let mut mean = vec![0.0_f64; INPUTS];
+    for &index in indices {
+        for (slot, value) in mean.iter_mut().zip(samples[index].features.iter()) {
+            *slot += *value as f64;
+        }
+    }
+    for value in &mut mean {
+        *value /= indices.len() as f64;
+    }
+
+    let mut variance = vec![0.0_f64; INPUTS];
+    for &index in indices {
+        for feature in 0..INPUTS {
+            let delta = samples[index].features[feature] as f64 - mean[feature];
+            variance[feature] += delta * delta;
+        }
+    }
+
+    let means: Vec<f32> = mean.into_iter().map(|value| value as f32).collect();
+    let inverse_std: Vec<f32> = variance
+        .into_iter()
+        .map(|value| {
+            let std = (value / indices.len() as f64).sqrt().max(1.0e-4);
+            (1.0 / std) as f32
+        })
+        .collect();
+    Ok((means, inverse_std))
+}
+
+#[derive(Clone)]
+struct Model {
+    w1: Vec<f32>,
+    b1: Vec<f32>,
+    w2: Vec<f32>,
+    b2: Vec<f32>,
+}
+
+impl Model {
+    fn new(seed: u64) -> Self {
+        let mut rng = XorShift64::new(seed);
+        let limit1 = (6.0_f32 / (INPUTS + HIDDEN) as f32).sqrt();
+        let limit2 = (6.0_f32 / (HIDDEN + CLASSES) as f32).sqrt();
+        Self {
+            w1: (0..INPUTS * HIDDEN)
+                .map(|_| rng.range(-limit1, limit1))
+                .collect(),
+            b1: vec![0.0; HIDDEN],
+            w2: (0..HIDDEN * CLASSES)
+                .map(|_| rng.range(-limit2, limit2))
+                .collect(),
+            b2: vec![0.0; CLASSES],
+        }
+    }
+
+    fn forward(&self, input: &[f32], mean: &[f32], inverse_std: &[f32]) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+        let mut normalized = vec![0.0_f32; INPUTS];
+        for index in 0..INPUTS {
+            normalized[index] = (input[index] - mean[index]) * inverse_std[index];
+        }
+        let mut pre_activation = self.b1.clone();
+        for input_index in 0..INPUTS {
+            let value = normalized[input_index];
+            let row = input_index * HIDDEN;
+            for hidden in 0..HIDDEN {
+                pre_activation[hidden] += value * self.w1[row + hidden];
+            }
+        }
+        let hidden: Vec<f32> = pre_activation
+            .iter()
+            .map(|value| value.max(0.0))
+            .collect();
+        let mut logits = self.b2.clone();
+        for hidden_index in 0..HIDDEN {
+            let value = hidden[hidden_index];
+            let row = hidden_index * CLASSES;
+            for class in 0..CLASSES {
+                logits[class] += value * self.w2[row + class];
+            }
+        }
+        (normalized, pre_activation, logits)
+    }
+
+    fn predict(&self, input: &[f32], mean: &[f32], inverse_std: &[f32]) -> usize {
+        let (_, _, logits) = self.forward(input, mean, inverse_std);
+        argmax(&logits)
+    }
+}
+
+#[derive(Default)]
+struct AdamState {
+    first: Vec<f32>,
+    second: Vec<f32>,
+    step: u64,
+}
+
+impl AdamState {
+    fn new(size: usize) -> Self {
+        Self {
+            first: vec![0.0; size],
+            second: vec![0.0; size],
+            step: 0,
+        }
+    }
+
+    fn update(&mut self, parameters: &mut [f32], gradients: &[f32], learning_rate: f32) {
+        self.step += 1;
+        let correction1 = 1.0 - 0.9_f32.powf(self.step as f32);
+        let correction2 = 1.0 - 0.999_f32.powf(self.step as f32);
+        for index in 0..parameters.len() {
+            let gradient = gradients[index] / BATCH_SIZE as f32;
+            self.first[index] = 0.9 * self.first[index] + 0.1 * gradient;
+            self.second[index] = 0.999 * self.second[index] + 0.001 * gradient * gradient;
+            let first_hat = self.first[index] / correction1;
+            let second_hat = self.second[index] / correction2;
+            parameters[index] -= learning_rate * first_hat / (second_hat.sqrt() + 1.0e-8);
+        }
+    }
+}
+
+fn train_epoch(
+    model: &mut Model,
+    samples: &[Sample],
+    indices: &[usize],
+    mean: &[f32],
+    inverse_std: &[f32],
+    rng: &mut XorShift64,
+) -> Result<(), Box<dyn Error>> {
+    if indices.is_empty() {
+        return Err("training split is empty".into());
+    }
+    let mut order = indices.to_vec();
+    rng.shuffle(&mut order);
+
+    let mut gw1 = vec![0.0_f32; model.w1.len()];
+    let mut gb1 = vec![0.0_f32; model.b1.len()];
+    let mut gw2 = vec![0.0_f32; model.w2.len()];
+    let mut gb2 = vec![0.0_f32; model.b2.len()];
+    let mut opt_w1 = AdamState::new(model.w1.len());
+    let mut opt_b1 = AdamState::new(model.b1.len());
+    let mut opt_w2 = AdamState::new(model.w2.len());
+    let mut opt_b2 = AdamState::new(model.b2.len());
+
+    for (batch_number, batch) in order.chunks(BATCH_SIZE).enumerate() {
+        gw1.fill(0.0);
+        gb1.fill(0.0);
+        gw2.fill(0.0);
+        gb2.fill(0.0);
+
+        for &sample_index in batch {
+            let sample = &samples[sample_index];
+            let (normalized, pre_activation, logits) =
+                model.forward(&sample.features, mean, inverse_std);
+            let mut probabilities = softmax(&logits);
+            probabilities[sample.label] -= 1.0;
+
+            let mut hidden = pre_activation.clone();
+            for value in &mut hidden {
+                *value = value.max(0.0);
+            }
+            let mut hidden_gradient = vec![0.0_f32; HIDDEN];
+            for hidden_index in 0..HIDDEN {
+                let row = hidden_index * CLASSES;
+                for class in 0..CLASSES {
+                    let delta = probabilities[class];
+                    gw2[row + class] += hidden[hidden_index] * delta;
+                    gb2[class] += delta;
+                    hidden_gradient[hidden_index] += model.w2[row + class] * delta;
+                }
+            }
+            for hidden_index in 0..HIDDEN {
+                let delta = if pre_activation[hidden_index] > 0.0 {
+                    hidden_gradient[hidden_index]
+                } else {
+                    0.0
+                };
+                gb1[hidden_index] += delta;
+                for input_index in 0..INPUTS {
+                    gw1[input_index * HIDDEN + hidden_index] +=
+                        normalized[input_index] * delta;
+                }
+            }
+        }
+
+        let learning_rate = 0.003;
+        opt_w1.update(&mut model.w1, &gw1, learning_rate);
+        opt_b1.update(&mut model.b1, &gb1, learning_rate);
+        opt_w2.update(&mut model.w2, &gw2, learning_rate);
+        opt_b2.update(&mut model.b2, &gb2, learning_rate);
+
+        if batch_number % 50 == 0 && model_parameters_finite(model) == false {
+            return Err("training produced non-finite model parameters".into());
+        }
+    }
+    if !model_parameters_finite(model) {
+        return Err("training produced non-finite model parameters".into());
+    }
+    Ok(())
+}
+
+fn model_parameters_finite(model: &Model) -> bool {
+    model
+        .w1
+        .iter()
+        .chain(model.b1.iter())
+        .chain(model.w2.iter())
+        .chain(model.b2.iter())
+        .all(|value| value.is_finite())
+}
+
+fn evaluate(
+    model: &Model,
+    samples: &[Sample],
+    indices: &[usize],
+    mean: &[f32],
+    inverse_std: &[f32],
+) -> Result<(f32, f32), Box<dyn Error>> {
+    if indices.is_empty() {
+        return Err("evaluation split is empty".into());
+    }
+    let mut correct = 0usize;
+    let mut loss = 0.0_f64;
+    for &index in indices {
+        let sample = &samples[index];
+        let (_, _, logits) = model.forward(&sample.features, mean, inverse_std);
+        let probabilities = softmax(&logits);
+        if argmax(&logits) == sample.label {
+            correct += 1;
+        }
+        loss -= (probabilities[sample.label] as f64).max(1.0e-12).ln();
+    }
+    Ok((
+        correct as f32 / indices.len() as f32,
+        (loss / indices.len() as f64) as f32,
+    ))
+}
+
+struct DetailedReport {
+    accuracy: f32,
+    confusion: Vec<Vec<usize>>,
+}
+
+fn evaluate_detailed(
+    model: &Model,
+    samples: &[Sample],
+    indices: &[usize],
+    mean: &[f32],
+    inverse_std: &[f32],
+) -> Result<DetailedReport, Box<dyn Error>> {
+    if indices.is_empty() {
+        return Err("test split is empty".into());
+    }
+    let mut confusion = vec![vec![0usize; CLASSES]; CLASSES];
+    let mut correct = 0usize;
+    for &index in indices {
+        let sample = &samples[index];
+        let predicted = model.predict(&sample.features, mean, inverse_std);
+        confusion[sample.label][predicted] += 1;
+        if predicted == sample.label {
+            correct += 1;
+        }
+    }
+    Ok(DetailedReport {
+        accuracy: correct as f32 / indices.len() as f32,
+        confusion,
+    })
+}
+
+fn write_model(
+    path: &Path,
+    model: &Model,
+    mean: &[f32],
+    inverse_std: &[f32],
+) -> Result<(), Box<dyn Error>> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut file = fs::File::create(path)?;
+    file.write_all(b"ZEROZML1")?;
+    write_u32(&mut file, INPUTS as u32)?;
+    write_u32(&mut file, HIDDEN as u32)?;
+    write_u32(&mut file, CLASSES as u32)?;
+    write_u32(&mut file, FEATURE_FRAMES as u32)?;
+    write_u32(&mut file, MEL_BANDS as u32)?;
+    write_u32(&mut file, TEMPORAL_BINS as u32)?;
+    for label in LABELS {
+        write_u32(&mut file, label.len() as u32)?;
+        file.write_all(label.as_bytes())?;
+    }
+    for values in [mean, inverse_std, &model.w1, &model.b1, &model.w2, &model.b2] {
+        for value in values {
+            file.write_all(&value.to_le_bytes())?;
+        }
+    }
+    file.sync_all()?;
+    Ok(())
+}
+
+fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Error>> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut file = fs::File::create(path)?;
+    writeln!(file, "metric\tclass_id\tlabel\tvalue")?;
+    writeln!(file, "accuracy\tall\tall\t{:.8}", report.accuracy)?;
+    for class in 0..CLASSES {
+        let true_positive = report.confusion[class][class];
+        let predicted_count: usize = (0..CLASSES)
+            .map(|actual| report.confusion[actual][class])
+            .sum();
+        let actual_count: usize = report.confusion[class].iter().sum();
+        let precision = ratio(true_positive, predicted_count);
+        let recall = ratio(true_positive, actual_count);
+        writeln!(file, "precision\t{class}\t{}\t{precision:.8}", LABELS[class])?;
+        writeln!(file, "recall\t{class}\t{}\t{recall:.8}", LABELS[class])?;
+    }
+    writeln!(file, "\nconfusion_matrix\tactual\\predicted")?;
+    write!(file, "actual")?;
+    for label in LABELS {
+        write!(file, "\t{label}")?;
+    }
+    writeln!(file)?;
+    for actual in 0..CLASSES {
+        write!(file, "{}", LABELS[actual])?;
+        for predicted in 0..CLASSES {
+            write!(file, "\t{}", report.confusion[actual][predicted])?;
+        }
+        writeln!(file)?;
+    }
+    file.sync_all()?;
+    Ok(())
+}
+
+fn ratio(numerator: usize, denominator: usize) -> f32 {
+    if denominator == 0 {
+        0.0
+    } else {
+        numerator as f32 / denominator as f32
+    }
+}
+
+fn write_u32(writer: &mut impl Write, value: u32) -> io::Result<()> {
+    writer.write_all(&value.to_le_bytes())
+}
+
+fn softmax(logits: &[f32]) -> Vec<f32> {
+    let maximum = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let mut probabilities: Vec<f32> = logits
+        .iter()
+        .map(|value| (*value - maximum).exp())
+        .collect();
+    let sum: f32 = probabilities.iter().sum();
+    if sum.is_finite() && sum > 0.0 {
+        for value in &mut probabilities {
+            *value /= sum;
+        }
+    }
+    probabilities
+}
+
+fn argmax(values: &[f32]) -> usize {
+    let mut best_index = 0usize;
+    let mut best_value = f32::NEG_INFINITY;
+    for (index, value) in values.iter().enumerate() {
+        if *value > best_value {
+            best_value = *value;
+            best_index = index;
+        }
+    }
+    best_index
+}
+
+struct XorShift64(u64);
+
+impl XorShift64 {
+    fn new(seed: u64) -> Self {
+        Self(if seed == 0 { 0x9e37_79b9_7f4a_7c15 } else { seed })
+    }
+
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn unit(&mut self) -> f32 {
+        (self.next() >> 40) as f32 / (1u32 << 24) as f32
+    }
+
+    fn range(&mut self, low: f32, high: f32) -> f32 {
+        low + (high - low) * self.unit()
+    }
+
+    fn shuffle<T>(&mut self, values: &mut [T]) {
+        for index in (1..values.len()).rev() {
+            let swap = (self.next() as usize) % (index + 1);
+            values.swap(index, swap);
+        }
+    }
+}
+
+fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err("audio file is not a RIFF/WAVE file".into());
+    }
+    let mut cursor = 12usize;
+    let mut format = None;
+    let mut channels = None;
+    let mut sample_rate = None;
+    let mut bits_per_sample = None;
+    let mut audio_data = None;
+
+    while cursor + 8 <= bytes.len() {
+        let chunk_id = &bytes[cursor..cursor + 4];
+        let chunk_size = u32::from_le_bytes(bytes[cursor + 4..cursor + 8].try_into()?) as usize;
+        let start = cursor + 8;
+        let end = start.checked_add(chunk_size).ok_or("WAV chunk size overflow")?;
+        if end > bytes.len() {
+            return Err("WAV chunk extends beyond file".into());
+        }
+        if chunk_id == b"fmt " {
+            if chunk_size < 16 {
+                return Err("WAV fmt chunk is too short".into());
+            }
+            format = Some(u16::from_le_bytes(bytes[start..start + 2].try_into()?));
+            channels = Some(u16::from_le_bytes(bytes[start + 2..start + 4].try_into()?));
+            sample_rate = Some(u32::from_le_bytes(bytes[start + 4..start + 8].try_into()?));
+            bits_per_sample = Some(u16::from_le_bytes(bytes[start + 14..start + 16].try_into()?));
+        } else if chunk_id == b"data" && audio_data.is_none() {
+            audio_data = Some(bytes[start..end].to_vec());
+        }
+        cursor = end + (chunk_size & 1);
+    }
+
+    let format = format.ok_or("WAV fmt chunk is missing")?;
+    let channels = channels.ok_or("WAV channel count is missing")?;
+    let sample_rate = sample_rate.ok_or("WAV sample rate is missing")?;
+    let bits = bits_per_sample.ok_or("WAV bit depth is missing")?;
+    let data = audio_data.ok_or("WAV data chunk is missing")?;
+    if !(1..=8).contains(&channels) || sample_rate == 0 {
+        return Err("WAV channel count or sample rate is invalid".into());
+    }
+
+    let bytes_per_sample = (bits / 8) as usize;
+    if bytes_per_sample == 0 || data.len() % bytes_per_sample != 0 {
+        return Err("WAV data is not aligned to its sample width".into());
+    }
+    let samples = match (format, bits) {
+        (1, 16) => data
+            .chunks_exact(2)
+            .map(|chunk| i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0)
+            .collect(),
+        (1, 24) => data
+            .chunks_exact(3)
+            .map(|chunk| {
+                let raw = (chunk[0] as i32)
+                    | ((chunk[1] as i32) << 8)
+                    | ((chunk[2] as i32) << 16);
+                let signed = if raw & 0x0080_0000 != 0 {
+                    raw | !0x00ff_ffff
+                } else {
+                    raw
+                };
+                signed as f32 / 8_388_608.0
+            })
+            .collect(),
+        (1, 32) => data
+            .chunks_exact(4)
+            .map(|chunk| {
+                i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as f32
+                    / 2_147_483_648.0
+            })
+            .collect(),
+        (3, 32) => data
+            .chunks_exact(4)
+            .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .collect(),
+        _ => {
+            return Err(format!(
+                "unsupported WAV encoding: format={format}, bits_per_sample={bits}"
+            )
+            .into())
+        }
+    };
+    if samples.is_empty() || samples.len() % channels as usize != 0 {
+        return Err("WAV contains no complete interleaved audio frames".into());
+    }
+    if samples.iter().any(|sample| !sample.is_finite()) {
+        return Err("WAV contains NaN or infinite samples".into());
+    }
+    Ok((sample_rate, channels, samples))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_v1_label_order_matches_core_contract() {
+        assert_eq!(LABELS[0], "unknown");
+        assert_eq!(LABELS[5], "open_terminal");
+        assert_eq!(LABELS[8], "restart");
+    }
+
+    #[test]
+    fn temporal_pool_preserves_fixed_ordered_shape() {
+        let frames: Vec<f32> = (0..FEATURE_FRAMES * MEL_BANDS)
+            .map(|value| value as f32)
+            .collect();
+        let pooled = temporal_pool(&frames).unwrap();
+        assert_eq!(pooled.len(), INPUTS);
+        assert_eq!(pooled[0], 140.0);
+        assert_eq!(pooled[MEL_BANDS], 460.0);
+    }
+
+    #[test]
+    fn softmax_is_finite_and_normalized_for_large_logits() {
+        let probabilities = softmax(&[1000.0, 1001.0, 999.0]);
+        let sum: f32 = probabilities.iter().sum();
+        assert!(probabilities.iter().all(|value| value.is_finite()));
+        assert!((sum - 1.0).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn argmax_is_deterministic_on_ties() {
+        assert_eq!(argmax(&[0.2, 0.7, 0.7, 0.1]), 1);
+    }
+
+    #[test]
+    fn xorshift_is_repeatable() {
+        let mut first = XorShift64::new(7);
+        let mut second = XorShift64::new(7);
+        assert_eq!(first.next(), second.next());
+        assert_eq!(first.next(), second.next());
+    }
+
+    #[test]
+    fn rejects_non_wav_input() {
+        assert!(decode_wav(b"not a wav").is_err());
+    }
+}
