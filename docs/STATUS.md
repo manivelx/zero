@@ -56,18 +56,20 @@ A dependency-free Rust crate, `zero-audio-features`, validates finite audio, dow
 
 The Rust Linux adapter now accepts only the unforgeable AuthorizedIntent token from ZERO Core and maps it to fixed process names and argument arrays. It never invokes a shell or accepts transcript text as a command. Shutdown/restart are executed only after the existing exact-intent confirmation gate. Unit tests verify bounded volume operations, fixed terminal selection and destructive-action confirmation. This is not yet an end-to-end voice-to-skill path, and command exit status is not proof of every desktop postcondition.
 
-## Native IREE adapter implementation — 2026-12-04
+## Native IREE adapter and Rust inference harness — 2026-12-05
 
-A concrete adapter now lives in zero-iree-runtime behind native-api/native-iree features. It uses generated bindings from the pinned IREE headers, checks the owner PCI/sysfs identity, selects only amdxdna at /dev/accel/accel0 with 4×4 geometry, loads one VMFB into a persistent session, serializes calls, and validates scalar i32 class-ID output. It never exposes logits or chooses a class on the host. The pinned-header compile job now passes in GitHub Actions. Owner-side shared-runtime linking and device-dispatch tests remain the acceptance gates; this code must not be treated as hardware-validated yet.
+The concrete adapter in `zero-iree-runtime` uses generated bindings from the pinned IREE headers, checks the owner PCI/sysfs identity, selects `amdxdna` at `/dev/accel/accel0` with 4×4 geometry, loads one VMFB into a persistent session, serializes calls and validates scalar i32 class-ID output. It exposes no logits and performs no host-side class selection. The pinned-header compile job passes in GitHub Actions. Shared-runtime linking and actual adapter device dispatch remain unverified on the owner's machine.
+
+A feature-gated `phoenix-infer` Rust example now provides the next executable integration seam: it accepts a VMFB, fully qualified entry point and exact-size little-endian f32 input vector; initializes the strict Phoenix backend; dispatches one inference; and prints only the returned class ID. CI compiles this example against the pinned IREE C headers. The harness is not a trained model and does not prove graph placement: its model-contract flags are caller assertions, so graph inspection and golden-vector validation remain required.
 
 ## Next engineering gates
 
-1. Pin and verify IREE/Peano build identity, headers, runtime libraries and HAL registration.
-2. Implement the native Rust-to-IREE C API adapter against that exact build; one persistent session, explicit `amdxdna`, no fallback.
-3. Build a deterministic model fixture and compile/execute it on Phoenix, including NPU-side class/rejection selection.
-4. Define the versioned Indian-English command/audio feature contract and train the first command model.
+1. Build/link the pinned shared IREE runtime and run `phoenix-infer` against a deterministic fixture VMFB on the owner's Phoenix NPU.
+2. Implement and hardware-validate NPU-side confidence/rejection and final class selection in the fixture graph; no host-side fallback is permitted.
+3. Freeze the versioned Indian-English audio feature contract only after golden waveform-to-feature vectors and microphone measurements.
+4. Audit permitted training datasets, collect consented Indian-English recordings and train/evaluate the first command model; no fabricated recordings or synthetic dataset presented as user speech.
 5. Integrate PipeWire capture, deterministic preprocessing, NPU inference, typed intents, authorization, safe Linux skills and audio confirmation.
-6. Add one consolidated owner-side build and hardware validation script.
+6. Add end-to-end failure injection, postcondition verification, packaging and rollback tests.
 7. Run full clean build and actual owner hardware acceptance before marking ZERO complete.
 
-Repository CI/unit tests do not substitute for the owner's NPU hardware acceptance. The current hardware PASS is limited to the matmul workload described above.
+Repository CI/unit tests do not substitute for the owner's NPU hardware acceptance. The only confirmed real-device numerical workload remains the BF16 matmul described above.
