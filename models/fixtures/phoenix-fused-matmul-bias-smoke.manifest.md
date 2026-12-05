@@ -1,0 +1,28 @@
+# Phoenix fused matmul + elementwise smoke fixture
+
+**Purpose:** test the pinned AMD-AIE compiler's matmul-elementwise fusion route after the standalone elementwise dispatch fixture failed during upstream ObjectFIFO tile assignment.
+
+This is a deterministic compiler/dispatch fixture, not a trained ZERO model.
+
+## Graph
+
+- Inputs: two 32x32 BF16 matrices and one 32x32 F32 bias matrix.
+- Compute: Linalg matmul, accumulating to 32x32 F32.
+- Epilogue: Linalg generic adds the 32x32 F32 bias tensor.
+- Output: 32x32 F32 scores.
+
+The graph follows the pinned backend's upstream MatmulFullBias test and matmul_bias_MxK_KxN_MxN.mlir template. That test enables the matmul-elementwise-fusion flag and uses the default pack-peel pipeline, control packets, and packet-flow auto.
+
+Upstream references:
+- https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/build_tools/ci/cpu_comparison/run.py
+- https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/build_tools/ci/cpu_comparison/matmul_template/matmul_bias_MxK_KxN_MxN.mlir
+
+## Compile
+
+Run scripts/research/compile-phoenix-fused-matmul-fixture.sh with the pinned AMD-AIE source, IREE install and Peano install directories.
+
+The script is compile-only. It does not open /dev/accel, run IREE runtime APIs, or submit NPU work.
+
+## Acceptance boundary
+
+A successful compile only establishes that the fused graph lowers to a VMFB. A subsequent Rust runtime test must still prove VMFB load, all three input bindings, NPU dispatch and output readback. This graph is not trained, does not implement confidence/rejection or class selection, and must not be treated as ZERO model acceptance.
