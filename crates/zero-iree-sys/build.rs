@@ -56,6 +56,7 @@ fn main() {
 #include "iree/hal/driver.h"
 #include "iree/hal/buffer_view_util.h"
 #include "iree/hal/buffer.h"
+iree_status_t iree_hal_amdxdna_driver_module_register(iree_hal_driver_registry_t* registry);
 "#;
     let wrapper_contents = format!(
         "{}\niree_status_t iree_allocator_libc_ctl(void* self, iree_allocator_command_t command, const void* params, void** inout_ptr);\n",
