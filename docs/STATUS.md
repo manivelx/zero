@@ -42,7 +42,7 @@ The same run also passed the post-proactor-pool Rust native build/link preflight
 
 This proves that the Rust native adapter can register the AMD-XDNA driver, create an IREE instance and async proactor pool, open the Phoenix device, and tear the device down cleanly. It does **not** yet prove VMFB loading, model dispatch, or learned inference.
 
-## Architecture and product requirements
+### Phoenix dispatch fixture compile investigation — 2026-12-05\n\nThe owner ran the pinned general-copy fixture compile at 08:24:48 UTC. Lowering reached AMD-AIE ObjectFIFO placement, then failed with `amdaie.logicalobjectfifo.from_memref: No source or target tiles found` and `local tile assignment failed`. The dumped module shows L1/L2/L3 FIFO copies around the elementwise core; no VMFB was produced and `/dev/accel` was not opened.\n\nInspection of the pinned `AMDAIEAssignTiles.cpp` shows the error originates in `getPriorityColumn()` when both source- and target-tile discovery fail for a connected FIFO. The compile script also differed from the pinned backend's upstream CPU-comparison harness: it omitted `--iree-scheduling-optimize-bindings=false`, disabled control packets and forced packet-flow `none`. Commit `cc22187eeaa4b0834adaadf39d0a3e72757918af` aligns those settings with the upstream harness (`enable-control-packet=true`, packet-flow `auto`, scheduling binding optimization disabled). This is an evidence-based configuration alignment, not a confirmed fix; owner compilation must validate it.\n\n## Architecture and product requirements
 
 - ZERO v1 is a local-first direct voice-command assistant, not conversational AI.
 - ZERO application/core, typed intents, policy, skills, orchestration and Linux integration are Rust.
@@ -64,7 +64,7 @@ This proves that the Rust native adapter can register the AMD-XDNA driver, creat
 | Native Rust-to-IREE C runtime adapter | Implemented behind opt-in features; local host build/link and actual Phoenix device initialization/cleanup passed |
 | Phoenix IREE BF16 matmul | Owner hardware PASS; all output elements checked against generated reference |
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; no model loaded and no inference run |
-| Deterministic Phoenix dispatch fixture | Rust harness and 1D elementwise MLIR candidate added; general-copy compile and owner hardware validation pending |
+| Deterministic Phoenix dispatch fixture | Rust harness added; current general-copy compile fails during AMD-AIE tile assignment before VMFB output; hardware not run |
 | ZERO trained command model | Not present or trained |
 | NPU-side confidence/rejection/argmax graph | Contract requires NPU execution; actual model graph not implemented |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
@@ -85,7 +85,7 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 
 ## Next engineering gates
 
-1. Compile the deterministic dispatch fixture with the exact pinned IREE AMD-AIE/Peano toolchain; inspect its emitted executable, PDI and NPU instruction artifacts.
+1. Re-run the deterministic dispatch fixture with the upstream-aligned pinned IREE AMD-AIE/Peano flags; if tile assignment still fails, isolate the FIFO placement path against the pinned backend rather than varying tensor shapes. Inspect executable/PDI/ELF artifacts only after a successful compile.
 2. Run the fixture through the Rust adapter on Phoenix for both golden inputs; prove VMFB load, input binding, NPU dispatch and output readback.
 3. Separately prove NPU-side confidence/rejection and final class selection; the dispatch fixture does not satisfy this gate.
 4. Freeze the versioned Indian-English audio feature contract only after golden waveform-to-feature vectors and microphone measurements.
