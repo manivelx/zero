@@ -64,6 +64,12 @@ impl PhoenixIreeRuntime {
         check_status("INSTANCE_CREATE", unsafe {
             sys::iree_runtime_instance_create(&options, allocator, &mut self.instance)
         })?;
+        if self.instance.is_null() {
+            return Err(runtime_error(
+                "INSTANCE_CREATE",
+                "IREE returned success without an instance handle",
+            ));
+        }
 
         let registry = unsafe { sys::iree_runtime_instance_driver_registry(self.instance) };
         if registry.is_null() {
@@ -82,6 +88,12 @@ impl PhoenixIreeRuntime {
                 &mut self.driver,
             )
         })?;
+        if self.driver.is_null() {
+            return Err(runtime_error(
+                "DRIVER_CREATE",
+                "IREE returned success without an amdxdna driver handle",
+            ));
+        }
 
         // The path is passed through the explicit driver path argument. The
         // rows/columns/command-chain options are passed as typed key/value pairs.
@@ -131,7 +143,7 @@ impl PhoenixIreeRuntime {
         let c_path = CString::new(path)
             .map_err(|_| runtime_error("MODEL_PATH", "VMFB path contains an interior NUL"))?;
 
-        let allocator = unsafe { system_allocator() };
+        let allocator = system_allocator();
         let mut session_options = MaybeUninit::<sys::iree_runtime_session_options_t>::uninit();
         unsafe {
             sys::iree_runtime_session_options_initialize(session_options.as_mut_ptr());
