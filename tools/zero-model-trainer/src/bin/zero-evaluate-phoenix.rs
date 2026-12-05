@@ -449,7 +449,10 @@ mod tests {
             "b".repeat(64)
         );
         let entries = parse_integrity_manifest(&content).unwrap();
-        assert_eq!(entries.get("normalization"), Some(&"a".repeat(64)));
+        assert_eq!(
+            entries.get("normalization"),
+            Some(&"a".repeat(64))
+        );
         assert_eq!(entries.get("sample:test-1"), Some(&"b".repeat(64)));
     }
 
