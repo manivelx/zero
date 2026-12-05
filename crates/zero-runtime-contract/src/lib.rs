@@ -513,7 +513,7 @@ mod tests {
 #[cfg(test)]
 mod adapter_tests {
     use super::*;
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
     use zero_npu_contract::NpuOnlyEngine;
 
@@ -568,13 +568,62 @@ mod adapter_tests {
             class_count: 9,
             output: ModelOutput::NpuSelectedClassId,
             learned_ops_on_npu: true,
+            normalization_on_npu: true,
             confidence_and_rejection_on_npu: true,
             argmax_on_npu: true,
         }
     }
 
+    struct RecordingRuntime {
+        last_input: Rc<RefCell<Vec<f32>>>,
+    }
+
+    impl IreeNpuRuntime for RecordingRuntime {
+        fn initialize(&mut self, _config: &RuntimeConfig) -> Result<DeviceIdentity, RuntimeError> {
+            Ok(identity())
+        }
+
+        fn load_vmfb(&mut self, _path: &str, _contract: &ModelContract) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+
+        fn infer_class_id(&mut self, input: &[f32]) -> Result<ClassId, RuntimeError> {
+            *self.last_input.borrow_mut() = input.to_vec();
+            Ok(ClassId(2))
+        }
+    }
+
     #[test]
-    fn loads_training_normalization_and_applies_it_before_inference() {
+    fn production_runtime_passes_raw_features_for_npu_side_normalization() {
+        let path = std::env::temp_dir().join(format!(
+            "zero-normalization-runtime-{}.f32le",
+            std::process::id()
+        ));
+        let mut bytes = b"ZERONRM1".to_vec();
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        for value in [1.0_f32, 2.0, 0.5, 0.25] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        std::fs::write(&path, bytes).unwrap();
+
+        let last_input = Rc::new(RefCell::new(Vec::new()));
+        let runtime = RecordingRuntime {
+            last_input: Rc::clone(&last_input),
+        };
+        let mut backend = PhoenixIreeBackend::initialize_with_normalization(
+            runtime,
+            "model.vmfb",
+            &contract(),
+            &path,
+        )
+        .unwrap();
+        assert_eq!(backend.run_model(&[2.0, 4.0]).unwrap(), ClassId(2));
+        assert_eq!(*last_input.borrow(), vec![2.0, 4.0]);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn normalization_reference_matches_training_formula() {
         let path =
             std::env::temp_dir().join(format!("zero-normalization-{}.f32le", std::process::id()));
         let mut bytes = b"ZERONRM1".to_vec();
