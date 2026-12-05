@@ -186,7 +186,10 @@ fn dispatch(decision: DispatchDecision, executor: &mut LinuxSkillExecutor<System
                 .last_status()
                 .and_then(|status| status.output.clone());
             let feedback = match intent {
-                Intent::ShowTime => format!("The time is {}.", output.as_deref().unwrap_or("unavailable")),
+                Intent::ShowTime => format!(
+                    "The time is {}.",
+                    output.as_deref().unwrap_or("unavailable")
+                ),
                 Intent::MediaPlayPause => "Media playback toggled.".into(),
                 Intent::VolumeUp => "Volume increased.".into(),
                 Intent::VolumeDown => "Volume decreased.".into(),
