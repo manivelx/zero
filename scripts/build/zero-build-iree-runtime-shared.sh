@@ -72,8 +72,16 @@ cmake -S "$CMAKE_SOURCE" -B "$BUILD_ROOT"
 echo "===== Build unified shared runtime target ====="
 cmake --build "$BUILD_ROOT" --target iree_runtime_unified --parallel "$JOBS"
 
-LIBRARY="$(find "$BUILD_ROOT" -type f -name 'libiree_runtime_unified.so' -print -quit)"
-[[ -n "$LIBRARY" && -f "$LIBRARY" ]] || die "libiree_runtime_unified.so was not produced"
+# Use the exact CMake target output path. Avoid find-order ambiguity and
+# validate the same artifact that the iree_runtime_unified target just linked.
+LIBRARY="$BUILD_ROOT/runtime/src/iree/runtime/libiree_runtime_unified.so"
+[[ -f "$LIBRARY" ]] || die "canonical libiree_runtime_unified.so was not produced: $LIBRARY"
+
+# Capture tool output before matching. With set -o pipefail, grep -q in a
+# pipeline can exit early and make nm/strings receive SIGPIPE, falsely failing
+# a successful symbol/string check.
+DYNAMIC_SYMBOLS="$(nm -D --defined-only "$LIBRARY")"
+LIBRARY_STRINGS="$(strings "$LIBRARY")"
 
 REQUIRED_SYMBOLS=(
   iree_allocator_libc_ctl
@@ -84,15 +92,18 @@ REQUIRED_SYMBOLS=(
   iree_runtime_call_invoke
   iree_hal_driver_registry_try_create
   iree_hal_driver_create_device_by_path
+  iree_hal_amdxdna_driver_module_register
+  iree_hal_amdxdna_driver_create
+  iree_hal_amdxdna_device_create
 )
 for symbol in "${REQUIRED_SYMBOLS[@]}"; do
-  if ! nm -D --defined-only "$LIBRARY" | awk '{print $NF}' | grep -Fxq "$symbol"; then
-    die "required C API symbol missing from shared runtime: $symbol"
+  if ! grep -Fqx "$symbol" <<< "$DYNAMIC_SYMBOLS"; then
+    die "required exported runtime symbol missing: $symbol"
   fi
   echo "IREE_RUNTIME_SYMBOL=PASS $symbol"
 done
 
-if ! strings "$LIBRARY" | grep -qi amdxdna; then
+if ! grep -Fqi amdxdna <<< "$LIBRARY_STRINGS"; then
   die "shared runtime has no amdxdna driver string evidence; refusing to install it"
 fi
 echo "AMD_XDNA_HAL_STRING_EVIDENCE=PASS"
@@ -103,8 +114,9 @@ install -m 0755 "$LIBRARY" "$DESTINATION"
 
 if command -v ldd >/dev/null 2>&1; then
   echo "===== Shared runtime dependency resolution ====="
-  ldd "$DESTINATION"
-  if ldd "$DESTINATION" | grep -q 'not found'; then
+  LDD_OUTPUT="$(ldd "$DESTINATION")"
+  printf '%s\n' "$LDD_OUTPUT"
+  if grep -Fq 'not found' <<< "$LDD_OUTPUT"; then
     rm -f "$DESTINATION"
     die "shared runtime has unresolved dynamic dependencies"
   fi
