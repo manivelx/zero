@@ -68,6 +68,20 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
 
 The WAV must decode to an utterance within the model's fixed 2.56-second feature window. Longer audio is rejected rather than truncated. The resulting vector contains exactly 1,280 little-endian f32 features and is not normalized yet.
 
+## Evaluate the held-out test split on Phoenix
+
+The batch evaluator loads the VMFB once, preprocesses each `test` WAV with the same Rust frontend, applies the model normalization, dispatches every sample to the physical NPU, and writes a confusion matrix plus false-accept/false-reject rates:
+
+```sh
+bash scripts/npu/evaluate-phoenix-command-model.sh \
+  "$HOME/Downloads/zero-phoenix-command-model-<timestamp>/zero-command-v1.vmfb" \
+  "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.norm.f32le" \
+  "$HOME/zero-speech-data" \
+  "$HOME/zero-speech-data/manifest.tsv"
+```
+
+A passing batch run means all held-out samples were dispatched and classified successfully on Phoenix. It does not automatically accept the model; review class-wise accuracy, false accepts, false rejects and the source/licence record.
+
 ## Run the live assistant after hardware acceptance
 
 After the model has been trained, its MLIR compiled, and held-out WAV vectors validated on the physical NPU:
