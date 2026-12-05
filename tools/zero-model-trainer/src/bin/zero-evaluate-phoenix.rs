@@ -441,7 +441,7 @@ mod tests {
     #[test]
     fn parses_training_integrity_manifest() {
         let content = format!(
-            "artifact_or_sample_id\\tsha256\\nnormalization\\t{}\\nsample:test-1\\t{}\\n",
+            "artifact_or_sample_id\tsha256\nnormalization\t{}\nsample:test-1\t{}\n",
             "a".repeat(64),
             "b".repeat(64)
         );
@@ -453,13 +453,13 @@ mod tests {
     #[test]
     fn rejects_duplicate_or_malformed_integrity_entries() {
         let duplicate = format!(
-            "artifact_or_sample_id\\tsha256\\nnormalization\\t{}\\nnormalization\\t{}\\n",
+            "artifact_or_sample_id\tsha256\nnormalization\t{}\nnormalization\t{}\n",
             "a".repeat(64),
             "b".repeat(64)
         );
         assert!(parse_integrity_manifest(&duplicate).is_err());
 
-        let malformed = "artifact_or_sample_id\\tsha256\\nnormalization\\txyz\\n";
+        let malformed = "artifact_or_sample_id\tsha256\nnormalization\txyz\n";
         assert!(parse_integrity_manifest(malformed).is_err());
     }
 }
