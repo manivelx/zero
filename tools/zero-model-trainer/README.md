@@ -56,6 +56,19 @@ The command writes a binary `.zmodel` containing normalization statistics, learn
 
 The package also includes Rust WAV preprocessing, a local PipeWire/VAD recording collector, a batch held-out Phoenix evaluator, and an optional live voice-to-skill assistant. The generated graph must still be compiled with the pinned IREE AMD-AIE toolchain and validated on the physical Phoenix NPU before model acceptance. The runtime has no CPU/GPU inference fallback.
 
+## One-shot training, compilation and NPU evaluation
+
+After the three recording sessions have populated the local dataset, this script runs trainer tests, trains the model, compiles its MLIR with the pinned Phoenix toolchain, and evaluates every held-out test WAV on the physical NPU:
+
+```sh
+bash scripts/model/build-zero-command-model.sh \
+  "$HOME/zero-speech-data" \
+  "$HOME/zero-speech-data/manifest.tsv" \
+  100 20261205 session-independent
+```
+
+It stops on the first failure and preserves separate logs/reports under `~/Downloads/zero-complete-model-build-*`. A successful hardware evaluation is not by itself a quality acceptance; review the measured metrics before enabling the live assistant.
+
 ## Prepare a real WAV for the inference harness
 
 The shared Rust frontend converts a single real WAV recording to the raw fixed-shape feature vector. The runtime backend applies the model's normalization sidecar before dispatch:
