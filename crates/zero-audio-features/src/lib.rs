@@ -140,8 +140,14 @@ impl fmt::Display for AudioError {
                 write!(f, "feature tensor dimensions do not match its values")
             }
             Self::InvalidPaddingValue => write!(f, "feature padding value must be finite"),
-            Self::InvalidTemporalBins => write!(f, "temporal pooling bins must divide the padded frame count"),
-            Self::InvalidNormalization => write!(f, "normalization vectors must match the feature count and contain finite values"),
+            Self::InvalidTemporalBins => write!(
+                f,
+                "temporal pooling bins must divide the padded frame count"
+            ),
+            Self::InvalidNormalization => write!(
+                f,
+                "normalization vectors must match the feature count and contain finite values"
+            ),
             Self::FeatureTensorTooLong { frames, maximum } => {
                 write!(
                     f,
