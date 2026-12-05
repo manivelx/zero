@@ -83,7 +83,7 @@ It stops on the first failure and preserves separate logs/reports under `~/Downl
 
 ## Prepare a real WAV for the inference harness
 
-The shared Rust frontend converts a single real WAV recording to the raw fixed-shape feature vector. The runtime backend applies the model's normalization sidecar before dispatch:
+The shared Rust frontend converts a single real WAV recording to the raw fixed-shape feature vector. The Rust trainer embeds the training-derived normalization constants in the generated NPU graph. The runtime validates the sidecar and passes raw deterministic DSP features; it does not normalize on the CPU:
 
 ```sh
 cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
@@ -96,12 +96,14 @@ The WAV must decode to an utterance within the model's fixed 2.56-second feature
 
 ## Evaluate the held-out test split on Phoenix
 
-The batch evaluator loads the VMFB once, preprocesses each `test` WAV with the same Rust frontend, applies the model normalization, dispatches every sample to the physical NPU, and writes a confusion matrix, per-class precision/recall, false-accept/false-reject rates and measured NPU dispatch latency (mean, p50, p95, max):
+The batch evaluator verifies the training integrity manifest, exact dataset-manifest hash, normalization hash and every held-out WAV hash; it then loads the VMFB once, preprocesses each `test` WAV with the shared Rust frontend, and dispatches raw features to the physical NPU graph (where normalization runs): and writes a confusion matrix, per-class precision/recall, false-accept/false-reject rates and measured NPU dispatch latency (mean, p50, p95, max):
 
 ```sh
 bash scripts/npu/evaluate-phoenix-command-model.sh \
   "$HOME/Downloads/zero-phoenix-command-model-<timestamp>/zero-command-v1.vmfb" \
   "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.norm.f32le" \
+  "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.integrity.tsv" \
+  "<INTEGRITY_SHA256 printed by the trainer>" \
   "$HOME/zero-speech-data" \
   "$HOME/zero-speech-data/manifest.tsv"
 ```
@@ -115,10 +117,11 @@ After the model has been trained, its MLIR compiled, and held-out WAV vectors va
 ```sh
 bash scripts/model/run-zero-assistant.sh \
   "$HOME/Downloads/zero-phoenix-command-model-<timestamp>/zero-command-v1.vmfb" \
-  "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.norm.f32le"
+  "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.norm.f32le" \
+  "$HOME/Downloads/zero-phoenix-evaluation-<timestamp>/RESULT.txt" --dry-run
 ```
 
-The live loop uses PipeWire capture, VAD, the shared 16 kHz/40-band feature frontend, the model's normalization artifact, Phoenix NPU inference, typed ZERO intents and the allowlisted Linux skill executor. Shutdown and restart require typing the exact confirmation phrase; model output alone cannot authorize either action. Local speech feedback uses `spd-say` or `espeak-ng` when available, with a generated short beep played through existing `pw-play` or `aplay` as a fallback. The microphone is briefly muted during feedback to prevent echo-triggered commands. No packages are installed by this launcher.
+The assistant uses terminal push-to-talk (press Enter, then speak one command), starts PipeWire capture only for that utterance, stops capture before NPU inference and feedback, and applies normalization inside the Phoenix graph. Shutdown/restart require the same spoken intent again within 15 seconds. `--dry-run` verifies the microphone/NPU/intent path without executing Linux skills. Live mode additionally requires `MODEL_ACCEPTANCE=PASS`, which is not yet available until genuine labelled recordings and owner-approved quality thresholds pass. Feedback is a local beep; no external TTS is invoked. No packages are installed by this launcher.
 
 ## Compile the generated graph
 
@@ -129,7 +132,7 @@ bash scripts/research/compile-phoenix-command-model.sh \
   "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.mlir" \
   "$HOME/Downloads/zero-npu-lab/phoenix/source" \
   "$HOME/Downloads/zero-npu-lab/phoenix/iree-install" \
-  "$HOME/Downloads/zero-npu-lab/phoenix/peano/llvm-aie" 1 1
+  "$HOME/Downloads/zero-npu-lab/phoenix/peano/llvm-aie" 4 4
 ```
 
 This compiler step is separate from training and remains compile-only. It does not open the NPU. The VMFB must be loaded and dispatched through the Rust IREE runtime on Phoenix before the model can be accepted.
