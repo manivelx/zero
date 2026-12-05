@@ -41,6 +41,8 @@ echo "DATASET_ROOT=$DATASET_ROOT" | tee -a "$REPORT/build.log"
 echo "SPLIT_MODE=$SPLIT_MODE" | tee -a "$REPORT/build.log"
 echo "CORE_GEOMETRY=${ROWS}x${COLS}" | tee -a "$REPORT/build.log"
 
+cargo fmt --manifest-path tools/zero-model-trainer/Cargo.toml -- --check \
+  2>&1 | tee "$REPORT/format.log"
 cargo test --manifest-path tools/zero-model-trainer/Cargo.toml \
   2>&1 | tee "$REPORT/trainer-tests.log"
 
