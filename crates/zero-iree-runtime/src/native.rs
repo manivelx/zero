@@ -57,9 +57,10 @@ impl PhoenixIreeRuntime {
             sys::iree_runtime_instance_options_initialize(options.as_mut_ptr());
         }
         let mut options = unsafe { options.assume_init() };
-        unsafe {
-            sys::iree_runtime_instance_options_use_all_available_drivers(&mut options);
-        }
+        // The native adapter creates exactly the amdxdna driver/device below.
+        // Do not populate the instance with every compiled-in HAL provider: this
+        // keeps backend selection explicit and prevents unrelated providers from
+        // becoming discoverable through the runtime instance.
         check_status("INSTANCE_CREATE", unsafe {
             sys::iree_runtime_instance_create(&options, allocator, &mut self.instance)
         })?;
