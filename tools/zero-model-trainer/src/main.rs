@@ -1291,9 +1291,9 @@ fn write_artifact_integrity(
         entries.push((format!("sample:{}", row.sample_id), sha256_hex(&bytes)));
     }
     entries.sort_by(|left, right| left.0.cmp(&right.0));
-    let mut content = String::from("artifact_or_sample_id\\tsha256\\n");
+    let mut content = String::from("artifact_or_sample_id\tsha256\n");
     for (name, digest) in entries {
-        writeln!(content, "{name}\\t{digest}")?;
+        writeln!(content, "{name}\t{digest}")?;
     }
     fs::write(path, content.as_bytes())?;
     Ok(sha256_hex(content.as_bytes()))
