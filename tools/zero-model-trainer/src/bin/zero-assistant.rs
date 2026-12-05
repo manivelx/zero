@@ -128,7 +128,7 @@ fn process_segment(
         Ok(features) => features,
         Err(error) => {
             println!("AUDIO_REJECTED={error}");
-            speak_feedback(executor, "Please repeat that command.", ignore_audio_until);
+            play_feedback_beep(executor, "Please repeat that command.", ignore_audio_until);
             return Ok(());
         }
     };
@@ -156,12 +156,12 @@ fn process_segment(
                 _ => "Say the exact action again within 15 seconds to confirm.",
             };
             println!("CONFIRMATION_REQUIRED={intent:?}");
-            speak_feedback(executor, prompt, ignore_audio_until);
+            play_feedback_beep(executor, prompt, ignore_audio_until);
             println!("{prompt}");
         }
         DispatchDecision::ConfirmationMismatch => {
             println!("ACTION_CANCELLED=CONFIRMATION_MISMATCH");
-            speak_feedback(
+            play_feedback_beep(
                 executor,
                 "Confirmation did not match. Action cancelled.",
                 ignore_audio_until,
@@ -169,7 +169,7 @@ fn process_segment(
         }
         DispatchDecision::ConfirmationExpired => {
             println!("ACTION_CANCELLED=CONFIRMATION_EXPIRED");
-            speak_feedback(
+            play_feedback_beep(
                 executor,
                 "Confirmation expired. Please repeat the command.",
                 ignore_audio_until,
@@ -208,14 +208,14 @@ fn dispatch(
             if let Some(output) = output.as_deref() {
                 println!("SKILL_OUTPUT={output}");
             }
-            speak_feedback(executor, &feedback, ignore_audio_until);
+            play_feedback_beep(executor, &feedback, ignore_audio_until);
         }
         Ok(ExecutionOutcome::AwaitingConfirmation(intent)) => {
             println!("CONFIRMATION_REQUIRED={intent:?}");
         }
         Ok(ExecutionOutcome::Rejected) => {
             println!("COMMAND_REJECTED=YES");
-            speak_feedback(
+            play_feedback_beep(
                 executor,
                 "I did not understand that command.",
                 ignore_audio_until,
@@ -224,7 +224,7 @@ fn dispatch(
         Err(error) => {
             eprintln!("SKILL_EXECUTION=FAIL_CLOSED");
             eprintln!("SKILL_ERROR={}", error.message);
-            speak_feedback(
+            play_feedback_beep(
                 executor,
                 "The command could not be completed.",
                 ignore_audio_until,
@@ -233,19 +233,12 @@ fn dispatch(
     }
 }
 
-fn speak_feedback(
+fn play_feedback_beep(
     executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
-    message: &str,
+    _message: &str,
     ignore_audio_until: &mut Instant,
 ) {
     let runner = executor.runner_mut();
-    for program in ["spd-say", "espeak-ng"] {
-        if runner.program_exists(program) && runner.spawn(program, &[message]).is_ok() {
-            *ignore_audio_until = Instant::now() + Duration::from_secs(4);
-            return;
-        }
-    }
-
     if let Ok(beep_path) = write_feedback_beep() {
         let path_text = beep_path.to_string_lossy().into_owned();
         for program in ["pw-play", "aplay"] {
