@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 export LC_ALL=C
 
-if [[ $# -lt 2 || $# -gt 4 ]]; then
-  echo "Usage: $0 <dataset-root> <manifest.tsv> [epochs=100] [seed=20261205]" >&2
+if [[ $# -lt 2 || $# -gt 5 ]]; then
+  echo "Usage: $0 <dataset-root> <manifest.tsv> [epochs=100] [seed=20261205] [speaker-independent|session-independent]" >&2
   exit 2
 fi
 
@@ -12,6 +12,7 @@ DATASET_ROOT="$(realpath "$1")"
 MANIFEST="$(realpath "$2")"
 EPOCHS="${3:-100}"
 SEED="${4:-20261205}"
+SPLIT_MODE="${5:-speaker-independent}"
 OUT="$HOME/Downloads/zero-command-model-$(date -u +%Y%m%d-%H%M%S)"
 MODEL="$OUT/zero-command-v1.zmodel"
 
@@ -22,6 +23,10 @@ MODEL="$OUT/zero-command-v1.zmodel"
   exit 2
 }
 [[ "$SEED" =~ ^[0-9]+$ ]] || { echo "Seed must be an unsigned integer" >&2; exit 2; }
+[[ "$SPLIT_MODE" == "speaker-independent" || "$SPLIT_MODE" == "session-independent" ]] || {
+  echo "Split mode must be speaker-independent or session-independent" >&2
+  exit 2
+}
 command -v cargo >/dev/null 2>&1 || { echo "Cargo is required" >&2; exit 2; }
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 2; }
 
@@ -35,7 +40,7 @@ LOG="$OUT/training.log"
   echo "OUTPUT_DIR=$OUT"
   echo "RUST_ONLY_TRAINER=YES"
   echo "SYNTHETIC_DATA=NO"
-  echo "SPEAKER_INDEPENDENT_SPLITS=REQUIRED"
+  echo "SPLIT_MODE=$SPLIT_MODE"
 } | tee "$LOG"
 
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
@@ -45,7 +50,8 @@ CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
   --labels "$ROOT/models/manifests/command-v1.labels" \
   --output "$MODEL" \
   --epochs "$EPOCHS" \
-  --seed "$SEED" 2>&1 | tee -a "$LOG"
+  --seed "$SEED" \\
+  --split-mode "$SPLIT_MODE" 2>&1 | tee -a "$LOG"
 
 NORMALIZATION="$MODEL.norm.f32le"
 MLIR="$OUT/zero-command-v1.mlir"
