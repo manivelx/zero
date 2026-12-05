@@ -27,7 +27,7 @@ const HIDDEN: usize = 32;
 const CLASSES: usize = LABELS.len();
 const BATCH_SIZE: usize = 16;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Split {
     Train,
     Validation,
