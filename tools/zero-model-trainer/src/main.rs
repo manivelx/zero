@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::env;
 use std::error::Error;
 use std::fmt::Write as FmtWrite;
@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use zero_audio_features::normalize_features;
+use zero_audio_features::{normalize_features, FEATURE_CONTRACT_VERSION};
 use zero_model_trainer::audio::{
     extract_fixed_features, FEATURE_FRAMES, INPUTS, MEL_BANDS, TEMPORAL_BINS,
 };
@@ -46,6 +46,9 @@ struct Row {
     split: Split,
     label: usize,
     audio_path: PathBuf,
+    source_id: String,
+    license_id: String,
+    consent_scope: String,
 }
 
 #[derive(Clone)]
@@ -178,6 +181,15 @@ fn run() -> Result<(), Box<dyn Error>> {
     write_mlir(&mlir_path, &best_model)?;
     let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
     write_metrics(&metrics_path, &report)?;
+    let release_manifest_path = args.output.with_extension("manifest.md");
+    write_release_manifest(
+        &release_manifest_path,
+        &best_model,
+        &report,
+        &rows,
+        args.epochs,
+        args.seed,
+    )?;
 
     println!("TRAIN_SAMPLES={}", train_indices.len());
     println!("VALIDATION_SAMPLES={}", validation_indices.len());
@@ -194,6 +206,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("NORMALIZATION_FILE={}", normalization_path.display());
     println!("MLIR_FILE={}", mlir_path.display());
     println!("METRICS_FILE={}", metrics_path.display());
+    println!("RELEASE_MANIFEST={}", release_manifest_path.display());
     println!("MODEL_SHA256_REQUIRED=YES");
     println!("NPU_INFERENCE=NOT_RUN");
     println!("MODEL_ACCEPTANCE=NOT_CLAIMED");
@@ -365,6 +378,9 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
             split,
             label,
             audio_path: relative,
+            source_id: source_id.to_owned(),
+            license_id: license_id.to_owned(),
+            consent_scope: consent_scope.to_owned(),
         });
     }
     if rows.is_empty() {
@@ -807,6 +823,8 @@ fn write_model(
     write_u32(&mut file, FEATURE_FRAMES as u32)?;
     write_u32(&mut file, MEL_BANDS as u32)?;
     write_u32(&mut file, TEMPORAL_BINS as u32)?;
+    write_u32(&mut file, FEATURE_CONTRACT_VERSION.len() as u32)?;
+    file.write_all(FEATURE_CONTRACT_VERSION.as_bytes())?;
     for label in LABELS {
         write_u32(&mut file, label.len() as u32)?;
         file.write_all(label.as_bytes())?;
@@ -1027,6 +1045,67 @@ fn write_dense_matrix(
         writeln!(output, "]{}", if row + 1 < rows { "," } else { "" })?;
     }
     writeln!(output, "    ]> : tensor<{rows}x{columns}xf32>")?;
+    Ok(())
+}
+
+fn write_release_manifest(
+    path: &Path,
+    model: &Model,
+    report: &DetailedReport,
+    rows: &[Row],
+    max_epochs: usize,
+    seed: u64,
+) -> Result<(), Box<dyn Error>> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let sources: BTreeSet<&str> = rows.iter().map(|row| row.source_id.as_str()).collect();
+    let licenses: BTreeSet<&str> = rows.iter().map(|row| row.license_id.as_str()).collect();
+    let consent_scopes: BTreeSet<&str> =
+        rows.iter().map(|row| row.consent_scope.as_str()).collect();
+    let train_count = rows.iter().filter(|row| row.split == Split::Train).count();
+    let validation_count = rows
+        .iter()
+        .filter(|row| row.split == Split::Validation)
+        .count();
+    let test_count = rows.iter().filter(|row| row.split == Split::Test).count();
+
+    let mut file = fs::File::create(path)?;
+    writeln!(file, "# ZERO command model v1 — training candidate")?;
+    writeln!(file)?;
+    writeln!(file, "- Status: trained candidate; Phoenix model acceptance is pending")?;
+    writeln!(file, "- Architecture: MLP {INPUTS} → {HIDDEN} → {CLASSES}")?;
+    writeln!(file, "- Feature contract: {FEATURE_CONTRACT_VERSION}")?;
+    writeln!(file, "- Raw feature shape: [{TEMPORAL_BINS}, {MEL_BANDS}]")?;
+    writeln!(file, "- Flattened input count: {INPUTS}")?;
+    writeln!(file, "- Output: one NPU-selected i32 class ID")?;
+    writeln!(file, "- NPU graph: dense + ReLU + dense + top-two margin rejection + class selection")?;
+    writeln!(file, "- Host inference: no learned operations, confidence, rejection or argmax")?;
+    writeln!(file, "- Maximum training epochs: {max_epochs}")?;
+    writeln!(file, "- Random seed: {seed}")?;
+    writeln!(file, "- Validation-calibrated rejection margin: {:.8}", model.reject_margin_threshold)?;
+    writeln!(file, "- Train/validation/test rows: {train_count}/{validation_count}/{test_count}")?;
+    writeln!(file, "- Test accuracy after rejection: {:.8}", report.accuracy)?;
+    writeln!(file, "- Test false-accept rate: {:.8}", report.false_accept_rate)?;
+    writeln!(file, "- Test false-reject rate: {:.8}", report.false_reject_rate)?;
+    writeln!(file)?;
+    writeln!(file, "## Ordered class IDs")?;
+    for (class_id, label) in LABELS.iter().enumerate() {
+        writeln!(file, "- {class_id}: {label}")?;
+    }
+    writeln!(file)?;
+    writeln!(file, "## Recorded provenance markers")?;
+    writeln!(file, "Source IDs: {}", sources.into_iter().collect::<Vec<_>>().join(", "))?;
+    writeln!(file, "Licence IDs: {}", licenses.into_iter().collect::<Vec<_>>().join(", "))?;
+    writeln!(
+        file,
+        "Consent scopes: {}",
+        consent_scopes.into_iter().collect::<Vec<_>>().join(", ")
+    )?;
+    writeln!(file)?;
+    writeln!(file, "Licence IDs and consent markers are provenance metadata, not automated legal approval. Review source terms before redistributing this model.")?;
+    writeln!(file, "NPU inference was not run by this training process. Compile and execute the generated MLIR/VMFB on Phoenix before accepting the model.")?;
+    file.sync_all()?;
     Ok(())
 }
 
