@@ -86,6 +86,27 @@ A model is not accepted merely because a VMFB compiles or a device buffer is all
 6. Prove NPU-side confidence/rejection/argmax and validate golden vectors on hardware.
 7. Integrate the accepted model into the persistent Rust IREE runtime worker.
 
+## Current hardware gate update — 2026-12-05
+
+The owner has now compiled and dispatched an embedded-bias fused BF16 matmul + F32 bias operation through the Rust IREE adapter on the physical Phoenix NPU. The hardware report confirms 1,024 output elements, zero mismatches and zero maximum absolute error. This validates a useful dense-layer compiler/runtime primitive; it does not validate a trained command model, activation stack, confidence/rejection or final class selection.
+
+The production runtime contract has also been corrected to expect exactly one i32 class ID from the model graph. The deterministic dispatch-smoke path retains its historical vector-output contract. This avoids making a production classifier replicate its selected class across an input-sized output tensor.
+
+## Initial graph candidate — not frozen
+
+Prototype a compact MLP with a deterministic fixed-shape feature frontend:
+
+- 40 log-Mel bands and a bounded utterance window.
+- Candidate temporal pooling to 32 ordered bins, yielding 1,280 input features.
+- Dense 1,280 → 32, embedded bias and ReLU.
+- Dense 32 → 9 class scores with embedded bias.
+- NPU-side confidence/rejection and top-class selection.
+- Exactly one i32 class ID returned to the host.
+
+This is a compiler-oriented candidate only. The pooling window, input normalization, hidden width, numeric precision and even the MLP choice must be measured against genuine command recordings and checked against the pinned backend. No model weights or production label IDs are claimed by this plan.
+
+Dataset provenance, licence decisions and the Rust-only training/export workflow are tracked in [DATASET-AND-TRAINING-PIPELINE.md](DATASET-AND-TRAINING-PIPELINE.md). The licence audit found that general open speech sources do not supply all required Indian-English ZERO command labels. Research-only/non-commercial command datasets are excluded unless their licensors grant appropriate additional rights. Real, consented command recordings remain necessary; generated speech will not be used.
+
 ## Pinned compiler evidence consulted
 
 - MLP/matmul+bias+ReLU example: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/experimental/delegate/mlp.mlir
