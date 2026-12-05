@@ -39,7 +39,6 @@ enum Split {
 #[derive(Debug)]
 struct Row {
     sample_id: String,
-    speaker_id: String,
     split: Split,
     label: usize,
     audio_path: PathBuf,
@@ -87,6 +86,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("DATASET_ROOT={}", root.display());
 
     let mut samples = Vec::with_capacity(rows.len());
+    let config = AudioConfig::default();
     for (index, row) in rows.iter().enumerate() {
         let path = root.join(&row.audio_path);
         let canonical = fs::canonicalize(&path)?;
@@ -99,7 +99,6 @@ fn run() -> Result<(), Box<dyn Error>> {
         }
         let audio = fs::read(&canonical)?;
         let (sample_rate, channels, waveform) = decode_wav(&audio)?;
-        let config = AudioConfig::default();
         let mono = prepare_mono(&waveform, sample_rate, channels, &config)?;
         let tensor = extract_log_mel(&mono, &config)?;
         if tensor.frames > FEATURE_FRAMES {
@@ -316,7 +315,6 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
 
         rows.push(Row {
             sample_id: sample_id.to_owned(),
-            speaker_id: speaker_id.to_owned(),
             split,
             label,
             audio_path: relative,
@@ -561,7 +559,7 @@ fn train_epoch(
         opt_w2.update(&mut model.w2, &gw2, learning_rate);
         opt_b2.update(&mut model.b2, &gb2, learning_rate);
 
-        if batch_number % 50 == 0 && model_parameters_finite(model) == false {
+        if batch_number % 50 == 0 && !model_parameters_finite(model) {
             return Err("training produced non-finite model parameters".into());
         }
     }
