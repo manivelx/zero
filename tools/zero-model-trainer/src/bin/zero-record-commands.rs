@@ -21,7 +21,7 @@ const LABELS: [&str; 9] = [
     "shutdown",
     "restart",
 ];
-const PROMPTS: [[&str; 30]; 9] = [
+const PROMPTS: [[&str; 40]; 9] = [
     [
         "I have a lecture this afternoon.",
         "The bus is arriving in ten minutes.",
@@ -53,6 +53,16 @@ const PROMPTS: [[&str; 30]; 9] = [
         "The computer lab closes at six.",
         "I am reading a book about robotics.",
         "The road is busy during the evening.",
+        "Tomorrow's lecture begins after breakfast.",
+        "The printer is beside the entrance.",
+        "I watched a documentary last night.",
+        "My assignment has three sections.",
+        "The campus road is under repair.",
+        "I prefer studying in the library.",
+        "A new semester begins next month.",
+        "The classroom windows are open.",
+        "I left my charger at home.",
+        "The afternoon sky looks cloudy.",
     ],
     [
         "What time is it?",
@@ -85,6 +95,16 @@ const PROMPTS: [[&str; 30]; 9] = [
         "Please display the clock time.",
         "Check the time for me now.",
         "I need the current time.",
+        "Could you check the clock for me?",
+        "Tell me the time before class.",
+        "I need to know the exact time now.",
+        "What time does the clock show now?",
+        "Please read the time aloud.",
+        "Show me the time on my desktop.",
+        "Check the time once.",
+        "Let me see the clock.",
+        "What is the exact time?",
+        "Display the time right now.",
     ],
     [
         "Play my music.",
@@ -117,6 +137,16 @@ const PROMPTS: [[&str; 30]; 9] = [
         "Toggle the song playback.",
         "Play the current music.",
         "Pause the current song.",
+        "Resume the music playback.",
+        "Pause whatever song is playing.",
+        "Start the media player.",
+        "Stop playback now.",
+        "Continue the current track.",
+        "Toggle play and pause.",
+        "Play the audio again.",
+        "Pause my current playlist.",
+        "Resume the song from here.",
+        "Stop the media playback.",
     ],
     [
         "Increase the volume.",
@@ -149,6 +179,16 @@ const PROMPTS: [[&str; 30]; 9] = [
         "Turn the speakers up a little.",
         "Increase system volume.",
         "Make the output sound louder.",
+        "Make the speakers a bit louder.",
+        "Increase my computer's sound.",
+        "Raise the media volume.",
+        "Turn the volume higher now.",
+        "Give the audio more volume.",
+        "Increase the speaker sound.",
+        "Make the playback louder.",
+        "Set the sound level up.",
+        "Raise my system volume.",
+        "Turn up the media sound.",
     ],
     [
         "Decrease the volume.",
@@ -181,6 +221,16 @@ const PROMPTS: [[&str; 30]; 9] = [
         "Turn the speakers down a little.",
         "Decrease system volume.",
         "Make the output sound softer.",
+        "Make the speakers a bit quieter.",
+        "Decrease my computer's sound.",
+        "Lower the media volume.",
+        "Turn the volume lower now.",
+        "Reduce the system audio level.",
+        "Decrease the speaker sound.",
+        "Make the playback quieter.",
+        "Set the sound level down.",
+        "Lower my system volume.",
+        "Turn down the media sound.",
     ],
     [
         "Open the terminal.",
@@ -213,6 +263,16 @@ const PROMPTS: [[&str; 30]; 9] = [
         "Launch a shell for me.",
         "Start the console application.",
         "Display the command line.",
+        "Open a terminal on the desktop.",
+        "Bring up the command line now.",
+        "Start a new terminal window.",
+        "Launch my shell application.",
+        "Show the system terminal.",
+        "Open the command console now.",
+        "Start a command line window.",
+        "Bring up the shell terminal.",
+        "Launch a new console window.",
+        "Display the terminal on screen.",
     ],
     [
         "Lock the screen.",
@@ -245,6 +305,16 @@ const PROMPTS: [[&str; 30]; 9] = [
         "Secure the current session.",
         "Enable screen locking.",
         "Lock this machine.",
+        "Please lock my desktop session.",
+        "Put my workstation into locked mode.",
+        "Lock the computer display now.",
+        "Secure the screen immediately.",
+        "Start the session lock screen.",
+        "Lock the desktop display.",
+        "Please secure my workstation.",
+        "Switch my computer to the lock screen.",
+        "Lock the active session now.",
+        "Enable the screen lock.",
     ],
     [
         "Shut down the computer.",
@@ -277,6 +347,16 @@ const PROMPTS: [[&str; 30]; 9] = [
         "Please shut down the system now.",
         "Switch my PC off.",
         "End computer operation and power off.",
+        "Please switch off the computer.",
+        "I want to shut down this machine.",
+        "Power off my workstation now.",
+        "Shut down my desktop system.",
+        "Turn the PC off completely.",
+        "Please stop and power down the system.",
+        "Switch the machine off now.",
+        "I want to power down my PC.",
+        "Shut the workstation down.",
+        "Turn off this desktop.",
     ],
     [
         "Restart the computer.",
@@ -309,6 +389,16 @@ const PROMPTS: [[&str; 30]; 9] = [
         "Restart the workstation now.",
         "Please reboot my PC.",
         "Power cycle my computer.",
+        "Please reboot my workstation.",
+        "Restart the desktop system now.",
+        "I want to reboot this machine.",
+        "Power cycle my workstation now.",
+        "Please restart the computer system.",
+        "Reboot the PC right away.",
+        "Start my computer again.",
+        "Restart the desktop now.",
+        "Please reboot my machine.",
+        "Power cycle the system.",
     ],
 ];
 const MANIFEST_HEADER: &str =
@@ -320,6 +410,7 @@ struct Args {
     session_id: String,
     split: String,
     samples_per_class: usize,
+    prompt_offset: usize,
     license_id: String,
     consent_scope: String,
 }
@@ -367,13 +458,7 @@ fn run() -> Result<(), String> {
                 sample_index + 1,
                 args.samples_per_class
             );
-            let split_offset = match args.split.as_str() {
-                "train" => 0,
-                "validation" => 10,
-                "test" => 20,
-                _ => unreachable!("split was validated"),
-            };
-            let prompt = PROMPTS[label_id][split_offset + sample_index];
+            let prompt = PROMPTS[label_id][args.prompt_offset + sample_index];
             println!(
                 "Say this phrase naturally: {prompt}"
             );
@@ -434,6 +519,7 @@ fn parse_args() -> Result<Args, String> {
     let mut session_id = None;
     let mut split = None;
     let mut samples_per_class = 10usize;
+    let mut prompt_offset = None;
     let mut license_id = "owner-recording-consent".to_owned();
     let mut consent_scope = "personal-use-only".to_owned();
 
@@ -451,6 +537,13 @@ fn parse_args() -> Result<Args, String> {
                     .parse()
                     .map_err(|_| "--samples-per-class must be an integer".to_owned())?
             }
+            "--prompt-offset" => {
+                prompt_offset = Some(
+                    value
+                        .parse::<usize>()
+                        .map_err(|_| "--prompt-offset must be an integer".to_owned())?,
+                )
+            }
             "--license-id" => license_id = value,
             "--consent-scope" => consent_scope = value,
             _ => return Err(format!("unknown argument: {flag}")),
@@ -466,6 +559,17 @@ fn parse_args() -> Result<Args, String> {
     if !["train", "validation", "test"].contains(&split.as_str()) {
         return Err("--split must be train, validation or test".into());
     }
+    let prompt_offset = prompt_offset.unwrap_or(match split.as_str() {
+        "train" => 0,
+        "validation" => 20,
+        "test" => 30,
+        _ => unreachable!("split was validated"),
+    });
+    if ![0, 10, 20, 30].contains(&prompt_offset)
+        || prompt_offset + samples_per_class > PROMPTS[0].len()
+    {
+        return Err("--prompt-offset must be 0, 10, 20 or 30 and fit the 40-phrase prompt bank".into());
+    }
     let license_id = clean_field(&license_id);
     let consent_scope = clean_field(&consent_scope);
     if license_id.is_empty() || consent_scope.is_empty() {
@@ -478,6 +582,7 @@ fn parse_args() -> Result<Args, String> {
         session_id,
         split,
         samples_per_class,
+        prompt_offset,
         license_id,
         consent_scope,
     })
