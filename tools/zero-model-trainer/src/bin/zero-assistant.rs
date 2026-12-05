@@ -72,7 +72,10 @@ fn run() -> Result<(), String> {
     println!("HOST_CONFIDENCE=NOT_PERFORMED");
     println!("POWER_ACTIONS_REQUIRE_SPOKEN_CONFIRMATION=YES");
     println!("INPUT_MODE=PUSH_TO_TALK");
-    println!("EXECUTION_MODE={}", if args.dry_run { "DRY_RUN" } else { "LIVE" });
+    println!(
+        "EXECUTION_MODE={}",
+        if args.dry_run { "DRY_RUN" } else { "LIVE" }
+    );
     println!("Press Enter, then speak one command. Type q and Enter to stop.");
 
     loop {
@@ -232,7 +235,10 @@ fn dispatch(
         match decision {
             DispatchDecision::Dispatch(authorized) => {
                 println!("DRY_RUN_ACTION={:?}", authorized.intent());
-                play_feedback_beep(executor, "Command recognized. No system action was executed.");
+                play_feedback_beep(
+                    executor,
+                    "Command recognized. No system action was executed.",
+                );
             }
             DispatchDecision::RejectedUnknown => println!("DRY_RUN_REJECTED=UNKNOWN"),
             DispatchDecision::ConfirmationMismatch => println!("DRY_RUN_CONFIRMATION=MISMATCH"),
