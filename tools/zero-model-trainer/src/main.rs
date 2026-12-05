@@ -40,6 +40,12 @@ enum Split {
     Test,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SplitMode {
+    SpeakerIndependent,
+    SessionIndependent,
+}
+
 #[derive(Debug)]
 struct Row {
     sample_id: String,
@@ -65,6 +71,7 @@ struct Args {
     output: PathBuf,
     epochs: usize,
     seed: u64,
+    split_mode: SplitMode,
 }
 
 fn main() -> ExitCode {
@@ -82,14 +89,15 @@ fn run() -> Result<(), Box<dyn Error>> {
     let args = parse_args()?;
     validate_label_file(&args.labels)?;
     let root = fs::canonicalize(&args.dataset_root)?;
-    let rows = read_manifest(&root, &args.manifest)?;
-    validate_splits(&rows)?;
+    let rows = read_manifest(&root, &args.manifest, args.split_mode)?;
+    validate_splits(&rows, args.split_mode)?;
 
     println!("ZERO_MODEL_TRAINING=START");
     println!("MODEL_ARCHITECTURE=MLP_{INPUTS}_{HIDDEN}_{CLASSES}");
     println!("FEATURE_SHAPE=[{FEATURE_FRAMES},{MEL_BANDS}]");
     println!("POOLED_FEATURE_SHAPE=[{TEMPORAL_BINS},{MEL_BANDS}]");
     println!("DATASET_ROWS={}", rows.len());
+    println!("SPLIT_MODE={:?}", args.split_mode);
     println!("DATASET_ROOT={}", root.display());
 
     let mut samples = Vec::with_capacity(rows.len());
@@ -222,6 +230,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut output = None;
     let mut epochs = 100usize;
     let mut seed = 20_261_205_u64;
+    let mut split_mode = SplitMode::SpeakerIndependent;
 
     while let Some(flag) = values.next() {
         let value = values
@@ -234,6 +243,13 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--output" => output = Some(PathBuf::from(value)),
             "--epochs" => epochs = value.parse()?,
             "--seed" => seed = value.parse()?,
+            "--split-mode" => {
+                split_mode = match value.as_str() {
+                    "speaker-independent" => SplitMode::SpeakerIndependent,
+                    "session-independent" => SplitMode::SessionIndependent,
+                    _ => return Err("--split-mode must be speaker-independent or session-independent".into()),
+                }
+            },
             _ => return Err(format!("unknown argument: {flag}").into()),
         }
     }
@@ -248,6 +264,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         output: output.ok_or("--output is required")?,
         epochs,
         seed,
+        split_mode,
     })
 }
 
@@ -274,10 +291,14 @@ fn validate_label_file(path: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
+fn read_manifest(
+    root: &Path,
+    path: &Path,
+    split_mode: SplitMode,
+) -> Result<Vec<Row>, Box<dyn Error>> {
     let text = fs::read_to_string(path)?;
     let mut lines = text.lines();
-    let expected_header = "sample_id\tspeaker_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope";
+    let expected_header = "sample_id\tspeaker_id\tsession_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope";
     if lines.next() != Some(expected_header) {
         return Err("manifest header does not match the documented nine-column TSV schema".into());
     }
@@ -285,6 +306,7 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
     let mut rows = Vec::new();
     let mut sample_ids = HashSet::new();
     let mut speaker_splits: HashMap<String, Split> = HashMap::new();
+    let mut session_splits: HashMap<String, Split> = HashMap::new();
     let mut audio_paths = HashSet::new();
 
     for (line_index, line) in lines.enumerate() {
@@ -305,6 +327,7 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
         if [
             sample_id,
             speaker_id,
+            session_id,
             split_text,
             label_text,
             audio_path,
@@ -340,9 +363,16 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
                 return Err(format!("unknown split {split_text} on line {}", line_index + 2).into())
             }
         };
-        if let Some(previous) = speaker_splits.insert(speaker_id.to_owned(), split) {
+        if let Some(previous) = session_splits.insert(session_id.to_owned(), split) {
             if previous != split {
-                return Err(format!("speaker {speaker_id} appears in more than one split").into());
+                return Err(format!("session {session_id} appears in more than one split").into());
+            }
+        }
+        if split_mode == SplitMode::SpeakerIndependent {
+            if let Some(previous) = speaker_splits.insert(speaker_id.to_owned(), split) {
+                if previous != split {
+                    return Err(format!("speaker {speaker_id} appears in more than one split").into());
+                }
             }
         }
 
@@ -389,7 +419,22 @@ fn read_manifest(root: &Path, path: &Path) -> Result<Vec<Row>, Box<dyn Error>> {
     Ok(rows)
 }
 
-fn validate_splits(rows: &[Row]) -> Result<(), Box<dyn Error>> {
+fn validate_splits(rows: &[Row], split_mode: SplitMode) -> Result<(), Box<dyn Error>> {
+    if split_mode == SplitMode::SessionIndependent {
+        let mut speaker_split_counts: HashMap<&str, HashSet<Split>> = HashMap::new();
+        for row in rows {
+            speaker_split_counts
+                .entry(row.speaker_id.as_str())
+                .or_default()
+                .insert(row.split);
+        }
+        if !speaker_split_counts
+            .values()
+            .any(|splits| splits.len() == 3)
+        {
+            return Err("session-independent mode requires at least one speaker represented in all three splits".into());
+        }
+    }
     for split in [Split::Train, Split::Validation, Split::Test] {
         for (label_id, label) in LABELS.iter().enumerate() {
             if !rows
@@ -1081,6 +1126,7 @@ fn write_release_manifest(
     writeln!(file, "- Output: one NPU-selected i32 class ID")?;
     writeln!(file, "- NPU graph: dense + ReLU + dense + top-two margin rejection + class selection")?;
     writeln!(file, "- Host inference: no learned operations, confidence, rejection or argmax")?;
+    writeln!(file, "- Split policy: {:?}", rows.first().map(|_| "declared by training arguments"))?;
     writeln!(file, "- Maximum training epochs: {max_epochs}")?;
     writeln!(file, "- Random seed: {seed}")?;
     writeln!(file, "- Validation-calibrated rejection margin: {:.8}", model.reject_margin_threshold)?;
