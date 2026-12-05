@@ -48,6 +48,7 @@ fn main() {
     let wrapper_contents = r#"
 #include "iree/base/allocator.h"
 #include "iree/base/string_view.h"
+#include "iree/async/util/proactor_pool.h"
 #include "iree/runtime/api.h"
 #include "iree/runtime/call.h"
 #include "iree/runtime/instance.h"
