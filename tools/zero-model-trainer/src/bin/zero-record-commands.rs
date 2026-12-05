@@ -73,7 +73,7 @@ fn run() -> Result<(), String> {
         println!("CLASS {label_id}: {label}");
         for sample_index in 0..args.samples_per_class {
             println!(
-                "Recording {}/{} for {label}. Speak one natural phrase for this intent.",
+                "Recording {}/{} for {label}. Speak a varied natural phrase for this intent.",
                 sample_index + 1,
                 args.samples_per_class
             );
@@ -85,6 +85,9 @@ fn run() -> Result<(), String> {
 
             let segment = record_one_utterance()?;
             let transcript = prompt_transcript(&mut input)?;
+            if label_id != 0 && transcript.is_empty() {
+                return Err("command recordings require the exact spoken transcript".into());
+            }
             let timestamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|error| format!("system clock error: {error}"))?
