@@ -5,8 +5,28 @@ edition = "2021"
 rust-version = "1.75"
 description = "Rust-only trainer and evaluator for ZERO's Phoenix command classifier"
 
+[features]
+default = []
+native-iree = [
+    "dep:zero-core",
+    "dep:zero-iree-runtime",
+    "dep:zero-linux-skills",
+    "dep:zero-npu-contract",
+    "dep:zero-runtime-contract",
+]
+
 [dependencies]
+zero-core = { path = "../../crates/zero-core", optional = true }
+zero-iree-runtime = { path = "../../crates/zero-iree-runtime", optional = true, default-features = false, features = ["native-iree"] }
+zero-linux-skills = { path = "../../crates/zero-linux-skills", optional = true }
+zero-npu-contract = { path = "../../crates/zero-npu-contract", optional = true }
+zero-runtime-contract = { path = "../../crates/zero-runtime-contract", optional = true }
 zero-audio-features = { path = "../../crates/zero-audio-features" }
 zero-audio-capture = { path = "../../crates/zero-audio-capture" }
 
 [workspace]
+
+[[bin]]
+name = "zero-assistant"
+path = "src/bin/zero-assistant.rs"
+required-features = ["native-iree"]
