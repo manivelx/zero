@@ -118,7 +118,7 @@ bash scripts/model/run-zero-assistant.sh \
   "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.norm.f32le"
 ```
 
-The live loop uses PipeWire capture, VAD, the shared 16 kHz/40-band feature frontend, the model's normalization artifact, Phoenix NPU inference, typed ZERO intents and the allowlisted Linux skill executor. Shutdown and restart require typing the exact confirmation phrase; model output alone cannot authorize either action. Optional local speech feedback uses `spd-say` or `espeak-ng` if already installed. No packages are installed by this launcher.
+The live loop uses PipeWire capture, VAD, the shared 16 kHz/40-band feature frontend, the model's normalization artifact, Phoenix NPU inference, typed ZERO intents and the allowlisted Linux skill executor. Shutdown and restart require typing the exact confirmation phrase; model output alone cannot authorize either action. Local speech feedback uses `spd-say` or `espeak-ng` when available, with a generated short beep played through existing `pw-play` or `aplay` as a fallback. The microphone is briefly muted during feedback to prevent echo-triggered commands. No packages are installed by this launcher.
 
 ## Compile the generated graph
 
