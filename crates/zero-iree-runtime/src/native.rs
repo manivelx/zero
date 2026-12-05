@@ -21,6 +21,7 @@ const IREE_ELEMENT_INT_32: u32 = 0x1000_0020;
 const IREE_ENCODING_DENSE_ROW_MAJOR: u32 = 1;
 
 pub struct PhoenixIreeRuntime {
+    registry: *mut sys::iree_hal_driver_registry_t,
     instance: *mut sys::iree_runtime_instance_t,
     driver: *mut sys::iree_hal_driver_t,
     device: *mut sys::iree_hal_device_t,
@@ -34,6 +35,7 @@ pub struct PhoenixIreeRuntime {
 impl PhoenixIreeRuntime {
     pub fn new() -> Self {
         Self {
+            registry: std::ptr::null_mut(),
             instance: std::ptr::null_mut(),
             driver: std::ptr::null_mut(),
             device: std::ptr::null_mut(),
@@ -51,16 +53,39 @@ impl PhoenixIreeRuntime {
             detail: error.to_string(),
         })?;
 
+        if !self.registry.is_null() || !self.instance.is_null() || !self.driver.is_null()
+            || !self.device.is_null() || !self.session.is_null()
+        {
+            return Err(runtime_error(
+                "RUNTIME_STATE",
+                "Phoenix runtime initialization may only be performed once",
+            ));
+        }
+
         let allocator = system_allocator();
+        check_status("DRIVER_REGISTRY_ALLOCATE", unsafe {
+            sys::iree_hal_driver_registry_allocate(allocator, &mut self.registry)
+        })?;
+        if self.registry.is_null() {
+            return Err(runtime_error(
+                "DRIVER_REGISTRY_ALLOCATE",
+                "IREE returned success without a driver registry",
+            ));
+        }
+        // amdxdna is an external HAL driver. IREE's
+        // use_all_available_drivers() only registers core drivers, so register
+        // the external factory explicitly into a private registry. This keeps
+        // ZERO's runtime restricted to Phoenix amdxdna (no CPU/GPU providers).
+        check_status("AMDXDNA_DRIVER_REGISTER", unsafe {
+            sys::iree_hal_amdxdna_driver_module_register(self.registry)
+        })?;
+
         let mut options = MaybeUninit::<sys::iree_runtime_instance_options_t>::uninit();
         unsafe {
             sys::iree_runtime_instance_options_initialize(options.as_mut_ptr());
         }
-        let options = unsafe { options.assume_init() };
-        // The native adapter creates exactly the amdxdna driver/device below.
-        // Do not populate the instance with every compiled-in HAL provider: this
-        // keeps backend selection explicit and prevents unrelated providers from
-        // becoming discoverable through the runtime instance.
+        let mut options = unsafe { options.assume_init() };
+        options.driver_registry = self.registry;
         check_status("INSTANCE_CREATE", unsafe {
             sys::iree_runtime_instance_create(&options, allocator, &mut self.instance)
         })?;
@@ -337,6 +362,10 @@ impl Drop for PhoenixIreeRuntime {
             if !self.instance.is_null() {
                 sys::iree_runtime_instance_release(self.instance);
                 self.instance = std::ptr::null_mut();
+            }
+            if !self.registry.is_null() {
+                sys::iree_hal_driver_registry_free(self.registry);
+                self.registry = std::ptr::null_mut();
             }
         }
     }
