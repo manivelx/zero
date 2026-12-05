@@ -109,6 +109,8 @@ pub enum AudioError {
     AudioTooLong { samples: usize, maximum: usize },
     InvalidFeatureTensor,
     InvalidPaddingValue,
+    InvalidTemporalBins,
+    InvalidNormalization,
     FeatureTensorTooLong { frames: usize, maximum: usize },
 }
 
@@ -138,6 +140,8 @@ impl fmt::Display for AudioError {
                 write!(f, "feature tensor dimensions do not match its values")
             }
             Self::InvalidPaddingValue => write!(f, "feature padding value must be finite"),
+            Self::InvalidTemporalBins => write!(f, "temporal pooling bins must divide the padded frame count"),
+            Self::InvalidNormalization => write!(f, "normalization vectors must match the feature count and contain finite values"),
             Self::FeatureTensorTooLong { frames, maximum } => {
                 write!(
                     f,
@@ -201,6 +205,59 @@ impl FeatureTensor {
         output.resize(target_len, padding_value);
         Ok(output)
     }
+
+    /// Pads a frame-major tensor and averages fixed contiguous frame groups
+    /// into an ordered temporal grid. Training and inference must use the same
+    /// target frame count, bin count and padding value.
+    pub fn pool_to_bins(
+        &self,
+        target_frames: usize,
+        temporal_bins: usize,
+        padding_value: f32,
+    ) -> Result<Vec<f32>, AudioError> {
+        if temporal_bins == 0 || target_frames == 0 || target_frames % temporal_bins != 0 {
+            return Err(AudioError::InvalidTemporalBins);
+        }
+        let padded = self.pad_to_frames(target_frames, padding_value)?;
+        let frames_per_bin = target_frames / temporal_bins;
+        let mut pooled = vec![0.0_f32; temporal_bins * self.bands];
+        for bin in 0..temporal_bins {
+            for band in 0..self.bands {
+                let mut sum = 0.0_f32;
+                for frame in 0..frames_per_bin {
+                    sum += padded[(bin * frames_per_bin + frame) * self.bands + band];
+                }
+                pooled[bin * self.bands + band] = sum / frames_per_bin as f32;
+            }
+        }
+        Ok(pooled)
+    }
+}
+
+/// Apply training-derived normalization to a fixed feature vector. This is
+/// deterministic preprocessing only; it does not perform inference.
+pub fn normalize_features(
+    features: &mut [f32],
+    mean: &[f32],
+    inverse_std: &[f32],
+) -> Result<(), AudioError> {
+    if features.is_empty() || features.len() != mean.len() || features.len() != inverse_std.len() {
+        return Err(AudioError::InvalidNormalization);
+    }
+    for index in 0..features.len() {
+        if !features[index].is_finite()
+            || !mean[index].is_finite()
+            || !inverse_std[index].is_finite()
+            || inverse_std[index] <= 0.0
+        {
+            return Err(AudioError::NonFiniteFeature { index });
+        }
+        features[index] = (features[index] - mean[index]) * inverse_std[index];
+        if !features[index].is_finite() {
+            return Err(AudioError::NonFiniteFeature { index });
+        }
+    }
+    Ok(())
 }
 
 /// Downmix interleaved float audio to mono and linearly resample it to the
