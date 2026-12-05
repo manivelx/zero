@@ -23,7 +23,7 @@ const MSG_INFER: u16 = 3;
 const MSG_INFER_RESULT: u16 = 4;
 const HEADER_SIZE: usize = 12;
 const MAX_FEATURES: usize = 4_096;
-const MAX_PAYLOAD: usize = 8 + MAX_FEATURES * 4;
+const MAX_PAYLOAD: usize = 12 + MAX_FEATURES * 4;
 const PEER_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[repr(C)]
@@ -422,7 +422,7 @@ pub fn serve_worker<R: NpuModelRunner>(
 #[cfg(test)]
 mod tests {
     use super::{read_frame, write_frame, MSG_INFER, VERSION};
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::os::unix::net::UnixStream;
     use std::thread;
 
