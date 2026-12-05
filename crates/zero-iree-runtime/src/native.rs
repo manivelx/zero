@@ -136,7 +136,7 @@ impl PhoenixIreeRuntime {
         // parameters. The device retains its own pool reference, so ZERO
         // releases its temporary reference immediately after device creation.
         let mut proactor_pool = std::ptr::null_mut();
-        check_status("PROACTOR_POOL_CREATE", unsafe {
+        let proactor_status = unsafe {
             sys::iree_async_proactor_pool_create(
                 1,
                 std::ptr::null(),
@@ -144,7 +144,13 @@ impl PhoenixIreeRuntime {
                 allocator,
                 &mut proactor_pool,
             )
-        })?;
+        };
+        if let Err(error) = check_status("PROACTOR_POOL_CREATE", proactor_status) {
+            if !proactor_pool.is_null() {
+                unsafe { sys::iree_async_proactor_pool_release(proactor_pool) };
+            }
+            return Err(error);
+        }
         if proactor_pool.is_null() {
             return Err(runtime_error(
                 "PROACTOR_POOL_CREATE",
@@ -404,10 +410,16 @@ impl PhoenixIreeRuntime {
         }
 
         let mut output_view = std::ptr::null_mut();
-        if let Err(error) = check_status("OUTPUT_READ", unsafe {
+        let output_status = unsafe {
             sys::iree_runtime_call_outputs_pop_front_buffer_view(call, &mut output_view)
-        }) {
-            unsafe { sys::iree_runtime_call_reset(call) };
+        };
+        if let Err(error) = check_status("OUTPUT_READ", output_status) {
+            unsafe {
+                if !output_view.is_null() {
+                    sys::iree_hal_buffer_view_release(output_view);
+                }
+                sys::iree_runtime_call_reset(call);
+            }
             return Err(error);
         }
         if output_view.is_null() {
