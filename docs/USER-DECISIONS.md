@@ -93,3 +93,8 @@ This decision supersedes the 2026-12-01 strict prohibition on third-party compil
 ### Toolchain selection refinement — 2026-12-04
 
 The primary existing Phoenix execution candidate is now IREE AMD-AIE with the Peano/LLVM-AIE compiler and IREE's `amdxdna` HAL targeting `npu1_4col`. This choice reuses the owner's existing IREE compile-only Phoenix lab and is distinct from the previously audited XRT C API executor. MLIR-AIE/IRON + HRX remains secondary because the current HRX runbook is XDNA2-oriented. Exact compatibility with the owner's firmware 1.5.2.380 and CachyOS kernel remains an acceptance gate, not an assumption.
+
+
+## Spoken confirmation implementation — 2026-12-05
+
+The current Rust voice loop now follows the spoken-confirmation requirement: after a shutdown/restart intent, ZERO asks the user to speak the same intent again within 15 seconds. A different recognized intent cancels the pending action, and an expired confirmation cannot authorize it. No typed confirmation is required in the live voice loop.
