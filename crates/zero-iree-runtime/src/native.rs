@@ -300,10 +300,7 @@ impl PhoenixIreeRuntime {
 
     /// Dispatches a test fixture and reads its bounded i32 result from the NPU output.
     #[cfg(feature = "dispatch-smoke")]
-    pub fn run_phoenix_dispatch_fixture(
-        &mut self,
-        input: &[f32],
-    ) -> Result<ClassId, RuntimeError> {
+    pub fn run_phoenix_dispatch_fixture(&mut self, input: &[f32]) -> Result<ClassId, RuntimeError> {
         self.infer(input)
     }
 
