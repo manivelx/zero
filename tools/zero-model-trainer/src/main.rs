@@ -646,7 +646,7 @@ fn evaluate(
     let mut loss = 0.0_f64;
     for &index in indices {
         let sample = &samples[index];
-        let (_, _, logits) = model.forward(&sample.features, mean, inverse_std);
+        let (_, _, logits) = model.forward(&sample.features, mean, inverse_std)?;
         let probabilities = softmax(&logits);
         if argmax(&logits) == sample.label {
             correct += 1;
@@ -694,7 +694,7 @@ fn calibrate_rejection_threshold(
     }
     let mut candidates = vec![0.0_f32];
     for &index in indices {
-        let (_, _, logits) = model.forward(&samples[index].features, mean, inverse_std);
+        let (_, _, logits) = model.forward(&samples[index].features, mean, inverse_std)?;
         let (class_id, top, second) = top_two(&logits);
         if class_id != 0 {
             candidates.push((top - second).max(0.0));
@@ -719,7 +719,7 @@ fn calibrate_rejection_threshold(
         let mut correctly_accepted_known = 0usize;
         for &index in indices {
             let sample = &samples[index];
-            let (_, _, logits) = model.forward(&sample.features, mean, inverse_std);
+            let (_, _, logits) = model.forward(&sample.features, mean, inverse_std)?;
             let (class_id, top, second) = top_two(&logits);
             let rejected = class_id == 0 || (top - second) < threshold;
             if sample.label == 0 && rejected {
@@ -759,7 +759,7 @@ fn evaluate_detailed(
     let mut false_rejects = 0usize;
     for &index in indices {
         let sample = &samples[index];
-        let (_, _, logits) = model.forward(&sample.features, mean, inverse_std);
+        let (_, _, logits) = model.forward(&sample.features, mean, inverse_std)?;
         let (top_class, top, second) = top_two(&logits);
         let rejected = top_class == 0 || (top - second) < model.reject_margin_threshold;
         let predicted = if rejected { 0 } else { top_class };
