@@ -166,3 +166,10 @@ This section supersedes contradictory statements in the earlier chronological se
 - The live assistant now uses explicit push-to-talk: the user presses Enter, ZERO starts PipeWire capture, VAD returns one utterance, capture is stopped, and only then does the model run.
 - No microphone stream is left open while waiting for the next command or while the local feedback beep plays.
 - The current trigger is terminal-based Enter-to-speak. The dedicated “Hey Zero” wake-word model remains future work and must be NPU-only; it is not claimed as implemented.
+
+
+## Model-quality launch gate — 2026-12-05
+
+- The batch evaluator now emits `ZERO_PHOENIX_BATCH_EVAL=COMPLETE` to mean the held-out NPU evaluation ran to completion; this marker does not claim model quality.
+- The live assistant launcher separately requires `MODEL_ACCEPTANCE=PASS` in both the result record and evaluation log, in addition to matching artifact hashes.
+- The current evaluator deliberately emits `MODEL_ACCEPTANCE=NOT_CLAIMED`, because no owner-approved quality thresholds or genuine command corpus have been established. Therefore live Linux actions remain disabled until real-data acceptance is established. The NPU batch evaluator remains available for testing.
