@@ -1000,10 +1000,22 @@ fn write_mlir(
     writeln!(mlir, "      ],")?;
     writeln!(mlir, "      iterator_types = [\"parallel\", \"parallel\"]")?;
     writeln!(mlir, "    }} ins(%input_2d, %mean, %inverse_std : tensor<1x{INPUTS}xf32>, tensor<1x{INPUTS}xf32>, tensor<1x{INPUTS}xf32>)")?;
-    writeln!(mlir, "      outs(%empty_normalized : tensor<1x{INPUTS}xf32>) {{")?;
-    writeln!(mlir, "      ^bb0(%value: f32, %mean_value: f32, %scale: f32, %unused: f32):")?;
-    writeln!(mlir, "        %centered = arith.subf %value, %mean_value : f32")?;
-    writeln!(mlir, "        %normalized = arith.mulf %centered, %scale : f32")?;
+    writeln!(
+        mlir,
+        "      outs(%empty_normalized : tensor<1x{INPUTS}xf32>) {{"
+    )?;
+    writeln!(
+        mlir,
+        "      ^bb0(%value: f32, %mean_value: f32, %scale: f32, %unused: f32):"
+    )?;
+    writeln!(
+        mlir,
+        "        %centered = arith.subf %value, %mean_value : f32"
+    )?;
+    writeln!(
+        mlir,
+        "        %normalized = arith.mulf %centered, %scale : f32"
+    )?;
     writeln!(mlir, "        linalg.yield %normalized : f32")?;
     writeln!(mlir, "    }} -> tensor<1x{INPUTS}xf32>")?;
     writeln!(
@@ -1200,9 +1212,19 @@ fn write_release_manifest(
     )?;
     writeln!(file, "- Architecture: MLP {INPUTS} → {HIDDEN} → {CLASSES}")?;
     writeln!(file, "- Feature contract: {FEATURE_CONTRACT_VERSION}")?;
-    writeln!(file, "- Training-derived normalization: embedded in NPU graph")?;
-    writeln!(file, "- Artifact/sample integrity manifest: {}", integrity_path.display())?;
-    writeln!(file, "- Artifact/sample integrity manifest SHA-256: {integrity_sha256}")?;
+    writeln!(
+        file,
+        "- Training-derived normalization: embedded in NPU graph"
+    )?;
+    writeln!(
+        file,
+        "- Artifact/sample integrity manifest: {}",
+        integrity_path.display()
+    )?;
+    writeln!(
+        file,
+        "- Artifact/sample integrity manifest SHA-256: {integrity_sha256}"
+    )?;
     writeln!(file, "- Raw feature shape: [{TEMPORAL_BINS}, {MEL_BANDS}]")?;
     writeln!(file, "- Flattened input count: {INPUTS}")?;
     writeln!(file, "- Output: one NPU-selected i32 class ID")?;
