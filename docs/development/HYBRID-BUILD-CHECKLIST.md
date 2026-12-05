@@ -27,6 +27,26 @@ This checklist is active on `development`. The original Rust-only checklist rema
 5. Compile the actual generated MLIR with the pinned toolchain, inspect final lowered IR and generated artifact hashes; no physical NPU dispatch without the owner-side acceptance action.
 6. Complete reusable runtime buffers/lifecycle cleanup, NPU golden-vector dispatch, spoken confirmations and the full microphone-to-skill loop.
 
+## Session update — 2026-12-05 (continued CI and corpus audit)
+
+- Latest reviewed branch head at audit time: `e2f52f6d20903c7497fe61816ba8c6853008a9bd`; active branch remains `development`.
+- Run #1136 for `a38507186ba95cc0637c7e229be86f9f8772aa3b`: `rust-policy` completed successfully, including Rust-only policy, formatting, workspace tests, Clippy, trainer tests, shell syntax and the three Phoenix research regression tests. `native-iree-api` was still in progress at the last check. Do not call this run green until the native job completes.
+- The collector now prompts with one of the four prompt banks and automatically captures a VAD-delimited microphone utterance; this removes per-sample Enter input. Split defaults are train offset 0, validation 20 and test 30. Each sample is still assigned the displayed prompt text as its transcript; this is prompted metadata, not independent speech recognition. Owner must review recordings for correct phrase, intent and usable audio before training.
+- Trainer session-independent validation rejects transcript text reused across splits and requires at least 10 samples per each of nine labels in train, validation and test. The personal one-speaker configuration evaluates session-to-session consistency only, not speaker-independent generalization.
+- Manifest is still ten columns and has no sample-level content hash. The documented corpus policy requires checksums. No hashing dependency exists in the root lockfile/workspace; adding a new external crate was deferred to avoid changing the protected Cargo.lock. Sample integrity hashing and verification remain required before provenance acceptance.
+- No real labelled recordings, trained model, generated command MLIR compile or hardware model inference were found in the repository evidence reviewed during this session.
+- No IREE compiler or physical NPU test was executed from this session. Existing evidence remains owner-provided BF16 matmul and device-init reports only.
+- Architecture conflict and normalization mismatch recorded in the prior session note remain unresolved. Accepted ADR-0001 is not silently superseded.
+
+### Updated next actions
+1. Verify CI #1138 (latest head at the time of the commit) and its exact head; fix any failures and wait for a completed run.
+2. Resolve ADR-0001 vs the active hybrid plan before treating IREE/Peano as approved production dependencies.
+3. Move training-derived normalization into the NPU graph, or make the documented inference boundary consistently classify it as allowed deterministic preprocessing. Verify the exported graph, not only emitted text.
+4. Add per-sample SHA-256 generation and trainer-side verification without changing the protected lockfile unexpectedly; use a Rust-native implementation or an explicitly reviewed dependency update.
+5. Collect real consented recordings, review every prompted transcript/audio/label, and train only when every class/split meets the validated quality gate.
+6. Compile the actual generated MLIR on the owner toolchain, inspect the full lowered graph and artifact hashes, then run the owner-controlled NPU acceptance when ready.
+7. Finish runtime buffer reuse/lifecycle/timeout hardening and spoken safety confirmation before enabling the complete assistant loop.
+
 ## H1 — Toolchain preflight and pinning
 - [x] Add read-only consolidated host/toolchain preflight script.
 - [x] Add explicit IREE AMD-AIE / amdxdna known-answer NPU smoke script; shell syntax passed CI.
