@@ -184,9 +184,9 @@ fn dispatch(decision: DispatchDecision, executor: &mut LinuxSkillExecutor<System
         Ok(ExecutionOutcome::Executed(intent)) => {
             let output = executor
                 .last_status()
-                .and_then(|status| status.output.as_deref());
+                .and_then(|status| status.output.clone());
             let feedback = match intent {
-                Intent::ShowTime => format!("The time is {}.", output.unwrap_or("unavailable")),
+                Intent::ShowTime => format!("The time is {}.", output.as_deref().unwrap_or("unavailable")),
                 Intent::MediaPlayPause => "Media playback toggled.".into(),
                 Intent::VolumeUp => "Volume increased.".into(),
                 Intent::VolumeDown => "Volume decreased.".into(),
@@ -197,7 +197,7 @@ fn dispatch(decision: DispatchDecision, executor: &mut LinuxSkillExecutor<System
                 Intent::Unknown => "Unknown command.".into(),
             };
             println!("SKILL_EXECUTED={intent:?}");
-            if let Some(output) = output {
+            if let Some(output) = output.as_deref() {
                 println!("SKILL_OUTPUT={output}");
             }
             speak_feedback(executor, &feedback);
