@@ -2,7 +2,7 @@ use std::env;
 use std::io::{self, BufRead};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use zero_audio_capture::{CaptureConfig, PipeWireCapture};
 use zero_audio_features::{VadConfig, VoiceActivityDetector};
@@ -77,6 +77,7 @@ fn run() -> Result<(), String> {
     let mut executor = LinuxSkillExecutor::new(SystemProcessRunner);
     let stdin = io::stdin();
     let mut input = stdin.lock();
+    let mut ignore_audio_until = Instant::now();
 
     println!("ZERO_ASSISTANT=READY");
     println!("NPU_TARGET=Phoenix_XDNA1");
@@ -95,10 +96,16 @@ fn run() -> Result<(), String> {
         let Some(chunk) = chunk else {
             continue;
         };
+        if Instant::now() < ignore_audio_until {
+            continue;
+        }
         let segments = vad
             .push_samples(&chunk)
             .map_err(|error| format!("voice activity detection failed: {error}"))?;
         for segment in segments {
+            if Instant::now() < ignore_audio_until {
+                break;
+            }
             process_segment(
                 &segment.samples,
                 segment.sample_rate,
@@ -106,6 +113,7 @@ fn run() -> Result<(), String> {
                 &mut router,
                 &mut executor,
                 &mut input,
+                &mut ignore_audio_until,
             )?;
         }
     }
@@ -118,12 +126,13 @@ fn process_segment(
     router: &mut CommandRouter,
     executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
     input: &mut impl BufRead,
+    ignore_audio_until: &mut Instant,
 ) -> Result<(), String> {
     let features = match extract_fixed_features_from_capture(samples, sample_rate, 1) {
         Ok(features) => features,
         Err(error) => {
             println!("AUDIO_REJECTED={error}");
-            speak_feedback(executor, "Please repeat that command.");
+            speak_feedback(executor, "Please repeat that command.", ignore_audio_until);
             return Ok(());
         }
     };
@@ -145,7 +154,7 @@ fn process_segment(
                 _ => "This action requires confirmation. Type cancel.",
             };
             println!("CONFIRMATION_REQUIRED={intent:?}");
-            speak_feedback(executor, prompt);
+            speak_feedback(executor, prompt, ignore_audio_until);
             println!("{prompt}");
             let mut response = String::new();
             input
@@ -158,19 +167,23 @@ fn process_segment(
             };
             if response.trim() == expected {
                 let confirmed = router.confirm(intent);
-                dispatch(confirmed, executor);
+                dispatch(confirmed, executor, ignore_audio_until);
             } else {
                 router.cancel();
                 println!("ACTION_CANCELLED=YES");
-                speak_feedback(executor, "Action cancelled.");
+                speak_feedback(executor, "Action cancelled.", ignore_audio_until);
             }
         }
-        other => dispatch(other, executor),
+        other => dispatch(other, executor, ignore_audio_until),
     }
     Ok(())
 }
 
-fn dispatch(decision: DispatchDecision, executor: &mut LinuxSkillExecutor<SystemProcessRunner>) {
+fn dispatch(
+    decision: DispatchDecision,
+    executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
+    ignore_audio_until: &mut Instant,
+) {
     match execute_decision(decision, executor) {
         Ok(ExecutionOutcome::Executed(intent)) => {
             let output = executor
@@ -194,28 +207,32 @@ fn dispatch(decision: DispatchDecision, executor: &mut LinuxSkillExecutor<System
             if let Some(output) = output.as_deref() {
                 println!("SKILL_OUTPUT={output}");
             }
-            speak_feedback(executor, &feedback);
+            speak_feedback(executor, &feedback, ignore_audio_until);
         }
         Ok(ExecutionOutcome::AwaitingConfirmation(intent)) => {
             println!("CONFIRMATION_REQUIRED={intent:?}");
         }
         Ok(ExecutionOutcome::Rejected) => {
             println!("COMMAND_REJECTED=YES");
-            speak_feedback(executor, "I did not understand that command.");
+            speak_feedback(executor, "I did not understand that command.", ignore_audio_until);
         }
         Err(error) => {
             eprintln!("SKILL_EXECUTION=FAIL_CLOSED");
             eprintln!("SKILL_ERROR={}", error.message);
-            speak_feedback(executor, "The command could not be completed.");
+            speak_feedback(executor, "The command could not be completed.", ignore_audio_until);
         }
     }
 }
 
-fn speak_feedback(executor: &mut LinuxSkillExecutor<SystemProcessRunner>, message: &str) {
+fn speak_feedback(
+    executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
+    message: &str,
+    ignore_audio_until: &mut Instant,
+) {
     let runner = executor.runner_mut();
     for program in ["spd-say", "espeak-ng"] {
-        if runner.program_exists(program) {
-            let _ = runner.spawn(program, &[message]);
+        if runner.program_exists(program) && runner.spawn(program, &[message]).is_ok() {
+            *ignore_audio_until = Instant::now() + Duration::from_secs(4);
             return;
         }
     }
