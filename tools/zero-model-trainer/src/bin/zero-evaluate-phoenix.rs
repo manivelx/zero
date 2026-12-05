@@ -305,8 +305,7 @@ fn run() -> Result<(), String> {
             .map_err(|error| error.to_string())?;
     }
     let test_audio_set_sha256 = sha256_hex(test_audio_manifest.as_bytes());
-    writeln!(report, "# integrity_sha256={integrity_sha256}")
-        .map_err(|error| error.to_string())?;
+    writeln!(report, "# integrity_sha256={integrity_sha256}").map_err(|error| error.to_string())?;
     writeln!(report, "# vmfb_sha256={vmfb_sha256}").map_err(|error| error.to_string())?;
     writeln!(report, "# normalization_sha256={normalization_sha256}")
         .map_err(|error| error.to_string())?;
