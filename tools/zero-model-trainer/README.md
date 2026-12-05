@@ -33,6 +33,19 @@ The command writes a binary `.zmodel` containing normalization statistics, learn
 
 This tool performs training only. It does not provide inference or CPU fallback. Deployment requires a separate exporter that emits the complete learned graph, confidence/rejection and class selection for IREE AMD-AIE, followed by real Phoenix NPU execution.
 
+## Prepare a real WAV for the inference harness
+
+The shared Rust frontend converts a single real WAV recording to the raw fixed-shape feature vector. The runtime backend applies the model's normalization sidecar before dispatch:
+
+```sh
+cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
+  --bin zero-prepare-audio -- \
+  --input-wav /path/to/consented-command.wav \
+  --output-f32le /tmp/zero-command-input.f32le
+```
+
+The WAV must decode to an utterance within the model's fixed 2.56-second feature window. Longer audio is rejected rather than truncated. The resulting vector contains exactly 1,280 little-endian f32 features and is not normalized yet.
+
 ## Compile the generated graph
 
 After a real training run has completed, compile its generated MLIR with the owner's pinned Phoenix toolchain:
