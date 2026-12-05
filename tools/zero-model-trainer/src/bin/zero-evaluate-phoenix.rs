@@ -65,6 +65,7 @@ fn run() -> Result<(), String> {
         class_count: LABELS.len() as u16,
         output: ModelOutput::NpuSelectedClassId,
         learned_ops_on_npu: true,
+        normalization_on_npu: true,
         confidence_and_rejection_on_npu: true,
         argmax_on_npu: true,
     };
