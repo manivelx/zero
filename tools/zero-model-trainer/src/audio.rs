@@ -185,6 +185,19 @@ mod tests {
     }
 
     #[test]
+    fn live_capture_and_pcm16_wav_share_identical_feature_vectors() {
+        let samples: Vec<i16> = (0..4_000)
+            .map(|index| ((index * 37 % 30_000) as i16) - 15_000)
+            .collect();
+        let wav = pcm16_wav(&samples);
+        let (sample_rate, channels, decoded) = decode_wav(&wav).unwrap();
+        let file_features = extract_fixed_features(&wav).unwrap();
+        let live_features =
+            extract_fixed_features_from_capture(&decoded, sample_rate, channels).unwrap();
+        assert_eq!(file_features, live_features);
+    }
+
+    #[test]
     fn decoder_rejects_non_wav_bytes() {
         assert!(decode_wav(b"not a wav").is_err());
     }
