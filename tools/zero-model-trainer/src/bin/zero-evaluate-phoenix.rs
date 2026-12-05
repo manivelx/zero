@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use zero_iree_runtime::{PhoenixIreeBackend, PhoenixIreeRuntime};
@@ -263,6 +263,5 @@ fn parse_args() -> Result<Args, String> {
     {
         return Err("one or more model or dataset inputs do not exist".into());
     }
-    let _ = Path::new(&args.output);
     Ok(args)
 }
