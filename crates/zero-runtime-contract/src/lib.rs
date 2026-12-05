@@ -583,7 +583,11 @@ mod adapter_tests {
             Ok(identity())
         }
 
-        fn load_vmfb(&mut self, _path: &str, _contract: &ModelContract) -> Result<(), RuntimeError> {
+        fn load_vmfb(
+            &mut self,
+            _path: &str,
+            _contract: &ModelContract,
+        ) -> Result<(), RuntimeError> {
             Ok(())
         }
 
