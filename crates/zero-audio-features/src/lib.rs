@@ -729,6 +729,48 @@ mod tests {
     }
 
     #[test]
+    fn temporal_pooling_is_fixed_ordered_and_uses_the_shared_padding_rule() {
+        let tensor = FeatureTensor {
+            frames: 2,
+            bands: 2,
+            values: vec![1.0, 2.0, 3.0, 4.0],
+        };
+        assert_eq!(
+            tensor.pool_to_bins(4, 2, -1.0).unwrap(),
+            vec![2.0, 3.0, -1.0, -1.0]
+        );
+    }
+
+    #[test]
+    fn temporal_pooling_rejects_non_divisible_shapes() {
+        let tensor = FeatureTensor {
+            frames: 1,
+            bands: 2,
+            values: vec![1.0, 2.0],
+        };
+        assert_eq!(
+            tensor.pool_to_bins(4, 3, 0.0),
+            Err(AudioError::InvalidTemporalBins)
+        );
+    }
+
+    #[test]
+    fn feature_normalization_uses_training_statistics() {
+        let mut features = vec![2.0, 4.0];
+        normalize_features(&mut features, &[1.0, 2.0], &[0.5, 0.25]).unwrap();
+        assert_eq!(features, vec![0.5, 0.5]);
+    }
+
+    #[test]
+    fn feature_normalization_rejects_mismatched_vectors() {
+        let mut features = vec![2.0, 4.0];
+        assert_eq!(
+            normalize_features(&mut features, &[1.0], &[0.5, 0.25]),
+            Err(AudioError::InvalidNormalization)
+        );
+    }
+
+    #[test]
     fn rejects_non_finite_feature_values_before_packing() {
         let tensor = FeatureTensor {
             frames: 1,
