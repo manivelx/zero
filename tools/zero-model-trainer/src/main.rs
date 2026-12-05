@@ -160,6 +160,13 @@ fn run() -> Result<(), Box<dyn Error>> {
         }
     }
 
+    best_model.reject_margin_threshold = calibrate_rejection_threshold(
+        &best_model,
+        &samples,
+        &validation_indices,
+        &mean,
+        &inverse_std,
+    )?;
     let report = evaluate_detailed(&best_model, &samples, &test_indices, &mean, &inverse_std)?;
     write_model(&args.output, &best_model, &mean, &inverse_std)?;
     let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
@@ -170,6 +177,9 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("TEST_SAMPLES={}", test_indices.len());
     println!("BEST_VALIDATION_ACCURACY={best_accuracy:.6}");
     println!("TEST_ACCURACY={:.6}", report.accuracy);
+    println!("REJECT_MARGIN_THRESHOLD={:.8}", best_model.reject_margin_threshold);
+    println!("TEST_FALSE_ACCEPT_RATE={:.6}", report.false_accept_rate);
+    println!("TEST_FALSE_REJECT_RATE={:.6}", report.false_reject_rate);
     println!("MODEL_FILE={}", args.output.display());
     println!("METRICS_FILE={}", metrics_path.display());
     println!("MODEL_SHA256_REQUIRED=YES");
@@ -429,6 +439,7 @@ fn fit_normalization(
 
 #[derive(Clone)]
 struct Model {
+    reject_margin_threshold: f32,
     w1: Vec<f32>,
     b1: Vec<f32>,
     w2: Vec<f32>,
@@ -441,6 +452,7 @@ impl Model {
         let limit1 = (6.0_f32 / (INPUTS + HIDDEN) as f32).sqrt();
         let limit2 = (6.0_f32 / (HIDDEN + CLASSES) as f32).sqrt();
         Self {
+            reject_margin_threshold: 0.0,
             w1: (0..INPUTS * HIDDEN)
                 .map(|_| rng.range(-limit1, limit1))
                 .collect(),
@@ -665,7 +677,81 @@ fn evaluate(
 
 struct DetailedReport {
     accuracy: f32,
+    false_accept_rate: f32,
+    false_reject_rate: f32,
     confusion: Vec<Vec<usize>>,
+}
+
+fn top_two(logits: &[f32]) -> (usize, f32, f32) {
+    let mut best_index = 0usize;
+    let mut best = f32::NEG_INFINITY;
+    let mut second = f32::NEG_INFINITY;
+    for (index, value) in logits.iter().copied().enumerate() {
+        if value > best {
+            second = best;
+            best = value;
+            best_index = index;
+        } else if value > second {
+            second = value;
+        }
+    }
+    (best_index, best, second)
+}
+
+fn calibrate_rejection_threshold(
+    model: &Model,
+    samples: &[Sample],
+    indices: &[usize],
+    mean: &[f32],
+    inverse_std: &[f32],
+) -> Result<f32, Box<dyn Error>> {
+    if indices.is_empty() {
+        return Err("validation split is empty".into());
+    }
+    let mut candidates = vec![0.0_f32];
+    for &index in indices {
+        let (_, _, logits) = model.forward(&samples[index].features, mean, inverse_std);
+        let (class_id, top, second) = top_two(&logits);
+        if class_id != 0 {
+            candidates.push((top - second).max(0.0));
+        }
+    }
+    candidates.sort_by(f32::total_cmp);
+    candidates.dedup_by(|left, right| left.to_bits() == right.to_bits());
+
+    let unknown_total = indices.iter().filter(|&&index| samples[index].label == 0).count();
+    let known_total = indices.len() - unknown_total;
+    if unknown_total == 0 || known_total == 0 {
+        return Err("validation split must contain both unknown and known examples".into());
+    }
+
+    let mut best_threshold = 0.0_f32;
+    let mut best_balanced_accuracy = -1.0_f32;
+    for threshold in candidates {
+        let mut correctly_rejected_unknown = 0usize;
+        let mut correctly_accepted_known = 0usize;
+        for &index in indices {
+            let sample = &samples[index];
+            let (_, _, logits) = model.forward(&sample.features, mean, inverse_std);
+            let (class_id, top, second) = top_two(&logits);
+            let rejected = class_id == 0 || (top - second) < threshold;
+            if sample.label == 0 && rejected {
+                correctly_rejected_unknown += 1;
+            } else if sample.label != 0 && !rejected {
+                correctly_accepted_known += 1;
+            }
+        }
+        let balanced_accuracy = 0.5
+            * (correctly_rejected_unknown as f32 / unknown_total as f32
+                + correctly_accepted_known as f32 / known_total as f32);
+        if balanced_accuracy > best_balanced_accuracy
+            || (balanced_accuracy == best_balanced_accuracy && threshold > best_threshold)
+        {
+            best_balanced_accuracy = balanced_accuracy;
+            best_threshold = threshold;
+        }
+    }
+    Ok(best_threshold)
 }
 
 fn evaluate_detailed(
@@ -715,6 +801,7 @@ fn write_model(
         write_u32(&mut file, label.len() as u32)?;
         file.write_all(label.as_bytes())?;
     }
+    file.write_all(&model.reject_margin_threshold.to_le_bytes())?;
     for values in [
         mean,
         inverse_std,
@@ -738,6 +825,8 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
     let mut file = fs::File::create(path)?;
     writeln!(file, "metric\tclass_id\tlabel\tvalue")?;
     writeln!(file, "accuracy\tall\tall\t{:.8}", report.accuracy)?;
+    writeln!(file, "false_accept_rate\tunknown\tunknown\t{:.8}", report.false_accept_rate)?;
+    writeln!(file, "false_reject_rate\tknown\tknown\t{:.8}", report.false_reject_rate)?;
     for class in 0..CLASSES {
         let true_positive = report.confusion[class][class];
         let predicted_count: usize = (0..CLASSES)
