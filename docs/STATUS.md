@@ -112,8 +112,8 @@ This proves actual Phoenix execution of a deterministic fused matmul+bias fixtur
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; also exercised by subsequent fused-operation dispatch |
 | Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |
 | Fused matmul + embedded bias fixture | Compiler generated VMFB/PDI/AIE2 ELF; actual Phoenix Rust dispatch passed 1,024 outputs with zero mismatches (1×1 geometry, embedded bias) |
-| ZERO trained command model | Not present or trained |
-| NPU-side confidence/rejection/argmax graph | Contract requires NPU execution; actual model graph not implemented |
+| Rust command-model trainer | Implemented: strict WAV/TSV ingestion, speaker-independent splits, MLP training, validation-calibrated rejection, per-class test metrics, binary model/normalization export and generated IREE MLIR; CI validation pending |\n| ZERO trained command model | Not present or trained; no eligible command-labelled corpus has been ingested |
+| NPU-side confidence/rejection/class selection | Rust exporter now emits an MLP graph with NPU-side top-two margin rejection and one i32 class output; compiler and hardware validation pending |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
 | Linux skill executor | Fixed-allowlist Rust executor implemented; end-to-end model/audio integration and stronger postcondition verification pending |
 | Audio preprocessing | Rust mono downmix, resampling, log-Mel, streaming energy VAD/endpointing and fixed-shape packing implemented with tests |
