@@ -1,0 +1,452 @@
+//! Versioned, bounded Unix-domain IPC between ZERO's portable command loop
+//! and the isolated Phoenix NPU worker. Only final NPU-selected class IDs cross
+//! back to the assistant process.
+
+use std::ffi::c_void;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::io::AsRawFd;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use zero_npu_contract::{ClassId, NpuModelRunner};
+
+const MAGIC: [u8; 4] = *b"ZNPU";
+const VERSION: u16 = 1;
+const MSG_HELLO: u16 = 1;
+const MSG_HELLO_ACK: u16 = 2;
+const MSG_INFER: u16 = 3;
+const MSG_INFER_RESULT: u16 = 4;
+const HEADER_SIZE: usize = 12;
+const MAX_FEATURES: usize = 4_096;
+const MAX_PAYLOAD: usize = 8 + MAX_FEATURES * 4;
+const PEER_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct UCred {
+    pid: i32,
+    uid: u32,
+    gid: u32,
+}
+
+extern "C" {
+    fn getsockopt(
+        socket: i32,
+        level: i32,
+        option: i32,
+        value: *mut c_void,
+        length: *mut u32,
+    ) -> i32;
+    fn getuid() -> u32;
+    fn getppid() -> i32;
+}
+
+fn peer_credentials(stream: &UnixStream) -> io::Result<UCred> {
+    let mut credentials = std::mem::MaybeUninit::<UCred>::uninit();
+    let mut length = std::mem::size_of::<UCred>() as u32;
+    let status = unsafe {
+        getsockopt(
+            stream.as_raw_fd(),
+            1,  // SOL_SOCKET
+            17, // SO_PEERCRED on Linux
+            credentials.as_mut_ptr().cast(),
+            &mut length,
+        )
+    };
+    if status != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if length as usize != std::mem::size_of::<UCred>() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "SO_PEERCRED returned an unexpected structure size",
+        ));
+    }
+    Ok(unsafe { credentials.assume_init() })
+}
+
+fn verify_peer(stream: &UnixStream, expected_pid: i32) -> Result<(), String> {
+    let credentials =
+        peer_credentials(stream).map_err(|error| format!("cannot verify IPC peer: {error}"))?;
+    let expected_uid = unsafe { getuid() };
+    if credentials.uid != expected_uid || credentials.pid != expected_pid {
+        return Err(format!(
+            "IPC peer rejected: expected pid/uid {expected_pid}/{expected_uid}, received {}/{}",
+            credentials.pid, credentials.uid
+        ));
+    }
+    Ok(())
+}
+
+fn write_frame(stream: &mut UnixStream, kind: u16, payload: &[u8]) -> io::Result<()> {
+    if payload.len() > MAX_PAYLOAD {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "IPC payload exceeds the protocol limit",
+        ));
+    }
+    let mut header = [0_u8; HEADER_SIZE];
+    header[..4].copy_from_slice(&MAGIC);
+    header[4..6].copy_from_slice(&VERSION.to_le_bytes());
+    header[6..8].copy_from_slice(&kind.to_le_bytes());
+    header[8..12].copy_from_slice(&(payload.len() as u32).to_le_bytes());
+    stream.write_all(&header)?;
+    stream.write_all(payload)?;
+    stream.flush()
+}
+
+fn read_frame(stream: &mut UnixStream) -> io::Result<(u16, Vec<u8>)> {
+    let mut header = [0_u8; HEADER_SIZE];
+    stream.read_exact(&mut header)?;
+    if header[..4] != MAGIC {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "IPC message magic is invalid",
+        ));
+    }
+    let version = u16::from_le_bytes([header[4], header[5]]);
+    if version != VERSION {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("unsupported IPC protocol version {version}"),
+        ));
+    }
+    let kind = u16::from_le_bytes([header[6], header[7]]);
+    let length = u32::from_le_bytes([header[8], header[9], header[10], header[11]]) as usize;
+    if length > MAX_PAYLOAD {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "IPC payload length exceeds the protocol limit",
+        ));
+    }
+    let mut payload = vec![0_u8; length];
+    stream.read_exact(&mut payload)?;
+    Ok((kind, payload))
+}
+
+pub struct NpuWorkerClient {
+    child: Child,
+    stream: UnixStream,
+    socket_dir: PathBuf,
+    request_id: u64,
+    input_features: usize,
+    class_count: u16,
+}
+
+impl NpuWorkerClient {
+    pub fn spawn(
+        worker_executable: &Path,
+        vmfb: &Path,
+        normalization: &Path,
+        entry_point: &str,
+        input_features: usize,
+        class_count: u16,
+    ) -> Result<Self, String> {
+        if input_features == 0 || input_features > MAX_FEATURES || class_count == 0 {
+            return Err("invalid NPU worker model dimensions".into());
+        }
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|error| format!("system clock error: {error}"))?
+            .as_nanos();
+        let socket_dir = std::env::temp_dir().join(format!(
+            "zero-npu-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir(&socket_dir)
+            .map_err(|error| format!("cannot create private NPU socket directory: {error}"))?;
+        fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o700))
+            .map_err(|error| format!("cannot secure NPU socket directory: {error}"))?;
+        let socket_path = socket_dir.join("worker.sock");
+
+        let mut child = match Command::new(worker_executable)
+            .arg("--socket")
+            .arg(&socket_path)
+            .arg("--vmfb")
+            .arg(vmfb)
+            .arg("--normalization")
+            .arg(normalization)
+            .arg("--entry-point")
+            .arg(entry_point)
+            .arg("--input-features")
+            .arg(input_features.to_string())
+            .arg("--class-count")
+            .arg(class_count.to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(error) => {
+                let _ = fs::remove_dir_all(&socket_dir);
+                return Err(format!("cannot start Rust NPU worker: {error}"));
+            }
+        };
+
+        let deadline = Instant::now() + PEER_TIMEOUT;
+        let mut stream = loop {
+            match UnixStream::connect(&socket_path) {
+                Ok(stream) => break stream,
+                Err(error) if Instant::now() < deadline => {
+                    if let Some(status) = child
+                        .try_wait()
+                        .map_err(|wait_error| format!("cannot inspect NPU worker: {wait_error}"))?
+                    {
+                        let _ = fs::remove_dir_all(&socket_dir);
+                        return Err(format!("NPU worker exited before connecting: {status}"));
+                    }
+                    let _ = error;
+                    thread::sleep(Duration::from_millis(25));
+                }
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = fs::remove_dir_all(&socket_dir);
+                    return Err(format!("NPU worker did not create its socket: {error}"));
+                }
+            }
+        };
+
+        stream
+            .set_read_timeout(Some(PEER_TIMEOUT))
+            .map_err(|error| format!("cannot set NPU IPC read timeout: {error}"))?;
+        stream
+            .set_write_timeout(Some(PEER_TIMEOUT))
+            .map_err(|error| format!("cannot set NPU IPC write timeout: {error}"))?;
+        if let Err(error) = verify_peer(&stream, child.id() as i32) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_dir_all(&socket_dir);
+            return Err(error);
+        }
+
+        let mut hello = Vec::with_capacity(8);
+        hello.extend_from_slice(&(input_features as u32).to_le_bytes());
+        hello.extend_from_slice(&class_count.to_le_bytes());
+        hello.extend_from_slice(&0_u16.to_le_bytes());
+        if let Err(error) = write_frame(&mut stream, MSG_HELLO, &hello) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_dir_all(&socket_dir);
+            return Err(format!("NPU worker handshake write failed: {error}"));
+        }
+        let (kind, response) = match read_frame(&mut stream) {
+            Ok(response) => response,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = fs::remove_dir_all(&socket_dir);
+                return Err(format!("NPU worker handshake read failed: {error}"));
+            }
+        };
+        if kind != MSG_HELLO_ACK
+            || response.len() != 8
+            || u16::from_le_bytes([response[0], response[1]]) != 0
+            || u16::from_le_bytes([response[2], response[3]]) != 1
+            || u16::from_le_bytes([response[4], response[5]]) as usize != input_features
+            || u16::from_le_bytes([response[6], response[7]]) != class_count
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_dir_all(&socket_dir);
+            return Err("NPU worker rejected the model contract handshake".into());
+        }
+
+        Ok(Self {
+            child,
+            stream,
+            socket_dir,
+            request_id: 0,
+            input_features,
+            class_count,
+        })
+    }
+
+    pub fn infer(&mut self, features: &[f32]) -> Result<ClassId, String> {
+        if features.len() != self.input_features || features.iter().any(|value| !value.is_finite())
+        {
+            return Err("NPU worker received an invalid feature vector".into());
+        }
+        self.request_id = self.request_id.wrapping_add(1);
+        let mut payload = Vec::with_capacity(12 + features.len() * 4);
+        payload.extend_from_slice(&self.request_id.to_le_bytes());
+        payload.extend_from_slice(&(features.len() as u32).to_le_bytes());
+        for value in features {
+            payload.extend_from_slice(&value.to_le_bytes());
+        }
+
+        if let Err(error) = write_frame(&mut self.stream, MSG_INFER, &payload) {
+            self.terminate();
+            return Err(format!("NPU worker request failed; worker stopped: {error}"));
+        }
+        let (kind, response) = match read_frame(&mut self.stream) {
+            Ok(response) => response,
+            Err(error) => {
+                self.terminate();
+                return Err(format!("NPU inference timed out or worker failed: {error}"));
+            }
+        };
+        if kind != MSG_INFER_RESULT || response.len() != 12 {
+            self.terminate();
+            return Err("NPU worker returned an invalid inference response".into());
+        }
+        let request_id = u64::from_le_bytes(response[0..8].try_into().unwrap());
+        let status = u16::from_le_bytes([response[8], response[9]]);
+        let class_id = u16::from_le_bytes([response[10], response[11]]);
+        if request_id != self.request_id || status != 0 || class_id >= self.class_count {
+            self.terminate();
+            return Err("NPU worker inference failed or returned an invalid class ID".into());
+        }
+        Ok(ClassId(class_id))
+    }
+
+    fn terminate(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for NpuWorkerClient {
+    fn drop(&mut self) {
+        self.terminate();
+        let _ = fs::remove_dir_all(&self.socket_dir);
+    }
+}
+
+pub fn serve_worker<R: NpuModelRunner>(
+    socket_path: &Path,
+    mut runner: R,
+    input_features: usize,
+    class_count: u16,
+) -> Result<(), String> {
+    if input_features == 0 || input_features > MAX_FEATURES || class_count == 0 {
+        return Err("invalid NPU worker model dimensions".into());
+    }
+    let identity = runner
+        .identity()
+        .map_err(|error| format!("NPU worker identity query failed: {error}"))?;
+    identity
+        .validate_phoenix_xdna1()
+        .map_err(|error| format!("NPU worker identity rejected: {error}"))?;
+
+    let listener = UnixListener::bind(socket_path)
+        .map_err(|error| format!("cannot bind NPU worker socket: {error}"))?;
+    fs::set_permissions(socket_path, fs::Permissions::from_mode(0o600))
+        .map_err(|error| format!("cannot secure NPU worker socket: {error}"))?;
+    let (mut stream, _) = listener
+        .accept()
+        .map_err(|error| format!("NPU worker accept failed: {error}"))?;
+    let expected_parent = unsafe { getppid() };
+    verify_peer(&stream, expected_parent)?;
+    stream
+        .set_write_timeout(Some(PEER_TIMEOUT))
+        .map_err(|error| format!("cannot set NPU worker write timeout: {error}"))?;
+
+    let (kind, hello) =
+        read_frame(&mut stream).map_err(|error| format!("invalid NPU worker handshake: {error}"))?;
+    if kind != MSG_HELLO || hello.len() != 8 {
+        return Err("invalid NPU worker handshake message".into());
+    }
+    let requested_features =
+        u32::from_le_bytes([hello[0], hello[1], hello[2], hello[3]]) as usize;
+    let requested_classes = u16::from_le_bytes([hello[4], hello[5]]);
+    let status = if requested_features == input_features && requested_classes == class_count {
+        0_u16
+    } else {
+        1_u16
+    };
+    let mut ack = Vec::with_capacity(8);
+    ack.extend_from_slice(&status.to_le_bytes());
+    ack.extend_from_slice(&1_u16.to_le_bytes()); // Phoenix XDNA1 target code
+    ack.extend_from_slice(&(input_features as u16).to_le_bytes());
+    ack.extend_from_slice(&class_count.to_le_bytes());
+    write_frame(&mut stream, MSG_HELLO_ACK, &ack)
+        .map_err(|error| format!("NPU worker handshake response failed: {error}"))?;
+    if status != 0 {
+        return Err("assistant and NPU worker model dimensions differ".into());
+    }
+
+    loop {
+        let (kind, request) = match read_frame(&mut stream) {
+            Ok(frame) => frame,
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(error) => return Err(format!("NPU worker protocol read failed: {error}")),
+        };
+        if kind != MSG_INFER || request.len() != 12 + input_features * 4 {
+            return Err("NPU worker received a malformed inference request".into());
+        }
+        let request_id = u64::from_le_bytes(request[0..8].try_into().unwrap());
+        let feature_count =
+            u32::from_le_bytes([request[8], request[9], request[10], request[11]]) as usize;
+        if feature_count != input_features {
+            return Err("NPU worker feature count mismatch".into());
+        }
+        let mut features = Vec::with_capacity(input_features);
+        for bytes in request[12..].chunks_exact(4) {
+            features.push(f32::from_le_bytes(bytes.try_into().unwrap()));
+        }
+        if features.iter().any(|value| !value.is_finite()) {
+            return Err("NPU worker rejected non-finite features".into());
+        }
+        let result = runner.run_model(&features);
+        let (status, class_id) = match result {
+            Ok(class_id) if class_id.0 < class_count => (0_u16, class_id.0),
+            Ok(_) => (1_u16, 0_u16),
+            Err(error) => {
+                let mut response = Vec::with_capacity(12);
+                response.extend_from_slice(&request_id.to_le_bytes());
+                response.extend_from_slice(&1_u16.to_le_bytes());
+                response.extend_from_slice(&0_u16.to_le_bytes());
+                let _ = write_frame(&mut stream, MSG_INFER_RESULT, &response);
+                return Err(format!("Phoenix NPU inference failed: {error}"));
+            }
+        };
+        let mut response = Vec::with_capacity(12);
+        response.extend_from_slice(&request_id.to_le_bytes());
+        response.extend_from_slice(&status.to_le_bytes());
+        response.extend_from_slice(&class_id.to_le_bytes());
+        write_frame(&mut stream, MSG_INFER_RESULT, &response)
+            .map_err(|error| format!("NPU worker response write failed: {error}"))?;
+        if status != 0 {
+            return Err("Phoenix NPU returned a class ID outside the model contract".into());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{read_frame, write_frame, MSG_INFER, VERSION};
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
+    use std::thread;
+
+    #[test]
+    fn versioned_frame_round_trips_with_bounded_payload() {
+        let (mut left, mut right) = UnixStream::pair().unwrap();
+        let writer = thread::spawn(move || write_frame(&mut left, MSG_INFER, &[1, 2, 3, 4]).unwrap());
+        let (kind, payload) = read_frame(&mut right).unwrap();
+        writer.join().unwrap();
+        assert_eq!(kind, MSG_INFER);
+        assert_eq!(payload, [1, 2, 3, 4]);
+        assert_eq!(VERSION, 1);
+    }
+
+    #[test]
+    fn rejects_invalid_magic_and_unsupported_protocol_version() {
+        let (mut left, mut right) = UnixStream::pair().unwrap();
+        left.write_all(b"NOPE\x01\x00\x03\x00\x00\x00\x00\x00")
+            .unwrap();
+        assert!(read_frame(&mut right).is_err());
+
+        let (mut left, mut right) = UnixStream::pair().unwrap();
+        left.write_all(b"ZNPU\x02\x00\x03\x00\x00\x00\x00\x00")
+            .unwrap();
+        assert!(read_frame(&mut right).is_err());
+    }
+}
