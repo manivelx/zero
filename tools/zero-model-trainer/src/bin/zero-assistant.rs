@@ -59,7 +59,7 @@ fn run() -> Result<(), String> {
     let capture = PipeWireCapture::start(CaptureConfig {
         sample_rate: SAMPLE_RATE,
         channels: 1,
-        queue_chunks: 32,
+        queue_chunks: 512,
     })
     .map_err(|error| format!("PipeWire capture could not start: {error}"))?;
     let mut vad = VoiceActivityDetector::new(VadConfig {
