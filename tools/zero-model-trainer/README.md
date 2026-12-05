@@ -12,7 +12,7 @@ The tab-separated manifest must have this exact header:
 - `label` must match one of `models/manifests/command-v1.labels`.
 - `audio_path` is relative to the dataset root and must resolve inside it.
 - WAV audio must be PCM 16/24/32-bit or IEEE float32. It is converted to mono 16 kHz by the existing Rust audio feature crate.
-- The same anonymized speaker may appear in only one split.
+- Default `speaker-independent` mode requires each speaker to appear in exactly one split. For a personal assistant trained on one consenting owner, `session-independent` mode permits the same anonymized speaker across all three splits but requires distinct recording sessions per split. It measures session-to-session stability, not generalization to other speakers.
 - Every included row must carry a source, licence and consent-scope record.
 - No raw recordings or private audio should be committed to Git.
 
@@ -24,7 +24,7 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml -- \
   --manifest /path/to/zero-command-data/manifest.tsv \
   --labels models/manifests/command-v1.labels \
   --output /path/to/zero-command-v1.zmodel \
-  --epochs 100 --seed 20261205
+  --epochs 100 --seed 20261205 --split-mode session-independent
 ```
 
 The trainer uses a fixed 256-frame × 40-band log-Mel window, pools it into 32 ordered temporal bins (1,280 features), and trains a 1,280 → 32 → 9 MLP. This is an experimental compiler-friendly candidate, not a frozen architecture. Audio exceeding the fixed window is rejected, not silently truncated.
