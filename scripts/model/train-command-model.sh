@@ -50,19 +50,21 @@ CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
 NORMALIZATION="$MODEL.norm.f32le"
 MLIR="$OUT/zero-command-v1.mlir"
 METRICS="$MODEL.metrics.tsv"
-for artifact in "$MODEL" "$NORMALIZATION" "$MLIR" "$METRICS"; do
+RELEASE_MANIFEST="$OUT/zero-command-v1.manifest.md"
+for artifact in "$MODEL" "$NORMALIZATION" "$MLIR" "$METRICS" "$RELEASE_MANIFEST"; do
   [[ -s "$artifact" ]] || { echo "Missing or empty model artifact: $artifact" | tee -a "$LOG"; exit 20; }
 done
 
 (
   cd "$OUT"
   sha256sum "$(basename "$MODEL")" "$(basename "$NORMALIZATION")" \
-    "$(basename "$MLIR")" "$(basename "$METRICS")" > SHA256SUMS
+    "$(basename "$MLIR")" "$(basename "$METRICS")" "$(basename "$RELEASE_MANIFEST")" > SHA256SUMS
 )
 {
   echo "MODEL_SHA256=$(sha256sum "$MODEL" | awk '{print $1}')"
   echo "NORMALIZATION_SHA256=$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
   echo "MLIR_SHA256=$(sha256sum "$MLIR" | awk '{print $1}')"
+  echo "RELEASE_MANIFEST_SHA256=$(sha256sum "$RELEASE_MANIFEST" | awk '{print $1}')"
   echo "ZERO_COMMAND_MODEL_BUILD=PASS"
   echo "NPU_INFERENCE=NOT_RUN"
   echo "MODEL_ACCEPTANCE=NOT_CLAIMED"
