@@ -75,6 +75,19 @@ Next step: use the newly configurable compile harness to run the same 2×2 fused
 
 This remains a deterministic compiler probe, not a trained model. No VMFB, fused dispatch, confidence/rejection, class selection or learned inference has passed yet.
 
+### Subsequent Phoenix fused-operation hardware validation — 2026-12-05
+
+The owner subsequently built an embedded-bias version of the fused BF16 matmul + F32 bias operation. The pinned AMD-AIE compiler generated the AIE2 core ELF and PDI, and the VMFB was produced for `npu1_4col` with 1×1 core geometry. The owner then built and ran the Rust hardware dispatch harness on the physical Phoenix NPU.
+
+- `NPU_VENDOR_ID=1022` and `NPU_DEVICE_ID=1502`; device node `/dev/accel/accel0`.
+- `OUTPUT_ELEMENTS=1024`.
+- `MAX_ABS_ERROR=0.000000000` and `MISMATCH_COUNT=0`.
+- `NPU_EXECUTION=SUCCESS`, `GOLDEN_OUTPUT_MATCH=PASS`, and `ZERO_PHOENIX_FUSED_MATMUL_HARDWARE=PASS`.
+- The compiler log explicitly records `NPU_DEVICE_OPENED=NO` because that was the compile-only stage; the separate hardware log confirms the subsequent device execution.
+
+This proves actual Phoenix execution of a deterministic fused matmul+bias fixture. It is **not** trained command-model inference and does not validate learned confidence/rejection or final class selection.
+
+
 ## Architecture and product requirements
 
 - ZERO v1 is a local-first direct voice-command assistant, not conversational AI.
@@ -96,9 +109,9 @@ This remains a deterministic compiler probe, not a trained model. No VMFB, fused
 | IREE runtime/model contract | Implemented; validates Phoenix configuration and model metadata |
 | Native Rust-to-IREE C runtime adapter | Implemented behind opt-in features; local host build/link and actual Phoenix device initialization/cleanup passed |
 | Phoenix IREE BF16 matmul | Owner hardware PASS; all output elements checked against generated reference |
-| Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; no model loaded and no inference run |
+| Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; also exercised by subsequent fused-operation dispatch |
 | Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |
-| Fused matmul + bias fixture | 4×4 routing failed; 2×2 `inputs` retry hit arbiter deadlock; packet-free retry exposed four outbound FIFO connections per L1 tile and producer-channel exhaustion; next compile-only probe is output-only packet flow |
+| Fused matmul + embedded bias fixture | Compiler generated VMFB/PDI/AIE2 ELF; actual Phoenix Rust dispatch passed 1,024 outputs with zero mismatches (1×1 geometry, embedded bias) |
 | ZERO trained command model | Not present or trained |
 | NPU-side confidence/rejection/argmax graph | Contract requires NPU execution; actual model graph not implemented |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
@@ -119,11 +132,11 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 
 ## Next engineering gates
 
-1. Re-run the fused BF16 matmul + F32 bias fixture with pinned IREE AMD-AIE/Peano at 2×2 geometry and output-only packet flow, collecting pass-by-pass MLIR snapshots. If compilation succeeds, inspect the VMFB/PDI/ELF artifacts; only then proceed to Rust NPU dispatch. If it fails, use the topology evidence to choose a smaller core geometry or graph restructuring.
-2. Run the fixture through the Rust adapter on Phoenix for both golden inputs; prove VMFB load, input binding, NPU dispatch and output readback.
-3. Separately prove NPU-side confidence/rejection and final class selection; the dispatch fixture does not satisfy this gate.
-4. Freeze the versioned Indian-English audio feature contract only after golden waveform-to-feature vectors and microphone measurements.
-5. Audit dataset provenance/licences, collect consented Indian-English recordings and train/evaluate the first command model. Do not present synthetic or fabricated data as user speech.
+1. Generalize the Rust IREE model contract and runtime input/output handling for the production model graph; production inference must return exactly one NPU-selected class ID while the historical dispatch fixture retains its vector-output test contract.
+2. Prototype a small dense/ReLU/dense command-classifier graph with embedded learned weights, NPU-side rejection and final class selection; compile it with the pinned IREE AMD-AIE toolchain and inspect every intermediate graph operation.
+3. Build the Rust-only dataset ingestion/training/evaluation/export pipeline, preserving speaker-independent splits and per-class metrics.
+4. Complete a source-by-source speech dataset licence audit; use real recordings only. Collect consented Indian-English command utterances where open licences do not cover the required command vocabulary. Do not synthesize or fabricate speech data.
+5. Freeze the versioned Indian-English feature contract only after waveform golden vectors and microphone measurements.
 6. Integrate PipeWire capture, deterministic preprocessing, NPU inference, typed intents, authorization, safe Linux skills and audio confirmation.
 7. Add end-to-end failure injection, postcondition verification, packaging and rollback tests.
 8. Run clean reproducible build and actual Phoenix hardware acceptance before marking ZERO complete.
