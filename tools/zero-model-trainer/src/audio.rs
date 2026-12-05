@@ -121,3 +121,43 @@ pub fn extract_fixed_features(bytes: &[u8]) -> Result<Vec<f32>, Box<dyn Error>> 
     }
     Ok(features)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pcm16_wav(samples: &[i16]) -> Vec<u8> {
+        let data_bytes = (samples.len() * 2) as u32;
+        let mut bytes = Vec::with_capacity(44 + data_bytes as usize);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        bytes.extend_from_slice(b"WAVE");
+        bytes.extend_from_slice(b"fmt ");
+        bytes.extend_from_slice(&16_u32.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&16_000_u32.to_le_bytes());
+        bytes.extend_from_slice(&32_000_u32.to_le_bytes());
+        bytes.extend_from_slice(&2_u16.to_le_bytes());
+        bytes.extend_from_slice(&16_u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_bytes.to_le_bytes());
+        for sample in samples {
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn fixed_audio_frontend_returns_the_model_feature_shape() {
+        let wav = pcm16_wav(&vec![0_i16; 4_000]);
+        let features = extract_fixed_features(&wav).unwrap();
+        assert_eq!(features.len(), INPUTS);
+        assert!(features.iter().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn decoder_rejects_non_wav_bytes() {
+        assert!(decode_wav(b"not a wav").is_err());
+    }
+}
