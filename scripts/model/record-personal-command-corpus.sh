@@ -29,7 +29,7 @@ echo "SAMPLES_PER_CLASS=$SAMPLES_PER_CLASS"
 [[ "$TRAINING_SESSIONS" =~ ^[12]$ ]] || { echo "Training sessions must be 1 or 2" >&2; exit 2; }
 echo "TRAINING_SESSIONS=$TRAINING_SESSIONS"
 echo "TOTAL_UTTERANCES=$(((TRAINING_SESSIONS + 2) * SAMPLES_PER_CLASS * 9))"
-echo "The same speaker is recorded in three separate sessions; the trainer will use session-independent validation."
+echo "The same speaker is recorded in separate sessions; training uses disjoint phrase sets and session-independent validation."
 echo "No audio is uploaded. Only record your own voice or voices with explicit consent."
 
 "$RECORDER" \
