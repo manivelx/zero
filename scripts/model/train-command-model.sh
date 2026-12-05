@@ -50,7 +50,7 @@ CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
   --labels "$ROOT/models/manifests/command-v1.labels" \
   --output "$MODEL" \
   --epochs "$EPOCHS" \
-  --seed "$SEED" \\
+  --seed "$SEED" \
   --split-mode "$SPLIT_MODE" 2>&1 | tee -a "$LOG"
 
 NORMALIZATION="$MODEL.norm.f32le"
