@@ -87,7 +87,10 @@ fn run() -> Result<(), String> {
         {
             break;
         }
-        if matches!(trigger.trim().to_ascii_lowercase().as_str(), "q" | "quit" | "exit") {
+        if matches!(
+            trigger.trim().to_ascii_lowercase().as_str(),
+            "q" | "quit" | "exit"
+        ) {
             break;
         }
         let Some(segment) = capture_command()? else {
@@ -216,10 +219,7 @@ fn process_segment(
     Ok(())
 }
 
-fn dispatch(
-    decision: DispatchDecision,
-    executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
-) {
+fn dispatch(decision: DispatchDecision, executor: &mut LinuxSkillExecutor<SystemProcessRunner>) {
     match execute_decision(decision, executor) {
         Ok(ExecutionOutcome::Executed(intent)) => {
             println!("ACTION_EXECUTED={intent:?}");
@@ -250,10 +250,7 @@ fn dispatch(
     }
 }
 
-fn play_feedback_beep(
-    executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
-    _message: &str,
-) {
+fn play_feedback_beep(executor: &mut LinuxSkillExecutor<SystemProcessRunner>, _message: &str) {
     let runner = executor.runner_mut();
     if let Ok(beep_path) = write_feedback_beep() {
         let path_text = beep_path.to_string_lossy().into_owned();
