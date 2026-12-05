@@ -44,7 +44,7 @@ A separate test-only fixture is provided at `models/fixtures/phoenix-dispatch-sm
 
 Golden cases:
 - sixteen f32 values of 0.75 -> sixteen i32 values, all class ID 2;
-- one f32 value of 0.25 -> i32 class ID 8.
+- sixteen f32 values of 0.25 -> sixteen i32 values, all class ID 8.
 
 Compile it without touching the device:
 
