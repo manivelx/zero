@@ -47,7 +47,7 @@ The live loop is:
 - No CPU/GPU inference fallback or external inference API.
 - Unknown/low-margin output is rejected by the NPU graph.
 - Shutdown and restart require exact typed confirmation.
-- Optional local speech feedback uses an already-installed \`spd-say\` or \`espeak-ng\`; the microphone input is suppressed briefly during TTS to avoid feedback loops.
+- Local feedback prefers an already-installed \`spd-say\` or \`espeak-ng\`, then falls back to a short beep via \`pw-play\` or \`aplay\`; microphone input is suppressed briefly during feedback to avoid loops.
 - No kernel, driver, firmware, boot, permission or desktop configuration changes are made.
 
 ## What remains unproven
