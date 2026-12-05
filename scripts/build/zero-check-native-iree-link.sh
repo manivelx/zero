@@ -56,7 +56,7 @@ done
 # Confirm the shared object still exposes the native C API expected by ZERO.
 DYNAMIC_SYMBOLS="$(nm -D --defined-only "$IREE_LIBRARY")"
 DYNAMIC_SYMBOL_NAMES="$(awk '{print $NF}' <<< "$DYNAMIC_SYMBOLS")"
-for symbol in iree_allocator_libc_ctl iree_runtime_instance_create iree_runtime_call_invoke iree_hal_driver_create_device_by_path iree_hal_amdxdna_driver_create; do
+for symbol in iree_allocator_libc_ctl iree_runtime_instance_create iree_runtime_call_invoke iree_hal_driver_registry_allocate iree_hal_driver_registry_free iree_hal_driver_registry_try_create iree_hal_amdxdna_driver_module_register iree_hal_driver_create_device_by_path iree_hal_amdxdna_driver_create; do
   grep -Fqx "$symbol" <<< "$DYNAMIC_SYMBOL_NAMES" || die "installed runtime is missing exported symbol: $symbol"
   echo "INSTALLED_RUNTIME_SYMBOL=PASS $symbol"
 done
