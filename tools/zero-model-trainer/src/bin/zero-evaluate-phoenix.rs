@@ -297,7 +297,7 @@ fn run() -> Result<(), String> {
     println!("NPU_DISPATCH_LATENCY_P50_MS={latency_p50_ms:.3}");
     println!("NPU_DISPATCH_LATENCY_P95_MS={latency_p95_ms:.3}");
     println!("NPU_DISPATCH_LATENCY_MAX_MS={latency_max_ms:.3}");
-    println!("ZERO_PHOENIX_BATCH_EVAL=PASS");
+    println!("ZERO_PHOENIX_BATCH_EVAL=COMPLETE");
     println!("MODEL_ACCEPTANCE=NOT_CLAIMED");
     println!("REPORT={}", args.output.display());
     Ok(())
