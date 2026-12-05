@@ -1,0 +1,34 @@
+# ZERO command model trainer
+
+This standalone Rust package trains and evaluates the bounded ZERO v1 command classifier. It is deliberately outside the root Cargo workspace so its training dependencies and lockfile cannot alter the hardware/runtime workspace lockfile.
+
+## Input manifest
+
+The tab-separated manifest must have this exact header:
+
+`sample_id	speaker_id	split	label	transcript	audio_path	source_id	license_id	consent_scope`
+
+- `split` is `train`, `validation`, or `test`.
+- `label` must match one of `models/manifests/command-v1.labels`.
+- `audio_path` is relative to the dataset root and must resolve inside it.
+- WAV audio must be PCM 16/24/32-bit or IEEE float32. It is converted to mono 16 kHz by the existing Rust audio feature crate.
+- The same anonymized speaker may appear in only one split.
+- Every included row must carry a source, licence and consent-scope record.
+- No raw recordings or private audio should be committed to Git.
+
+## Run
+
+```sh
+cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml -- \
+  --dataset-root /path/to/zero-command-data \
+  --manifest /path/to/zero-command-data/manifest.tsv \
+  --labels models/manifests/command-v1.labels \
+  --output /path/to/zero-command-v1.zmodel \
+  --epochs 100 --seed 20261205
+```
+
+The trainer uses a fixed 256-frame × 40-band log-Mel window, pools it into 32 ordered temporal bins (1,280 features), and trains a 1,280 → 32 → 9 MLP. This is an experimental compiler-friendly candidate, not a frozen architecture. Audio exceeding the fixed window is rejected, not silently truncated.
+
+The command writes a binary `.zmodel` containing normalization statistics and learned weights, plus a `.metrics.tsv` report with the speaker-independent test confusion matrix and per-class precision/recall. The test split is evaluated only after validation-based model selection.
+
+This tool performs training only. It does not provide inference or CPU fallback. Deployment requires a separate exporter that emits the complete learned graph, confidence/rejection and class selection for IREE AMD-AIE, followed by real Phoenix NPU execution.
