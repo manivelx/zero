@@ -744,3 +744,35 @@ fn write_wav(path: &Path, segment: &SpeechSegment) -> Result<(), String> {
     file.sync_all()
         .map_err(|error| format!("cannot sync WAV: {error}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::PROMPTS;
+
+    #[test]
+    fn recording_prompt_blocks_are_disjoint_for_every_class() {
+        for class_prompts in PROMPTS {
+            let blocks = [
+                &class_prompts[0..10],
+                &class_prompts[10..20],
+                &class_prompts[20..30],
+                &class_prompts[30..40],
+            ];
+            for left in 0..blocks.len() {
+                let left_set: HashSet<&str> = blocks[left].iter().copied().collect();
+                for right in (left + 1)..blocks.len() {
+                    assert!(blocks[right]
+                        .iter()
+                        .all(|phrase| !left_set.contains(phrase)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_command_class_has_forty_prompt_phrases() {
+        assert!(PROMPTS.iter().all(|phrases| phrases.len() == 40));
+    }
+}
