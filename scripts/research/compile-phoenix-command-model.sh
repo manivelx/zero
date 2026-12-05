@@ -4,7 +4,7 @@ set -Eeuo pipefail
 export LC_ALL=C
 
 if [[ $# -lt 4 || $# -gt 6 ]]; then
-  echo "Usage: $0 <generated-command-model.mlir> <pinned-iree-amd-aie-source> <iree-install> <peano-install> [rows=1] [cols=1]" >&2
+  echo "Usage: $0 <generated-command-model.mlir> <pinned-iree-amd-aie-source> <iree-install> <peano-install> [rows=4] [cols=4]" >&2
   exit 2
 fi
 
