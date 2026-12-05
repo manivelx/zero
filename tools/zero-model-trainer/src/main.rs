@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use zero_audio_features::{normalize_features, FEATURE_CONTRACT_VERSION};
-use zero_model_trainer::integrity::sha256_hex;
 use zero_model_trainer::audio::{
     extract_fixed_features, FEATURE_FRAMES, INPUTS, MEL_BANDS, TEMPORAL_BINS,
 };
+use zero_model_trainer::integrity::sha256_hex;
 
 const LABELS: [&str; 9] = [
     "unknown",
@@ -974,7 +974,9 @@ fn write_mlir(
         return Err("normalization vectors have an invalid shape".into());
     }
     if mean.iter().any(|value| !value.is_finite())
-        || inverse_std.iter().any(|value| !value.is_finite() || *value <= 0.0)
+        || inverse_std
+            .iter()
+            .any(|value| !value.is_finite() || *value <= 0.0)
     {
         return Err("normalization vectors contain invalid values".into());
     }
