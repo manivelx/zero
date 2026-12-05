@@ -178,8 +178,9 @@ impl fmt::Display for ModelContractError {
 
 impl Error for ModelContractError {}
 
-/// Training-derived per-feature normalization used by the deterministic CPU
-/// DSP path before the learned model is dispatched to Phoenix.
+/// Training-derived per-feature normalization sidecar. Production inference
+/// embeds these constants in the NPU graph; this type validates the artifact
+/// and provides a CPU reference for parity tests only.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FeatureNormalization {
     mean: Vec<f32>,
@@ -306,7 +307,6 @@ pub struct PhoenixIreeBackend<R: IreeNpuRuntime> {
     identity: DeviceIdentity,
     input_feature_count: usize,
     class_count: u16,
-    normalization: Option<FeatureNormalization>,
 }
 
 impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
@@ -316,11 +316,12 @@ impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
         contract: &ModelContract,
         normalization_path: &Path,
     ) -> Result<Self, BackendError> {
-        let normalization =
+        // Validate the retained sidecar for release integrity/parity tooling. The
+        // deployed graph embeds normalization and receives raw deterministic DSP
+        // features, so no learned preprocessing runs on the host.
+        let _normalization =
             FeatureNormalization::load(normalization_path, contract.input_feature_count as usize)?;
-        let mut backend = Self::initialize(runtime, model_path, contract)?;
-        backend.normalization = Some(normalization);
-        Ok(backend)
+        Self::initialize(runtime, model_path, contract)
     }
 
     pub fn initialize(
@@ -364,7 +365,6 @@ impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
             identity,
             input_feature_count: contract.input_feature_count as usize,
             class_count: contract.class_count,
-            normalization: None,
         })
     }
 }
@@ -391,13 +391,9 @@ impl<R: IreeNpuRuntime> NpuModelRunner for PhoenixIreeBackend<R> {
                 message: "model input contains NaN or infinity".into(),
             });
         }
-        let normalized_input = match &self.normalization {
-            Some(normalization) => normalization.normalize(input)?,
-            None => input.to_vec(),
-        };
         let class_id = self
             .runtime
-            .infer_class_id(&normalized_input)
+            .infer_class_id(input)
             .map_err(|error| BackendError {
                 code: error.stage.into(),
                 message: error.detail,
