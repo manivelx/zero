@@ -118,7 +118,7 @@ After the model has been trained, its MLIR compiled, and held-out WAV vectors va
 bash scripts/model/run-zero-assistant.sh \
   "$HOME/Downloads/zero-phoenix-command-model-<timestamp>/zero-command-v1.vmfb" \
   "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.norm.f32le" \
-  "$HOME/Downloads/zero-phoenix-evaluation-<timestamp>/RESULT.txt" --dry-run
+  "$HOME/Downloads/zero-phoenix-command-eval-<timestamp>/RESULT.txt" --dry-run
 ```
 
 The assistant uses terminal push-to-talk (press Enter, then speak one command), starts PipeWire capture only for that utterance, stops capture before NPU inference and feedback, and applies normalization inside the Phoenix graph. Shutdown/restart require the same spoken intent again within 15 seconds. `--dry-run` verifies the microphone/NPU/intent path without executing Linux skills. Live mode additionally requires `MODEL_ACCEPTANCE=PASS`, which is not yet available until genuine labelled recordings and owner-approved quality thresholds pass. Feedback is a local beep; no external TTS is invoked. No packages are installed by this launcher.
