@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# One-shot local build: train from real data, compile for Phoenix, then evaluate on the NPU.
+set -Eeuo pipefail
+export LC_ALL=C
+
+if [[ $# -lt 2 || $# -gt 5 ]]; then
+  echo "Usage: $0 <dataset-root> <manifest.tsv> [epochs=100] [seed=20261205] [split-mode=session-independent]" >&2
+  exit 2
+fi
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+DATASET_ROOT="$(realpath "$1")"
+MANIFEST="$(realpath "$2")"
+EPOCHS="${3:-100}"
+SEED="${4:-20261205}"
+SPLIT_MODE="${5:-session-independent}"
+LAB="${ZERO_PHOENIX_LAB:-$HOME/Downloads/zero-npu-lab/phoenix}"
+IREE_SOURCE="$LAB/source"
+IREE_INSTALL="$LAB/iree-install"
+PEANO_INSTALL="$LAB/peano/llvm-aie"
+REPORT="$HOME/Downloads/zero-complete-model-build-$(date -u +%Y%m%d-%H%M%S)"
+mkdir -p "$REPORT"
+
+[[ -d "$DATASET_ROOT" && -s "$MANIFEST" ]] || { echo "Dataset root or manifest is missing" >&2; exit 2; }
+[[ -d "$IREE_SOURCE" && -d "$IREE_INSTALL" && -d "$PEANO_INSTALL" ]] || {
+  echo "Pinned Phoenix compiler toolchain is incomplete under $LAB" >&2
+  exit 2
+}
+[[ "$SPLIT_MODE" == "speaker-independent" || "$SPLIT_MODE" == "session-independent" ]] || {
+  echo "Invalid split mode: $SPLIT_MODE" >&2
+  exit 2
+}
+
+export CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer"
+cd "$ROOT"
+
+echo "ZERO_COMPLETE_MODEL_BUILD=START" | tee "$REPORT/build.log"
+echo "DATASET_ROOT=$DATASET_ROOT" | tee -a "$REPORT/build.log"
+echo "SPLIT_MODE=$SPLIT_MODE" | tee -a "$REPORT/build.log"
+
+cargo test --manifest-path tools/zero-model-trainer/Cargo.toml \
+  2>&1 | tee "$REPORT/trainer-tests.log"
+
+TRAIN_OUTPUT="$(bash scripts/model/train-command-model.sh \
+  "$DATASET_ROOT" "$MANIFEST" "$EPOCHS" "$SEED" "$SPLIT_MODE" 2>&1 | tee "$REPORT/training.log")"
+MODEL_FILE="$(awk -F= '/^MODEL_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
+NORMALIZATION="$(awk -F= '/^NORMALIZATION_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
+MLIR="$(awk -F= '/^MLIR_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
+TRAIN_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
+for artifact in "$MODEL_FILE" "$NORMALIZATION" "$MLIR" "$TRAIN_DIR"; do
+  [[ -n "$artifact" && -e "$artifact" ]] || { echo "Training output is incomplete: $artifact" >&2; exit 20; }
+done
+
+COMPILE_OUTPUT="$(bash scripts/research/compile-phoenix-command-model.sh \
+  "$MLIR" "$IREE_SOURCE" "$IREE_INSTALL" "$PEANO_INSTALL" 1 1 2>&1 | tee "$REPORT/compile.log")"
+VMFB="$(awk -F= '/^VMFB=/{value=$2} END{print value}' <<< "$COMPILE_OUTPUT")"
+COMPILE_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$COMPILE_OUTPUT")"
+[[ -s "$VMFB" ]] || { echo "Phoenix compiler did not produce a VMFB" >&2; exit 21; }
+
+EVAL_OUTPUT="$(bash scripts/npu/evaluate-phoenix-command-model.sh \
+  "$VMFB" "$NORMALIZATION" "$DATASET_ROOT" "$MANIFEST" 2>&1 | tee "$REPORT/npu-evaluation.log")"
+EVAL_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$EVAL_OUTPUT")"
+
+{
+  echo "ZERO_COMPLETE_MODEL_BUILD=PASS"
+  echo "MODEL_FILE=$MODEL_FILE"
+  echo "NORMALIZATION_FILE=$NORMALIZATION"
+  echo "MLIR_FILE=$MLIR"
+  echo "TRAINING_REPORT=$TRAIN_DIR"
+  echo "VMFB=$VMFB"
+  echo "COMPILER_REPORT=$COMPILE_DIR"
+  echo "NPU_EVALUATION_REPORT=$EVAL_DIR"
+  echo "MODEL_ACCEPTANCE=NOT_CLAIMED"
+  echo "NEXT=Review NPU metrics and then launch scripts/model/run-zero-assistant.sh"
+  echo "REPORT_DIR=$REPORT"
+} | tee "$REPORT/RESULT.txt"
