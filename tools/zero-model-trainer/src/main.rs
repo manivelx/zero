@@ -234,7 +234,12 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
                 split_mode = match value.as_str() {
                     "speaker-independent" => SplitMode::SpeakerIndependent,
                     "session-independent" => SplitMode::SessionIndependent,
-                    _ => return Err("--split-mode must be speaker-independent or session-independent".into()),
+                    _ => {
+                        return Err(
+                            "--split-mode must be speaker-independent or session-independent"
+                                .into(),
+                        )
+                    }
                 }
             },
             _ => return Err(format!("unknown argument: {flag}").into()),
@@ -308,18 +313,8 @@ fn read_manifest(
             )
             .into());
         }
-        let [
-            sample_id,
-            speaker_id,
-            session_id,
-            split_text,
-            label_text,
-            transcript,
-            audio_path,
-            source_id,
-            license_id,
-            consent_scope,
-        ] = <[&str; 10]>::try_from(fields).map_err(|_| "invalid manifest row")?;
+        let [sample_id, speaker_id, session_id, split_text, label_text, transcript, audio_path, source_id, license_id, consent_scope] =
+            <[&str; 10]>::try_from(fields).map_err(|_| "invalid manifest row")?;
 
         if [
             sample_id,
