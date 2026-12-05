@@ -115,6 +115,8 @@ This proves actual Phoenix execution of a deterministic fused matmul+bias fixtur
 | Rust command-model trainer | Implemented: strict WAV/TSV ingestion, speaker-independent splits, MLP training, validation-calibrated rejection, per-class test metrics, binary model/normalization export and generated IREE MLIR; CI validation pending |
 | Real command-data collector | Rust PipeWire/VAD collector records consented WAV utterances and a session-aware manifest locally; no owner recordings have been collected yet |
 | Phoenix model normalization | Runtime-contract loader validates the training-derived sidecar and applies deterministic CPU feature normalization before NPU dispatch |
+| Live Rust voice-to-skill loop | Implemented as an optional native-IREE binary: PipeWire/VAD → shared DSP → normalized Phoenix inference → typed intent router → allowlisted Linux skills; no trained VMFB has been loaded or live loop tested yet |
+| Held-out Phoenix evaluator | Rust batch evaluator dispatches test WAVs through one loaded Phoenix model and reports confusion/FAR/FRR; native-IREE type-check and hardware run pending |
 | ZERO trained command model | Not present or trained; no eligible command-labelled corpus has been ingested |
 | NPU-side confidence/rejection/class selection | Rust exporter now emits an MLP graph with NPU-side top-two margin rejection and one i32 class output; compiler and hardware validation pending |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
