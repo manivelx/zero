@@ -1,5 +1,4 @@
 use std::env;
-use std::io::{self, BufRead};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -75,8 +74,6 @@ fn run() -> Result<(), String> {
     .map_err(|error| format!("VAD configuration failed: {error}"))?;
     let mut router = CommandRouter::default();
     let mut executor = LinuxSkillExecutor::new(SystemProcessRunner);
-    let stdin = io::stdin();
-    let mut input = stdin.lock();
     let mut ignore_audio_until = Instant::now();
 
     println!("ZERO_ASSISTANT=READY");
@@ -86,7 +83,7 @@ fn run() -> Result<(), String> {
     println!("CLASS_COUNT={CLASS_COUNT}");
     println!("HOST_ARGMAX=NOT_PERFORMED");
     println!("HOST_CONFIDENCE=NOT_PERFORMED");
-    println!("POWER_ACTIONS_REQUIRE_TYPED_CONFIRMATION=YES");
+    println!("POWER_ACTIONS_REQUIRE_SPOKEN_CONFIRMATION=YES");
     println!("Press Ctrl+C to stop.");
 
     loop {
@@ -112,7 +109,6 @@ fn run() -> Result<(), String> {
                 &mut backend,
                 &mut router,
                 &mut executor,
-                &mut input,
                 &mut ignore_audio_until,
             )?;
         }
@@ -125,7 +121,6 @@ fn process_segment(
     backend: &mut PhoenixIreeBackend<PhoenixIreeRuntime>,
     router: &mut CommandRouter,
     executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
-    input: &mut impl BufRead,
     ignore_audio_until: &mut Instant,
 ) -> Result<(), String> {
     let features = match extract_fixed_features_from_capture(samples, sample_rate, 1) {
@@ -144,35 +139,32 @@ fn process_segment(
         .run_model(&features)
         .map_err(|error| format!("Phoenix NPU inference failed: {error}"))?;
     println!("NPU_CLASS_ID={}", class_id.0);
-    let decision = router.route_class_id(class_id);
+    let decision = if router.pending_intent().is_some() {
+        let recognized_intent = zero_core::resolve_class(class_id).intent;
+        println!("SPOKEN_CONFIRMATION_CLASS={:?}", recognized_intent);
+        router.confirm(recognized_intent)
+    } else {
+        router.route_class_id(class_id)
+    };
 
     match decision {
         DispatchDecision::NeedsConfirmation(intent) => {
             let prompt = match intent {
-                Intent::Shutdown => "Please type confirm shutdown to power off, or cancel.",
-                Intent::Restart => "Please type confirm restart to reboot, or cancel.",
-                _ => "This action requires confirmation. Type cancel.",
+                Intent::Shutdown => "Say shutdown again within 15 seconds to confirm power off. Any other command cancels.",
+                Intent::Restart => "Say restart again within 15 seconds to confirm reboot. Any other command cancels.",
+                _ => "Say the exact action again within 15 seconds to confirm.",
             };
             println!("CONFIRMATION_REQUIRED={intent:?}");
             speak_feedback(executor, prompt, ignore_audio_until);
             println!("{prompt}");
-            let mut response = String::new();
-            input
-                .read_line(&mut response)
-                .map_err(|error| format!("confirmation input failed: {error}"))?;
-            let expected = match intent {
-                Intent::Shutdown => "confirm shutdown",
-                Intent::Restart => "confirm restart",
-                _ => "",
-            };
-            if response.trim() == expected {
-                let confirmed = router.confirm(intent);
-                dispatch(confirmed, executor, ignore_audio_until);
-            } else {
-                router.cancel();
-                println!("ACTION_CANCELLED=YES");
-                speak_feedback(executor, "Action cancelled.", ignore_audio_until);
-            }
+        }
+        DispatchDecision::ConfirmationMismatch => {
+            println!("ACTION_CANCELLED=CONFIRMATION_MISMATCH");
+            speak_feedback(executor, "Confirmation did not match. Action cancelled.", ignore_audio_until);
+        }
+        DispatchDecision::ConfirmationExpired => {
+            println!("ACTION_CANCELLED=CONFIRMATION_EXPIRED");
+            speak_feedback(executor, "Confirmation expired. Please repeat the command.", ignore_audio_until);
         }
         other => dispatch(other, executor, ignore_audio_until),
     }
