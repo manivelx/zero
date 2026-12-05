@@ -74,6 +74,8 @@ required_flags=(
   iree-scheduling-optimize-bindings
   iree-hal-memoization
   iree-hal-indirect-command-buffers
+  mlir-print-ir-after-all
+  mlir-print-ir-tree-dir
 )
 for flag in "${required_flags[@]}"; do
   grep -Eq -- "^[[:space:]]+--${flag}([=[:space:]]|$)" "$HELP" || {
@@ -88,7 +90,7 @@ done
 grep -q 'amd-aie' "$BACKENDS" || { echo "amd-aie backend is unavailable" >&2; exit 12; }
 
 OUT="$HOME/Downloads/zero-phoenix-fused-matmul-$(date -u +%Y%m%d-%H%M%S)"
-mkdir -p "$OUT/dumped-executables"
+mkdir -p "$OUT/dumped-executables" "$OUT/mlir-ir"
 LOG="$OUT/compile.log"
 VMFB="$OUT/phoenix-fused-matmul-bias-smoke.vmfb"
 {
@@ -105,6 +107,8 @@ VMFB="$OUT/phoenix-fused-matmul-bias-smoke.vmfb"
   echo "PACKET_FLOW_STRATEGY=none"
   echo "CONTROL_PACKETS=false"
   echo "FIXTURE=$FIXTURE"
+  echo "MLIR_IR_DUMP=$OUT/mlir-ir"
+  echo "MLIR_IR_PRINTING=after-every-pass"
 } | tee "$LOG"
 
 COMPILE=(
@@ -126,6 +130,8 @@ COMPILE=(
   --iree-amd-aie-enable-chess=false
   --iree-amd-aie-enable-chess-for-ukernel=false
   "--iree-hal-dump-executable-files-to=$OUT/dumped-executables"
+  --mlir-print-ir-after-all
+  "--mlir-print-ir-tree-dir=$OUT/mlir-ir"
   --iree-scheduling-optimize-bindings=false
   --iree-hal-memoization=false
   --iree-hal-indirect-command-buffers=false
