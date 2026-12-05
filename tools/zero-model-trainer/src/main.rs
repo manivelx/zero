@@ -928,25 +928,69 @@ fn write_mlir(path: &Path, model: &Model) -> Result<(), Box<dyn Error>> {
         writeln!(mlir, "    %score{class} = tensor.extract %scores[%idx0, %idx{class}] : tensor<1x{CLASSES}xf32>")?;
     }
     writeln!(mlir, "    %cmp1 = arith.cmpf ogt, %score1, %score0 : f32")?;
-    writeln!(mlir, "    %top1 = arith.select %cmp1, %score1, %score0 : f32")?;
-    writeln!(mlir, "    %second1 = arith.select %cmp1, %score0, %score1 : f32")?;
+    writeln!(
+        mlir,
+        "    %top1 = arith.select %cmp1, %score1, %score0 : f32"
+    )?;
+    writeln!(
+        mlir,
+        "    %second1 = arith.select %cmp1, %score0, %score1 : f32"
+    )?;
     writeln!(mlir, "    %class1 = arith.select %cmp1, %id1, %id0 : i32")?;
     for class in 2..CLASSES {
         let previous = class - 1;
-        writeln!(mlir, "    %is_top{class} = arith.cmpf ogt, %score{class}, %top{previous} : f32")?;
-        writeln!(mlir, "    %is_second{class} = arith.cmpf ogt, %score{class}, %second{previous} : f32")?;
+        writeln!(
+            mlir,
+            "    %is_top{class} = arith.cmpf ogt, %score{class}, %top{previous} : f32"
+        )?;
+        writeln!(
+            mlir,
+            "    %is_second{class} = arith.cmpf ogt, %score{class}, %second{previous} : f32"
+        )?;
         writeln!(mlir, "    %second_candidate{class} = arith.select %is_second{class}, %score{class}, %second{previous} : f32")?;
         writeln!(mlir, "    %second{class} = arith.select %is_top{class}, %top{previous}, %second_candidate{class} : f32")?;
-        writeln!(mlir, "    %top{class} = arith.select %is_top{class}, %score{class}, %top{previous} : f32")?;
-        writeln!(mlir, "    %class{class} = arith.select %is_top{class}, %id{class}, %class{previous} : i32")?;
+        writeln!(
+            mlir,
+            "    %top{class} = arith.select %is_top{class}, %score{class}, %top{previous} : f32"
+        )?;
+        writeln!(
+            mlir,
+            "    %class{class} = arith.select %is_top{class}, %id{class}, %class{previous} : i32"
+        )?;
     }
-    writeln!(mlir, "    %margin = arith.subf %top{}, %second{} : f32", CLASSES - 1, CLASSES - 1)?;
-    writeln!(mlir, "    %reject_threshold = arith.constant {:.8} : f32", model.reject_margin_threshold)?;
-    writeln!(mlir, "    %low_confidence = arith.cmpf olt, %margin, %reject_threshold : f32")?;
-    writeln!(mlir, "    %top_is_unknown = arith.cmpi eq, %class{}, %id0 : i32", CLASSES - 1)?;
-    writeln!(mlir, "    %reject = arith.ori %top_is_unknown, %low_confidence : i1")?;
-    writeln!(mlir, "    %selected_class = arith.select %reject, %id0, %class{} : i32", CLASSES - 1)?;
-    writeln!(mlir, "    %result = tensor.from_elements %selected_class : tensor<1xi32>")?;
+    writeln!(
+        mlir,
+        "    %margin = arith.subf %top{}, %second{} : f32",
+        CLASSES - 1,
+        CLASSES - 1
+    )?;
+    writeln!(
+        mlir,
+        "    %reject_threshold = arith.constant {:.8} : f32",
+        model.reject_margin_threshold
+    )?;
+    writeln!(
+        mlir,
+        "    %low_confidence = arith.cmpf olt, %margin, %reject_threshold : f32"
+    )?;
+    writeln!(
+        mlir,
+        "    %top_is_unknown = arith.cmpi eq, %class{}, %id0 : i32",
+        CLASSES - 1
+    )?;
+    writeln!(
+        mlir,
+        "    %reject = arith.ori %top_is_unknown, %low_confidence : i1"
+    )?;
+    writeln!(
+        mlir,
+        "    %selected_class = arith.select %reject, %id0, %class{} : i32",
+        CLASSES - 1
+    )?;
+    writeln!(
+        mlir,
+        "    %result = tensor.from_elements %selected_class : tensor<1xi32>"
+    )?;
     writeln!(mlir, "    return %result : tensor<1xi32>")?;
     writeln!(mlir, "  }}")?;
     writeln!(mlir, "}}")?;
@@ -1241,10 +1285,8 @@ mod tests {
 
     #[test]
     fn generated_mlir_keeps_rejection_and_class_selection_on_device() {
-        let path = std::env::temp_dir().join(format!(
-            "zero-command-model-{}.mlir",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("zero-command-model-{}.mlir", std::process::id()));
         let mut model = Model::new(7);
         model.reject_margin_threshold = 0.125;
         write_mlir(&path, &model).unwrap();
@@ -1269,7 +1311,10 @@ mod tests {
         write_normalization(&path, &mean, &inverse_std).unwrap();
         let bytes = fs::read(&path).unwrap();
         assert_eq!(&bytes[..8], b"ZERONRM1");
-        assert_eq!(u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize, INPUTS);
+        assert_eq!(
+            u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize,
+            INPUTS
+        );
         assert_eq!(bytes.len(), 12 + INPUTS * 2 * 4);
         fs::remove_file(path).unwrap();
     }
