@@ -475,8 +475,9 @@ fn run() -> Result<(), String> {
                     Err(error) => return Err(error),
                 }
             }
-            let segment = accepted_segment
-                .ok_or_else(|| "three recording attempts failed; resume the corpus collector".to_owned())?;
+            let segment = accepted_segment.ok_or_else(|| {
+                "three recording attempts failed; resume the corpus collector".to_owned()
+            })?;
             let transcript = prompt.to_owned();
             let timestamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
