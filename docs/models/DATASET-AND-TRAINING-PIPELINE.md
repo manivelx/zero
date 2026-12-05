@@ -63,6 +63,12 @@ The training pipeline accepts locally stored real audio and a UTF-8 tab-separate
 
 The manifest parser rejects missing fields, unknown labels, path traversal, duplicate sample IDs, missing audio, invalid split values and session leakage. The default `speaker-independent` policy keeps each speaker in one split and reserves test speakers from training/hyperparameter selection. The explicit `session-independent` policy is for a personal assistant: one consenting speaker may appear in all splits, but each split must use distinct recording sessions. This evaluates session-to-session stability only; it does not establish multi-speaker generalization.
 
+## 4. Local recording workflow
+
+A Rust PipeWire/VAD collector now records genuine utterances locally, writes PCM WAV files, and appends the ten-column manifest. It never uploads recordings. For the personal single-speaker use case, collect separate train, validation and test sessions with the same anonymized speaker ID and distinct session IDs, then use the explicit `session-independent` split policy. This measures repeatability across recording sessions, not cross-speaker generalization. The default training policy remains speaker-independent.
+
+The collector records all nine command labels, including real non-command speech for the `unknown` class. It prompts for the exact transcript and records provenance/consent metadata. Power-action phrases are only recorded as recognition examples; recording them must never execute those actions.
+
 ## 4. Recording and quality policy
 
 - Use only real recordings from sources whose licence and consent cover model training.
