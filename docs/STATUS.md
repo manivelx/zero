@@ -63,7 +63,9 @@ The owner compiled this fixture on 2026-12-05 at 08:53 UTC. Lowering reached AIE
 
 This is later than the standalone ObjectFIFO failure, but it is not a successful compile. The compile log is `~/Downloads/zero-phoenix-fused-matmul-20261205-085311/compile.log`.
 
-The next bounded experiment constrains the same 32×32 BF16/F32 fused graph to a 2×2 core geometry. The pinned upstream NPU1_4COL test configuration explicitly exercises this same 32×32 BF16→F32 matmul shape on 2×2 cores; that is evidence for a smaller matmul geometry, not proof that full-bias packet routing will pass. The script now records and enforces this geometry. Do not change tensor shapes or compiler versions until this experiment is inspected.
+The 2×2 retry was run at 09:04 UTC (`~/Downloads/zero-phoenix-fused-matmul-20261205-090427/compile.log`). It generated AIE cores and `aievec.matmul`, but the verifier rejected the device graph with `Potential arbiter deadlock detected`; no VMFB was produced and no hardware dispatch occurred.
+
+This matches a documented upstream limitation, not a random geometry issue. Upstream PR [#1170](https://github.com/nod-ai/iree-amd-aie/pull/1170) explains that packet flows on kernel outputs can share arbiters and deadlock when DMA loop subsumption is enabled. The merged workaround enables packet flows only for kernel inputs and leaves outputs on circuit routing. The pinned `AIETarget.h` exposes `PacketFlowStrategy::Inputs` (`--iree-amdaie-packet-flow-strategy=inputs`). The compile script has therefore been updated for a controlled next attempt: keep 2×2 geometry and change only packet flow from `auto` to `inputs`. This is a source-supported diagnostic experiment; it has not yet been run on the owner's compiler.
 
 This remains a deterministic compiler probe, not a trained model. No VMFB, fused dispatch, confidence/rejection, class selection or learned inference has passed yet.
 
@@ -90,7 +92,7 @@ This remains a deterministic compiler probe, not a trained model. No VMFB, fused
 | Phoenix IREE BF16 matmul | Owner hardware PASS; all output elements checked against generated reference |
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; no model loaded and no inference run |
 | Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |
-| Fused matmul + bias fixture | First compile reached AIE core generation but failed packet-flow routing; 2×2 geometry retry prepared |
+| Fused matmul + bias fixture | 4×4 routing failed; 2×2 retry hit upstream-documented arbiter deadlock; input-only packet-flow retry prepared |
 | ZERO trained command model | Not present or trained |
 | NPU-side confidence/rejection/argmax graph | Contract requires NPU execution; actual model graph not implemented |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
@@ -120,4 +122,4 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 7. Add end-to-end failure injection, postcondition verification, packaging and rollback tests.
 8. Run clean reproducible build and actual Phoenix hardware acceptance before marking ZERO complete.
 
-GitHub Actions run `47500231946` for commit `914d3a226d0daa5575189391ef1a842b5823b9d2` completed successfully: both `rust-policy` and `native-iree-api` passed, including compilation of the native Rust adapter and Phoenix inference harness. The follow-up 2×2 compile-script change is committed separately and its CI is pending. Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.
+GitHub Actions run `47500231946` for commit `914d3a226d0daa5575189391ef1a842b5823b9d2` completed successfully: both `rust-policy` and `native-iree-api` passed, including compilation of the native Rust adapter and Phoenix inference harness. The follow-up 2×2 geometry change also passed CI in run `47501582675` (run #982). The input-only packet-flow probe is the next compile-only owner-side test. Repository CI/unit tests do not substitute for owner hardware acceptance. The two proven real-device workloads are the BF16 matmul and native Rust adapter device initialization/cleanup. ZERO learned model inference remains unproven.
