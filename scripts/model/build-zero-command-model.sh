@@ -14,6 +14,8 @@ MANIFEST="$(realpath "$2")"
 EPOCHS="${3:-100}"
 SEED="${4:-20261205}"
 SPLIT_MODE="${5:-session-independent}"
+ROWS="${ZERO_PHOENIX_ROWS:-1}"
+COLS="${ZERO_PHOENIX_COLS:-1}"
 LAB="${ZERO_PHOENIX_LAB:-$HOME/Downloads/zero-npu-lab/phoenix}"
 IREE_SOURCE="$LAB/source"
 IREE_INSTALL="$LAB/iree-install"
@@ -37,6 +39,7 @@ cd "$ROOT"
 echo "ZERO_COMPLETE_MODEL_BUILD=START" | tee "$REPORT/build.log"
 echo "DATASET_ROOT=$DATASET_ROOT" | tee -a "$REPORT/build.log"
 echo "SPLIT_MODE=$SPLIT_MODE" | tee -a "$REPORT/build.log"
+echo "CORE_GEOMETRY=${ROWS}x${COLS}" | tee -a "$REPORT/build.log"
 
 cargo test --manifest-path tools/zero-model-trainer/Cargo.toml \
   2>&1 | tee "$REPORT/trainer-tests.log"
@@ -52,7 +55,7 @@ for artifact in "$MODEL_FILE" "$NORMALIZATION" "$MLIR" "$TRAIN_DIR"; do
 done
 
 COMPILE_OUTPUT="$(bash scripts/research/compile-phoenix-command-model.sh \
-  "$MLIR" "$IREE_SOURCE" "$IREE_INSTALL" "$PEANO_INSTALL" 1 1 2>&1 | tee "$REPORT/compile.log")"
+  "$MLIR" "$IREE_SOURCE" "$IREE_INSTALL" "$PEANO_INSTALL" "$ROWS" "$COLS" 2>&1 | tee "$REPORT/compile.log")"
 VMFB="$(awk -F= '/^VMFB=/{value=$2} END{print value}' <<< "$COMPILE_OUTPUT")"
 COMPILE_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$COMPILE_OUTPUT")"
 [[ -s "$VMFB" ]] || { echo "Phoenix compiler did not produce a VMFB" >&2; exit 21; }
