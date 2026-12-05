@@ -105,8 +105,36 @@ pub fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> 
 
 pub fn extract_fixed_features(bytes: &[u8]) -> Result<Vec<f32>, Box<dyn Error>> {
     let (sample_rate, channels, waveform) = decode_wav(bytes)?;
+    extract_fixed_features_from_samples(&waveform, sample_rate, channels)
+}
+
+/// Convert live f32 capture to the same PCM16 precision used by the local WAV
+/// collector, then run the exact shared training/inference frontend.
+pub fn extract_fixed_features_from_capture(
+    samples: &[f32],
+    sample_rate: u32,
+    channels: u16,
+) -> Result<Vec<f32>, Box<dyn Error>> {
+    if samples.iter().any(|sample| !sample.is_finite()) {
+        return Err("live audio contains NaN or infinity".into());
+    }
+    let pcm16_samples: Vec<f32> = samples
+        .iter()
+        .map(|sample| {
+            let pcm = (sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
+            pcm as f32 / 32768.0
+        })
+        .collect();
+    extract_fixed_features_from_samples(&pcm16_samples, sample_rate, channels)
+}
+
+fn extract_fixed_features_from_samples(
+    waveform: &[f32],
+    sample_rate: u32,
+    channels: u16,
+) -> Result<Vec<f32>, Box<dyn Error>> {
     let config = AudioConfig::default();
-    let mono = prepare_mono(&waveform, sample_rate, channels, &config)?;
+    let mono = prepare_mono(waveform, sample_rate, channels, &config)?;
     let tensor = extract_log_mel(&mono, &config)?;
     if tensor.frames > FEATURE_FRAMES {
         return Err(format!(
