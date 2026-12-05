@@ -121,7 +121,7 @@ bash scripts/model/run-zero-assistant.sh \
   "$HOME/Downloads/zero-phoenix-command-eval-<timestamp>/RESULT.txt" --dry-run
 ```
 
-The assistant uses terminal push-to-talk (press Enter, then speak one command), starts PipeWire capture only for that utterance, stops capture before NPU inference and feedback, and applies normalization inside the Phoenix graph. Shutdown/restart require the same spoken intent again within 15 seconds. `--dry-run` verifies the microphone/NPU/intent path without executing Linux skills. Live mode additionally requires `MODEL_ACCEPTANCE=PASS`, which is not yet available until genuine labelled recordings and owner-approved quality thresholds pass. Feedback is a local beep; no external TTS is invoked. No packages are installed by this launcher.
+The assistant uses terminal push-to-talk (press Enter, then speak one command), starts PipeWire capture only for that utterance, and stops capture before NPU inference and feedback. A separate Rust NPU worker owns the persistent IREE runtime/session; the assistant and worker communicate over a versioned, bounded Unix socket with peer-credential checks, private socket permissions and a 5-second request timeout. A timeout or worker failure terminates the worker and fails closed. Normalization runs inside the Phoenix graph. Shutdown/restart require the same spoken intent again within 15 seconds. `--dry-run` verifies the microphone/NPU/intent path without executing Linux skills. Live mode additionally requires `MODEL_ACCEPTANCE=PASS`, which is not yet available until genuine labelled recordings and owner-approved quality thresholds pass. Feedback is a local beep; no external TTS is invoked. No packages are installed by this launcher.
 
 ## Enable live Linux actions after model acceptance
 
