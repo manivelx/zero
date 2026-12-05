@@ -22,6 +22,43 @@ grep -Fq "ZERO_PHOENIX_BATCH_EVAL=PASS" "$EVAL_RESULT" || {
   echo "Held-out Phoenix NPU evaluation has not passed" >&2
   exit 2
 }
+EXPECTED_VMFB_SHA256="$(awk -F= '/^VMFB_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
+EXPECTED_NORMALIZATION_SHA256="$(awk -F= '/^NORMALIZATION_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
+EXPECTED_PREDICTIONS_SHA256="$(awk -F= '/^PREDICTIONS_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
+EXPECTED_EVALUATION_LOG_SHA256="$(awk -F= '/^EVALUATION_LOG_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
+REPORT_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' "$EVAL_RESULT")"
+for digest in "$EXPECTED_VMFB_SHA256" "$EXPECTED_NORMALIZATION_SHA256" "$EXPECTED_PREDICTIONS_SHA256" "$EXPECTED_EVALUATION_LOG_SHA256"; do
+  [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "Evaluation result is missing required artifact hashes" >&2; exit 2; }
+done
+ACTUAL_VMFB_SHA256="$(sha256sum "$VMFB" | awk '{print $1}')"
+ACTUAL_NORMALIZATION_SHA256="$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
+[[ "$ACTUAL_VMFB_SHA256" == "$EXPECTED_VMFB_SHA256" ]] || {
+  echo "Compiled model does not match the evaluated VMFB" >&2
+  exit 2
+}
+[[ "$ACTUAL_NORMALIZATION_SHA256" == "$EXPECTED_NORMALIZATION_SHA256" ]] || {
+  echo "Normalization artifact does not match the evaluated artifact" >&2
+  exit 2
+}
+[[ -d "$REPORT_DIR" && -s "$REPORT_DIR/SHA256SUMS" ]] || {
+  echo "Evaluation evidence directory or checksum list is missing" >&2
+  exit 2
+}
+(
+  cd "$REPORT_DIR"
+  sha256sum --check --status SHA256SUMS
+) || {
+  echo "Evaluation evidence files failed checksum verification" >&2
+  exit 2
+}
+[[ "$(sha256sum "$REPORT_DIR/npu-test-predictions.tsv" | awk '{print $1}')" == "$EXPECTED_PREDICTIONS_SHA256" ]] || {
+  echo "Evaluation predictions do not match the result record" >&2
+  exit 2
+}
+[[ "$(sha256sum "$REPORT_DIR/evaluation.log" | awk '{print $1}')" == "$EXPECTED_EVALUATION_LOG_SHA256" ]] || {
+  echo "Evaluation log does not match the result record" >&2
+  exit 2
+}
 [[ -d "$LIB_DIR" ]] || { echo "Missing IREE library directory: $LIB_DIR" >&2; exit 2; }
 [[ -d "${INCLUDE_DIRS%%:*}" ]] || { echo "Missing IREE headers: ${INCLUDE_DIRS%%:*}" >&2; exit 2; }
 
