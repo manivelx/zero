@@ -141,7 +141,27 @@ impl<R: ProcessRunner> LinuxSkillExecutor<R> {
         match skill {
             LinuxSkill::ShowTime => self.runner.run("date", &["+%H:%M"]).map(Some),
             LinuxSkill::MediaPlayPause => {
-                self.runner.run("playerctl", &["play-pause"]).map(|_| None)
+                let before = self.runner.run("playerctl", &["status"])?;
+                let expected = match before.trim() {
+                    "Playing" => "Paused",
+                    "Paused" | "Stopped" => "Playing",
+                    state => {
+                        return Err(SkillError {
+                            message: format!("unsupported media player state: {state}"),
+                        })
+                    }
+                };
+                self.runner.run("playerctl", &["play-pause"])?;
+                let after = self.runner.run("playerctl", &["status"])?;
+                if after.trim() != expected {
+                    return Err(SkillError {
+                        message: format!(
+                            "media state verification failed: expected {expected}, received {}",
+                            after.trim()
+                        ),
+                    });
+                }
+                Ok(Some(after))
             }
             LinuxSkill::VolumeUp => {
                 self.runner
@@ -189,6 +209,7 @@ impl<R: ProcessRunner> SkillExecutor for LinuxSkillExecutor<R> {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+    use std::collections::VecDeque;
     use std::rc::Rc;
     use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome};
     use zero_npu_contract::ClassId;
@@ -200,6 +221,7 @@ mod tests {
     struct MockRunner {
         calls: RecordedCalls,
         available: Vec<String>,
+        media_status: VecDeque<String>,
     }
 
     impl ProcessRunner for MockRunner {
@@ -212,6 +234,9 @@ mod tests {
             Ok(match program {
                 "date" => "20:15".into(),
                 "wpctl" if args.first() == Some(&"get-volume") => "Volume: 0.55".into(),
+                "playerctl" if args.first() == Some(&"status") => {
+                    self.media_status.pop_front().unwrap_or_default()
+                }
                 _ => String::new(),
             })
         }
@@ -283,6 +308,42 @@ mod tests {
             executor.last_status().unwrap().output.as_deref(),
             Some("Volume: 0.55")
         );
+    }
+
+    #[test]
+    fn media_toggle_reports_success_only_after_state_changes() {
+        let runner = MockRunner {
+            media_status: VecDeque::from(["Playing".to_owned(), "Paused".to_owned()]),
+            ..MockRunner::default()
+        };
+        let calls = Rc::clone(&runner.calls);
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        execute_decision(router.route_class_id(ClassId(2)), &mut executor).unwrap();
+        assert_eq!(
+            calls.borrow().as_slice(),
+            &[
+                ("playerctl".into(), vec!["status".into()], false),
+                ("playerctl".into(), vec!["play-pause".into()], false),
+                ("playerctl".into(), vec!["status".into()], false),
+            ]
+        );
+        assert_eq!(
+            executor.last_status().unwrap().output.as_deref(),
+            Some("Paused")
+        );
+    }
+
+    #[test]
+    fn media_toggle_fails_when_state_does_not_change() {
+        let runner = MockRunner {
+            media_status: VecDeque::from(["Playing".to_owned(), "Playing".to_owned()]),
+            ..MockRunner::default()
+        };
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        let decision = router.route_class_id(ClassId(2));
+        assert!(execute_decision(decision, &mut executor).is_err());
     }
 
     #[test]
