@@ -68,6 +68,18 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
 
 The WAV must decode to an utterance within the model's fixed 2.56-second feature window. Longer audio is rejected rather than truncated. The resulting vector contains exactly 1,280 little-endian f32 features and is not normalized yet.
 
+## Run the live assistant after hardware acceptance
+
+After the model has been trained, its MLIR compiled, and held-out WAV vectors validated on the physical NPU:
+
+```sh
+bash scripts/model/run-zero-assistant.sh \
+  "$HOME/Downloads/zero-phoenix-command-model-<timestamp>/zero-command-v1.vmfb" \
+  "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.norm.f32le"
+```
+
+The live loop uses PipeWire capture, VAD, the shared 16 kHz/40-band feature frontend, the model's normalization artifact, Phoenix NPU inference, typed ZERO intents and the allowlisted Linux skill executor. Shutdown and restart require typing the exact confirmation phrase; model output alone cannot authorize either action. Optional local speech feedback uses `spd-say` or `espeak-ng` if already installed. No packages are installed by this launcher.
+
 ## Compile the generated graph
 
 After a real training run has completed, compile its generated MLIR with the owner's pinned Phoenix toolchain:
