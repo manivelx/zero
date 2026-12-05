@@ -119,7 +119,7 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 
 ## Next engineering gates
 
-1. Re-run the fused BF16 matmul + F32 bias fixture with pinned IREE AMD-AIE/Peano and upstream-tested 2×2 core geometry. If routing still fails, isolate the packet-flow/AMSEL assignment path against the pinned backend. Inspect PDI/ELF artifacts only after a successful compile.
+1. Re-run the fused BF16 matmul + F32 bias fixture with pinned IREE AMD-AIE/Peano and unchanged 2×2 packet-free settings, collecting pass-by-pass MLIR snapshots. Identify the exhausted source tile and its producer-channel allocations before changing the graph or routing. Inspect PDI/ELF artifacts only after a successful compile.
 2. Run the fixture through the Rust adapter on Phoenix for both golden inputs; prove VMFB load, input binding, NPU dispatch and output readback.
 3. Separately prove NPU-side confidence/rejection and final class selection; the dispatch fixture does not satisfy this gate.
 4. Freeze the versioned Indian-English audio feature contract only after golden waveform-to-feature vectors and microphone measurements.
