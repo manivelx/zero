@@ -1,8 +1,8 @@
 use std::env;
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -458,43 +458,51 @@ fn run() -> Result<(), String> {
             );
             let prompt = PROMPTS[label_id][args.prompt_offset + sample_index];
             println!("Say this phrase naturally: {prompt}");
-            let mut accepted_segment = None;
+            let mut accepted_sample = None;
             for attempt in 1..=3 {
-                match record_one_utterance() {
-                    Ok(segment) => {
-                        accepted_segment = Some(segment);
-                        break;
-                    }
+                let segment = match record_one_utterance() {
+                    Ok(segment) => segment,
                     Err(error)
                         if error.contains("no complete speech segment")
                             || error.contains("utterance exceeded") =>
                     {
                         eprintln!("RETRY={attempt}/3 ERROR={error}");
+                        continue;
                     }
                     Err(error) => return Err(error),
+                };
+                let timestamp = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_err(|error| format!("system clock error: {error}"))?
+                    .as_nanos();
+                let sample_id = format!(
+                    "{}-{:02}-{:03}-{timestamp}",
+                    args.session_id, label_id, sample_index
+                );
+                let relative_path = PathBuf::from("audio")
+                    .join(&args.session_id)
+                    .join(label)
+                    .join(format!("{sample_id}.wav"));
+                let output_path = root.join(&relative_path);
+                if !output_path.starts_with(&root) {
+                    return Err("generated audio path escapes dataset root".into());
+                }
+                write_wav(&output_path, &segment)?;
+                match review_recording(&output_path)? {
+                    true => {
+                        accepted_sample = Some((sample_id, relative_path));
+                        break;
+                    }
+                    false => {
+                        let _ = fs::remove_file(&output_path);
+                        eprintln!("RETAKE={attempt}/3 The recording was not approved.");
+                    }
                 }
             }
-            let segment = accepted_segment.ok_or_else(|| {
-                "three recording attempts failed; resume the corpus collector".to_owned()
+            let (sample_id, relative_path) = accepted_sample.ok_or_else(|| {
+                "three recording attempts were not accepted; resume the corpus collector".to_owned()
             })?;
             let transcript = prompt.to_owned();
-            let timestamp = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(|error| format!("system clock error: {error}"))?
-                .as_nanos();
-            let sample_id = format!(
-                "{}-{:02}-{:03}-{timestamp}",
-                args.session_id, label_id, sample_index
-            );
-            let relative_path = PathBuf::from("audio")
-                .join(&args.session_id)
-                .join(label)
-                .join(format!("{sample_id}.wav"));
-            let output_path = root.join(&relative_path);
-            if !output_path.starts_with(&root) {
-                return Err("generated audio path escapes dataset root".into());
-            }
-            write_wav(&output_path, &segment)?;
             append_manifest(
                 &manifest,
                 &sample_id,
@@ -676,6 +684,27 @@ fn record_one_utterance() -> Result<SpeechSegment, String> {
             }
         }
         thread::yield_now();
+    }
+}
+
+fn review_recording(path: &Path) -> Result<bool, String> {
+    let status = Command::new("pw-play")
+        .arg(path)
+        .status()
+        .map_err(|error| format!("cannot play recording for review with pw-play: {error}"))?;
+    if !status.success() {
+        return Err(format!("pw-play failed during recording review: {status}"));
+    }
+    println!("REVIEW_REQUIRED=Listen to the playback and verify it matches the displayed phrase.");
+    println!("Type y to accept this real recording, or r to record it again:");
+    let mut response = String::new();
+    io::stdin()
+        .read_line(&mut response)
+        .map_err(|error| format!("cannot read recording review decision: {error}"))?;
+    match response.trim().to_ascii_lowercase().as_str() {
+        "y" | "yes" => Ok(true),
+        "r" | "retry" => Ok(false),
+        _ => Err("recording review requires y/yes or r/retry; no sample was accepted".into()),
     }
 }
 
