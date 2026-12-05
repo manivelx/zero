@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use zero_audio_features::{normalize_features, FEATURE_CONTRACT_VERSION};
+use zero_model_trainer::integrity::sha256_hex;
 use zero_model_trainer::audio::{
     extract_fixed_features, FEATURE_FRAMES, INPUTS, MEL_BANDS, TEMPORAL_BINS,
 };
@@ -177,6 +178,18 @@ fn run() -> Result<(), Box<dyn Error>> {
     let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
     write_metrics(&metrics_path, &report)?;
     let release_manifest_path = args.output.with_extension("manifest.md");
+    let integrity_path = PathBuf::from(format!("{}.integrity.tsv", args.output.display()));
+    let integrity_sha256 = write_artifact_integrity(
+        &integrity_path,
+        &[
+            ("model", args.output.as_path()),
+            ("normalization", normalization_path.as_path()),
+            ("mlir", mlir_path.as_path()),
+            ("metrics", metrics_path.as_path()),
+        ],
+        &rows,
+        &root,
+    )?;
     write_release_manifest(
         &release_manifest_path,
         &best_model,
@@ -185,6 +198,8 @@ fn run() -> Result<(), Box<dyn Error>> {
         args.epochs,
         args.seed,
         args.split_mode,
+        &integrity_path,
+        &integrity_sha256,
     )?;
 
     println!("TRAIN_SAMPLES={}", train_indices.len());
@@ -203,6 +218,8 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("MLIR_FILE={}", mlir_path.display());
     println!("METRICS_FILE={}", metrics_path.display());
     println!("RELEASE_MANIFEST={}", release_manifest_path.display());
+    println!("INTEGRITY_FILE={}", integrity_path.display());
+    println!("INTEGRITY_SHA256={integrity_sha256}");
     println!("MODEL_SHA256_REQUIRED=YES");
     println!("NPU_INFERENCE=NOT_RUN");
     println!("MODEL_ACCEPTANCE=NOT_CLAIMED");
@@ -1152,6 +1169,8 @@ fn write_release_manifest(
     max_epochs: usize,
     seed: u64,
     split_mode: SplitMode,
+    integrity_path: &Path,
+    integrity_sha256: &str,
 ) -> Result<(), Box<dyn Error>> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -1181,6 +1200,9 @@ fn write_release_manifest(
     )?;
     writeln!(file, "- Architecture: MLP {INPUTS} → {HIDDEN} → {CLASSES}")?;
     writeln!(file, "- Feature contract: {FEATURE_CONTRACT_VERSION}")?;
+    writeln!(file, "- Training-derived normalization: embedded in NPU graph")?;
+    writeln!(file, "- Artifact/sample integrity manifest: {}", integrity_path.display())?;
+    writeln!(file, "- Artifact/sample integrity manifest SHA-256: {integrity_sha256}")?;
     writeln!(file, "- Raw feature shape: [{TEMPORAL_BINS}, {MEL_BANDS}]")?;
     writeln!(file, "- Flattened input count: {INPUTS}")?;
     writeln!(file, "- Output: one NPU-selected i32 class ID")?;
@@ -1251,6 +1273,30 @@ fn write_release_manifest(
     writeln!(file, "NPU inference was not run by this training process. Compile and execute the generated MLIR/VMFB on Phoenix before accepting the model.")?;
     file.sync_all()?;
     Ok(())
+}
+
+fn write_artifact_integrity(
+    path: &Path,
+    artifacts: &[(&str, &Path)],
+    rows: &[Row],
+    dataset_root: &Path,
+) -> Result<String, Box<dyn Error>> {
+    let mut entries = Vec::with_capacity(artifacts.len() + rows.len());
+    for (name, artifact_path) in artifacts {
+        let bytes = fs::read(artifact_path)?;
+        entries.push(((*name).to_owned(), sha256_hex(&bytes)));
+    }
+    for row in rows {
+        let bytes = fs::read(dataset_root.join(&row.audio_path))?;
+        entries.push((format!("sample:{}", row.sample_id), sha256_hex(&bytes)));
+    }
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut content = String::from("artifact_or_sample_id\\tsha256\\n");
+    for (name, digest) in entries {
+        writeln!(content, "{name}\\t{digest}")?;
+    }
+    fs::write(path, content.as_bytes())?;
+    Ok(sha256_hex(content.as_bytes()))
 }
 
 fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Error>> {
