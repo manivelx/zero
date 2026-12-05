@@ -141,3 +141,10 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - Removed `spd-say` and `espeak-ng` runtime TTS invocation from the live assistant because no external TTS dependency or voice asset has been approved for v1.
 - Feedback now uses a short locally generated WAV beep and suppresses microphone re-entry while it plays.
 - Natural-language prerecorded feedback remains blocked until a source/licence/redistribution manifest and content hashes are approved.
+
+
+## Input-mode implementation — 2026-12-05
+
+- The live assistant now uses explicit push-to-talk: the user presses Enter, ZERO starts PipeWire capture, VAD returns one utterance, capture is stopped, and only then does the model run.
+- No microphone stream is left open while waiting for the next command or while the local feedback beep plays.
+- The current trigger is terminal-based Enter-to-speak. The dedicated “Hey Zero” wake-word model remains future work and must be NPU-only; it is not claimed as implemented.
