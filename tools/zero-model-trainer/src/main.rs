@@ -998,7 +998,7 @@ fn write_mlir(
     writeln!(mlir, "        affine_map<(d0, d1) -> (d0, d1)>,")?;
     writeln!(mlir, "        affine_map<(d0, d1) -> (d0, d1)>")?;
     writeln!(mlir, "      ],")?;
-    writeln!(mlir, "      iterator_types = [\\"parallel\\", \\"parallel\\"]")?;
+    writeln!(mlir, "      iterator_types = [\"parallel\", \"parallel\"]")?;
     writeln!(mlir, "    }} ins(%input_2d, %mean, %inverse_std : tensor<1x{INPUTS}xf32>, tensor<1x{INPUTS}xf32>, tensor<1x{INPUTS}xf32>)")?;
     writeln!(mlir, "      outs(%empty_normalized : tensor<1x{INPUTS}xf32>) {{")?;
     writeln!(mlir, "      ^bb0(%value: f32, %mean_value: f32, %scale: f32, %unused: f32):")?;
