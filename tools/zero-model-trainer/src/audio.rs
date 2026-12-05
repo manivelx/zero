@@ -9,7 +9,7 @@ pub const INPUTS: usize = MEL_BANDS * TEMPORAL_BINS;
 pub const SILENCE_LOG_FLOOR: f32 = -23.025_85;
 
 /// Decode real WAV samples for the Rust preprocessing and training pipeline.
-fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> {
+pub fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err("audio file is not a RIFF/WAVE file".into());
     }
