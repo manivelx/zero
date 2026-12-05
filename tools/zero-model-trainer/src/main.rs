@@ -1151,6 +1151,7 @@ fn write_release_manifest(
         model.reject_margin_threshold
     )?;
     writeln!(file, "- Distinct recording sessions: {session_count}")?;
+    writeln!(file, "- Minimum examples per class per split: {MIN_SAMPLES_PER_CLASS_PER_SPLIT}")?;
     writeln!(
         file,
         "- Train/validation/test rows: {train_count}/{validation_count}/{test_count}"
