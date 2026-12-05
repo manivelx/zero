@@ -11,7 +11,7 @@ bash scripts/model/record-personal-command-corpus.sh "$HOME/zero-speech-data" ow
 \`\`\`
 
 - Captures 360 real microphone utterances: 20 training, 10 validation and 10 test examples per class.
-- Uses 360 human-authored prompt phrases, with disjoint text across train/validation/test.
+- Uses 360 curated text prompts, with disjoint text across train/validation/test; the training examples are the user's real microphone recordings, not generated audio.
 - Records the user's actual voice as local PCM16 WAV. No TTS or synthetic audio is used.
 - Writes \`~/zero-speech-data/manifest.tsv\` and \`audio/\`; nothing is uploaded or committed.
 - The same anonymized speaker ID is used across distinct recording sessions. This is session-independent personal-voice evaluation, not multi-speaker generalization.
