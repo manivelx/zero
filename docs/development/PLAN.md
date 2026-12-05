@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-05  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: Phoenix IREE matmul dispatch proven on owner hardware; native Rust adapter has a CI-compiled explicit `amdxdna` path, while local shared-runtime linking and ZERO model inference remain unverified.
+Status: v1 model/voice source implementation is CI-verified through #1272; Phoenix matmul dispatch is proven on owner hardware, but local shared-runtime linking, complete command-model compilation and physical command inference remain unverified.
 
 ## Mission and fixed decisions
 
@@ -26,29 +26,31 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Add fail-closed Rust NPU identity contract.
 - [x] Add Rust Phoenix backend bridge into the fail-closed NPU engine, with input-shape and class-ID bounds checks.
 - [x] Add typed command routing, exact-action confirmation and authorization-token skill executor interface.
-- [x] Add deterministic CPU-side audio/log-Mel preprocessing candidate with unit tests.
-- [x] Add allowlisted Rust Linux skill executor with exact power-action confirmation and unit tests.
+- [x] Add deterministic CPU-side audio/log-Mel preprocessing with shared capture/training feature contract and unit tests.
+- [x] Add Rust trainer, validation-calibrated rejection, MLIR exporter with NPU-side normalization, Phoenix evaluator and SHA-256 integrity manifest covering model/normalization/MLIR/metrics/dataset manifest/source recordings.
+- [x] Add real-microphone PipeWire/VAD collector with playback and explicit human approval before labelled manifest insertion.
+- [x] Add terminal push-to-talk assistant loop, NPU-selected typed intents, 15-second spoken same-intent confirmation, local beep feedback, and dry-run mode that cannot execute Linux skills.
+- [x] Add exact evaluated-artifact and training-integrity checks; live OS actions require separate `MODEL_ACCEPTANCE=PASS`.
+- [x] Add allowlisted Rust Linux skill executor with exact power-action confirmation, media-state postcondition verification and unit tests.
+- [x] CI #1272 passed both `rust-policy` and `native-iree-api` jobs on 2026-12-05.
 
 
 ### 2026-12-05 development evidence
-- [x] Remove the native adapter's broad `use_all_available_drivers` registration; the adapter retains explicit `amdxdna` driver/device creation. Source commit: `4d19fda6b1ffd28bc7adff8003d0f0096197f55a`.
-- [ ] Verify this adapter configuration in completed CI and inspect local shared-runtime linking.
-- [ ] Verify exact Peano source/patch and binary hashes, IREE runtime build configuration, and required shared-library symbol exports using the new read-only owner preflight.
-- [ ] Do not infer ZERO model inference from the existing Phoenix matmul acceptance.
 
-### Important limits
-The pinned IREE test utility explicitly defines `--max_elements_to_check=0` as checking all elements. The owner's run therefore validated every output element against the generated reference. This proves numerical correctness for the matmul workload, but does not prove the native Rust C-API adapter, trained model, voice pipeline, or assistant is complete.
+- [x] Remove broad IREE driver registration; retain explicit `amdxdna` driver/device creation.
+- [x] Compile/type-check the native Rust IREE adapter and Phoenix inference harness in CI.
+- [x] Complete the Rust trainer, human-reviewed collector, normalization graph export, evaluation integrity binding, push-to-talk assistant and safe dry-run/live launch gates.
+- [x] Add failure-path cleanup for partially created IREE proactor pools and output buffer views.
+- [x] Verify the current source state in CI #1272: both jobs passed. This is repository/CI evidence, not owner-PC shared-runtime linking or physical command-model inference.
+- [ ] Verify exact local Peano source/patch and binary hashes, IREE runtime build configuration, installed headers/shared-library symbols and actual Rust shared-runtime linking on the owner PC.
+- [ ] Compile the generated 1,280→32→9 graph with the pinned Phoenix toolchain and inspect lowered IR to confirm normalization, all learned operations, rejection, argmax and final class selection remain on NPU.
+- [ ] Collect genuine Indian-English command recordings across train/validation/test sessions, approve each recording, audit labels and provenance, and train the first model.
+- [ ] Run the held-out evaluator on the physical NPU, set/approve quality thresholds, and only then establish `MODEL_ACCEPTANCE=PASS`.
+- [ ] Run the microphone-to-NPU dry-run on the owner PC, then complete live voice-to-skill acceptance after the model gate passes.
 
-### Remaining work
-1. Verify the configured IREE/Peano build, external amdxdna registration, and exact installed headers/runtime libraries.
-2. Build and link the shared IREE runtime, compile the native adapter against pinned headers, and validate VMFB dispatch plus class-ID readback on Phoenix.
-3. Build deterministic model fixtures; compile a complete graph with learned operations, confidence/rejection and argmax on NPU.
-4. Train the first Indian-English command model; version labels, data provenance, feature contract and golden vectors.
-5. Validate the new PipeWire capture transport on the owner PC, connect it to VAD/log-Mel/fixed-shape processing, then freeze the feature contract with golden vectors and real microphone recordings.
-6. Connect the tested Linux skill adapter only to real NPU-selected class IDs.
-7. Add speech confirmation and safe postcondition checks.
-8. Deliver one consolidated build/test script and pass repository plus actual Phoenix hardware acceptance.
+### Current v1 scope boundaries
 
+The first 9-class command model covers `unknown`, time, media play/pause, volume up/down, terminal, lock screen, shutdown and restart. The broader roadmap's package-management workflows, Spotify Web Player launch, next/previous transport, dedicated Hey Zero wake-word model and provenance-approved Nova recordings remain later feature work. Package update implementation must wait for inspection of the owner's installed pacman/yay/paru versions and exact supported AUR-only flags; no credentials may be captured from speech.
 ## Resource and performance rules
 
 Load one runtime instance/session and reuse it. Measure cold start, warm inference, transfer, dispatch, CPU/RSS separately. No speedup or latency claim without same-host measurements. Keep raw audio/transcripts out of logs by default.
