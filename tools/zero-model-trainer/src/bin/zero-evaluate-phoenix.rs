@@ -263,7 +263,8 @@ fn run() -> Result<(), String> {
             .map_err(|error| format!("cannot hash normalization artifact: {error}"))?,
     );
     let manifest_sha256 = sha256_hex(
-        &fs::read(&args.manifest).map_err(|error| format!("cannot hash dataset manifest: {error}"))?,
+        &fs::read(&args.manifest)
+            .map_err(|error| format!("cannot hash dataset manifest: {error}"))?,
     );
     test_audio_hashes.sort_by(|left, right| left.0.cmp(&right.0));
     let mut test_audio_manifest = String::new();
