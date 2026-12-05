@@ -91,10 +91,10 @@ A compiler-friendly MLP is the first candidate, not a final architecture decisio
 - Fixed temporal pooling: 32 ordered time bins × 40 bands = 1,280 input features, padded to 256 frames; utterances exceeding the fixed 2.55-second capture window are rejected.
 - Dense layer: 1,280 → 32, bias + ReLU.
 - Dense classifier: 32 → 9 scores.
-- NPU-side confidence/rejection and top-class selection.
+- NPU-side training-derived normalization, confidence/rejection and top-class selection.
 - NPU returns exactly one i32 class ID; host must not receive logits or calculate softmax, thresholds, confidence or argmax.
 
-The 1,280→32→9 candidate graph is emitted by the Rust trainer; compiler lowering and physical NPU execution are still required. The input pooling, feature normalization, hidden width and numeric precision must be tuned using real data and confirmed compiler support. Do not claim this candidate is trained or accepted.
+The 1,280→32→9 candidate graph is emitted by the Rust trainer. Training-derived mean/inverse-standard-deviation constants are now embedded in the graph and applied by an NPU-side linalg.generic before the first dense layer; the runtime passes raw DSP features and does not normalize them on the CPU. Compiler lowering and physical NPU execution are still required. Input pooling, hidden width and numeric precision must be tuned using real data and confirmed compiler support. Do not claim this candidate is trained or accepted.
 
 ## 6. Rust-only training and export stages
 
@@ -105,7 +105,7 @@ The 1,280→32→9 candidate graph is emitted by the Rust trainer; compiler lowe
 5. Calibrate the top-two logit-margin rejection threshold on validation only; evaluate against the untouched test split under the declared split policy and save per-class metrics, false-accept and false-reject rates.
 6. Export learned weights, normalization constants, ordered labels and provenance into the `.zmodel`, normalization sidecar, generated MLIR, metrics and release manifest.
 7. Compile the generated IREE graph for `amd-aie`, `npu1_4col`, `amdxdna` using the pinned compile script.
-8. Verify that learned layers, rejection and class selection are all in the NPU executable.
+8. Verify that normalization, learned layers, rejection and class selection are all in the NPU executable.
 9. Run golden vectors on the physical Phoenix NPU and compare every returned class ID.
 10. Only then mark the model accepted and enable the live voice-to-skill loop. The live loop code exists but must remain gated on a real trained model and hardware evaluation.
 
