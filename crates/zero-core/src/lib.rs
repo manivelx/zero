@@ -257,6 +257,21 @@ mod tests {
     }
 
     #[test]
+    fn expired_confirmation_cannot_authorize_a_destructive_action() {
+        let mut gate = ConfirmationGate {
+            pending: Some((
+                Intent::Shutdown,
+                Instant::now() - CONFIRMATION_TIMEOUT - Duration::from_secs(1),
+            )),
+        };
+        assert_eq!(
+            gate.confirm(Intent::Shutdown),
+            DispatchDecision::ConfirmationExpired
+        );
+        assert_eq!(gate.pending(), None);
+    }
+
+    #[test]
     fn skill_executor_receives_only_authorized_typed_intents() {
         let mut router = CommandRouter::default();
         let mut executor = RecordingExecutor {
