@@ -1,9 +1,9 @@
 # ZERO Development Plan — Hybrid First Build
 
-Last reviewed: 2026-12-04  
+Last reviewed: 2026-12-05  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: Phoenix IREE matmul dispatch proven on owner hardware; ZERO model/runtime integration remains in development.
+Status: Phoenix IREE matmul dispatch proven on owner hardware; native Rust adapter has a CI-compiled explicit `amdxdna` path, while local shared-runtime linking and ZERO model inference remain unverified.
 
 ## Mission and fixed decisions
 
@@ -28,6 +28,13 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Add typed command routing, exact-action confirmation and authorization-token skill executor interface.
 - [x] Add deterministic CPU-side audio/log-Mel preprocessing candidate with unit tests.
 - [x] Add allowlisted Rust Linux skill executor with exact power-action confirmation and unit tests.
+
+
+### 2026-12-05 development evidence
+- [x] Remove the native adapter's broad `use_all_available_drivers` registration; the adapter retains explicit `amdxdna` driver/device creation. Source commit: `4d19fda6b1ffd28bc7adff8003d0f0096197f55a`.
+- [ ] Verify this adapter configuration in completed CI and inspect local shared-runtime linking.
+- [ ] Verify exact Peano source/patch and binary hashes, IREE runtime build configuration, and required shared-library symbol exports using the new read-only owner preflight.
+- [ ] Do not infer ZERO model inference from the existing Phoenix matmul acceptance.
 
 ### Important limits
 The pinned IREE test utility explicitly defines `--max_elements_to_check=0` as checking all elements. The owner's run therefore validated every output element against the generated reference. This proves numerical correctness for the matmul workload, but does not prove the native Rust C-API adapter, trained model, voice pipeline, or assistant is complete.
