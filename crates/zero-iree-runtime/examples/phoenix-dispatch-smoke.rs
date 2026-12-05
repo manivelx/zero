@@ -114,7 +114,10 @@ fn parse_args() -> Result<Args, String> {
         return Err(format!("VMFB does not exist: {}", args.vmfb.display()));
     }
     if !args.input.is_file() {
-        return Err(format!("input file does not exist: {}", args.input.display()));
+        return Err(format!(
+            "input file does not exist: {}",
+            args.input.display()
+        ));
     }
     Ok(args)
 }
