@@ -459,9 +459,7 @@ fn run() -> Result<(), String> {
                 args.samples_per_class
             );
             let prompt = PROMPTS[label_id][args.prompt_offset + sample_index];
-            println!(
-                "Say this phrase naturally: {prompt}"
-            );
+            println!("Say this phrase naturally: {prompt}");
             println!("Press Enter when ready; the microphone will stop after speech and trailing silence.");
             let mut start = String::new();
             input
