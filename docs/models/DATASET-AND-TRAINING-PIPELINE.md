@@ -52,7 +52,8 @@ The training pipeline accepts locally stored real audio and a UTF-8 tab-separate
 
 - `sample_id`: stable unique identifier.
 - `speaker_id`: anonymized speaker identifier; never a person's name.
-- `session_id`: unique recording-session identifier; one session cannot cross splits.\n- `split`: exactly `train`, `validation`, or `test`.
+- `session_id`: unique recording-session identifier; one session cannot cross splits.
+- `split`: exactly `train`, `validation`, or `test`.
 - `label`: one of the versioned class names.
 - `transcript`: what the speaker actually said, for audit only.
 - `audio_path`: path relative to the dataset root.
