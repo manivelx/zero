@@ -45,7 +45,7 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin ze
   --speaker-id owner-01 --session-id owner-test-01 --split test --samples-per-class 10
 ```
 
-Each session records at least 10 samples for each of the nine classes, including ordinary non-command speech for `unknown`. Speak naturally; enter the exact words spoken when prompted. The default metadata is `owner-recording-consent` and `personal-use-only`. This mode evaluates session-to-session consistency for that speaker; it does not prove multi-speaker generalization. Keep the resulting recordings private and outside Git.
+Each session records 10 distinct human-authored prompt phrases for each of the nine classes, including ordinary non-command speech for `unknown`. The collector displays each phrase; speak it naturally. The audio is captured from the real microphone and the displayed text is stored as its transcript—no generated speech or synthetic audio is used. The default metadata is `owner-recording-consent` and `personal-use-only`. This mode evaluates session-to-session consistency for that speaker; it does not prove multi-speaker generalization. Keep the resulting recordings private and outside Git.
 
 ## Run
 
