@@ -172,10 +172,13 @@ fn run() -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|error| format!("cannot create report directory: {error}"))?;
     }
-    let mut report = fs::File::create(&args.output)
-        .map_err(|error| format!("cannot create report: {error}"))?;
-    writeln!(report, "sample_id\texpected_class_id\tpredicted_class_id\tmatch")
-        .map_err(|error| error.to_string())?;
+    let mut report =
+        fs::File::create(&args.output).map_err(|error| format!("cannot create report: {error}"))?;
+    writeln!(
+        report,
+        "sample_id\texpected_class_id\tpredicted_class_id\tmatch"
+    )
+    .map_err(|error| error.to_string())?;
     for (sample_id, expected, predicted) in &prediction_rows {
         writeln!(
             report,
