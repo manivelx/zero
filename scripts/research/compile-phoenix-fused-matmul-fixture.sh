@@ -102,6 +102,7 @@ VMFB="$OUT/phoenix-fused-matmul-bias-smoke.vmfb"
   echo "BACKEND=amdxdna"
   echo "TILE_PIPELINE=pack-peel"
   echo "MATMUL_ELEMENTWISE_FUSION=true"
+  echo "PACKET_FLOW_STRATEGY=inputs (kernel inputs only; outputs use circuit routing)"
   echo "FIXTURE=$FIXTURE"
 } | tee "$LOG"
 
@@ -113,7 +114,7 @@ COMPILE=(
   --iree-amdaie-tile-pipeline=pack-peel
   --iree-amdaie-matmul-elementwise-fusion
   --iree-amdaie-enable-control-packet=true
-  --iree-amdaie-packet-flow-strategy=auto
+  --iree-amdaie-packet-flow-strategy=inputs
   "--iree-amd-aie-peano-install-dir=$PEANO"
   "--iree-amd-aie-install-dir=$IREE_INSTALL"
   --iree-amdaie-device-hal=amdxdna
