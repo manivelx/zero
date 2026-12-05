@@ -463,7 +463,9 @@ mod tests {
     #[test]
     fn rejects_oversized_ipc_payloads() {
         let (mut left, _right) = UnixStream::pair().unwrap();
-        assert!(write_frame(&mut left, MSG_INFER, &vec![0_u8; super::MAX_PAYLOAD + 1]).is_err());
+        let mut payload = Vec::new();
+        payload.resize(super::MAX_PAYLOAD + 1, 0_u8);
+        assert!(write_frame(&mut left, MSG_INFER, &payload).is_err());
     }
 
     #[test]
