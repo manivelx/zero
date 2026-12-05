@@ -51,6 +51,18 @@ ACTUAL_NORMALIZATION_SHA256="$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
   echo "Evaluation evidence files failed checksum verification" >&2
   exit 2
 }
+grep -Fxq "VMFB_SHA256=$EXPECTED_VMFB_SHA256" "$REPORT_DIR/evaluation.log" || {
+  echo "Evaluation log does not identify the expected VMFB" >&2
+  exit 2
+}
+grep -Fxq "NORMALIZATION_SHA256=$EXPECTED_NORMALIZATION_SHA256" "$REPORT_DIR/evaluation.log" || {
+  echo "Evaluation log does not identify the expected normalization artifact" >&2
+  exit 2
+}
+grep -Fq "ZERO_PHOENIX_BATCH_EVAL=PASS" "$REPORT_DIR/evaluation.log" || {
+  echo "Evaluation log does not contain the successful NPU evaluation marker" >&2
+  exit 2
+}
 [[ "$(sha256sum "$REPORT_DIR/npu-test-predictions.tsv" | awk '{print $1}')" == "$EXPECTED_PREDICTIONS_SHA256" ]] || {
   echo "Evaluation predictions do not match the result record" >&2
   exit 2
