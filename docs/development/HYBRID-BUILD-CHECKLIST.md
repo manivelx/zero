@@ -173,3 +173,10 @@ This section supersedes contradictory statements in the earlier chronological se
 - The batch evaluator now emits `ZERO_PHOENIX_BATCH_EVAL=COMPLETE` to mean the held-out NPU evaluation ran to completion; this marker does not claim model quality.
 - The live assistant launcher separately requires `MODEL_ACCEPTANCE=PASS` in both the result record and evaluation log, in addition to matching artifact hashes.
 - The current evaluator deliberately emits `MODEL_ACCEPTANCE=NOT_CLAIMED`, because no owner-approved quality thresholds or genuine command corpus have been established. Therefore live Linux actions remain disabled until real-data acceptance is established. The NPU batch evaluator remains available for testing.
+
+
+## Safe integration-test mode — 2026-12-05
+
+- Added `--dry-run` to the live assistant and launcher. It still requires a completed NPU evaluation and exact VMFB/normalization/report hash checks, but it never invokes Linux skill execution.
+- Live mode separately requires `MODEL_ACCEPTANCE=PASS` in both the result record and evaluation log. The current evaluator emits `NOT_CLAIMED`, so only dry-run is available until owner-approved quality acceptance exists.
+- Added a CI regression script that proves live mode rejects an unaccepted model and dry-run passes the evidence gate while forwarding the no-side-effect flag to the assistant.
