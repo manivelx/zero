@@ -4,7 +4,6 @@ use std::process::ExitCode;
 
 use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_model_trainer::npu_ipc::serve_worker;
-use zero_npu_contract::NpuModelRunner;
 use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
 
 fn main() -> ExitCode {
