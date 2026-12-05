@@ -62,3 +62,17 @@ Reimplementing the AIE2 compiler, scheduler, overlay/transaction generation and 
 7. Clean reproducible build/test procedure and owner-side NPU test bundle are published.
 
 No stage may claim hardware inference until the owner supplies a successful hardware execution report with verified NPU dispatch and output checks.
+
+
+## Runtime process boundary — 2026-12-05
+
+The hybrid implementation retains a Rust-only process boundary:
+
+- The user-facing Rust assistant owns terminal push-to-talk, PipeWire/VAD, deterministic audio features, typed intent routing and Linux skills.
+- A separate sibling Rust binary, `zero-npu-worker`, owns one persistent IREE runtime/device/session and the compiled Phoenix model.
+- The processes communicate over a versioned, bounded Unix-domain protocol. The socket directory is mode 0700 and socket mode 0600; both ends verify Linux `SO_PEERCRED` PID/UID.
+- Inference requests have a five-second read/write deadline. Timeout, malformed protocol, worker crash or NPU error terminates the worker and returns a failure; there is no CPU/GPU fallback.
+- Only the final NPU-selected class ID crosses back to the assistant. No logits, confidence or model intermediate values are exposed to host-side policy.
+- The 30-second startup allowance is separate from the five-second per-inference timeout.
+
+This is source/CI implementation evidence. Shared-library linking and physical worker inference remain owner-PC acceptance tests.
