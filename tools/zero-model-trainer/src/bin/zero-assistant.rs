@@ -5,21 +5,16 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use zero_audio_capture::{CaptureConfig, PipeWireCapture};
-use zero_audio_features::{
-    extract_log_mel, prepare_mono, AudioConfig, VadConfig, VoiceActivityDetector,
-};
+use zero_audio_features::{VadConfig, VoiceActivityDetector};
 use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
 use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
+use zero_model_trainer::audio::extract_fixed_features_from_capture;
 use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
 
 const SAMPLE_RATE: u32 = 48_000;
-const FEATURE_FRAMES: usize = 256;
-const TEMPORAL_BINS: usize = 32;
-const MEL_BANDS: usize = 40;
-const INPUT_FEATURES: usize = TEMPORAL_BINS * MEL_BANDS;
+const INPUT_FEATURES: usize = 1_280;
 const CLASS_COUNT: u16 = 9;
-const SILENCE_LOG_FLOOR: f32 = -23.025_85;
 
 struct Args {
     vmfb: PathBuf,
@@ -123,19 +118,14 @@ fn process_segment(
     executor: &mut LinuxSkillExecutor<SystemProcessRunner>,
     input: &mut impl BufRead,
 ) -> Result<(), String> {
-    let config = AudioConfig::default();
-    let mono = prepare_mono(samples, sample_rate, 1, &config)
-        .map_err(|error| format!("audio preprocessing failed: {error}"))?;
-    let tensor = extract_log_mel(&mono, &config)
-        .map_err(|error| format!("log-Mel extraction failed: {error}"))?;
-    if tensor.frames > FEATURE_FRAMES {
-        println!("AUDIO_REJECTED=UTTERANCE_TOO_LONG");
-        speak_feedback(executor, "Please repeat that more briefly.");
-        return Ok(());
-    }
-    let features = tensor
-        .pool_to_bins(FEATURE_FRAMES, TEMPORAL_BINS, SILENCE_LOG_FLOOR)
-        .map_err(|error| format!("feature pooling failed: {error}"))?;
+    let features = match extract_fixed_features_from_capture(samples, sample_rate, 1) {
+        Ok(features) => features,
+        Err(error) => {
+            println!("AUDIO_REJECTED={error}");
+            speak_feedback(executor, "Please repeat that command.");
+            return Ok(());
+        }
+    };
     if features.len() != INPUT_FEATURES {
         return Err("fixed audio feature contract returned an invalid vector".into());
     }
