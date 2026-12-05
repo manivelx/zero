@@ -224,21 +224,25 @@ impl FeatureNormalization {
         let mut inverse_std = Vec::with_capacity(count);
         let mut cursor = 12usize;
         for _ in 0..count {
-            mean.push(f32::from_le_bytes(bytes[cursor..cursor + 4].try_into().map_err(
-                |_| BackendError {
-                    code: "MODEL_NORMALIZATION_FORMAT".into(),
-                    message: "invalid mean vector encoding".into(),
-                },
-            )?));
+            mean.push(f32::from_le_bytes(
+                bytes[cursor..cursor + 4]
+                    .try_into()
+                    .map_err(|_| BackendError {
+                        code: "MODEL_NORMALIZATION_FORMAT".into(),
+                        message: "invalid mean vector encoding".into(),
+                    })?,
+            ));
             cursor += 4;
         }
         for _ in 0..count {
-            inverse_std.push(f32::from_le_bytes(bytes[cursor..cursor + 4].try_into().map_err(
-                |_| BackendError {
-                    code: "MODEL_NORMALIZATION_FORMAT".into(),
-                    message: "invalid inverse-standard-deviation encoding".into(),
-                },
-            )?));
+            inverse_std.push(f32::from_le_bytes(
+                bytes[cursor..cursor + 4]
+                    .try_into()
+                    .map_err(|_| BackendError {
+                        code: "MODEL_NORMALIZATION_FORMAT".into(),
+                        message: "invalid inverse-standard-deviation encoding".into(),
+                    })?,
+            ));
             cursor += 4;
         }
         if mean.iter().any(|value| !value.is_finite())
@@ -312,10 +316,8 @@ impl<R: IreeNpuRuntime> PhoenixIreeBackend<R> {
         contract: &ModelContract,
         normalization_path: &Path,
     ) -> Result<Self, BackendError> {
-        let normalization = FeatureNormalization::load(
-            normalization_path,
-            contract.input_feature_count as usize,
-        )?;
+        let normalization =
+            FeatureNormalization::load(normalization_path, contract.input_feature_count as usize)?;
         let mut backend = Self::initialize(runtime, model_path, contract)?;
         backend.normalization = Some(normalization);
         Ok(backend)
@@ -562,10 +564,8 @@ mod adapter_tests {
 
     #[test]
     fn loads_training_normalization_and_applies_it_before_inference() {
-        let path = std::env::temp_dir().join(format!(
-            "zero-normalization-{}.f32le",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("zero-normalization-{}.f32le", std::process::id()));
         let mut bytes = b"ZERONRM1".to_vec();
         bytes.extend_from_slice(&2_u32.to_le_bytes());
         for value in [1.0_f32, 2.0, 0.5, 0.25] {
@@ -573,7 +573,10 @@ mod adapter_tests {
         }
         std::fs::write(&path, bytes).unwrap();
         let normalization = FeatureNormalization::load(&path, 2).unwrap();
-        assert_eq!(normalization.normalize(&[2.0, 4.0]).unwrap(), vec![0.5, 0.5]);
+        assert_eq!(
+            normalization.normalize(&[2.0, 4.0]).unwrap(),
+            vec![0.5, 0.5]
+        );
         std::fs::remove_file(path).unwrap();
     }
 
