@@ -57,6 +57,8 @@ struct Row {
 
 #[derive(Clone)]
 struct Sample {
+    sample_id: String,
+    audio_sha256: String,
     features: Vec<f32>,
     label: usize,
     split: Split,
@@ -114,6 +116,8 @@ fn run() -> Result<(), Box<dyn Error>> {
             return Err(format!("sample {} produced invalid model features", row.sample_id).into());
         }
         samples.push(Sample {
+            sample_id: row.sample_id.clone(),
+            audio_sha256: sha256_hex(&audio),
             features,
             label: row.label,
             split: row.split,
@@ -187,8 +191,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             ("mlir", mlir_path.as_path()),
             ("metrics", metrics_path.as_path()),
         ],
-        &rows,
-        &root,
+        &samples,
     )?;
     write_release_manifest(
         &release_manifest_path,
@@ -1302,17 +1305,15 @@ fn write_release_manifest(
 fn write_artifact_integrity(
     path: &Path,
     artifacts: &[(&str, &Path)],
-    rows: &[Row],
-    dataset_root: &Path,
+    samples: &[Sample],
 ) -> Result<String, Box<dyn Error>> {
-    let mut entries = Vec::with_capacity(artifacts.len() + rows.len());
+    let mut entries = Vec::with_capacity(artifacts.len() + samples.len());
     for (name, artifact_path) in artifacts {
         let bytes = fs::read(artifact_path)?;
         entries.push(((*name).to_owned(), sha256_hex(&bytes)));
     }
-    for row in rows {
-        let bytes = fs::read(dataset_root.join(&row.audio_path))?;
-        entries.push((format!("sample:{}", row.sample_id), sha256_hex(&bytes)));
+    for sample in samples {
+        entries.push((format!("sample:{}", sample.sample_id), sample.audio_sha256.clone()));
     }
     entries.sort_by(|left, right| left.0.cmp(&right.0));
     let mut content = String::from("artifact_or_sample_id\tsha256\n");
