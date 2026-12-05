@@ -1,0 +1,268 @@
+use std::collections::HashSet;
+use std::env;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use zero_iree_runtime::{PhoenixIreeBackend, PhoenixIreeRuntime};
+use zero_model_trainer::audio::extract_fixed_features;
+use zero_npu_contract::ClassId;
+use zero_runtime_contract::{ModelContract, ModelOutput, PHOENIX_TARGET};
+
+const LABELS: [&str; 9] = [
+    "unknown",
+    "show_time",
+    "media_play_pause",
+    "volume_up",
+    "volume_down",
+    "open_terminal",
+    "lock_screen",
+    "shutdown",
+    "restart",
+];
+const ENTRY_POINT: &str = "module.zero_command_classifier";
+const INPUT_FEATURES: u32 = 1_280;
+
+struct Args {
+    vmfb: PathBuf,
+    normalization: PathBuf,
+    dataset_root: PathBuf,
+    manifest: PathBuf,
+    output: PathBuf,
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("ZERO_PHOENIX_BATCH_EVAL=FAIL_CLOSED");
+            eprintln!("ERROR={error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), String> {
+    let args = parse_args()?;
+    let root = fs::canonicalize(&args.dataset_root)
+        .map_err(|error| format!("cannot resolve dataset root: {error}"))?;
+    let manifest = fs::read_to_string(&args.manifest)
+        .map_err(|error| format!("cannot read manifest: {error}"))?;
+    let mut lines = manifest.lines();
+    let expected_header = "sample_id\tspeaker_id\tsession_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope";
+    if lines.next() != Some(expected_header) {
+        return Err("manifest header does not match the ten-column schema".into());
+    }
+
+    let contract = ModelContract {
+        target: PHOENIX_TARGET.to_owned(),
+        entry_point: ENTRY_POINT.to_owned(),
+        input_feature_count: INPUT_FEATURES,
+        class_count: LABELS.len() as u16,
+        output: ModelOutput::NpuSelectedClassId,
+        learned_ops_on_npu: true,
+        confidence_and_rejection_on_npu: true,
+        argmax_on_npu: true,
+    };
+    let mut backend = PhoenixIreeBackend::initialize_with_normalization(
+        PhoenixIreeRuntime::new(),
+        args.vmfb
+            .to_str()
+            .ok_or_else(|| "VMFB path is not valid UTF-8".to_owned())?,
+        &contract,
+        &args.normalization,
+    )
+    .map_err(|error| format!("Phoenix model initialization failed: {error}"))?;
+
+    let mut sample_ids = HashSet::new();
+    let mut confusion = vec![vec![0usize; LABELS.len()]; LABELS.len()];
+    let mut total = 0usize;
+    let mut correct = 0usize;
+    let mut unknown_total = 0usize;
+    let mut unknown_false_accepts = 0usize;
+    let mut known_total = 0usize;
+    let mut known_false_rejects = 0usize;
+    let mut prediction_rows = Vec::new();
+
+    for (line_index, line) in lines.enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 10 {
+            return Err(format!("manifest line {} does not have ten fields", line_index + 2));
+        }
+        let sample_id = fields[0];
+        let split = fields[3];
+        let label = fields[4];
+        let audio_path = fields[6];
+        if split != "test" {
+            continue;
+        }
+        if !sample_ids.insert(sample_id.to_owned()) {
+            return Err(format!("duplicate test sample ID: {sample_id}"));
+        }
+        let expected = LABELS
+            .iter()
+            .position(|candidate| *candidate == label)
+            .ok_or_else(|| format!("unknown test label {label}"))?;
+        let relative = PathBuf::from(audio_path);
+        if relative.is_absolute()
+            || relative.components().any(|component| {
+                matches!(
+                    component,
+                    std::path::Component::ParentDir | std::path::Component::RootDir
+                )
+            })
+        {
+            return Err(format!("unsafe test audio path: {audio_path}"));
+        }
+        let canonical = fs::canonicalize(root.join(relative))
+            .map_err(|error| format!("missing test audio for {sample_id}: {error}"))?;
+        if !canonical.starts_with(&root) || !canonical.is_file() {
+            return Err(format!("test audio escapes dataset root: {sample_id}"));
+        }
+        let audio = fs::read(&canonical)
+            .map_err(|error| format!("cannot read test audio {sample_id}: {error}"))?;
+        let features = extract_fixed_features(&audio)
+            .map_err(|error| format!("feature extraction failed for {sample_id}: {error}"))?;
+        let class_id = backend
+            .run_model(&features)
+            .map_err(|error| format!("Phoenix inference failed for {sample_id}: {error}"))?;
+        let predicted = class_id.0 as usize;
+        if predicted >= LABELS.len() {
+            return Err(format!("NPU returned out-of-range class ID {}", class_id.0));
+        }
+
+        confusion[expected][predicted] += 1;
+        total += 1;
+        if expected == predicted {
+            correct += 1;
+        }
+        if expected == 0 {
+            unknown_total += 1;
+            if predicted != 0 {
+                unknown_false_accepts += 1;
+            }
+        } else {
+            known_total += 1;
+            if predicted == 0 {
+                known_false_rejects += 1;
+            }
+        }
+        prediction_rows.push((sample_id.to_owned(), expected, predicted));
+        println!(
+            "TEST_SAMPLE={} EXPECTED={} PREDICTED={} MATCH={}",
+            sample_id,
+            expected,
+            predicted,
+            expected == predicted
+        );
+    }
+
+    if total == 0 {
+        return Err("test split contains no samples".into());
+    }
+    if (0..LABELS.len()).any(|class| confusion[class].iter().sum::<usize>() == 0) {
+        return Err("test split must contain at least one sample for every class".into());
+    }
+
+    if let Some(parent) = args.output.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create report directory: {error}"))?;
+    }
+    let mut report = fs::File::create(&args.output)
+        .map_err(|error| format!("cannot create report: {error}"))?;
+    writeln!(report, "sample_id\texpected_class_id\tpredicted_class_id\tmatch")
+        .map_err(|error| error.to_string())?;
+    for (sample_id, expected, predicted) in &prediction_rows {
+        writeln!(
+            report,
+            "{sample_id}\t{expected}\t{predicted}\t{}",
+            expected == predicted
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    let accuracy = correct as f64 / total as f64;
+    let false_accept_rate = ratio(unknown_false_accepts, unknown_total);
+    let false_reject_rate = ratio(known_false_rejects, known_total);
+    writeln!(report, "# sample_count={total}").map_err(|error| error.to_string())?;
+    writeln!(report, "# accuracy={accuracy:.8}").map_err(|error| error.to_string())?;
+    writeln!(report, "# false_accept_rate={false_accept_rate:.8}")
+        .map_err(|error| error.to_string())?;
+    writeln!(report, "# false_reject_rate={false_reject_rate:.8}")
+        .map_err(|error| error.to_string())?;
+    writeln!(report, "# confusion_matrix_actual_rows_predicted_columns")
+        .map_err(|error| error.to_string())?;
+    for (class_id, label) in LABELS.iter().enumerate() {
+        writeln!(
+            report,
+            "# {class_id}:{label}\t{}",
+            confusion[class_id]
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join("\t")
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    report.sync_all().map_err(|error| error.to_string())?;
+
+    println!("NPU_TEST_SAMPLE_COUNT={total}");
+    println!("NPU_TEST_ACCURACY={accuracy:.8}");
+    println!("NPU_FALSE_ACCEPT_RATE={false_accept_rate:.8}");
+    println!("NPU_FALSE_REJECT_RATE={false_reject_rate:.8}");
+    println!("ZERO_PHOENIX_BATCH_EVAL=PASS");
+    println!("MODEL_ACCEPTANCE=NOT_CLAIMED");
+    println!("REPORT={}", args.output.display());
+    Ok(())
+}
+
+fn ratio(numerator: usize, denominator: usize) -> f64 {
+    if denominator == 0 {
+        0.0
+    } else {
+        numerator as f64 / denominator as f64
+    }
+}
+
+fn parse_args() -> Result<Args, String> {
+    let mut values = env::args().skip(1);
+    let mut vmfb = None;
+    let mut normalization = None;
+    let mut dataset_root = None;
+    let mut manifest = None;
+    let mut output = None;
+
+    while let Some(flag) = values.next() {
+        let value = values
+            .next()
+            .ok_or_else(|| format!("missing value for {flag}"))?;
+        match flag.as_str() {
+            "--vmfb" => vmfb = Some(PathBuf::from(value)),
+            "--normalization" => normalization = Some(PathBuf::from(value)),
+            "--dataset-root" => dataset_root = Some(PathBuf::from(value)),
+            "--manifest" => manifest = Some(PathBuf::from(value)),
+            "--output" => output = Some(PathBuf::from(value)),
+            _ => return Err(format!("unknown argument: {flag}")),
+        }
+    }
+
+    let args = Args {
+        vmfb: vmfb.ok_or_else(|| "missing --vmfb".to_owned())?,
+        normalization: normalization.ok_or_else(|| "missing --normalization".to_owned())?,
+        dataset_root: dataset_root.ok_or_else(|| "missing --dataset-root".to_owned())?,
+        manifest: manifest.ok_or_else(|| "missing --manifest".to_owned())?,
+        output: output.ok_or_else(|| "missing --output".to_owned())?,
+    };
+    if !args.vmfb.is_file()
+        || !args.normalization.is_file()
+        || !args.dataset_root.is_dir()
+        || !args.manifest.is_file()
+    {
+        return Err("one or more model or dataset inputs do not exist".into());
+    }
+    let _ = Path::new(&args.output);
+    Ok(args)
+}
