@@ -98,3 +98,8 @@ The primary existing Phoenix execution candidate is now IREE AMD-AIE with the Pe
 ## Spoken confirmation implementation — 2026-12-05
 
 The current Rust voice loop now follows the spoken-confirmation requirement: after a shutdown/restart intent, ZERO asks the user to speak the same intent again within 15 seconds. A different recognized intent cancels the pending action, and an expired confirmation cannot authorize it. No typed confirmation is required in the live voice loop.
+
+
+## Voice feedback implementation — 2026-12-05
+
+The live assistant no longer invokes `spd-say` or `espeak-ng`. Until a prerecorded voice asset has verified source, licence, redistribution terms and content hash, the assistant uses a short locally generated beep for feedback. This preserves the no-unapproved-TTS requirement; the intended Nova voice remains pending an approved asset.
