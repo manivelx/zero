@@ -12,6 +12,6 @@
 - Golden input B: sixteen values of 0.25 -> sixteen class IDs, all 8
 - Class count: 9
 
-The vector extent is intentionally greater than one. The initial one-element fixture was scalarized during the pack-peel pipeline and reached an unsupported zero-dimensional `linalg.generic` root configuration. This revision keeps a real parallel iteration space. The Rust smoke adapter validates that all sixteen NPU-returned class IDs agree before reporting the golden result.
+The fixture is a one-dimensional elementwise `linalg.generic` with a real parallel iteration space. The AMD-AIE backend source at the pinned revision routes generic elementwise roots through `general-copy`; `pack-peel` is reserved for recognized matmul-like contraction roots. The previous attempts incorrectly used `pack-peel`, so changing tensor extent could not solve the root-config failure. The Rust smoke adapter validates that all sixteen NPU-returned class IDs agree before reporting the golden result. The general-copy lowering and scalar f32/i32 body still require owner-toolchain compilation and hardware validation.
 
 This fixture is deliberately limited. It verifies VMFB loading, input binding, deterministic NPU dispatch and i32 output readback. It does not contain learned weights, confidence calibration, rejection logic, argmax, microphone features or a production command vocabulary. Passing it must never be reported as trained-model inference or full ZERO acceptance.

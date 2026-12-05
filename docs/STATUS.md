@@ -64,7 +64,7 @@ This proves that the Rust native adapter can register the AMD-XDNA driver, creat
 | Native Rust-to-IREE C runtime adapter | Implemented behind opt-in features; local host build/link and actual Phoenix device initialization/cleanup passed |
 | Phoenix IREE BF16 matmul | Owner hardware PASS; all output elements checked against generated reference |
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; no model loaded and no inference run |
-| Deterministic Phoenix dispatch fixture | Rust harness and MLIR candidate added; pinned compiler and owner hardware validation pending |
+| Deterministic Phoenix dispatch fixture | Rust harness and 1D elementwise MLIR candidate added; general-copy compile and owner hardware validation pending |
 | ZERO trained command model | Not present or trained |
 | NPU-side confidence/rejection/argmax graph | Contract requires NPU execution; actual model graph not implemented |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
