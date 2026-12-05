@@ -241,7 +241,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
                         )
                     }
                 }
-            },
+            }
             _ => return Err(format!("unknown argument: {flag}").into()),
         }
     }
