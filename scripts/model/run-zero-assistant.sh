@@ -33,14 +33,22 @@ if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
     exit 2
   }
 fi
+EXPECTED_INTEGRITY_SHA256="$(awk -F= '/^INTEGRITY_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
+INTEGRITY_FILE="$(awk -F= '/^INTEGRITY_FILE=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_VMFB_SHA256="$(awk -F= '/^VMFB_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_NORMALIZATION_SHA256="$(awk -F= '/^NORMALIZATION_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_PREDICTIONS_SHA256="$(awk -F= '/^PREDICTIONS_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_EVALUATION_LOG_SHA256="$(awk -F= '/^EVALUATION_LOG_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 REPORT_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' "$EVAL_RESULT")"
-for digest in "$EXPECTED_VMFB_SHA256" "$EXPECTED_NORMALIZATION_SHA256" "$EXPECTED_PREDICTIONS_SHA256" "$EXPECTED_EVALUATION_LOG_SHA256"; do
+for digest in "$EXPECTED_INTEGRITY_SHA256" "$EXPECTED_VMFB_SHA256" "$EXPECTED_NORMALIZATION_SHA256" "$EXPECTED_PREDICTIONS_SHA256" "$EXPECTED_EVALUATION_LOG_SHA256"; do
   [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "Evaluation result is missing required artifact hashes" >&2; exit 2; }
 done
+[[ -s "$INTEGRITY_FILE" ]] || { echo "Training integrity manifest is missing: $INTEGRITY_FILE" >&2; exit 2; }
+ACTUAL_INTEGRITY_SHA256="$(sha256sum "$INTEGRITY_FILE" | awk '{print $1}')"
+[[ "$ACTUAL_INTEGRITY_SHA256" == "$EXPECTED_INTEGRITY_SHA256" ]] || {
+  echo "Training integrity manifest does not match the evaluated corpus/model" >&2
+  exit 2
+}
 ACTUAL_VMFB_SHA256="$(sha256sum "$VMFB" | awk '{print $1}')"
 ACTUAL_NORMALIZATION_SHA256="$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
 [[ "$ACTUAL_VMFB_SHA256" == "$EXPECTED_VMFB_SHA256" ]] || {
@@ -60,6 +68,10 @@ ACTUAL_NORMALIZATION_SHA256="$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
   sha256sum --check --status SHA256SUMS
 ) || {
   echo "Evaluation evidence files failed checksum verification" >&2
+  exit 2
+}
+grep -Fxq "INTEGRITY_SHA256=$EXPECTED_INTEGRITY_SHA256" "$REPORT_DIR/evaluation.log" || {
+  echo "Evaluation log does not identify the expected training integrity manifest" >&2
   exit 2
 }
 grep -Fxq "VMFB_SHA256=$EXPECTED_VMFB_SHA256" "$REPORT_DIR/evaluation.log" || {
