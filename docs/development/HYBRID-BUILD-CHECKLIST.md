@@ -9,7 +9,8 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [x] Record the `rust-only` snapshot base commit: `eae47364fcf286dd7b925bf231d34c4feead5aa9`; original README, plan and status blobs were verified unchanged on that branch.
 
 ## H1 — Toolchain preflight and pinning
-- [x] Add read-only consolidated host/toolchain preflight script.\n- [x] Add explicit IREE AMD-AIE / amdxdna known-answer NPU smoke script; shell syntax passed CI.
+- [x] Add read-only consolidated host/toolchain preflight script.
+- [x] Add explicit IREE AMD-AIE / amdxdna known-answer NPU smoke script; shell syntax passed CI.
 - [x] Owner ran the preflight/inventory and uploaded the report.
 - [x] Locate and validate the existing IREE AMD-AIE source/build/install tree and compile-only artifacts.
 - [x] Pin IREE AMD-AIE source commit `fddfec1be6ceefbdb890079d957947dfa1fe0848` and IREE submodule commit `26083307b8753a11870b8caf590afea15c9429fa`.
@@ -36,9 +37,13 @@ This checklist is active on `development`. The original Rust-only checklist rema
 - [ ] Validate golden vectors and final class selection on NPU.
 
 ## H4 — Rust product integration
-- [x] Audit the pinned IREE C runtime API surface and `amdxdna` device-creation parameters; native binding/lifetime implementation remains pending.
-- [x] Implement initial native Rust IREE C-API wrapper and Phoenix inference harness; CI compiles the opt-in adapter against pinned headers. Local shared-runtime linking, lifecycle stress tests and hardware dispatch remain unverified.
-- [ ] Harden partial-initialization cleanup, persistent input-buffer reuse, artifact hashing and real runtime-device compatibility.
+- [x] Audit the pinned IREE C runtime API surface and `amdxdna` device-creation parameters.
+- [x] Implement the native Rust IREE C-API adapter and Phoenix inference harness; pinned-header compilation passed in the preceding CI run.
+- [x] Build/link the installed shared IREE runtime and resolve it from the Rust executable on the owner's machine (validated before the latest proactor-pool additions; rerun after the latest source changes).
+- [x] Open the actual Phoenix device through the Rust adapter and cleanly release it; owner hardware report: `zero-phoenix-device-20261205-125823/device-init.log`.
+- [ ] Re-run host link/build preflight after the latest proactor-pool and formatting commits.
+- [ ] Load a deterministic VMFB fixture, dispatch it on Phoenix and verify the returned class ID.
+- [ ] Harden partial-initialization cleanup, persistent input-buffer reuse, artifact hashing and lifecycle stress tests.
 - [ ] Implement persistent NPU worker/context and reusable buffers.
 - [ ] Enforce artifact hashes, device identity, timeouts and fail-closed behavior.
 - [ ] Prove no compiler/helper process is needed for each product inference.
