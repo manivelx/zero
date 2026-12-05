@@ -458,7 +458,6 @@ fn run() -> Result<(), String> {
             );
             let prompt = PROMPTS[label_id][args.prompt_offset + sample_index];
             println!("Say this phrase naturally: {prompt}");
-            println!("Listening for one utterance; speak the displayed phrase now.");
             let mut accepted_segment = None;
             for attempt in 1..=3 {
                 match record_one_utterance() {
@@ -627,6 +626,7 @@ fn record_one_utterance() -> Result<SpeechSegment, String> {
     };
     let capture = PipeWireCapture::start(config)
         .map_err(|error| format!("PipeWire capture could not start: {error}"))?;
+    println!("LISTENING=YES");
     let mut capture = Some(capture);
     let mut vad = VoiceActivityDetector::new(VadConfig {
         sample_rate: SAMPLE_RATE,
@@ -664,6 +664,7 @@ fn record_one_utterance() -> Result<SpeechSegment, String> {
                     capture
                         .stop()
                         .map_err(|error| format!("PipeWire stop failed: {error}"))?;
+                    println!("LISTENING=NO");
                 }
                 if segment.samples.len() > (SAMPLE_RATE as usize * 255 / 100) {
                     return Err(
