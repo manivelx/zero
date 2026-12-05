@@ -1,6 +1,6 @@
 use std::env;
 use std::io::{self, BufRead};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -263,7 +263,6 @@ fn parse_args() -> Result<Args, String> {
     if entry_point.trim().is_empty() || !entry_point.contains('.') {
         return Err("entry point must be fully qualified".into());
     }
-    let _ = Path::new(&vmfb);
     Ok(Args {
         vmfb,
         normalization,
