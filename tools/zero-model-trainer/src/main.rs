@@ -180,7 +180,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("TEST_SAMPLES={}", test_indices.len());
     println!("BEST_VALIDATION_ACCURACY={best_accuracy:.6}");
     println!("TEST_ACCURACY={:.6}", report.accuracy);
-    println!("REJECT_MARGIN_THRESHOLD={:.8}", best_model.reject_margin_threshold);
+    println!(
+        "REJECT_MARGIN_THRESHOLD={:.8}",
+        best_model.reject_margin_threshold
+    );
     println!("TEST_FALSE_ACCEPT_RATE={:.6}", report.false_accept_rate);
     println!("TEST_FALSE_REJECT_RATE={:.6}", report.false_reject_rate);
     println!("MODEL_FILE={}", args.output.display());
@@ -497,7 +500,6 @@ impl Model {
         }
         (normalized, pre_activation, logits)
     }
-
 }
 
 #[derive(Default)]
@@ -719,7 +721,10 @@ fn calibrate_rejection_threshold(
     candidates.sort_by(f32::total_cmp);
     candidates.dedup_by(|left, right| left.to_bits() == right.to_bits());
 
-    let unknown_total = indices.iter().filter(|&&index| samples[index].label == 0).count();
+    let unknown_total = indices
+        .iter()
+        .filter(|&&index| samples[index].label == 0)
+        .count();
     let known_total = indices.len() - unknown_total;
     if unknown_total == 0 || known_total == 0 {
         return Err("validation split must contain both unknown and known examples".into());
@@ -958,8 +963,16 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
     let mut file = fs::File::create(path)?;
     writeln!(file, "metric\tclass_id\tlabel\tvalue")?;
     writeln!(file, "accuracy\tall\tall\t{:.8}", report.accuracy)?;
-    writeln!(file, "false_accept_rate\tunknown\tunknown\t{:.8}", report.false_accept_rate)?;
-    writeln!(file, "false_reject_rate\tknown\tknown\t{:.8}", report.false_reject_rate)?;
+    writeln!(
+        file,
+        "false_accept_rate\tunknown\tunknown\t{:.8}",
+        report.false_accept_rate
+    )?;
+    writeln!(
+        file,
+        "false_reject_rate\tknown\tknown\t{:.8}",
+        report.false_reject_rate
+    )?;
     for class in 0..CLASSES {
         let true_positive = report.confusion[class][class];
         let predicted_count: usize = (0..CLASSES)
