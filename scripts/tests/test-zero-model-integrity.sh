@@ -20,6 +20,11 @@ done
 
 INTEGRITY_SHA256="$(sha256sum "$TMP/integrity.tsv" | awk '{print $1}')"
 zero_verify_integrity_manifest "$TMP/integrity.tsv" "$INTEGRITY_SHA256"
+ln -s "$TMP/integrity.tsv" "$TMP/integrity-link.tsv"
+if zero_verify_integrity_manifest "$TMP/integrity-link.tsv" "$INTEGRITY_SHA256"; then
+  echo "FAIL: symlinked training integrity manifest was accepted" >&2
+  exit 1
+fi
 for name in model normalization mlir metrics dataset_manifest; do
   zero_verify_training_artifact "$TMP/integrity.tsv" "$name" "$TMP/$name"
 done
