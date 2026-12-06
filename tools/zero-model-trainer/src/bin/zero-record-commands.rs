@@ -1,6 +1,7 @@
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::thread;
@@ -488,7 +489,7 @@ fn run() -> Result<(), String> {
                 if !output_path.starts_with(&root) {
                     return Err("generated audio path escapes dataset root".into());
                 }
-                write_wav(&output_path, &segment)?;
+                write_wav(&output_path, &segment, &root)?;
                 let approved = match review_recording(&output_path) {
                     Ok(approved) => approved,
                     Err(error) => {
@@ -729,10 +730,20 @@ fn ensure_manifest(path: &Path) -> Result<(), String> {
                 "existing manifest header does not match the current ten-column schema".into(),
             );
         }
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+            .map_err(|error| format!("cannot secure existing manifest: {error}"))?;
         return Ok(());
     }
-    fs::write(path, format!("{MANIFEST_HEADER}\n"))
-        .map_err(|error| format!("cannot create manifest: {error}"))
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|error| format!("cannot securely create manifest: {error}"))?;
+    file.write_all(format!("{MANIFEST_HEADER}\n").as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(|error| format!("cannot write manifest: {error}"))?;
+    Ok(())
 }
 
 fn append_manifest(
@@ -764,13 +775,28 @@ fn append_manifest(
         .map_err(|error| format!("cannot sync manifest: {error}"))
 }
 
-fn write_wav(path: &Path, segment: &SpeechSegment) -> Result<(), String> {
+fn write_wav(path: &Path, segment: &SpeechSegment, dataset_root: &Path) -> Result<(), String> {
     if segment.sample_rate == 0 || segment.samples.is_empty() {
         return Err("VAD returned an empty or invalid speech segment".into());
     }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|error| format!("cannot create audio directory: {error}"))?;
+        let audio_root = dataset_root.join("audio");
+        let mut directory = parent.to_path_buf();
+        loop {
+            if !directory.starts_with(&audio_root) {
+                break;
+            }
+            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
+                .map_err(|error| format!("cannot secure audio directory: {error}"))?;
+            if directory == audio_root {
+                break;
+            }
+            if !directory.pop() {
+                return Err("audio directory hierarchy is invalid".into());
+            }
+        }
     }
     let data_size = segment
         .samples
@@ -782,7 +808,12 @@ fn write_wav(path: &Path, segment: &SpeechSegment) -> Result<(), String> {
         .sample_rate
         .checked_mul(2)
         .ok_or("WAV byte rate overflow")?;
-    let mut file = fs::File::create(path).map_err(|error| format!("cannot create WAV: {error}"))?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|error| format!("cannot securely create WAV: {error}"))?;
     file.write_all(b"RIFF")
         .and_then(|_| file.write_all(&(36_u32 + data_size_u32).to_le_bytes()))
         .and_then(|_| file.write_all(b"WAVEfmt "))
