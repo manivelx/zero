@@ -63,6 +63,8 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - Fixed the collection script to persist the four session IDs in a private `.zero-recorder-session-state` file before capture and reuse them on rerun. The state file is parsed as data, not sourced as shell code, and mismatched corpus settings fail closed.
 - Added `--validation-session-id` to the Rust trainer and `ZERO_VALIDATION_SESSION_ID` to the training wrapper. Only validation rows from the selected exact session are included; train/test remain unchanged and the integrity manifest still hashes the complete source manifest.
 - Current intended validation set is the original `validation-20261206-0739` session (90 rows). The later `validation-20261206-1246` session (32 rows) remains preserved but excluded pending review.
+
+- The combined model-build script now defaults to training plus compile-only. Physical Phoenix dispatch requires the explicit `ZERO_ENABLE_NPU_EVALUATION=1` opt-in; no NPU evaluation is started by the default build path.
 - CI #1447 passed both `rust-policy` and `native-iree-api`. CI #1450 is running for the resume/session-selection changes; no local corpus rerun or NPU test is claimed.
 
 ### Current v1 scope boundaries
