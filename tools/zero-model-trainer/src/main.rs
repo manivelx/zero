@@ -1762,6 +1762,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn adamw_applies_decoupled_weight_decay_to_parameters() {
+        let mut optimizer = AdamState::new(1);
+        let mut parameters = [2.0_f32];
+        optimizer.update(&mut parameters, &[0.0], 0.1, 1, 0.5);
+        assert!((parameters[0] - 1.9).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn adamw_zero_decay_preserves_zero_gradient_parameters() {
+        let mut optimizer = AdamState::new(1);
+        let mut parameters = [2.0_f32];
+        optimizer.update(&mut parameters, &[0.0], 0.1, 1, 0.0);
+        assert_eq!(parameters[0], 2.0);
+    }
+
+    #[test]
     fn learning_curve_artifact_is_tab_delimited_and_preserves_epoch_metrics() {
         let path =
             std::env::temp_dir().join(format!("zero-learning-curve-{}.tsv", std::process::id()));
