@@ -150,8 +150,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             &mut optimizers,
             &mut rng,
         )?;
-        let validation =
-            evaluate(&model, &samples, &validation_indices, &mean, &inverse_std)?;
+        let validation = evaluate(&model, &samples, &validation_indices, &mean, &inverse_std)?;
         println!(
             "EPOCH={epoch} VALIDATION_ACCURACY={:.6} VALIDATION_LOSS={:.6} VALIDATION_MACRO_ACCURACY={:.6} VALIDATION_MACRO_LOSS={:.6}",
             validation.accuracy,
@@ -805,9 +804,7 @@ fn evaluate(
             )
             .into());
         }
-        class_accuracies.push(
-            correct_by_class[class_id] as f32 / count_by_class[class_id] as f32,
-        );
+        class_accuracies.push(correct_by_class[class_id] as f32 / count_by_class[class_id] as f32);
         class_losses.push((loss_by_class[class_id] / count_by_class[class_id] as f64) as f32);
     }
     Ok(ValidationReport {
