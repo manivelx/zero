@@ -1,5 +1,7 @@
 # ADR 0001: Rust-only ZERO implementation and fail-closed XDNA1 inference
 
+> **Historical / superseded on `development`:** The 2026-12-04 owner-approved hybrid-first decision is recorded in [ADR-0001: hybrid NPU toolchain](ADR-0001-hybrid-npu-toolchain.md) and `docs/USER-DECISIONS.md`. This 2026-12-01 record is retained for historical context and the preserved Rust-only research path; do not use its former compiler/runtime prohibition or L2 sequencing as the active `development` plan.
+
 Status: accepted development direction; runtime path and hardware execution remain unverified.
 Supersedes: the initial Python NPU worker decision recorded in the original version of this ADR.
 Decision date: 2026-12-01
