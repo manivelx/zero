@@ -952,7 +952,7 @@ mod tests {
         assert!(!outside.join("label").exists());
 
         let target = root.join("manifest-target.tsv");
-        fs::write(&target, format!("{}\\n", super::MANIFEST_HEADER)).unwrap();
+        fs::write(&target, format!("{}\n", super::MANIFEST_HEADER)).unwrap();
         let manifest_link = root.join("manifest-link.tsv");
         symlink(&target, &manifest_link).unwrap();
         assert!(ensure_manifest(&manifest_link).is_err());
