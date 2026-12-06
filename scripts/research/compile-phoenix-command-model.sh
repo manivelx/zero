@@ -154,7 +154,7 @@ MODEL_MLIR_SHA256_AFTER="$(sha256sum "$MODEL_MLIR" | awk '{print $1}')"
 
 (
   cd "$OUT"
-  find . -type f ! -name SHA256SUMS -printf '%P\0' | sort -z | xargs -0 sha256sum > SHA256SUMS
+  find . -type f ! -name SHA256SUMS -printf '%P\0' | sort -z | xargs -0 sha256sum -- > SHA256SUMS
 )
 zero_verify_checksum_manifest "$OUT" || {
   echo "Phoenix compile report failed its artifact checksum verification" >&2
