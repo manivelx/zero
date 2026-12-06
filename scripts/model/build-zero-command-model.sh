@@ -79,10 +79,7 @@ EXPECTED_MLIR_SHA256="$(awk -F '\t' '$1 == "mlir" { value=$2 } END { print value
   echo "Phoenix compiler report or checksum manifest is missing" >&2
   exit 21
 }
-(
-  cd "$COMPILE_DIR"
-  sha256sum --check --status SHA256SUMS
-) || {
+zero_verify_checksum_manifest "$COMPILE_DIR" || {
   echo "Phoenix compiler report failed artifact checksum verification" >&2
   exit 21
 }
