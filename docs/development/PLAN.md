@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-06  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: persistent Phoenix input-buffer allocation/reuse is implemented with a runtime byte-length guard, and worker IPC malformed-frame/input rejection tests are in place. CI #1410 passed both jobs for `47ec04e2a1d95213bd01caa25afb3f7400297fed`; #1411 passed both jobs for `c08d1dbf263ec4e2bac1d446275e9d71a423ed36`; #1415 passed both jobs for exact head `5e9ed140467dec1b82cd0b37f9d05c509cb39bcb`. Native CI compiles the pinned-header IREE adapter and type-checks the assistant, evaluator and isolated worker; worker IPC regression tests pass. These remain software/CI results only: no shared-runtime link on the current source, model load, generated model compilation, physical NPU command inference or full microphone-to-skill acceptance is claimed.
+Status: persistent Phoenix input-buffer allocation/reuse is implemented with a runtime byte-length guard. Worker IPC now enforces an absolute five-second wall-clock request deadline across frame transmission/reception; partial reads cannot extend it, and timeout terminates the worker. CI #1410, #1411 and #1415 passed both jobs; #1420 passed both jobs for `8c22ed7f22104c88bd7cca44aa3917c08b3acdfd`; #1423 passed Rust-policy checks; #1426 passed both jobs for exact head `dca949b6a4cc5344d798c3bf4beb271f6a697c55`. These are software/CI results only: no current-source owner-runtime link, command-model load, generated model compilation, physical NPU command inference or full microphone-to-skill acceptance is claimed.
 
 ## Mission and fixed decisions
 
