@@ -66,7 +66,7 @@ verify_training_artifact() {
   local name="$1"
   local path="$2"
   local expected actual
-  expected="$(awk -F '\\t' -v key="$name" '$1 == key { value=$2 } END { print value }' "$INTEGRITY_FILE")"
+  expected="$(awk -F '\t' -v key="$name" '$1 == key { value=$2 } END { print value }' "$INTEGRITY_FILE")"
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Training integrity manifest has no valid $name digest" >&2; exit 20; }
   actual="$(sha256sum "$path" | awk '{print $1}')"
   [[ "$actual" == "$expected" ]] || { echo "Training artifact hash mismatch: $name" >&2; exit 20; }
