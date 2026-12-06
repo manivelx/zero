@@ -3,10 +3,10 @@ use std::error::Error;
 use zero_audio_features::{extract_log_mel, prepare_mono, AudioConfig};
 
 pub const MEL_BANDS: usize = 40;
+pub const FEATURE_CHANNELS: usize = MEL_BANDS * 2;
 pub const FEATURE_FRAMES: usize = 256;
-pub const TEMPORAL_BINS: usize = 32;
-pub const INPUTS: usize = MEL_BANDS * TEMPORAL_BINS;
-pub const SILENCE_LOG_FLOOR: f32 = -23.025_85;
+pub const TEMPORAL_BINS: usize = 8;
+pub const INPUTS: usize = FEATURE_CHANNELS * TEMPORAL_BINS;
 
 /// Decode real WAV samples for the Rust preprocessing and training pipeline.
 pub fn decode_wav(bytes: &[u8]) -> Result<(u32, u16, Vec<f32>), Box<dyn Error>> {
@@ -143,7 +143,7 @@ fn extract_fixed_features_from_samples(
         )
         .into());
     }
-    let features = tensor.pool_to_bins(FEATURE_FRAMES, TEMPORAL_BINS, SILENCE_LOG_FLOOR)?;
+    let features = tensor.pool_mean_std_to_bins(TEMPORAL_BINS)?;
     if features.len() != INPUTS || features.iter().any(|value| !value.is_finite()) {
         return Err("audio produced an invalid fixed-shape feature vector".into());
     }
