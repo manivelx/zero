@@ -15,15 +15,26 @@ TRAINING_SESSIONS="${4:-2}"
 [[ "$SAMPLES_PER_CLASS" =~ ^([1-9]|10)$ ]] || { echo "Samples per class must be 1..10" >&2; exit 2; }
 [[ "$TRAINING_SESSIONS" =~ ^[12]$ ]] || { echo "Training sessions must be 1 or 2" >&2; exit 2; }
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
-# Persist the session IDs before recording so rerunning this workflow resumes
-# the same sessions instead of silently creating a second validation/test set.
+mkdir -p "$DATASET_ROOT"
+# Persist exact session IDs before the first recording. A rerun reuses these
+# IDs, allowing the Rust collector to resume rather than creating a new split.
 SESSION_STATE="$DATASET_ROOT/.zero-recorder-session-state"
 umask 077
 if [[ -e "$SESSION_STATE" ]]; then
   [[ -f "$SESSION_STATE" && ! -L "$SESSION_STATE" ]] || { echo "Unsafe session-state file" >&2; exit 2; }
-  # shellcheck disable=SC1090
-  source "$SESSION_STATE"
-  [[ "${STATE_SPEAKER_ID:-}" == "$SPEAKER_ID" && "${STATE_SAMPLES_PER_CLASS:-}" == "$SAMPLES_PER_CLASS" && "${STATE_TRAINING_SESSIONS:-}" == "$TRAINING_SESSIONS" ]] || {
+  mapfile -t STATE_LINES < "$SESSION_STATE"
+  [[ "${#STATE_LINES[@]}" -eq 7 ]] || { echo "Session-state file is malformed; preserve it and inspect manually." >&2; exit 2; }
+  STATE_TRAIN1="${STATE_LINES[0]#train1=}"
+  STATE_TRAIN2="${STATE_LINES[1]#train2=}"
+  STATE_VALIDATION="${STATE_LINES[2]#validation=}"
+  STATE_TEST="${STATE_LINES[3]#test=}"
+  STATE_SPEAKER_ID="${STATE_LINES[4]#speaker=}"
+  STATE_SAMPLES_PER_CLASS="${STATE_LINES[5]#samples_per_class=}"
+  STATE_TRAINING_SESSIONS="${STATE_LINES[6]#training_sessions=}"
+  [[ "${STATE_LINES[0]}" == train1=* && "${STATE_LINES[1]}" == train2=* && "${STATE_LINES[2]}" == validation=* && "${STATE_LINES[3]}" == test=* && "${STATE_LINES[4]}" == speaker=* && "${STATE_LINES[5]}" == samples_per_class=* && "${STATE_LINES[6]}" == training_sessions=* ]] || {
+    echo "Session-state file has invalid keys; preserve it and inspect manually." >&2; exit 2;
+  }
+  [[ "$STATE_SPEAKER_ID" == "$SPEAKER_ID" && "$STATE_SAMPLES_PER_CLASS" == "$SAMPLES_PER_CLASS" && "$STATE_TRAINING_SESSIONS" == "$TRAINING_SESSIONS" ]] || {
     echo "Existing session state belongs to a different corpus configuration; do not overwrite it. Use a new dataset root for a new collection plan." >&2
     exit 2
   }
@@ -32,28 +43,28 @@ else
   STATE_TRAIN2="train2-$STAMP"
   STATE_VALIDATION="validation-$STAMP"
   STATE_TEST="test-$STAMP"
-  STATE_SPEAKER_ID="$SPEAKER_ID"
-  STATE_SAMPLES_PER_CLASS="$SAMPLES_PER_CLASS"
-  STATE_TRAINING_SESSIONS="$TRAINING_SESSIONS"
-  STATE_TMP="$SESSION_STATE.tmp.$"
+  STATE_TMP="$SESSION_STATE.tmp.$$"
   {
-    printf 'STATE_TRAIN1=%q\\n' "$STATE_TRAIN1"
-    printf 'STATE_TRAIN2=%q\\n' "$STATE_TRAIN2"
-    printf 'STATE_VALIDATION=%q\\n' "$STATE_VALIDATION"
-    printf 'STATE_TEST=%q\\n' "$STATE_TEST"
-    printf 'STATE_SPEAKER_ID=%q\\n' "$STATE_SPEAKER_ID"
-    printf 'STATE_SAMPLES_PER_CLASS=%q\\n' "$STATE_SAMPLES_PER_CLASS"
-    printf 'STATE_TRAINING_SESSIONS=%q\\n' "$STATE_TRAINING_SESSIONS"
+    printf 'train1=%s\n' "$STATE_TRAIN1"
+    printf 'train2=%s\n' "$STATE_TRAIN2"
+    printf 'validation=%s\n' "$STATE_VALIDATION"
+    printf 'test=%s\n' "$STATE_TEST"
+    printf 'speaker=%s\n' "$SPEAKER_ID"
+    printf 'samples_per_class=%s\n' "$SAMPLES_PER_CLASS"
+    printf 'training_sessions=%s\n' "$TRAINING_SESSIONS"
   } > "$STATE_TMP"
   chmod 600 "$STATE_TMP"
-  mv -n "$STATE_TMP" "$SESSION_STATE"
-  [[ -f "$SESSION_STATE" ]] || { echo "Could not persist session state" >&2; exit 2; }
+  if ! (set -o noclobber; cat "$STATE_TMP" > "$SESSION_STATE") 2>/dev/null; then
+    rm -f -- "$STATE_TMP"
+    echo "Session state was created concurrently; rerun to load the saved IDs." >&2
+    exit 2
+  fi
+  rm -f -- "$STATE_TMP"
 fi
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer"
 export CARGO_TARGET_DIR
 cd "$ROOT"
 
-mkdir -p "$DATASET_ROOT"
 cargo build --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-record-commands
 RECORDER="$CARGO_TARGET_DIR/release/zero-record-commands"
 [[ -x "$RECORDER" ]] || { echo "Recorder binary was not built" >&2; exit 1; }
