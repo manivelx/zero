@@ -53,7 +53,7 @@ CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
   --epochs "$EPOCHS" \
   --seed "$SEED" \
   --split-mode "$SPLIT_MODE" \\
-  ${VALIDATION_SESSION_ID:+--validation-session-id "$VALIDATION_SESSION_ID"} 2>&1 | tee -a "$LOG"
+  "${TRAINER_EXTRA_ARGS[@]}" 2>&1 | tee -a "$LOG"
 
 NORMALIZATION="$MODEL.norm.f32le"
 MLIR="$OUT/zero-command-v1.mlir"
