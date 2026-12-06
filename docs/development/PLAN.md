@@ -145,3 +145,6 @@ Load one runtime instance/session and reuse it. Measure cold start, warm inferen
 - [ ] If validation establishes a candidate, train/export, compile the complete graph with pinned Phoenix toolchain, run reserved held-out NPU evaluation, then test the microphone-to-skill loop.
 
 This representation is an experiment, not a claimed accuracy improvement or frozen production contract.
+
+
+- [x] Harden validation-only training so held-out test WAV contents are not opened or feature-extracted during candidate selection; a regression test enforces this boundary. The reserved test audio remains for the final evaluation only.
