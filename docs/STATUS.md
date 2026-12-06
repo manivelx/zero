@@ -1,3 +1,7 @@
+## Latest model experiment result — 2026-12-06
+
+The owner completed the validation-only AdamW regularization sweep; the evidence and next experiment are recorded in [the validation regularization report](research/2026-12-06-validation-regularization-results.md). The best tested setting was weight decay 0.5 (41.11% validation macro accuracy; macro loss 2.449767), but the model still severely overfits: training accuracy reached 100% by epoch 8 while validation accuracy peaked at 41.11%. The manifest hash was unchanged. The 90-row held-out test split was not evaluated, no model was exported, no NPU inference was run, and no model acceptance is claimed. Next: implement a configurable hidden width and compare widths 4, 8 and 16 using validation-only runs at weight decay 0.5; keep the test split sealed.
+
 # ZERO — Current Project Status
 
 **Updated:** 2026-12-06  
