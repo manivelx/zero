@@ -84,6 +84,18 @@ fn read_frame_or_eof(stream: &mut UnixStream) -> io::Result<Option<(u16, Vec<u8>
             Ok(1) => break,
             Ok(_) => unreachable!("one-byte read cannot return more than one byte"),
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            // The worker is persistent while the assistant waits for the next
+            // push-to-talk trigger. An idle timeout is not a protocol failure;
+            // once a frame starts, the remaining header and payload stay
+            // bounded by the peer timeout.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                ) =>
+            {
+                continue
+            }
             Err(error) => return Err(error),
         }
     }
@@ -583,6 +595,23 @@ mod tests {
             "unexpected timeout error: {error}"
         );
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn worker_remains_alive_when_idle_longer_than_peer_read_timeout() {
+        let (mut writer, mut reader) = UnixStream::pair().unwrap();
+        reader
+            .set_read_timeout(Some(Duration::from_millis(20)))
+            .unwrap();
+        let sender = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(100));
+            write_frame(&mut writer, MSG_INFER, &[1, 2, 3, 4]).unwrap();
+        });
+
+        let (kind, payload) = read_frame_or_eof(&mut reader).unwrap().unwrap();
+        sender.join().unwrap();
+        assert_eq!(kind, MSG_INFER);
+        assert_eq!(payload, [1, 2, 3, 4]);
     }
 
     #[test]
