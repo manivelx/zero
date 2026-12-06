@@ -1694,7 +1694,7 @@ mod tests {
         model.w2.fill(0.0);
         model.b2.fill(0.0);
         model.b2[1] = 2.0;
-        model.reject_margin_threshold = 0.0;
+        model.reject_margin_threshold = 3.0;
         let samples = vec![
             Sample {
                 sample_id: "unknown".to_owned(),
@@ -1724,8 +1724,23 @@ mod tests {
         assert_eq!(report.raw_false_reject_rate, 0.0);
         assert_eq!(report.raw_confusion[0][1], 1);
         assert_eq!(report.raw_confusion[1][1], 1);
-        assert_eq!(report.confusion[0][1], 1);
-        assert_eq!(report.confusion[1][1], 1);
+        assert!((report.accuracy - 0.0).abs() < 1.0e-6);
+        assert_eq!(report.false_accept_rate, 0.0);
+        assert_eq!(report.false_reject_rate, 1.0);
+        assert_eq!(report.confusion[0][0], 1);
+        assert_eq!(report.confusion[1][0], 1);
+
+        let path = std::env::temp_dir().join(format!(
+            "zero-raw-metrics-{}.tsv",
+            std::process::id()
+        ));
+        write_metrics(&path, &report).unwrap();
+        let metrics = fs::read_to_string(&path).unwrap();
+        assert!(metrics.contains("raw_accuracy\tall\tall\t0.50000000"));
+        assert!(metrics.contains("raw_false_accept_rate\tunknown\tunknown\t1.00000000"));
+        assert!(metrics.contains("raw_confusion_matrix\tclassifier_before_rejection"));
+        assert!(metrics.contains("confusion_matrix\tactual\\predicted"));
+        fs::remove_file(path).unwrap();
     }
 
     #[test]
