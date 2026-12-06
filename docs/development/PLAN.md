@@ -57,12 +57,22 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [ ] Run the microphone-to-NPU dry-run on the owner PC, then complete live voice-to-skill acceptance after the model gate passes.
 
 
+### 2026-12-06 configurable model capacity
+
+- [x] Add `--hidden-size` (4..=128) to the Rust trainer while retaining 32 as the default.
+- [x] Make training/backpropagation, model serialization and MLIR export derive all hidden-layer dimensions from the selected width.
+- [x] Expose `ZERO_HIDDEN_SIZE` in the training wrapper and add regression tests for width-8 MLIR and model-artifact shapes.
+- [x] Add `scripts/model/run-validation-capacity-sweep.sh` to compare widths 4, 8 and 16 at fixed weight decay 0.5. The sweep uses the original 90-row validation session, preserves the manifest hash, and skips held-out test evaluation, export and NPU dispatch.
+- [x] CI #1524 (run `47646557834`) passed `rust-policy`; `native-iree-api` was still running at the time this plan entry was written. These are software checks, not local Phoenix hardware evidence.
+- [ ] Run the capacity sweep on the owner's existing private audio corpus. Review validation macro accuracy/loss and train/validation gaps; do not use the test split for selection.
+- [ ] After selecting a candidate from validation only, train/export once, compile with the pinned Phoenix toolchain, and perform the reserved held-out NPU evaluation and microphone dry-run.
+
 ### 2026-12-06 validation-only regularization experiments
 
 - Added decoupled AdamW weight decay as an explicit trainer parameter. It applies only to learned weight matrices; biases are not decayed. Default zero decay preserves the previous training behavior.
 - Added validation-only mode. It selects a checkpoint using the chosen validation session and writes the learning curve, but skips test evaluation, rejection calibration and model export. The wrapper exposes `ZERO_WEIGHT_DECAY` and `ZERO_VALIDATION_ONLY=1`.
 - Added unit tests for non-zero AdamW decay and zero-decay compatibility. CI #1503 (run `47636642587`) passed both `rust-policy` and `native-iree-api`.
-- Added `scripts/model/run-validation-regularization-sweep.sh`, a consolidated three-setting experiment at weight decay 0.01, 0.1 and 0.5. It preserves per-run logs, summarizes validation metrics and checks the manifest SHA-256 before/after. It never evaluates test metrics or invokes the NPU. CI #1505 (run `47636767156`) passed both `rust-policy` and `native-iree-api`.
+- Added `scripts/model/run-validation-capacity-sweep.sh`, a consolidated three-setting experiment at weight decay 0.01, 0.1 and 0.5. It preserves per-run logs, summarizes validation metrics and checks the manifest SHA-256 before/after. It never evaluates test metrics or invokes the NPU. CI #1505 (run `47636767156`) passed both `rust-policy` and `native-iree-api`.
 - No quality improvement is claimed until the owner runs this sweep on the private real-audio corpus. Keep the held-out test split untouched during regularization/architecture selection.
 
 
