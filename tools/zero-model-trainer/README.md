@@ -70,7 +70,7 @@ The package also includes Rust WAV preprocessing, a local PipeWire/VAD recording
 
 ## One-shot training, compilation and NPU evaluation
 
-After the three recording sessions have populated the local dataset, this script runs trainer tests, trains the model, compiles its MLIR with the pinned Phoenix toolchain, and evaluates every held-out test WAV on the physical NPU:
+After the four recording sessions (two distinct training sessions, one validation session and one test session) have populated the local dataset, this script runs trainer tests, trains the model, compiles its MLIR with the pinned Phoenix toolchain, and evaluates every held-out test WAV on the physical NPU:
 
 ```sh
 bash scripts/model/build-zero-command-model.sh \
