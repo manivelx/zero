@@ -722,28 +722,35 @@ fn review_recording(path: &Path) -> Result<bool, String> {
 }
 
 fn ensure_manifest(path: &Path) -> Result<(), String> {
-    if path.exists() {
-        let text = fs::read_to_string(path)
-            .map_err(|error| format!("cannot read existing manifest: {error}"))?;
-        if text.lines().next() != Some(MANIFEST_HEADER) {
-            return Err(
-                "existing manifest header does not match the current ten-column schema".into(),
-            );
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err("manifest must be a regular file, not a symlink or special file".into());
+            }
+            let text = fs::read_to_string(path)
+                .map_err(|error| format!("cannot read existing manifest: {error}"))?;
+            if text.lines().next() != Some(MANIFEST_HEADER) {
+                return Err(
+                    "existing manifest header does not match the current ten-column schema".into(),
+                );
+            }
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+                .map_err(|error| format!("cannot secure existing manifest: {error}"))?;
+            Ok(())
         }
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-            .map_err(|error| format!("cannot secure existing manifest: {error}"))?;
-        return Ok(());
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(path)
+                .map_err(|error| format!("cannot securely create manifest: {error}"))?;
+            file.write_all(format!("{MANIFEST_HEADER}\\n").as_bytes())
+                .and_then(|()| file.sync_all())
+                .map_err(|error| format!("cannot write manifest: {error}"))
+        }
+        Err(error) => Err(format!("cannot inspect manifest: {error}")),
     }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
-        .map_err(|error| format!("cannot securely create manifest: {error}"))?;
-    file.write_all(format!("{MANIFEST_HEADER}\n").as_bytes())
-        .and_then(|()| file.sync_all())
-        .map_err(|error| format!("cannot write manifest: {error}"))?;
-    Ok(())
 }
 
 fn append_manifest(
