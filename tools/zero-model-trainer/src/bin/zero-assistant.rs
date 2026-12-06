@@ -10,11 +10,11 @@ use zero_audio_capture::{CaptureConfig, PipeWireCapture};
 use zero_audio_features::{SpeechSegment, VadConfig, VoiceActivityDetector};
 use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
-use zero_model_trainer::audio::extract_fixed_features_from_capture;
+use zero_model_trainer::audio::{extract_fixed_features_from_capture, INPUTS};
 use zero_model_trainer::npu_ipc::NpuWorkerClient;
 
 const SAMPLE_RATE: u32 = 48_000;
-const INPUT_FEATURES: usize = 1_280;
+const INPUT_FEATURES: usize = INPUTS;
 const CLASS_COUNT: u16 = 9;
 
 struct Args {
