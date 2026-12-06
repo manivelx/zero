@@ -45,7 +45,7 @@ mkdir "$TMP/compile-report"
 printf 'compiler-report\n' > "$TMP/compile-report/compile.log"
 (
   cd "$TMP/compile-report"
-  find . -type f ! -name SHA256SUMS -printf '%P\\0' | sort -z | xargs -0 sha256sum -- > SHA256SUMS
+  find . -type f ! -name SHA256SUMS -printf '%P\0' | sort -z | xargs -0 sha256sum -- > SHA256SUMS
 )
 zero_verify_checksum_manifest "$TMP/compile-report"
 ln -s "$TMP/compile-report" "$TMP/compile-report-link"
