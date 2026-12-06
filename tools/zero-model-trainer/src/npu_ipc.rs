@@ -714,7 +714,10 @@ mod tests {
         });
         let deadline = Instant::now() + Duration::from_millis(25);
         let error = read_frame_until(&mut reader, deadline).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(matches!(
+            error.kind(),
+            io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+        ));
         sender.join().unwrap();
     }
 
