@@ -80,6 +80,17 @@ The trainer uses a fixed 256-frame × 40-band log-Mel window, pools it into 32 o
 
 For controlled generalization experiments, `--weight-decay` configures decoupled AdamW decay on weight matrices (biases are not decayed); the default `0.0` preserves the original optimizer behavior. `--validation-only true` trains and selects checkpoints from the chosen validation session, writes only the learning-curve TSV, and deliberately skips test evaluation, model export and rejection calibration. The shell wrapper exposes these as `ZERO_WEIGHT_DECAY` and `ZERO_VALIDATION_ONLY=1`. Use validation-only runs for hyperparameter exploration; do not inspect or use the held-out test split to select settings. A separate final run with validation-only disabled is required to evaluate the test split once a candidate is chosen.
 
+Run the owner-corpus regularization sweep with one command (it runs three validation-only experiments at weight decay 0.01, 0.1 and 0.5, keeps separate timestamped logs/reports under `~/Downloads`, and verifies the source manifest hash is unchanged):
+
+```sh
+bash scripts/model/run-validation-regularization-sweep.sh \\
+  "$HOME/zero-speech-data" \\
+  "$HOME/zero-speech-data/manifest.tsv" \\
+  validation-20261206-0739
+```
+
+The sweep deliberately does not evaluate the held-out test split, export a model, compile a VMFB or access the NPU. Compare validation macro accuracy/loss only. If no regularization setting improves session validation, do not select it; the next experiment should reduce model capacity or revisit the feature representation.
+
 Validation checkpoint selection uses nine-class macro accuracy and macro loss, so each class contributes equally even when the validation split has uneven per-class counts. The log also retains micro accuracy/loss for comparison. Each epoch also reports train and validation micro/macro accuracy and loss side by side, making it possible to distinguish training-set fit from session-to-session generalization. The test split is not used for checkpoint selection. A machine-readable `.learning-curve.tsv` stores these eight metrics per epoch and is included in the artifact-integrity manifest and wrapper SHA-256 list. The command writes a binary `.zmodel` containing normalization statistics, learned weights, the validation-calibrated rejection margin and feature-contract version; a `.norm.f32le` sidecar retained for artifact-integrity and format validation (the deployed graph embeds normalization and receives raw DSP features); a generated `.mlir` graph with both dense layers, ReLU, top-two selection and rejection on the NPU; a `.metrics.tsv` report with post-rejection test confusion matrix, per-class precision/recall, false-accept rate and false-reject rate, plus separate pre-rejection raw classifier metrics and confusion matrix; and a provenance-bearing release manifest. The test metrics follow the declared speaker-independent or personal session-independent split policy. The test split is evaluated only after validation-based model selection. The MLIR graph returns exactly one i32 class ID in `tensor<1xi32>`; the runtime host must not calculate argmax or rejection.
 
 The package also includes Rust WAV preprocessing, a local PipeWire/VAD recording collector, a batch held-out Phoenix evaluator, and an optional live voice-to-skill assistant. The generated graph must still be compiled with the pinned IREE AMD-AIE toolchain and validated on the physical Phoenix NPU before model acceptance. The runtime has no CPU/GPU inference fallback.
