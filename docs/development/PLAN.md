@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-06  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: software implementation and strict trainer lint/test baseline passed CI #1376; #1377's Rust-policy job also passed. Phoenix matmul dispatch and fused embedded-bias fixture are proven on owner hardware, but genuine command-model training, full graph compilation, worker runtime launch and physical command inference remain unverified.
+Status: software implementation and strict trainer lint/test baseline passed CI #1376; #1377 passed both jobs with the Cargo.lock-preserving owner acceptance script; #1378 passed parent-symlink regression tests; #1383's Rust-policy job passed the exact compiler checksum-generation regression. Phoenix matmul dispatch and fused embedded-bias fixture are proven on owner hardware, but genuine command-model training, full graph compilation, worker runtime launch and physical command inference remain unverified.
 
 ## Mission and fixed decisions
 
@@ -39,7 +39,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Add synthetic log-Mel golden values, PipeWire truncated-stream rejection and private recording/manifest regression tests.
 - [x] Add separate trainer formatting, unit-test and strict Clippy checks; refactor the trainer and collector to pass them.
 - [x] Expand the owner acceptance script to run trainer and shell regression checks while preserving a locally modified root `Cargo.lock`.
-- [x] CI #1376 passed both `rust-policy` and `native-iree-api` jobs on 2026-12-06; #1377's Rust-policy job also passed, with native job pending at the last check.
+- [x] CI #1376 and #1377 passed both `rust-policy` and `native-iree-api` jobs on 2026-12-06; #1378 passed both jobs with parent-symlink integrity regression tests; #1383's Rust-policy job passed, with native job pending at the last check.
 
 
 ### 2026-12-05 development evidence
