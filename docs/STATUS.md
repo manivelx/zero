@@ -1,3 +1,11 @@
+## Latest validation-only capacity sweep — 2026-12-06
+
+The owner completed the width 4/8/16 sweep at AdamW weight decay 0.5 on the original 90-row validation session. Results: width 4 = 27.78% macro accuracy / 2.191720 macro loss; width 8 = 34.44% / 2.860030; width 16 = 38.89% / 2.322381. The earlier width-32, weight-decay-0.5 run remains the best candidate by the established primary metric at 41.11% macro accuracy (2.449767 macro loss). The full results and learning-curve interpretation are in [the capacity report](research/2026-12-06-validation-capacity-results.md).
+
+All runs used 180 train and 90 validation samples. The source manifest SHA-256 remained `b687863b7c539d9dec65151de6e5065b499f9720a55570f5f5ae6412105f965b`. Test evaluation, model export, compiler invocation and NPU inference were skipped. Width 16 reached 100% training accuracy while validation peaked at 38.89%, so overfitting remains severe. No model is accepted.
+
+CI #1531 (run `47646774829`, commit `b54130cdc2d636fa2116099477d5a4781e6901d8`) passed both `rust-policy` and `native-iree-api`. This is software CI evidence only.
+
 ## Configurable model capacity — 2026-12-06
 
 The Rust trainer now accepts `--hidden-size` (4..=128), with the original width 32 retained as the default. Training, backpropagation, model binary header, release-manifest architecture and generated MLIR tensor shapes use the selected width. The training wrapper exposes `ZERO_HIDDEN_SIZE`. Regression tests cover an 8-unit model's tensor dimensions, generated MLIR and serialized model header. The capacity sweep is `scripts/model/run-validation-capacity-sweep.sh`; it compares widths 4, 8 and 16 at fixed AdamW weight decay 0.5, using only the original 90-row validation session. It preserves the dataset manifest and skips test evaluation, export, VMFB compilation and NPU dispatch. CI #1524 (run `47646557834`, exact commit `34e265c87a86bbdbde44d46a905702d11e7b6057`) passed both `rust-policy` and `native-iree-api`. No capacity sweep has yet been run against the owner's private audio corpus, and no new model is accepted.
