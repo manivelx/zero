@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-06  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: persistent Phoenix input-buffer reuse and expanded worker IPC validation are implemented. CI #1398 passed both jobs for `aca7278f7e193cd5d2aeb7e105afecffeb1fe60a`; CI #1399 passed both jobs for `5332f29a5dda8bbd12c4354f13519df56dc00886`; CI #1406 passed both jobs for `f0e4ca5afe4cebf18ab84b6d82f9794c6571f14f`. The verified native job compiles the pinned-header adapter and type-checks the assistant, evaluator and isolated worker; 16/16 trainer IPC/audio/integrity tests passed. These are software/CI results only. No shared-runtime link, model load, generated model compilation, physical NPU command inference or full microphone-to-skill acceptance is claimed.
+Status: persistent Phoenix input-buffer allocation/reuse is implemented with a runtime byte-length guard, and worker IPC malformed-frame/input rejection tests are in place. CI #1410 passed both jobs for `47ec04e2a1d95213bd01caa25afb3f7400297fed`; #1411 passed both jobs for `c08d1dbf263ec4e2bac1d446275e9d71a423ed36`; #1415 passed both jobs for exact head `5e9ed140467dec1b82cd0b37f9d05c509cb39bcb`. Native CI compiles the pinned-header IREE adapter and type-checks the assistant, evaluator and isolated worker; worker IPC regression tests pass. These remain software/CI results only: no shared-runtime link on the current source, model load, generated model compilation, physical NPU command inference or full microphone-to-skill acceptance is claimed.
 
 ## Mission and fixed decisions
 
@@ -39,7 +39,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Add synthetic log-Mel golden values, PipeWire truncated-stream rejection and private recording/manifest regression tests.
 - [x] Add separate trainer formatting, unit-test and strict Clippy checks; refactor the trainer and collector to pass them.
 - [x] Expand the owner acceptance script to run trainer and shell regression checks while preserving a locally modified root `Cargo.lock`.
-- [x] CI #1376 and #1377 passed both `rust-policy` and `native-iree-api` jobs on 2026-12-06; #1378 passed both jobs with parent-symlink integrity regression tests; #1383's Rust-policy job passed, with native job pending at the last check.
+- [x] CI #1410, #1411 and #1415 passed both `rust-policy` and `native-iree-api` jobs. CI #1415 verifies the current IREE header declarations, complete adapter symbol preflight, input-view byte-length guard, assistant/evaluator/worker type-checks and trainer IPC tests. The current head is `5e9ed140467dec1b82cd0b37f9d05c509cb39bcb`.
 
 
 ### 2026-12-05 development evidence
