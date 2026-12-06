@@ -21,6 +21,7 @@ readonly IREE_SHA=26083307b8753a11870b8caf590afea15c9429fa
 readonly PEANO_VERSION='19.0.0.2025052701+31d2aa6e'
 
 [[ -s "$MODEL_MLIR" ]] || { echo "Missing or empty model MLIR: $MODEL_MLIR" >&2; exit 2; }
+MODEL_MLIR_SHA256="$(sha256sum "$MODEL_MLIR" | awk '{print $1}')"
 [[ -x "$IREE_COMPILE" ]] || { echo "Missing compiler: $IREE_COMPILE" >&2; exit 2; }
 [[ -d "$SRC/.git" || -f "$SRC/.git" ]] || { echo "Not a Git checkout: $SRC" >&2; exit 2; }
 [[ -d "$SRC/third_party/iree" ]] || { echo "Missing IREE submodule: $SRC" >&2; exit 2; }
@@ -85,6 +86,7 @@ LOG="$OUT/compile.log"
 {
   echo "ZERO_PHOENIX_COMMAND_MODEL_COMPILE=START"
   echo "MODEL_MLIR=$MODEL_MLIR"
+  echo "MODEL_MLIR_SHA256=$MODEL_MLIR_SHA256"
   echo "IREE_AMD_AIE_SHA=$actual_aie"
   echo "IREE_SHA=$actual_iree"
   echo "PEANO_VERSION=$peano_found"
@@ -134,12 +136,18 @@ else
 fi
 
 [[ -s "$VMFB" ]] || { echo "Compiler returned success without a VMFB" | tee -a "$LOG"; exit 20; }
+MODEL_MLIR_SHA256_AFTER="$(sha256sum "$MODEL_MLIR" | awk '{print $1}')"
+[[ "$MODEL_MLIR_SHA256_AFTER" == "$MODEL_MLIR_SHA256" ]] || {
+  echo "Generated MLIR changed during Phoenix compilation" | tee -a "$LOG"
+  exit 20
+}
 (
   cd "$OUT"
   find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 )
 {
   echo "VMFB=$VMFB"
+  echo "MODEL_MLIR_SHA256=$MODEL_MLIR_SHA256"
   echo "NPU_DEVICE_OPENED=NO"
   echo "NPU_INFERENCE=NOT_RUN"
   echo "MODEL_ACCEPTANCE=NOT_CLAIMED"
