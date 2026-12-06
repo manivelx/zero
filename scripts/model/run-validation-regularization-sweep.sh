@@ -14,7 +14,8 @@ MANIFEST="$(realpath "$2")"
 VALIDATION_SESSION_ID="${3:-${ZERO_VALIDATION_SESSION_ID:-validation-20261206-0739}}"
 EPOCHS="${ZERO_EXPERIMENT_EPOCHS:-100}"
 SEED="${ZERO_EXPERIMENT_SEED:-20261205}"
-WEIGHT_DECAYS=(0.01 0.1 0.5)
+HIDDEN_SIZES=(4 8 16)
+WEIGHT_DECAY=0.5
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 SWEEP_DIR="$HOME/Downloads/zero-regularization-sweep-$STAMP"
 SUMMARY="$SWEEP_DIR/summary.tsv"
@@ -33,29 +34,31 @@ SUMMARY="$SWEEP_DIR/summary.tsv"
 
 mkdir -p "$SWEEP_DIR"
 MANIFEST_SHA256_BEFORE="$(sha256sum "$MANIFEST" | awk '{print $1}')"
-printf 'weight_decay\ttrain_samples\tvalidation_samples\tbest_validation_macro_accuracy\tbest_validation_macro_loss\tselected_validation_accuracy\tselected_validation_loss\tearly_stopping_epoch\treport_dir\n' > "$SUMMARY"
+printf 'hidden_size\tweight_decay\ttrain_samples\tvalidation_samples\tbest_validation_macro_accuracy\tbest_validation_macro_loss\tselected_validation_accuracy\tselected_validation_loss\tearly_stopping_epoch\treport_dir\n' > "$SUMMARY"
 
 echo "ZERO_REGULARIZATION_SWEEP=START"
 echo "VALIDATION_SESSION_ID=$VALIDATION_SESSION_ID"
 echo "TEST_EVALUATION=SKIPPED"
-echo "WEIGHT_DECAY_VALUES=${WEIGHT_DECAYS[*]}"
+echo "HIDDEN_SIZE_VALUES=${HIDDEN_SIZES[*]}"
+echo "WEIGHT_DECAY=$WEIGHT_DECAY"
 
-for weight_decay in "${WEIGHT_DECAYS[@]}"; do
-  CAPTURE="$SWEEP_DIR/weight-decay-$weight_decay.console.log"
+for hidden_size in "${HIDDEN_SIZES[@]}"; do
+  CAPTURE="$SWEEP_DIR/hidden-size-$hidden_size.console.log"
   ZERO_VALIDATION_SESSION_ID="$VALIDATION_SESSION_ID" \
-  ZERO_WEIGHT_DECAY="$weight_decay" \
+  ZERO_WEIGHT_DECAY="$WEIGHT_DECAY" \
+  ZERO_HIDDEN_SIZE="$hidden_size" \
   ZERO_VALIDATION_ONLY=1 \
     bash "$ROOT/scripts/model/train-command-model.sh" \
       "$DATASET_ROOT" "$MANIFEST" "$EPOCHS" "$SEED" session-independent \
       > "$CAPTURE" 2>&1 || {
-        echo "SWEEP_RUN=FAIL WEIGHT_DECAY=$weight_decay"
+        echo "SWEEP_RUN=FAIL HIDDEN_SIZE=$hidden_size"
         tail -n 35 "$CAPTURE"
         exit 20
       }
 
   REPORT_DIR="$(sed -n 's/^REPORT_DIR=//p' "$CAPTURE" | tail -n 1)"
   [[ -n "$REPORT_DIR" && -s "$REPORT_DIR/training.log" ]] || {
-    echo "Missing trainer report for weight decay $weight_decay" >&2
+    echo "Missing trainer report for hidden size $hidden_size" >&2
     exit 21
   }
   TRAINING_LOG="$REPORT_DIR/training.log"
@@ -64,7 +67,8 @@ for weight_decay in "${WEIGHT_DECAYS[@]}"; do
   }
 
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-    "$weight_decay" \
+    "$hidden_size" \
+    "$WEIGHT_DECAY" \
     "$(read_metric TRAIN_SAMPLES)" \
     "$(read_metric VALIDATION_SAMPLES)" \
     "$(read_metric BEST_VALIDATION_MACRO_ACCURACY)" \
@@ -74,7 +78,7 @@ for weight_decay in "${WEIGHT_DECAYS[@]}"; do
     "$(read_metric EARLY_STOPPING_EPOCH)" \
     "$REPORT_DIR" >> "$SUMMARY"
 
-  echo "SWEEP_RUN=PASS WEIGHT_DECAY=$weight_decay BEST_VALIDATION_MACRO_ACCURACY=$(read_metric BEST_VALIDATION_MACRO_ACCURACY) BEST_VALIDATION_MACRO_LOSS=$(read_metric BEST_VALIDATION_MACRO_LOSS)"
+  echo "SWEEP_RUN=PASS HIDDEN_SIZE=$hidden_size WEIGHT_DECAY=$WEIGHT_DECAY BEST_VALIDATION_MACRO_ACCURACY=$(read_metric BEST_VALIDATION_MACRO_ACCURACY) BEST_VALIDATION_MACRO_LOSS=$(read_metric BEST_VALIDATION_MACRO_LOSS)"
   sleep 2
 done
 
