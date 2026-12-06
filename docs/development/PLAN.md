@@ -74,7 +74,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - Current intended validation set is the original `validation-20261206-0739` session (90 rows). The later `validation-20261206-1246` session (32 rows) remains preserved but excluded pending review.
 
 - The combined model-build script now defaults to training plus compile-only. Physical Phoenix dispatch requires the explicit `ZERO_ENABLE_NPU_EVALUATION=1` opt-in; no NPU evaluation is started by the default build path.
-- CI #1447 passed both `rust-policy` and `native-iree-api`. CI #1450 is running for the resume/session-selection changes; no local corpus rerun or NPU test is claimed.
+- CI #1447 passed both `rust-policy` and `native-iree-api`; subsequent CI #1480–#1484 also passed both jobs across the trainer diagnostics and documentation revisions. The owner reran training with the original 90-row validation session. The model remains rejected; no NPU command-model inference or live skill execution is claimed.
 
 ### Current v1 scope boundaries
 
