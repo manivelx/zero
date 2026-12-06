@@ -874,8 +874,12 @@ fn write_wav(path: &Path, segment: &SpeechSegment, dataset_root: &Path) -> Resul
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
+    use std::fs;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{parse_review_response, PROMPTS};
+    use super::{ensure_manifest, parse_review_response, write_wav, PROMPTS};
+    use zero_audio_features::SpeechSegment;
 
     #[test]
     fn recording_prompt_blocks_are_disjoint_for_every_class() {
@@ -904,6 +908,56 @@ mod tests {
         assert!(!parse_review_response("r").unwrap());
         assert!(!parse_review_response("retry").unwrap());
         assert!(parse_review_response("maybe").is_err());
+    }
+
+    #[test]
+    fn recordings_and_manifest_are_private_and_reject_symlink_paths() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "zero-recorder-test-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir(&root).unwrap();
+
+        let manifest = root.join("manifest.tsv");
+        ensure_manifest(&manifest).unwrap();
+        assert_eq!(
+            fs::metadata(&manifest).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+
+        let segment = SpeechSegment {
+            sample_rate: 16_000,
+            samples: vec![0.0; 160],
+        };
+        let audio = root.join("audio/session/show_time/sample.wav");
+        write_wav(&audio, &segment, &root).unwrap();
+        assert_eq!(
+            fs::metadata(&audio).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            fs::metadata(root.join("audio")).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+
+        let outside = root.join("outside");
+        fs::create_dir(&outside).unwrap();
+        symlink(&outside, root.join("audio/escape")).unwrap();
+        let escaped_audio = root.join("audio/escape/label/escape.wav");
+        assert!(write_wav(&escaped_audio, &segment, &root).is_err());
+        assert!(!outside.join("label").exists());
+
+        let target = root.join("manifest-target.tsv");
+        fs::write(&target, format!("{}\\n", super::MANIFEST_HEADER)).unwrap();
+        let manifest_link = root.join("manifest-link.tsv");
+        symlink(&target, &manifest_link).unwrap();
+        assert!(ensure_manifest(&manifest_link).is_err());
+
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
