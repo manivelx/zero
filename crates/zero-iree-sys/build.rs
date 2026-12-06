@@ -6,12 +6,15 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-env-changed=ZERO_IREE_INCLUDE_DIRS");
     println!("cargo:rerun-if-env-changed=ZERO_IREE_LIB_DIR");
+    println!("cargo:rerun-if-env-changed=ZERO_IREE_TYPECHECK_ONLY");
 
     if env::var_os("CARGO_FEATURE_NATIVE_IREE").is_none() {
         return;
     }
 
-    if env::var_os("CARGO_FEATURE_LINK_RUNTIME").is_some() {
+    if env::var_os("CARGO_FEATURE_LINK_RUNTIME").is_some()
+        && env::var_os("ZERO_IREE_TYPECHECK_ONLY").is_none()
+    {
         let lib_dir = env::var_os("ZERO_IREE_LIB_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| panic!("link-runtime requires ZERO_IREE_LIB_DIR"));
