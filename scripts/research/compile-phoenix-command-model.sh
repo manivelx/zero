@@ -9,6 +9,7 @@ if [[ $# -lt 4 || $# -gt 6 ]]; then
 fi
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/scripts/lib/zero-model-integrity.sh"
 MODEL_MLIR="$(realpath "$1")"
 SRC="$(realpath "$2")"
 IREE_INSTALL="$(realpath "$3")"
@@ -154,8 +155,8 @@ MODEL_MLIR_SHA256_AFTER="$(sha256sum "$MODEL_MLIR" | awk '{print $1}')"
 (
   cd "$OUT"
   find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-  sha256sum --check --status SHA256SUMS
-) || {
+)
+zero_verify_checksum_manifest "$OUT" || {
   echo "Phoenix compile report failed its artifact checksum verification" >&2
   exit 20
 }
