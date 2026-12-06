@@ -10,7 +10,7 @@ The first complete ZERO build uses the existing IREE AMD-AIE compiler/runtime an
 - IREE submodule pin: `26083307b8753a11870b8caf590afea15c9429fa`.
 - Phoenix target: `npu1_4col`.
 - Runtime HAL: explicit `amdxdna`.
-- Product integration: Rust FFI to IREE's native C runtime API; the adapter is implemented behind opt-in features, and the owner has verified local build/link plus physical Phoenix device initialization/cleanup. Full command-model VMFB loading and learned inference remain pending.
+- Product integration: Rust FFI to IREE's native C runtime API; the adapter is implemented behind opt-in features. An earlier adapter revision was linked against the owner's local shared runtime and opened/cleaned up the Phoenix device. Subsequent persistent input-buffer/H2D and input-view validation changes have passed pinned-header CI compilation, but must be re-linked and exercised against the installed runtime on the owner PC. Full command-model VMFB loading and learned inference remain pending.
 
 The previous fully Rust-only compiler/runtime research is preserved on branch `rust-only`. After the hybrid ZERO is complete and validated, the Rust-only toolchain can be resumed as a separate phase. See [ADR-0001](docs/decisions/ADR-0001-hybrid-npu-toolchain.md).
 
