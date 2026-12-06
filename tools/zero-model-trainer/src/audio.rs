@@ -187,7 +187,10 @@ mod tests {
     #[test]
     fn three_second_voice_window_fits_but_longer_utterances_are_rejected() {
         let three_seconds = pcm16_wav(&vec![0_i16; 48_000]);
-        assert_eq!(extract_fixed_features(&three_seconds).unwrap().len(), INPUTS);
+        assert_eq!(
+            extract_fixed_features(&three_seconds).unwrap().len(),
+            INPUTS
+        );
 
         let four_seconds = pcm16_wav(&vec![0_i16; 64_000]);
         assert!(extract_fixed_features(&four_seconds).is_err());
