@@ -1724,7 +1724,7 @@ mod tests {
         assert_eq!(report.raw_false_reject_rate, 0.0);
         assert_eq!(report.raw_confusion[0][1], 1);
         assert_eq!(report.raw_confusion[1][1], 1);
-        assert!((report.accuracy - 0.0).abs() < 1.0e-6);
+        assert!((report.accuracy - 0.5).abs() < 1.0e-6);
         assert_eq!(report.false_accept_rate, 0.0);
         assert_eq!(report.false_reject_rate, 1.0);
         assert_eq!(report.confusion[0][0], 1);
