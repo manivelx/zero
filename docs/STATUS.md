@@ -9,7 +9,7 @@
 
 CI #1398 completed successfully for `aca7278f7e193cd5d2aeb7e105afecffeb1fe60a`: both `rust-policy` and `native-iree-api` passed. The native job compiled the pinned-header IREE adapter with persistent input-buffer reuse, type-checked the assistant/evaluator/worker, and passed the bounded worker IPC protocol tests. The trainer's native-feature test target passed 16/16 tests, including clean EOF versus truncated frames, oversized frames, invalid dimensions and non-finite feature rejection.
 
-CI #1399 also completed successfully for `5332f29a5dda8bbd12c4354f13519df56dc00886`, verifying the expanded read-only IREE prerequisite audit for the input-buffer allocation, view, retain/release and H2D transfer exports. Subsequent commits update documentation only; CI for the latest documentation head is pending. CI compile/type-check does not prove shared-runtime linking, model loading, model compilation, NPU dispatch or hardware inference. The persistent input buffer is implemented in Rust but remains unvalidated against the owner's installed runtime and physical NPU.
+CI #1399 passed both jobs for `5332f29a5dda8bbd12c4354f13519df56dc00886`, verifying the expanded read-only IREE prerequisite audit for the input-buffer allocation, view, retain/release and H2D transfer exports. CI #1406 also passed both jobs for `f0e4ca5afe4cebf18ab84b6d82f9794c6571f14f`. These runs verify formatting, tests, linting, pinned-header compilation and type-checking; they do not prove shared-runtime linking, model loading, model compilation, NPU dispatch or hardware inference. The persistent input buffer is implemented in Rust but remains unvalidated against the owner's installed runtime and physical NPU.
 
 ## Verified hardware milestones
 
