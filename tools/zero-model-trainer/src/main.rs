@@ -1613,11 +1613,31 @@ mod tests {
 
     #[test]
     fn validation_session_filter_keeps_train_test_and_only_selected_validation() {
-        assert!(include_manifest_row(Split::Train, "train-a", Some("validation-a")));
-        assert!(include_manifest_row(Split::Test, "test-a", Some("validation-a")));
-        assert!(include_manifest_row(Split::Validation, "validation-a", Some("validation-a")));
-        assert!(!include_manifest_row(Split::Validation, "validation-b", Some("validation-a")));
-        assert!(include_manifest_row(Split::Validation, "validation-b", None));
+        assert!(include_manifest_row(
+            Split::Train,
+            "train-a",
+            Some("validation-a")
+        ));
+        assert!(include_manifest_row(
+            Split::Test,
+            "test-a",
+            Some("validation-a")
+        ));
+        assert!(include_manifest_row(
+            Split::Validation,
+            "validation-a",
+            Some("validation-a")
+        ));
+        assert!(!include_manifest_row(
+            Split::Validation,
+            "validation-b",
+            Some("validation-a")
+        ));
+        assert!(include_manifest_row(
+            Split::Validation,
+            "validation-b",
+            None
+        ));
     }
 
     #[test]
