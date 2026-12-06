@@ -9,7 +9,7 @@
 
 The owner trained the first real personal command-model candidate from 180 training, 90 selected validation and 90 held-out test recordings. It remains **not accepted**: post-rejection test accuracy is 32.22%, unknown false-accept rate is 70.00%, and known false-reject rate is 26.25%. The original validation session `validation-20261206-0739` was selected explicitly; the additional 32-row validation session remains preserved and excluded.
 
-The first metrics report combined classifier mistakes and rejection decisions in one confusion matrix. Commit `170ed880dc5444e2e2fa4169dc765bf866638e34` adds separate pre-rejection classifier metrics and a raw confusion matrix while retaining the existing post-rejection metrics. This is diagnostic instrumentation only; it does not improve or accept the model. CI and a new owner-side training report are required before interpreting the raw classifier stage. No NPU command-model inference or live skill execution has been run.
+The first metrics report combined classifier mistakes and rejection decisions in one confusion matrix. Commit `170ed880dc5444e2e2fa4169dc765bf866638e34` adds separate pre-rejection classifier metrics and a raw confusion matrix while retaining the existing post-rejection metrics. This is diagnostic instrumentation only; it does not improve or accept the model. CI #1477 (run `47627805765`) passed both `rust-policy` and `native-iree-api` for commit `97b2c077c34e1827b0280e8d0d18ae7b26f9ef92`. A new owner-side training run is still required to produce the raw classifier report. No NPU command-model inference or live skill execution has been run.
 
 ## Software and CI baseline — 2026-12-06
 
