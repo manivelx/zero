@@ -1951,7 +1951,7 @@ mod tests {
     fn generated_mlir_keeps_rejection_and_class_selection_on_device() {
         let path =
             std::env::temp_dir().join(format!("zero-command-model-{}.mlir", std::process::id()));
-        let mut model = Model::new(7);
+        let mut model = Model::new(7, DEFAULT_HIDDEN);
         model.reject_margin_threshold = 0.125;
         let mean = vec![0.25_f32; INPUTS];
         let inverse_std = vec![2.0_f32; INPUTS];
@@ -1975,12 +1975,34 @@ mod tests {
     }
 
     #[test]
+    fn configurable_hidden_width_shapes_model_and_mlir() {
+        let hidden = 8;
+        let model = Model::new(7, hidden);
+        assert_eq!(model.w1.len(), INPUTS * hidden);
+        assert_eq!(model.b1.len(), hidden);
+        assert_eq!(model.w2.len(), hidden * CLASSES);
+        assert_eq!(model.b2.len(), CLASSES);
+
+        let path = std::env::temp_dir()
+            .join(format!("zero-command-model-hidden-{hidden}-{}.mlir", std::process::id()));
+        let mean = vec![0.0_f32; INPUTS];
+        let inverse_std = vec![1.0_f32; INPUTS];
+        write_mlir(&path, &model, &mean, &inverse_std).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("tensor<1x8xf32>"));
+        assert!(text.contains("tensor<1280x8xf32>"));
+        assert!(text.contains("tensor<8x9xf32>"));
+        assert!(!text.contains("tensor<1x32xf32>"));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn mlir_export_rejects_invalid_npu_normalization_constants() {
         let path = std::env::temp_dir().join(format!(
             "zero-invalid-normalization-{}.mlir",
             std::process::id()
         ));
-        let model = Model::new(7);
+        let model = Model::new(7, DEFAULT_HIDDEN);
         let mean = vec![0.0_f32; INPUTS];
         let inverse_std = vec![0.0_f32; INPUTS];
         assert!(write_mlir(&path, &model, &mean, &inverse_std).is_err());
