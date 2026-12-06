@@ -39,6 +39,10 @@ if [[ -e "$SESSION_STATE" ]]; then
     exit 2
   }
 else
+  if [[ -s "$DATASET_ROOT/manifest.tsv" ]] && (( $(wc -l < "$DATASET_ROOT/manifest.tsv") > 1 )); then
+    echo "The manifest already contains recordings but no session-state file exists. Refusing to create new sessions over an existing corpus. Resume manually with the exact existing --session-id, or use a new dataset root for a new collection." >&2
+    exit 2
+  fi
   STATE_TRAIN1="train-$STAMP"
   STATE_TRAIN2="train2-$STAMP"
   STATE_VALIDATION="validation-$STAMP"
