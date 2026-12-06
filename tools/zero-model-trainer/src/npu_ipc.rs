@@ -550,10 +550,11 @@ fn serve_worker_with_expected_parent<R: NpuModelRunner>(
 #[cfg(test)]
 mod tests {
     use super::{
-        read_frame, read_frame_or_eof, serve_worker_with_expected_parent, set_peer_timeouts,
-        verify_peer, write_frame, MSG_HELLO, MSG_HELLO_ACK, MSG_INFER, MSG_INFER_RESULT, VERSION,
+        read_frame, read_frame_or_eof, read_frame_until, serve_worker_with_expected_parent,
+        set_peer_timeouts, verify_peer, write_frame, MSG_HELLO, MSG_HELLO_ACK, MSG_INFER,
+        MSG_INFER_RESULT, VERSION,
     };
-    use std::io::Write;
+    use std::io::{self, Write};
     use std::os::unix::net::UnixStream;
     use std::thread;
     use std::time::{Duration, Instant};
