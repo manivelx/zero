@@ -10,7 +10,7 @@ The first complete ZERO build uses the existing IREE AMD-AIE compiler/runtime an
 - IREE submodule pin: `26083307b8753a11870b8caf590afea15c9429fa`.
 - Phoenix target: `npu1_4col`.
 - Runtime HAL: explicit `amdxdna`.
-- Product integration: Rust FFI to IREE's native C runtime API; the safe Rust runtime contract exists, while the native FFI adapter is still pending exact local-header/library validation.
+- Product integration: Rust FFI to IREE's native C runtime API; the adapter is implemented behind opt-in features, and the owner has verified local build/link plus physical Phoenix device initialization/cleanup. Full command-model VMFB loading and learned inference remain pending.
 
 The previous fully Rust-only compiler/runtime research is preserved on branch `rust-only`. After the hybrid ZERO is complete and validated, the Rust-only toolchain can be resumed as a separate phase. See [ADR-0001](docs/decisions/ADR-0001-hybrid-npu-toolchain.md).
 
@@ -29,7 +29,9 @@ The previous fully Rust-only compiler/runtime research is preserved on branch `r
 
 The owner successfully executed a deterministic BF16 256×256×256 matrix multiplication through IREE's explicit `amdxdna` HAL on the actual Phoenix NPU (`1022:1502`, BDF `0000:14:00.1`, driver `amdxdna`). The e2e runner returned `RESULT=PASS`, `NPU_EXECUTION=SUCCESS`, exit code 0, targeting `npu1_4col` with a 4×4 grid.
 
-**Numerical validation:** at the pinned IREE revision, `iree_test_utils_max_elements_to_check()` explicitly documents that a value of `0` checks all elements. Therefore the owner's `--max_elements_to_check=0` run performed full element-by-element comparison against the generated reference and passed. This proves the matmul workload's NPU execution and numerical correctness. It is not yet a ZERO command-model inference or end-to-end voice assistant test.
+**Numerical validation:** at the pinned IREE revision, `iree_test_utils_max_elements_to_check()` explicitly documents that a value of `0` checks all elements. Therefore the owner's `--max_elements_to_check=0` run performed full element-by-element comparison against the generated reference and passed. This proves the matmul workload's NPU execution and numerical correctness. It is not a ZERO command-model inference or end-to-end voice assistant test.
+
+A second owner-run hardware milestone on 2026-12-05 compiled and dispatched a deterministic fused BF16 matmul + embedded F32 bias fixture through the Rust IREE adapter on the physical Phoenix NPU. The 1×1-core fixture returned 1,024 outputs with `MAX_ABS_ERROR=0`, `MISMATCH_COUNT=0`, and `NPU_EXECUTION=SUCCESS`. This validates that fused fixture only; it does not prove the learned command graph, normalization, rejection, or final class selection.
 
 Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.18.66-*-cachyos-lts.
 
@@ -38,7 +40,7 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - Push-to-talk command flow first; wake phrase “Hey Zero” is a separate later NPU-only model.
 - Indian-English direct command classification; no transcript is required.
 - Typed allowlisted operations, exact-action confirmation for destructive/power operations, and OS-managed administrator authentication.
-- Local audio confirmations, subject to asset provenance/licence checks.
+- Local generated beep feedback; no external TTS or unverified prerecorded voice assets are used in v1.
 - No LLM dependency or external API in v1.
 
 ## Current implementation
@@ -47,7 +49,10 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - Rust Phoenix backend bridge into the fail-closed NPU engine, with explicit `amdxdna`, `npu1_4col`, 4×4 geometry, model-contract checks, input-shape/class-range validation, and NPU-side final class selection.
 - Rust typed intent mapping, command router, exact-action confirmation, plus an allowlisted Linux skill executor using fixed commands/arguments without a shell.
 - Deterministic Rust audio preprocessing (mono downmix, resampling, log-Mel, streaming energy VAD/endpointing and fixed-shape feature packing); PipeWire raw capture transport is implemented using a persistent pw-cat process; owner-side device validation and end-to-end integration remain pending.
-- Native Rust-to-IREE C API adapter, trained model, NPU-side class/rejection graph and Linux skill execution remain in progress.
+- Native Rust-to-IREE C API adapter is implemented; local host build/link and physical Phoenix device initialization/cleanup have passed.
+- Rust command-model trainer, real PipeWire/VAD recording collector, provenance metadata, SHA-256 artifact manifest, held-out evaluator and live push-to-talk assistant/isolated NPU worker are implemented and pass the current software CI baseline.
+- The Rust trainer emits an MLP graph with NPU-embedded normalization, learned dense layers, top-two margin rejection and final class selection. The complete command graph has not yet passed the pinned Phoenix compiler or physical NPU dispatch.
+- No genuine owner speech corpus has been collected and no ZERO command model has been trained or accepted. Microphone, full VMFB inference, dry-run voice loop and end-to-end Linux skill validation require the owner's CachyOS PC.
 
 ## Development
 
