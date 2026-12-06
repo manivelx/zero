@@ -60,6 +60,8 @@ for artifact in "$MODEL_FILE" "$NORMALIZATION" "$INTEGRITY_FILE" "$MLIR" "$METRI
 done
 
 [[ "$INTEGRITY_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "Training integrity digest is missing or invalid" >&2; exit 20; }
+ACTUAL_INTEGRITY_SHA256="$(sha256sum "$INTEGRITY_FILE" | awk '{print $1}')"
+[[ "$ACTUAL_INTEGRITY_SHA256" == "$INTEGRITY_SHA256" ]] || { echo "Training integrity manifest hash mismatch" >&2; exit 20; }
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 2; }
 
 verify_training_artifact() {
@@ -95,6 +97,7 @@ EVAL_OUTPUT="$(bash scripts/npu/evaluate-phoenix-command-model.sh \
 EVAL_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$EVAL_OUTPUT")"
 
 {
+  echo "TRAINING_ARTIFACTS=HASH_VERIFIED"
   echo "ZERO_COMPLETE_MODEL_BUILD=PASS"
   echo "MODEL_FILE=$MODEL_FILE"
   echo "NORMALIZATION_FILE=$NORMALIZATION"
