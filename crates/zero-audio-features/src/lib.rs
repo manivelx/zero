@@ -722,6 +722,33 @@ mod tests {
     }
 
     #[test]
+    fn log_mel_synthetic_waveform_matches_versioned_golden_values() {
+        let samples: Vec<f32> = (0..800)
+            .map(|index| (index as f32 * 0.031).sin() * 0.2)
+            .collect();
+        let features = extract_log_mel(&samples, &AudioConfig::default()).unwrap();
+        let expected = [
+            (0, -7.477_280_1_f32),
+            (1, -14.714_263_f32),
+            (2, -15.671_315_f32),
+            (3, -18.843_416_f32),
+            (4, -19.860_950_f32),
+            (5, -21.204_786_f32),
+            (40, -7.477_034_1_f32),
+            (41, -14.723_294_f32),
+            (80, -7.480_415_3_f32),
+            (81, -14.605_991_f32),
+        ];
+        for (index, value) in expected {
+            assert!(
+                (features.values[index] - value).abs() < 2.0e-4,
+                "golden feature {index} changed: expected {value}, received {}",
+                features.values[index]
+            );
+        }
+    }
+
+    #[test]
     fn pads_feature_tensor_to_static_frame_count() {
         let tensor = FeatureTensor {
             frames: 2,
