@@ -81,7 +81,7 @@ This test performs real NPU work. It is not run automatically by repository setu
 
 ### P0-F: fail-closed fault injection
 
-Test absent device, wrong PCI ID, inaccessible accelerator, incompatible runtime, missing/corrupt model, unsupported precision, compile failure, dispatch failure, timeout and worker crash.
+Test absent device, wrong PCI ID, inaccessible accelerator, incompatible runtime, missing/corrupt model, unsupported precision, compile failure, dispatch failure, absolute five-second worker IPC deadline (including delayed partial frames), worker termination and worker crash. A separate native-runtime/device timeout remains an owner-host validation gate.
 
 Every case must return a structured error and must not run a learned model on CPU/GPU or return a fallback class.
 
