@@ -48,6 +48,7 @@ for relative in \
   runtime/src/iree/hal/driver_registry.h \
   runtime/src/iree/hal/driver.h \
   runtime/src/iree/hal/buffer_view_util.h \
+  runtime/src/iree/hal/buffer_view.h \
   runtime/src/iree/hal/buffer_transfer.h \
   runtime/src/iree/hal/buffer.h; do
   found=0
@@ -94,6 +95,11 @@ REQUIRED_SYMBOLS=(
   iree_runtime_call_initialize_by_name
   iree_runtime_call_invoke
   iree_hal_device_transfer_h2d
+  iree_hal_buffer_view_allocate_buffer_copy
+  iree_hal_buffer_view_buffer
+  iree_hal_buffer_view_release
+  iree_hal_buffer_retain
+  iree_hal_buffer_release
   iree_hal_driver_registry_try_create
   iree_hal_driver_create_device_by_path
 )
