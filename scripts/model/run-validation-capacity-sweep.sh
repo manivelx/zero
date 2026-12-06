@@ -88,11 +88,27 @@ MANIFEST_SHA256_AFTER="$(sha256sum "$MANIFEST" | awk '{print $1}')"
   exit 22
 }
 
+RESULTS_DIR="$SWEEP_DIR/results"
+mkdir -p "$RESULTS_DIR"
+cp "$SUMMARY" "$RESULTS_DIR/summary.tsv"
+for hidden_size in "${HIDDEN_SIZES[@]}"; do
+  REPORT_DIR="$(awk -F '\\t' -v width="$hidden_size" 'NR > 1 && $1 == width { print $10 }' "$SUMMARY")"
+  CURVE="$REPORT_DIR/zero-command-v1.zmodel.learning-curve.tsv"
+  [[ -s "$CURVE" ]] || {
+    echo "Missing learning curve for hidden size $hidden_size" >&2
+    exit 23
+  }
+  cp "$CURVE" "$RESULTS_DIR/hidden-size-$hidden_size.learning-curve.tsv"
+done
+RESULTS_ARCHIVE="$SWEEP_DIR/capacity-results.tar.gz"
+tar -czf "$RESULTS_ARCHIVE" -C "$RESULTS_DIR" .
+
 echo "MANIFEST_SHA256=$MANIFEST_SHA256_AFTER"
 echo "TEST_EVALUATION=SKIPPED"
 echo "NPU_INFERENCE=NOT_RUN"
 echo "MODEL_EXPORT=SKIPPED"
 echo "MODEL_ACCEPTANCE=NOT_CLAIMED"
 echo "SUMMARY_FILE=$SUMMARY"
+echo "RESULTS_ARCHIVE=$RESULTS_ARCHIVE"
 echo "SWEEP_DIR=$SWEEP_DIR"
 echo "ZERO_MODEL_CAPACITY_SWEEP=PASS"
