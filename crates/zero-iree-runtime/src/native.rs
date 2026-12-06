@@ -443,7 +443,7 @@ impl PhoenixIreeRuntime {
                 self.input_byte_length,
                 0, // IREE_HAL_TRANSFER_BUFFER_FLAG_DEFAULT
                 sys::iree_timeout_t {
-                    type_: 0, // IREE_TIMEOUT_ABSOLUTE
+                    type_: 0,        // IREE_TIMEOUT_ABSOLUTE
                     nanos: i64::MAX, // IREE_TIME_INFINITE_FUTURE
                 },
             )
