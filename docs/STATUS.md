@@ -5,6 +5,10 @@
 **Preserved branch:** `rust-only` (previous Rust-only compiler/runtime research)  
 **Target:** CachyOS/Linux, AMD Phoenix XDNA1 / NPU1 only.
 
+## Validation-only regularization experiment support — 2026-12-06
+
+The trainer now supports configurable decoupled AdamW weight decay (`--weight-decay`, bounded to 0..=1; default 0.0 preserves the prior optimizer behavior) and a strict validation-only mode (`--validation-only true`). Validation-only runs select checkpoints using the selected validation session and persist the learning curve, but explicitly skip test evaluation, rejection calibration and model export. The wrapper exposes these controls through `ZERO_WEIGHT_DECAY` and `ZERO_VALIDATION_ONLY=1`. Weight decay applies only to the two weight matrices, not biases. Unit tests cover the AdamW decay operation and the zero-decay compatibility path. This is experiment infrastructure, not evidence of improved accuracy; no candidate has yet been retrained with regularization. Test split remains reserved for a single final evaluation after validation-based selection. CI for these commits is pending.
+
 ## Current command-model candidate — 2026-12-06
 
 The owner trained the candidate from 180 training, 90 selected validation and 90 held-out test recordings. It remains **not accepted**: post-rejection test accuracy is 32.22%, raw classifier accuracy is 33.33%, unknown false-accept rate is 70.00%, raw known false-reject rate is 25.00%, and post-rejection known false-reject rate is 26.25%. The original validation session `validation-20261206-0739` was selected explicitly; the additional 32-row validation session remains preserved and excluded.
