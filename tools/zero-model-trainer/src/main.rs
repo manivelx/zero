@@ -1432,6 +1432,21 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         "- Test false-reject rate: {:.8}",
         report.false_reject_rate
     )?;
+    writeln!(
+        file,
+        "- Raw test accuracy before rejection: {:.8}",
+        report.raw_accuracy
+    )?;
+    writeln!(
+        file,
+        "- Raw unknown false-accept rate before rejection: {:.8}",
+        report.raw_false_accept_rate
+    )?;
+    writeln!(
+        file,
+        "- Raw known false-reject rate before rejection: {:.8}",
+        report.raw_false_reject_rate
+    )?;
     writeln!(file)?;
     writeln!(file, "## Ordered class IDs")?;
     for (class_id, label) in LABELS.iter().enumerate() {
