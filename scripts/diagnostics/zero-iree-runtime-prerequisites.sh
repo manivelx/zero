@@ -48,6 +48,7 @@ for relative in \
   runtime/src/iree/hal/driver_registry.h \
   runtime/src/iree/hal/driver.h \
   runtime/src/iree/hal/buffer_view_util.h \
+  runtime/src/iree/hal/buffer_transfer.h \
   runtime/src/iree/hal/buffer.h; do
   found=0
   for header in \
@@ -92,6 +93,7 @@ REQUIRED_SYMBOLS=(
   iree_runtime_session_append_bytecode_module_from_file
   iree_runtime_call_initialize_by_name
   iree_runtime_call_invoke
+  iree_hal_device_transfer_h2d
   iree_hal_driver_registry_try_create
   iree_hal_driver_create_device_by_path
 )
