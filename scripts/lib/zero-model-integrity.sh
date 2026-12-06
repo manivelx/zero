@@ -53,7 +53,8 @@ zero_verify_training_artifact() {
 
 zero_verify_checksum_manifest() {
   local report_dir="$1"
-  local line digest separator relative target count=0
+  local line digest separator relative target cursor component count=0
+  local -a path_components=()
   declare -A seen=()
 
   [[ -d "$report_dir" && ! -L "$report_dir" ]] || {
@@ -86,6 +87,19 @@ zero_verify_checksum_manifest() {
       return 1
     }
     seen["$relative"]=1
+    IFS='/' read -r -a path_components <<< "$relative"
+    cursor="$report_dir"
+    for component in "${path_components[@]}"; do
+      [[ -n "$component" && "$component" != "." && "$component" != ".." ]] || {
+        echo "Unsafe compiler evidence path component: $relative" >&2
+        return 1
+      }
+      cursor="$cursor/$component"
+      [[ ! -L "$cursor" ]] || {
+        echo "Compiler evidence path contains a symlink: $relative" >&2
+        return 1
+      }
+    done
     target="$report_dir/$relative"
     [[ -f "$target" && ! -L "$target" ]] || {
       echo "Compiler evidence is missing or is not a regular file: $relative" >&2
