@@ -92,7 +92,7 @@ RESULTS_DIR="$SWEEP_DIR/results"
 mkdir -p "$RESULTS_DIR"
 cp "$SUMMARY" "$RESULTS_DIR/summary.tsv"
 for hidden_size in "${HIDDEN_SIZES[@]}"; do
-  REPORT_DIR="$(awk -F '\\t' -v width="$hidden_size" 'NR > 1 && $1 == width { print $10 }' "$SUMMARY")"
+  REPORT_DIR="$(awk -F '\t' -v width="$hidden_size" 'NR > 1 && $1 == width { print $10 }' "$SUMMARY")"
   CURVE="$REPORT_DIR/zero-command-v1.zmodel.learning-curve.tsv"
   [[ -s "$CURVE" ]] || {
     echo "Missing learning curve for hidden size $hidden_size" >&2
