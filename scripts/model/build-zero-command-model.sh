@@ -9,6 +9,7 @@ if [[ $# -lt 2 || $# -gt 5 ]]; then
 fi
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/scripts/lib/zero-model-integrity.sh"
 DATASET_ROOT="$(realpath "$1")"
 MANIFEST="$(realpath "$2")"
 EPOCHS="${3:-100}"
@@ -59,25 +60,12 @@ for artifact in "$MODEL_FILE" "$NORMALIZATION" "$INTEGRITY_FILE" "$MLIR" "$METRI
   [[ -n "$artifact" && -e "$artifact" ]] || { echo "Training output is incomplete: $artifact" >&2; exit 20; }
 done
 
-[[ "$INTEGRITY_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "Training integrity digest is missing or invalid" >&2; exit 20; }
-command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 2; }
-ACTUAL_INTEGRITY_SHA256="$(sha256sum "$INTEGRITY_FILE" | awk '{print $1}')"
-[[ "$ACTUAL_INTEGRITY_SHA256" == "$INTEGRITY_SHA256" ]] || { echo "Training integrity manifest hash mismatch" >&2; exit 20; }
-
-verify_training_artifact() {
-  local name="$1"
-  local path="$2"
-  local expected actual
-  expected="$(awk -F '\t' -v key="$name" '$1 == key { value=$2 } END { print value }' "$INTEGRITY_FILE")"
-  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Training integrity manifest has no valid $name digest" >&2; exit 20; }
-  actual="$(sha256sum "$path" | awk '{print $1}')"
-  [[ "$actual" == "$expected" ]] || { echo "Training artifact hash mismatch: $name" >&2; exit 20; }
-}
-verify_training_artifact model "$MODEL_FILE"
-verify_training_artifact normalization "$NORMALIZATION"
-verify_training_artifact mlir "$MLIR"
-verify_training_artifact metrics "$METRICS_FILE"
-verify_training_artifact dataset_manifest "$MANIFEST"
+zero_verify_integrity_manifest "$INTEGRITY_FILE" "$INTEGRITY_SHA256" || exit 20
+zero_verify_training_artifact "$INTEGRITY_FILE" model "$MODEL_FILE" || exit 20
+zero_verify_training_artifact "$INTEGRITY_FILE" normalization "$NORMALIZATION" || exit 20
+zero_verify_training_artifact "$INTEGRITY_FILE" mlir "$MLIR" || exit 20
+zero_verify_training_artifact "$INTEGRITY_FILE" metrics "$METRICS_FILE" || exit 20
+zero_verify_training_artifact "$INTEGRITY_FILE" dataset_manifest "$MANIFEST" || exit 20
 echo "TRAINING_ARTIFACTS=HASH_VERIFIED" | tee -a "$REPORT/build.log"
 
 COMPILE_OUTPUT="$(bash scripts/research/compile-phoenix-command-model.sh \
