@@ -15,6 +15,7 @@ SEED="${4:-20261205}"
 SPLIT_MODE="${5:-speaker-independent}"
 VALIDATION_SESSION_ID="${ZERO_VALIDATION_SESSION_ID:-}"
 WEIGHT_DECAY="${ZERO_WEIGHT_DECAY:-0.0}"
+HIDDEN_SIZE="${ZERO_HIDDEN_SIZE:-32}"
 VALIDATION_ONLY="${ZERO_VALIDATION_ONLY:-0}"
 OUT="$HOME/Downloads/zero-command-model-$(date -u +%Y%m%d-%H%M%S)"
 MODEL="$OUT/zero-command-v1.zmodel"
@@ -32,6 +33,10 @@ MODEL="$OUT/zero-command-v1.zmodel"
 }
 [[ "$WEIGHT_DECAY" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)$ ]] || {
   echo "ZERO_WEIGHT_DECAY must be a non-negative decimal" >&2
+  exit 2
+}
+[[ "$HIDDEN_SIZE" =~ ^[0-9]+$ ]] && (( HIDDEN_SIZE >= 4 && HIDDEN_SIZE <= 128 )) || {
+  echo "ZERO_HIDDEN_SIZE must be in 4..=128" >&2
   exit 2
 }
 [[ "$VALIDATION_ONLY" == "0" || "$VALIDATION_ONLY" == "1" ]] || {
@@ -53,6 +58,7 @@ LOG="$OUT/training.log"
   echo "SYNTHETIC_DATA=NO"
   echo "SPLIT_MODE=$SPLIT_MODE"
   echo "WEIGHT_DECAY=$WEIGHT_DECAY"
+  echo "HIDDEN_SIZE=$HIDDEN_SIZE"
   echo "VALIDATION_ONLY=$VALIDATION_ONLY"
 } | tee "$LOG"
 
@@ -62,6 +68,7 @@ if [[ -n "$VALIDATION_SESSION_ID" ]]; then
   echo "VALIDATION_SESSION_ID=$VALIDATION_SESSION_ID" | tee -a "$LOG"
 fi
 TRAINER_EXTRA_ARGS+=(--weight-decay "$WEIGHT_DECAY")
+TRAINER_EXTRA_ARGS+=(--hidden-size "$HIDDEN_SIZE")
 TRAINER_EXTRA_ARGS+=(--validation-only "$([[ "$VALIDATION_ONLY" == "1" ]] && echo true || echo false)")
 
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
