@@ -9,6 +9,7 @@ VMFB="$TMP/model.vmfb"
 NORMALIZATION="$TMP/model.norm.f32le"
 RESULT="$TMP/evaluation-result.txt"
 INTEGRITY="$TMP/training-integrity.tsv"
+DATASET_MANIFEST="$TMP/dataset.tsv"
 REPORT="$TMP/evaluation"
 LAB="$TMP/lab"
 mkdir -p "$REPORT" "$LAB/iree-install/lib" \
@@ -16,12 +17,15 @@ mkdir -p "$REPORT" "$LAB/iree-install/lib" \
 printf 'fixture-vmfb' > "$VMFB"
 printf 'fixture-normalization' > "$NORMALIZATION"
 printf 'fixture-predictions\n' > "$REPORT/npu-test-predictions.tsv"
-printf 'artifact_or_sample_id\tsha256\nfixture\t%s\n' "$(printf fixture | sha256sum | awk '{print $1}')" > "$INTEGRITY"
+printf 'fixture-dataset-manifest\n' > "$DATASET_MANIFEST"
+printf 'artifact_or_sample_id\tsha256\nfixture\t%s\ndataset_manifest\t%s\n' \
+  "$(printf fixture | sha256sum | awk '{print $1}')" \
+  "$(sha256sum "$DATASET_MANIFEST" | awk '{print $1}')" > "$INTEGRITY"
 INTEGRITY_SHA256="$(sha256sum "$INTEGRITY" | awk '{print $1}')"
 
 VMFB_SHA256="$(sha256sum "$VMFB" | awk '{print $1}')"
 NORMALIZATION_SHA256="$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
-MANIFEST_SHA256="$(printf 'manifest' | sha256sum | awk '{print $1}')"
+MANIFEST_SHA256="$(sha256sum "$DATASET_MANIFEST" | awk '{print $1}')"
 TEST_AUDIO_SET_SHA256="$(printf 'audio-set' | sha256sum | awk '{print $1}')"
 cat > "$REPORT/evaluation.log" <<EOF
 ZERO_PHOENIX_BATCH_EVAL=COMPLETE
@@ -29,6 +33,7 @@ INTEGRITY_SHA256=$INTEGRITY_SHA256
 VMFB_SHA256=$VMFB_SHA256
 NORMALIZATION_SHA256=$NORMALIZATION_SHA256
 MANIFEST_SHA256=$MANIFEST_SHA256
+MANIFEST=$DATASET_MANIFEST
 TEST_AUDIO_SET_SHA256=$TEST_AUDIO_SET_SHA256
 MODEL_ACCEPTANCE=NOT_CLAIMED
 EOF
@@ -88,5 +93,16 @@ DRY_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$T
 grep -Fq "EXECUTION_MODE=DRY_RUN" <<< "$DRY_OUTPUT"
 grep -Fxq -- "--dry-run" "$ZERO_TEST_ASSISTANT_ARGS"
 grep -Fxq -- "zero-npu-worker" "$ZERO_TEST_CARGO_ARGS"
+
+printf 'tampered-dataset-manifest\n' >> "$DATASET_MANIFEST"
+set +e
+TAMPER_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$TMP/cargo-target" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --dry-run 2>&1)"
+TAMPER_STATUS=$?
+set -e
+if [[ "$TAMPER_STATUS" -eq 0 ]] || ! grep -Fq "Dataset manifest does not match the integrity-verified training corpus" <<< "$TAMPER_OUTPUT"; then
+  printf '%s\n' "$TAMPER_OUTPUT" >&2
+  echo "assistant launch accepted a modified dataset manifest" >&2
+  exit 1
+fi
 
 echo "ZERO_ASSISTANT_MODEL_ACCEPTANCE_GATE=PASS"
