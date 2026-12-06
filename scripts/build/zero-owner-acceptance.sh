@@ -10,9 +10,30 @@ cd "$ROOT"
 command -v git >/dev/null || die "git is required"
 command -v cargo >/dev/null || die "Rust/Cargo is required"
 [[ "$(git branch --show-current)" == "development" ]] || die "Switch to the development branch before running this script."
-[[ -z "$(git status --porcelain)" ]] || die "Working tree is not clean; commit or preserve local changes before updating."
+
+# The owner's root Cargo.lock may contain a deliberate local modification.
+# Preserve it, but refuse unrelated dirty files or any upstream lockfile change.
+DIRTY_PATHS="$( { git diff --name-only; git diff --cached --name-only; git ls-files --others --exclude-standard; } | sort -u )"
+while IFS= read -r dirty_path; do
+  [[ -z "$dirty_path" || "$dirty_path" == "Cargo.lock" ]] || die "Unrelated working-tree change must be preserved before acceptance: $dirty_path"
+done <<< "$DIRTY_PATHS"
+LOCAL_LOCK_DIRTY=NO
+LOCAL_LOCK_SHA256=""
+if ! git diff --quiet -- Cargo.lock || ! git diff --cached --quiet -- Cargo.lock; then
+  [[ -f Cargo.lock ]] || die "The locally modified root Cargo.lock is missing."
+  LOCAL_LOCK_DIRTY=YES
+  LOCAL_LOCK_SHA256="$(sha256sum Cargo.lock | awk '{print $1}')"
+fi
+
 git fetch origin development
+if [[ "$LOCAL_LOCK_DIRTY" == "YES" ]] && ! git diff --quiet HEAD origin/development -- Cargo.lock; then
+  die "origin/development changes Cargo.lock; refusing to update so the owner's local lockfile remains untouched."
+fi
 git pull --ff-only origin development
+if [[ "$LOCAL_LOCK_DIRTY" == "YES" ]]; then
+  [[ "$(sha256sum Cargo.lock | awk '{print $1}')" == "$LOCAL_LOCK_SHA256" ]] || die "Root Cargo.lock changed unexpectedly; stop and restore the preserved local copy."
+  echo "LOCAL_ROOT_CARGO_LOCK=PRESERVED"
+fi
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 REPORT_DIR="$HOME/Downloads/zero-owner-acceptance-$STAMP"
