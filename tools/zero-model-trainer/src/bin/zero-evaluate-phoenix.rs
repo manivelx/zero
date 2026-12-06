@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use zero_iree_runtime::PhoenixIreeRuntime;
-use zero_model_trainer::audio::extract_fixed_features;
+use zero_model_trainer::audio::{extract_fixed_features, INPUTS};
 use zero_model_trainer::integrity::sha256_hex;
 use zero_npu_contract::NpuModelRunner;
 use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
@@ -25,7 +25,7 @@ const LABELS: [&str; 9] = [
     "restart",
 ];
 const ENTRY_POINT: &str = "module.zero_command_classifier";
-const INPUT_FEATURES: u32 = 1_280;
+const INPUT_FEATURES: u32 = INPUTS as u32;
 
 struct Args {
     vmfb: PathBuf,
