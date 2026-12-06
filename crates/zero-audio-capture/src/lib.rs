@@ -265,7 +265,7 @@ fn read_pipewire_stream(
                     }
                 }
                 break;
-            },
+            }
             Ok(count) => count,
             Err(error) => {
                 let _ = sender.try_send(Err(CaptureError::Read(error.to_string())));
