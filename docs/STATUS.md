@@ -7,7 +7,7 @@
 
 ## Software and CI baseline — 2026-12-06
 
-CI #1410, #1411 and #1415 passed both `rust-policy` and `native-iree-api`. CI #1420 also passed both jobs for `8c22ed7f22104c88bd7cca44aa3917c08b3acdfd`. CI #1423 passed the Rust-policy job, CI #1426 passed both jobs for `dca949b6a4cc5344d798c3bf4beb271f6a697c55`, CI #1430 passed both jobs for `26160bd1a78265c555a3b1a98c42b0895f20878c`, and CI #1432 passed both jobs for commit `c1045c2aff3222025d04eaff4a31ebd133dc599f`, and CI #1436 passed both jobs for commit `93dfcb9fee5cb4634fc9146b88b1f86dda2c8503`.
+CI #1410, #1411 and #1415 passed both `rust-policy` and `native-iree-api`. CI #1420 also passed both jobs for `8c22ed7f22104c88bd7cca44aa3917c08b3acdfd`. CI #1423 passed the Rust-policy job, CI #1426 passed both jobs for `dca949b6a4cc5344d798c3bf4beb271f6a697c55`, CI #1430 passed both jobs for `26160bd1a78265c555a3b1a98c42b0895f20878c`, CI #1432 passed both jobs for commit `c1045c2aff3222025d04eaff4a31ebd133dc599f`; CI #1436 passed both jobs for commit `93dfcb9fee5cb4634fc9146b88b1f86dda2c8503`.
 
 The native job compiles the Rust IREE adapter and Phoenix inference harness against the pinned IREE headers, type-checks the assistant/evaluator and isolated worker, and tests the bounded worker IPC protocol. The Rust-policy job runs formatting, workspace tests, Clippy, separate trainer formatting/tests/strict Clippy, shell syntax and integrity regressions. The current adapter explicitly includes the pinned buffer-transfer, buffer-view, device and status headers; the prerequisite audit checks every IREE C function called by the adapter. The persistent input view's byte length is checked before retaining its backing buffer.
 
