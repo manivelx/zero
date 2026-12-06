@@ -14,6 +14,8 @@ EPOCHS="${3:-100}"
 SEED="${4:-20261205}"
 SPLIT_MODE="${5:-speaker-independent}"
 VALIDATION_SESSION_ID="${ZERO_VALIDATION_SESSION_ID:-}"
+WEIGHT_DECAY="${ZERO_WEIGHT_DECAY:-0.0}"
+VALIDATION_ONLY="${ZERO_VALIDATION_ONLY:-0}"
 OUT="$HOME/Downloads/zero-command-model-$(date -u +%Y%m%d-%H%M%S)"
 MODEL="$OUT/zero-command-v1.zmodel"
 
@@ -26,6 +28,14 @@ MODEL="$OUT/zero-command-v1.zmodel"
 [[ "$SEED" =~ ^[0-9]+$ ]] || { echo "Seed must be an unsigned integer" >&2; exit 2; }
 [[ "$SPLIT_MODE" == "speaker-independent" || "$SPLIT_MODE" == "session-independent" ]] || {
   echo "Split mode must be speaker-independent or session-independent" >&2
+  exit 2
+}
+[[ "$WEIGHT_DECAY" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)$ ]] || {
+  echo "ZERO_WEIGHT_DECAY must be a non-negative decimal" >&2
+  exit 2
+}
+[[ "$VALIDATION_ONLY" == "0" || "$VALIDATION_ONLY" == "1" ]] || {
+  echo "ZERO_VALIDATION_ONLY must be 0 or 1" >&2
   exit 2
 }
 command -v cargo >/dev/null 2>&1 || { echo "Cargo is required" >&2; exit 2; }
@@ -42,6 +52,8 @@ LOG="$OUT/training.log"
   echo "RUST_ONLY_TRAINER=YES"
   echo "SYNTHETIC_DATA=NO"
   echo "SPLIT_MODE=$SPLIT_MODE"
+  echo "WEIGHT_DECAY=$WEIGHT_DECAY"
+  echo "VALIDATION_ONLY=$VALIDATION_ONLY"
 } | tee "$LOG"
 
 TRAINER_EXTRA_ARGS=()
@@ -49,6 +61,8 @@ if [[ -n "$VALIDATION_SESSION_ID" ]]; then
   TRAINER_EXTRA_ARGS+=(--validation-session-id "$VALIDATION_SESSION_ID")
   echo "VALIDATION_SESSION_ID=$VALIDATION_SESSION_ID" | tee -a "$LOG"
 fi
+TRAINER_EXTRA_ARGS+=(--weight-decay "$WEIGHT_DECAY")
+TRAINER_EXTRA_ARGS+=(--validation-only "$([[ "$VALIDATION_ONLY" == "1" ]] && echo true || echo false)")
 
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
   --manifest-path "$ROOT/tools/zero-model-trainer/Cargo.toml" --bin zero-model-trainer -- \
@@ -60,6 +74,17 @@ CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
   --seed "$SEED" \
   --split-mode "$SPLIT_MODE" \
   "${TRAINER_EXTRA_ARGS[@]}" 2>&1 | tee -a "$LOG"
+
+if [[ "$VALIDATION_ONLY" == "1" ]]; then
+  CURVE="$MODEL.learning-curve.tsv"
+  [[ -s "$CURVE" ]] || { echo "Missing validation learning curve: $CURVE" | tee -a "$LOG"; exit 20; }
+  echo "ZERO_VALIDATION_EXPERIMENT=PASS" | tee -a "$LOG"
+  echo "TEST_EVALUATION=SKIPPED" | tee -a "$LOG"
+  echo "NPU_INFERENCE=NOT_RUN" | tee -a "$LOG"
+  echo "MODEL_ACCEPTANCE=NOT_CLAIMED" | tee -a "$LOG"
+  echo "REPORT_DIR=$OUT" | tee -a "$LOG"
+  exit 0
+fi
 
 NORMALIZATION="$MODEL.norm.f32le"
 MLIR="$OUT/zero-command-v1.mlir"
