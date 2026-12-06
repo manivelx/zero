@@ -745,7 +745,7 @@ fn ensure_manifest(path: &Path) -> Result<(), String> {
                 .mode(0o600)
                 .open(path)
                 .map_err(|error| format!("cannot securely create manifest: {error}"))?;
-            file.write_all(format!("{MANIFEST_HEADER}\\n").as_bytes())
+            file.write_all(format!("{MANIFEST_HEADER}\n").as_bytes())
                 .and_then(|()| file.sync_all())
                 .map_err(|error| format!("cannot write manifest: {error}"))
         }
