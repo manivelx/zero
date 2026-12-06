@@ -1,5 +1,7 @@
 use std::env;
-use std::io::{self, BufRead};
+use std::fs::OpenOptions;
+use std::io::{self, BufRead, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -71,7 +73,6 @@ fn run() -> Result<(), String> {
 
     loop {
         print!("ZERO> ");
-        use std::io::Write as _;
         io::stdout()
             .flush()
             .map_err(|error| format!("cannot flush command prompt: {error}"))?;
@@ -316,7 +317,18 @@ fn write_feedback_beep() -> Result<PathBuf, String> {
     }
 
     let path = std::env::temp_dir().join(format!("zero-feedback-{}.wav", std::process::id()));
-    std::fs::write(&path, wav).map_err(|error| format!("cannot create feedback tone: {error}"))?;
+    // create_new prevents following a pre-created symlink in the shared temp directory.
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .map_err(|error| format!("cannot securely create feedback tone: {error}"))?;
+    if let Err(error) = file.write_all(&wav).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(&path);
+        return Err(format!("cannot write feedback tone: {error}"));
+    }
     Ok(path)
 }
 
