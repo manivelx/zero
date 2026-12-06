@@ -1,7 +1,7 @@
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::thread;
@@ -807,8 +807,12 @@ fn write_wav(path: &Path, segment: &SpeechSegment, dataset_root: &Path) -> Resul
                 Err(error) => return Err(format!("cannot inspect audio path: {error}")),
             }
         }
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("cannot create audio directory: {error}"))?;
+        let mut directory_builder = fs::DirBuilder::new();
+        directory_builder
+            .recursive(true)
+            .mode(0o700)
+            .create(parent)
+            .map_err(|error| format!("cannot create private audio directory: {error}"))?;
         let canonical_parent = fs::canonicalize(parent)
             .map_err(|error| format!("cannot resolve audio directory: {error}"))?;
         if !canonical_parent.starts_with(dataset_root) {
