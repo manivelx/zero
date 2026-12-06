@@ -28,6 +28,9 @@ pub struct PhoenixIreeRuntime {
     session: *mut sys::iree_runtime_session_t,
     call: MaybeUninit<sys::iree_runtime_call_t>,
     call_initialized: bool,
+    input_buffer: *mut sys::iree_hal_buffer_t,
+    input_view: *mut sys::iree_hal_buffer_view_t,
+    input_byte_length: sys::iree_device_size_t,
     input_feature_count: usize,
     output_element_count: usize,
     class_count: u16,
@@ -43,6 +46,9 @@ impl PhoenixIreeRuntime {
             session: std::ptr::null_mut(),
             call: MaybeUninit::zeroed(),
             call_initialized: false,
+            input_buffer: std::ptr::null_mut(),
+            input_view: std::ptr::null_mut(),
+            input_byte_length: 0,
             input_feature_count: 0,
             output_element_count: 0,
             class_count: 0,
@@ -290,6 +296,77 @@ impl PhoenixIreeRuntime {
         self.input_feature_count = input_feature_count;
         self.output_element_count = output_element_count;
         self.class_count = class_count;
+
+        if input_feature_count == 0 || input_feature_count > u32::MAX as usize {
+            return Err(runtime_error(
+                "INPUT_BUFFER_SHAPE",
+                "input feature count is outside the supported IREE shape range",
+            ));
+        }
+        let input_byte_length = input_feature_count
+            .checked_mul(std::mem::size_of::<f32>())
+            .and_then(|length| sys::iree_device_size_t::try_from(length).ok())
+            .ok_or_else(|| {
+                runtime_error(
+                    "INPUT_BUFFER_SIZE",
+                    "input feature buffer size exceeds the IREE device size range",
+                )
+            })?;
+        let device_allocator = unsafe { sys::iree_hal_device_allocator(self.device) };
+        if device_allocator.is_null() {
+            return Err(runtime_error(
+                "DEVICE_ALLOCATOR",
+                "amdxdna device returned a null allocator",
+            ));
+        }
+
+        // Allocate the input tensor once and reuse its device buffer for every
+        // inference. The pinned IREE helper allocates from this device
+        // allocator and creates the typed view without an initial H2D copy.
+        let shape = input_feature_count as sys::iree_hal_dim_t;
+        let buffer_params = unsafe { std::mem::zeroed::<sys::iree_hal_buffer_params_t>() };
+        let empty_data = sys::iree_const_byte_span_t {
+            data: std::ptr::null(),
+            data_length: 0,
+        };
+        let mut input_view = std::ptr::null_mut();
+        let input_view_status = unsafe {
+            sys::iree_hal_buffer_view_allocate_buffer_copy(
+                self.device,
+                device_allocator,
+                1,
+                &shape,
+                IREE_ELEMENT_FLOAT_32,
+                IREE_ENCODING_DENSE_ROW_MAJOR,
+                buffer_params,
+                empty_data,
+                &mut input_view,
+            )
+        };
+        if let Err(error) = check_status("INPUT_BUFFER_ALLOCATE", input_view_status) {
+            if !input_view.is_null() {
+                unsafe { sys::iree_hal_buffer_view_release(input_view) };
+            }
+            return Err(error);
+        }
+        if input_view.is_null() {
+            return Err(runtime_error(
+                "INPUT_BUFFER_ALLOCATE",
+                "IREE returned success without an input buffer view",
+            ));
+        }
+        let input_buffer = unsafe { sys::iree_hal_buffer_view_buffer(input_view) };
+        if input_buffer.is_null() {
+            unsafe { sys::iree_hal_buffer_view_release(input_view) };
+            return Err(runtime_error(
+                "INPUT_BUFFER_ALLOCATE",
+                "IREE input buffer view has no backing buffer",
+            ));
+        }
+        unsafe { sys::iree_hal_buffer_retain(input_buffer) };
+        self.input_buffer = input_buffer;
+        self.input_view = input_view;
+        self.input_byte_length = input_byte_length;
         Ok(())
     }
 
@@ -345,58 +422,34 @@ impl PhoenixIreeRuntime {
             ));
         }
 
-        let device_allocator = unsafe { sys::iree_hal_device_allocator(self.device) };
-        if device_allocator.is_null() {
+        if self.input_buffer.is_null() || self.input_view.is_null() {
             return Err(runtime_error(
-                "DEVICE_ALLOCATOR",
-                "amdxdna device returned a null allocator",
+                "INPUT_BUFFER",
+                "persistent Phoenix input buffer is not initialized",
             ));
         }
-
         let input_bytes = unsafe {
             std::slice::from_raw_parts(
                 input.as_ptr().cast::<u8>(),
                 input.len() * std::mem::size_of::<f32>(),
             )
         };
-        let input_span = sys::iree_const_byte_span_t {
-            data: input_bytes.as_ptr(),
-            data_length: input_bytes.len(),
-        };
-        let shape = input.len() as sys::iree_hal_dim_t;
-        let buffer_params = unsafe { std::mem::zeroed::<sys::iree_hal_buffer_params_t>() };
-        let mut input_view = std::ptr::null_mut();
-
-        let input_buffer_status = unsafe {
-            sys::iree_hal_buffer_view_allocate_buffer_copy(
+        let input_transfer_status = unsafe {
+            sys::iree_hal_device_transfer_h2d(
                 self.device,
-                device_allocator,
-                1,
-                &shape,
-                IREE_ELEMENT_FLOAT_32,
-                IREE_ENCODING_DENSE_ROW_MAJOR,
-                buffer_params,
-                input_span,
-                &mut input_view,
+                input_bytes.as_ptr().cast::<c_void>(),
+                self.input_buffer,
+                0,
+                self.input_byte_length,
+                sys::IREE_HAL_TRANSFER_BUFFER_FLAG_DEFAULT,
+                sys::iree_infinite_timeout(),
             )
         };
-        if let Err(error) = check_status("INPUT_BUFFER", input_buffer_status) {
-            if !input_view.is_null() {
-                unsafe { sys::iree_hal_buffer_view_release(input_view) };
-            }
-            return Err(error);
-        }
-        if input_view.is_null() {
-            return Err(runtime_error(
-                "INPUT_BUFFER",
-                "IREE returned success without an input buffer view",
-            ));
-        }
+        check_status("INPUT_TRANSFER", input_transfer_status)?;
 
         let call = unsafe { self.call.assume_init_mut() };
         let push_status =
-            unsafe { sys::iree_runtime_call_inputs_push_back_buffer_view(call, input_view) };
-        unsafe { sys::iree_hal_buffer_view_release(input_view) };
+            unsafe { sys::iree_runtime_call_inputs_push_back_buffer_view(call, self.input_view) };
         if let Err(error) = check_status("INPUT_BIND", push_status) {
             unsafe { sys::iree_runtime_call_reset(call) };
             return Err(error);
@@ -466,6 +519,14 @@ impl Drop for PhoenixIreeRuntime {
             if self.call_initialized {
                 sys::iree_runtime_call_deinitialize(self.call.as_mut_ptr());
                 self.call_initialized = false;
+            }
+            if !self.input_view.is_null() {
+                sys::iree_hal_buffer_view_release(self.input_view);
+                self.input_view = std::ptr::null_mut();
+            }
+            if !self.input_buffer.is_null() {
+                sys::iree_hal_buffer_release(self.input_buffer);
+                self.input_buffer = std::ptr::null_mut();
             }
             if !self.session.is_null() {
                 sys::iree_runtime_session_release(self.session);
