@@ -7,9 +7,11 @@
 
 ## Software and CI baseline — 2026-12-06
 
-CI #1410 passed both `rust-policy` and `native-iree-api` for `47ec04e2a1d95213bd01caa25afb3f7400297fed`. CI #1411 passed both jobs for `c08d1dbf263ec4e2bac1d446275e9d71a423ed36`. CI #1412–#1414 included a formatting failure on the newly added input-view length guard; the exact rustfmt correction was applied and CI #1415 passed both jobs for `5e9ed140467dec1b82cd0b37f9d05c509cb39bcb`.
+CI #1410, #1411 and #1415 passed both `rust-policy` and `native-iree-api`. CI #1420 also passed both jobs for `8c22ed7f22104c88bd7cca44aa3917c08b3acdfd`. CI #1423 passed the Rust-policy job, and CI #1426 passed both jobs for exact head `dca949b6a4cc5344d798c3bf4beb271f6a697c55`.
 
-The native job compiles the Rust IREE adapter and Phoenix inference harness against the pinned IREE headers, type-checks the assistant/evaluator and isolated worker, and tests the bounded worker IPC protocol. The Rust-policy job runs formatting, workspace tests, Clippy, separate trainer formatting/tests/strict Clippy, shell syntax and integrity regressions. The current adapter explicitly includes the pinned buffer-transfer, buffer-view, device and status headers; the prerequisite audit now checks every IREE C function called by the adapter. The persistent input view's byte length is checked before the backing buffer is retained.
+The native job compiles the Rust IREE adapter and Phoenix inference harness against the pinned IREE headers, type-checks the assistant/evaluator and isolated worker, and tests the bounded worker IPC protocol. The Rust-policy job runs formatting, workspace tests, Clippy, separate trainer formatting/tests/strict Clippy, shell syntax and integrity regressions. The current adapter explicitly includes the pinned buffer-transfer, buffer-view, device and status headers; the prerequisite audit checks every IREE C function called by the adapter. The persistent input view's byte length is checked before retaining its backing buffer.
+
+Worker inference IPC now uses an absolute five-second wall-clock deadline across request writes and response reads. The remaining budget is reset before each partial read/write and frame flush, so a slow partial frame cannot extend the request indefinitely. Timeout terminates the worker and fails closed; CI #1426 covers this regression.
 
 These are CI compile/type-check and software-test results. They do not prove shared-runtime linking for the current source, VMFB loading, generated command-model compilation, NPU dispatch or hardware inference. The earlier owner-provided IREE matmul and Rust device-init results remain separate hardware milestones; neither is ZERO command-model inference.
 
