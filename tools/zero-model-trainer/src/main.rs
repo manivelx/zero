@@ -212,7 +212,13 @@ fn run() -> Result<(), Box<dyn Error>> {
         PathBuf::from(format!("{}.learning-curve.tsv", args.output.display()));
     write_learning_curve(&learning_curve_path, &learning_curve)?;
     if args.validation_only {
-        let validation = evaluate(&best_model, &samples, &validation_indices, &mean, &inverse_std)?;
+        let validation = evaluate(
+            &best_model,
+            &samples,
+            &validation_indices,
+            &mean,
+            &inverse_std,
+        )?;
         let manifest_sha256_after = sha256_hex(&fs::read(&args.manifest)?);
         if manifest_sha256_after != manifest_sha256_before {
             return Err("dataset manifest changed during validation-only training".into());
@@ -848,15 +854,23 @@ fn train_epoch(
         }
 
         let learning_rate = 0.003;
-        optimizers
-            .w1
-            .update(&mut model.w1, &gw1, learning_rate, batch.len(), weight_decay);
+        optimizers.w1.update(
+            &mut model.w1,
+            &gw1,
+            learning_rate,
+            batch.len(),
+            weight_decay,
+        );
         optimizers
             .b1
             .update(&mut model.b1, &gb1, learning_rate, batch.len(), 0.0);
-        optimizers
-            .w2
-            .update(&mut model.w2, &gw2, learning_rate, batch.len(), weight_decay);
+        optimizers.w2.update(
+            &mut model.w2,
+            &gw2,
+            learning_rate,
+            batch.len(),
+            weight_decay,
+        );
         optimizers
             .b2
             .update(&mut model.b2, &gb2, learning_rate, batch.len(), 0.0);
