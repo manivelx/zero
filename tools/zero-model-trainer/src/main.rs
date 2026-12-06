@@ -91,7 +91,12 @@ fn run() -> Result<(), Box<dyn Error>> {
     validate_label_file(&args.labels)?;
     let root = fs::canonicalize(&args.dataset_root)?;
     let manifest_sha256_before = sha256_hex(&fs::read(&args.manifest)?);
-    let rows = read_manifest(&root, &args.manifest, args.split_mode, args.validation_session_id.as_deref())?;
+    let rows = read_manifest(
+        &root,
+        &args.manifest,
+        args.split_mode,
+        args.validation_session_id.as_deref(),
+    )?;
     validate_splits(&rows, args.split_mode)?;
 
     println!("ZERO_MODEL_TRAINING=START");
@@ -274,7 +279,12 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--epochs" => epochs = value.parse()?,
             "--seed" => seed = value.parse()?,
             "--validation-session-id" => {
-                if value.is_empty() || value.len() > 64 || !value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                if value.is_empty()
+                    || value.len() > 64
+                    || !value
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                {
                     return Err("--validation-session-id must be a non-empty safe session ID (max 64 chars)".into());
                 }
                 validation_session_id = Some(value);
@@ -480,12 +490,19 @@ fn read_manifest(
         });
     }
     if rows.is_empty() {
-        return Err("manifest contains no samples after applying the validation-session filter".into());
+        return Err(
+            "manifest contains no samples after applying the validation-session filter".into(),
+        );
     }
     if let Some(selected) = validation_session_id {
-        let selected_rows = rows.iter().filter(|row| row.split == Split::Validation).count();
+        let selected_rows = rows
+            .iter()
+            .filter(|row| row.split == Split::Validation)
+            .count();
         if selected_rows == 0 {
-            return Err(format!("validation session {selected} has no rows in the manifest").into());
+            return Err(
+                format!("validation session {selected} has no rows in the manifest").into(),
+            );
         }
         println!("VALIDATION_SESSION_FILTER=APPLIED");
         println!("VALIDATION_ROWS_SELECTED={selected_rows}");
