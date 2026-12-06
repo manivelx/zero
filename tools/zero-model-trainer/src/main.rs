@@ -147,7 +147,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let test_indices = indices_for(&samples, Split::Test);
     let (mean, inverse_std) = fit_normalization(&samples, &train_indices)?;
     let mut model = Model::new(args.seed);
-    let mut optimizers = Optimizers::new(&model);
+    let mut optimizers = Optimizers::new(&model, args.weight_decay);
     let mut best_model = model.clone();
     let mut learning_curve = Vec::with_capacity(args.epochs.min(256));
     let mut best_accuracy = -1.0_f32;
@@ -164,7 +164,6 @@ fn run() -> Result<(), Box<dyn Error>> {
             &inverse_std,
             &mut optimizers,
             &mut rng,
-            args.weight_decay,
         )?;
         let training = evaluate(&model, &samples, &train_indices, &mean, &inverse_std)?;
         let validation = evaluate(&model, &samples, &validation_indices, &mean, &inverse_std)?;
@@ -776,6 +775,7 @@ impl AdamState {
 }
 
 struct Optimizers {
+    weight_decay: f32,
     w1: AdamState,
     b1: AdamState,
     w2: AdamState,
@@ -783,8 +783,9 @@ struct Optimizers {
 }
 
 impl Optimizers {
-    fn new(model: &Model) -> Self {
+    fn new(model: &Model, weight_decay: f32) -> Self {
         Self {
+            weight_decay,
             w1: AdamState::new(model.w1.len()),
             b1: AdamState::new(model.b1.len()),
             w2: AdamState::new(model.w2.len()),
@@ -801,7 +802,6 @@ fn train_epoch(
     inverse_std: &[f32],
     optimizers: &mut Optimizers,
     rng: &mut XorShift64,
-    weight_decay: f32,
 ) -> Result<(), Box<dyn Error>> {
     if indices.is_empty() {
         return Err("training split is empty".into());
@@ -854,6 +854,7 @@ fn train_epoch(
         }
 
         let learning_rate = 0.003;
+        let weight_decay = optimizers.weight_decay;
         optimizers.w1.update(
             &mut model.w1,
             &gw1,
