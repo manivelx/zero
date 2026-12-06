@@ -89,9 +89,15 @@ echo "COMPILE_ARTIFACTS=HASH_VERIFIED" | tee -a "$REPORT/build.log"
   exit 21
 }
 
-EVAL_OUTPUT="$(bash scripts/npu/evaluate-phoenix-command-model.sh \
-  "$VMFB" "$NORMALIZATION" "$INTEGRITY_FILE" "$INTEGRITY_SHA256" "$DATASET_ROOT" "$MANIFEST" 2>&1 | tee "$REPORT/npu-evaluation.log")"
-EVAL_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$EVAL_OUTPUT")"
+EVAL_DIR="NOT_RUN"
+if [[ "${ZERO_ENABLE_NPU_EVALUATION:-0}" == "1" ]]; then
+  echo "NPU_EVALUATION=EXPLICITLY_ENABLED" | tee -a "$REPORT/build.log"
+  EVAL_OUTPUT="$(bash scripts/npu/evaluate-phoenix-command-model.sh \
+    "$VMFB" "$NORMALIZATION" "$INTEGRITY_FILE" "$INTEGRITY_SHA256" "$DATASET_ROOT" "$MANIFEST" 2>&1 | tee "$REPORT/npu-evaluation.log")"
+  EVAL_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$EVAL_OUTPUT")"
+else
+  echo "NPU_EVALUATION=NOT_RUN (set ZERO_ENABLE_NPU_EVALUATION=1 only when explicitly ready for physical NPU dispatch)" | tee -a "$REPORT/build.log"
+fi
 
 {
   echo "TRAINING_ARTIFACTS=HASH_VERIFIED"
@@ -108,8 +114,13 @@ EVAL_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$EVAL_OUTPU
   echo "COMPILER_REPORT=$COMPILE_DIR"
   echo "NPU_EVALUATION_REPORT=$EVAL_DIR"
   echo "MODEL_ACCEPTANCE=NOT_CLAIMED"
-  echo "NEXT=Review NPU metrics and establish owner-approved model acceptance; use dry-run for no-side-effect integration testing"
-  echo "DRY_RUN_ASSISTANT_COMMAND=bash scripts/model/run-zero-assistant.sh $VMFB $NORMALIZATION $EVAL_DIR/RESULT.txt --dry-run"
-  echo "LIVE_ASSISTANT_COMMAND=bash scripts/model/run-zero-assistant.sh $VMFB $NORMALIZATION $EVAL_DIR/RESULT.txt (requires MODEL_ACCEPTANCE=PASS)"
+  if [[ "$EVAL_DIR" == "NOT_RUN" ]]; then
+    echo "NPU_INFERENCE=NOT_RUN"
+    echo "NEXT=Review training metrics, then explicitly opt in to NPU evaluation with ZERO_ENABLE_NPU_EVALUATION=1 when ready"
+  else
+    echo "NEXT=Review NPU metrics and establish owner-approved model acceptance; use dry-run for no-side-effect integration testing"
+    echo "DRY_RUN_ASSISTANT_COMMAND=bash scripts/model/run-zero-assistant.sh $VMFB $NORMALIZATION $EVAL_DIR/RESULT.txt --dry-run"
+    echo "LIVE_ASSISTANT_COMMAND=bash scripts/model/run-zero-assistant.sh $VMFB $NORMALIZATION $EVAL_DIR/RESULT.txt (requires MODEL_ACCEPTANCE=PASS)"
+  fi
   echo "REPORT_DIR=$REPORT"
 } | tee "$REPORT/RESULT.txt"
