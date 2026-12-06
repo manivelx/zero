@@ -464,9 +464,7 @@ fn read_manifest(
             );
         }
 
-        if split == Split::Validation
-            && validation_session_id.is_some_and(|selected| selected != session_id)
-        {
+        if !include_manifest_row(split, session_id, validation_session_id) {
             continue;
         }
         rows.push(Row {
@@ -493,6 +491,20 @@ fn read_manifest(
         println!("VALIDATION_ROWS_SELECTED={selected_rows}");
     }
     Ok(rows)
+}
+
+fn include_manifest_row(
+    split: Split,
+    session_id: &str,
+    validation_session_id: Option<&str>,
+) -> bool {
+    if split != Split::Validation {
+        return true;
+    }
+    match validation_session_id {
+        Some(selected) => session_id == selected,
+        None => true,
+    }
 }
 
 fn validate_splits(rows: &[Row], split_mode: SplitMode) -> Result<(), Box<dyn Error>> {
@@ -1580,6 +1592,15 @@ mod tests {
     fn macro_average_weights_each_class_equally() {
         assert!((macro_average(&[1.0, 0.0, 0.5]) - 0.5).abs() < 1.0e-6);
         assert_eq!(macro_average(&[]), 0.0);
+    }
+
+    #[test]
+    fn validation_session_filter_keeps_train_test_and_only_selected_validation() {
+        assert!(include_manifest_row(Split::Train, "train-a", Some("validation-a")));
+        assert!(include_manifest_row(Split::Test, "test-a", Some("validation-a")));
+        assert!(include_manifest_row(Split::Validation, "validation-a", Some("validation-a")));
+        assert!(!include_manifest_row(Split::Validation, "validation-b", Some("validation-a")));
+        assert!(include_manifest_row(Split::Validation, "validation-b", None));
     }
 
     #[test]
