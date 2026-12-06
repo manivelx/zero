@@ -76,7 +76,9 @@ fn parse_args() -> Result<Args, String> {
             "--vmfb" => vmfb = Some(PathBuf::from(value)),
             "--normalization" => normalization = Some(PathBuf::from(value)),
             "--entry-point" => entry_point = Some(value),
-            "--input-features" => input_features = Some(value.parse::<u32>().map_err(|e| e.to_string())?),
+            "--input-features" => {
+                input_features = Some(value.parse::<u32>().map_err(|e| e.to_string())?)
+            }
             "--class-count" => class_count = Some(value.parse::<u16>().map_err(|e| e.to_string())?),
             _ => return Err(format!("unknown worker argument: {flag}")),
         }
