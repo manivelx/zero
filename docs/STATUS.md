@@ -222,3 +222,10 @@ GitHub Actions #1366–#1378 covered the integrity verifier, path/symlink regres
 
 
 The assistant launcher now has two modes: live mode requires `MODEL_ACCEPTANCE=PASS` and exact evaluation-artifact hash matches; `--dry-run` requires a completed, hash-verified NPU evaluation but never executes Linux skills. This allows future microphone/NPU integration testing before model quality acceptance without enabling OS actions.
+
+
+## Temporal-moment feature candidate — 2026-12-06
+
+The shared Rust audio frontend now has an incompatible experimental contract, `zero-logmel-temporal-moments-v1`: 40-band log-Mel extraction is summarized into eight relative-duration bins, with per-band means and population standard deviations in each bin (640 F32 values). This halves the previous 1,280-feature input count while retaining coarse temporal order and within-bin variability. Trainer, WAV evaluation, feature preparation and live capture use the same extractor; assistant/evaluator model input dimensions are now 640. Old v0 model artifacts are not compatible. Regression tests cover temporal bin ordering, mean/standard-deviation layout, short-input handling and existing WAV/live parity.
+
+This is a validation candidate only. No accuracy improvement is claimed. The owner must run the new validation-only sweep against the original 180-train / 90-validation sessions. The 90-row held-out test split remains sealed; model export, NPU dispatch and acceptance are skipped. See [the versioned feature contract](models/AUDIO-FEATURE-CONTRACT.md).
