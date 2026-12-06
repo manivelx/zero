@@ -63,7 +63,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Make training/backpropagation, model serialization and MLIR export derive all hidden-layer dimensions from the selected width.
 - [x] Expose `ZERO_HIDDEN_SIZE` in the training wrapper and add regression tests for width-8 MLIR and model-artifact shapes.
 - [x] Add `scripts/model/run-validation-capacity-sweep.sh` to compare widths 4, 8 and 16 at fixed weight decay 0.5. The sweep uses the original 90-row validation session, preserves the manifest hash, and skips held-out test evaluation, export and NPU dispatch.
-- [x] CI #1524 (run `47646557834`) passed `rust-policy`; `native-iree-api` was still running at the time this plan entry was written. These are software checks, not local Phoenix hardware evidence.
+- [x] CI #1524 (run `47646557834`) passed both `rust-policy` and `native-iree-api`. These are software checks, not local Phoenix hardware evidence.
 - [ ] Run the capacity sweep on the owner's existing private audio corpus. Review validation macro accuracy/loss and train/validation gaps; do not use the test split for selection.
 - [ ] After selecting a candidate from validation only, train/export once, compile with the pinned Phoenix toolchain, and perform the reserved held-out NPU evaluation and microphone dry-run.
 
