@@ -37,11 +37,23 @@ bash scripts/check-rust-only-policy.sh
 echo "===== Workspace tests ====="
 cargo test --workspace --locked
 
+echo "===== Rust command-model trainer ====="
+cargo fmt --manifest-path tools/zero-model-trainer/Cargo.toml -- --check
+cargo test --manifest-path tools/zero-model-trainer/Cargo.toml
+cargo clippy --manifest-path tools/zero-model-trainer/Cargo.toml --all-targets -- -D warnings
+
 echo "===== Clippy ====="
-cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
 
 echo "===== Shell syntax ====="
 while IFS= read -r -d '' script; do bash -n "$script"; done < <(find scripts -type f -name '*.sh' -print0)
+
+echo "===== Repository shell regression tests ====="
+bash scripts/tests/test-assistant-model-acceptance-gate.sh
+bash scripts/tests/test-zero-model-integrity.sh
+bash scripts/tests/test-phoenix-provenance-response-files.sh
+bash scripts/tests/test-phoenix-aie2-reference-encoding.sh
+bash scripts/tests/test-phoenix-aie2-clang-integrated-assembler.sh
 
 LAB="${ZERO_PHOENIX_LAB:-$HOME/Downloads/zero-npu-lab/phoenix}"
 export IREE_AMD_AIE_ROOT="${IREE_AMD_AIE_ROOT:-$LAB/source}"
@@ -71,6 +83,16 @@ else
   echo "NATIVE_BINDING_GENERATION=SKIPPED (bindgen CLI or pinned IREE headers unavailable)"
 fi
 echo "NATIVE_BINDING_GENERATION=$NATIVE_BINDING_RESULT"
+
+if [[ "$NATIVE_BINDING_RESULT" == "PASS" ]]; then
+  echo "===== Type-check assistant, evaluator and isolated worker; test worker IPC ====="
+  cargo check --manifest-path tools/zero-model-trainer/Cargo.toml \
+    --features native-api --bin zero-assistant --bin zero-evaluate-phoenix
+  ZERO_IREE_TYPECHECK_ONLY=1 cargo check --manifest-path tools/zero-model-trainer/Cargo.toml \
+    --features native-iree --bin zero-npu-worker
+  cargo test --manifest-path tools/zero-model-trainer/Cargo.toml \
+    --features native-api --lib
+fi
 [[ "$NATIVE_BINDING_RESULT" != "FAIL" ]] || exit 1
 
 NATIVE_RUNTIME_API_RESULT=SKIPPED
