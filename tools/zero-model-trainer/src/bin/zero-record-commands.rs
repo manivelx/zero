@@ -913,9 +913,7 @@ mod tests {
             for (left, left_block) in blocks.iter().enumerate() {
                 let left_set: HashSet<&str> = left_block.iter().copied().collect();
                 for right_block in blocks.iter().skip(left + 1) {
-                    assert!(right_block
-                        .iter()
-                        .all(|phrase| !left_set.contains(phrase)));
+                    assert!(right_block.iter().all(|phrase| !left_set.contains(phrase)));
                 }
             }
         }
