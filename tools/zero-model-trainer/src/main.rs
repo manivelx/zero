@@ -1514,8 +1514,14 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         "- Artifact/sample integrity manifest SHA-256: {integrity_sha256}"
     )?;
     writeln!(file, "- Raw log-Mel bands: {MEL_BANDS}")?;
-    writeln!(file, "- Temporal-moment feature shape: [{TEMPORAL_BINS}, {FEATURE_CHANNELS}]")?;
-    writeln!(file, "- Each bin stores 40 band means followed by 40 band standard deviations")?;
+    writeln!(
+        file,
+        "- Temporal-moment feature shape: [{TEMPORAL_BINS}, {FEATURE_CHANNELS}]"
+    )?;
+    writeln!(
+        file,
+        "- Each bin stores 40 band means followed by 40 band standard deviations"
+    )?;
     writeln!(file, "- Flattened input count: {INPUTS}")?;
     writeln!(file, "- Output: one NPU-selected i32 class ID")?;
     writeln!(
