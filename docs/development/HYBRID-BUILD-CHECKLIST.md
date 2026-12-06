@@ -7,7 +7,7 @@ This checklist is active on `development`. The original Rust-only checklist rema
 This section supersedes contradictory statements in the earlier chronological session notes below.
 
 - The 2026-12-04 owner decision explicitly authorizes the hybrid IREE AMD-AIE/Peano toolchain on `development`; the separate `rust-only` branch remains preserved.
-- CI #1376, #1377, #1386, #1398, #1399 and #1406 passed both `rust-policy` and `native-iree-api` on 2026-12-06. CI #1398 verified persistent input-buffer native adapter compilation, assistant/evaluator/worker type-checks and 16/16 trainer IPC/audio/integrity tests. CI #1399 passed after expanding the read-only IREE buffer/H2D header and symbol preflight. CI #1406 passed for `f0e4ca5afe4cebf18ab84b6d82f9794c6571f14f`, including the current software and documentation state. Native CI remains compile/type-check only, not runtime linking or physical dispatch.
+- CI #1410, #1411 and #1415 passed both `rust-policy` and `native-iree-api` on 2026-12-06. CI #1415 passed for exact head `5e9ed140467dec1b82cd0b37f9d05c509cb39bcb`. It verifies explicit pinned IREE ABI headers, the full set of C symbols called by the Rust adapter in the read-only prerequisite audit, persistent input-view byte-length validation, assistant/evaluator/worker type-checks and bounded IPC regressions. Native CI remains compile/type-check only, not current-host shared-runtime linking or physical dispatch.
 - The isolated NPU worker is compile-checked only in CI. Its IPC verifies peer credentials, uses bounded request/read/write timeouts, validates feature dimensions before device initialization and returns only a selected class ID. The worker has not been linked/launched against the owner's installed runtime in this CI path.
 - Training-derived normalization is emitted as graph constants and applied in generated MLIR before the first dense layer. The runtime passes raw DSP features. Compiler lowering and actual graph placement remain unverified.
 - Training emits a Rust-native SHA-256 integrity TSV covering model, normalization, MLIR, metrics, exact dataset manifest and every source recording. Build/evaluation/launch scripts verify the dataset manifest and artifacts; compiler evidence checksums reject traversal, duplicates, symlinks and tampering.
@@ -105,7 +105,7 @@ This section supersedes contradictory statements in the earlier chronological se
 - [x] Open the actual Phoenix device through the Rust adapter and cleanly release it after the latest source changes; owner hardware report: `zero-phoenix-device-20261205-131050/device-init.log`.
 - [x] Re-run host link/build preflight after the latest proactor-pool and formatting commits.
 - [ ] Load a deterministic VMFB fixture, dispatch it on Phoenix and verify the returned class ID.
-- [x] Implement persistent Phoenix input-buffer allocation/reuse through the pinned IREE H2D transfer API; native adapter compile/type-check passed CI #1398. [ ] Add runtime fault-injection/lifecycle stress tests and validate reuse against the installed shared runtime.
+- [x] Implement persistent Phoenix input-buffer allocation/reuse through the pinned IREE H2D transfer API; verify the created typed view's byte length before retaining it. Native adapter compile/type-check passed CI #1415. [ ] Add runtime fault-injection/lifecycle stress tests and validate allocation/reuse against the installed shared runtime.
 - [x] Add Rust-native artifact/sample SHA-256 recording and evaluation-to-launch artifact binding; CI verification passed through #1217.
 - [x] Implement the isolated persistent NPU worker process/context with bounded versioned IPC and peer verification; [ ] prove installed-runtime linking/device inference and output-buffer reuse on the owner host.
 - [x] Enforce Phoenix device identity, NPU-only model contract and fail-closed inference.
@@ -115,7 +115,7 @@ This section supersedes contradictory statements in the earlier chronological se
 ## H5 — ZERO application
 - [x] Rust core, typed intents, versioned bounded Unix IPC and allowlisted skill registry.
 - [x] PipeWire audio capture, deterministic preprocessing and terminal push-to-talk capture mode.
-- [ ] NPU-only wake phrase and command-classifier integration.
+- [ ] NPU-only command-classifier integration using the genuine nine-class model. Dedicated `Hey Zero` wake phrase is deferred; v1 uses terminal push-to-talk.
 - [x] Spoken same-intent destructive-action confirmation with a 15-second expiry.
 - [ ] Validate the OS-managed Polkit/admin boundary and remaining lock-screen, terminal and power-transition postconditions; time, media and volume postconditions are implemented.
 - [x] Initial v1 skills: time, media play/pause, volume up/down, terminal, lock screen, shutdown and restart; broader package/application/network/file/developer skills remain future work.
