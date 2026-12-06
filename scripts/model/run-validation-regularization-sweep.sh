@@ -66,7 +66,7 @@ for hidden_size in "${HIDDEN_SIZES[@]}"; do
     awk -F= -v key="$1" '$1 == key { value=$2 } END { print value }' "$TRAINING_LOG"
   }
 
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
     "$hidden_size" \
     "$WEIGHT_DECAY" \
     "$(read_metric TRAIN_SAMPLES)" \
