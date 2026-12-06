@@ -81,6 +81,7 @@ pub struct PipeWireCapture {
     receiver: Receiver<Result<Vec<f32>, CaptureError>>,
     reader: Option<JoinHandle<()>>,
     overflowed: Arc<AtomicBool>,
+    stopping: Arc<AtomicBool>,
     config: CaptureConfig,
 }
 
@@ -122,11 +123,13 @@ impl PipeWireCapture {
         let (sender, receiver) = mpsc::sync_channel(config.queue_chunks);
         let overflowed = Arc::new(AtomicBool::new(false));
         let reader_overflowed = Arc::clone(&overflowed);
+        let stopping = Arc::new(AtomicBool::new(false));
+        let reader_stopping = Arc::clone(&stopping);
         let channels = config.channels as usize;
         let reader = match thread::Builder::new()
             .name("zero-pipewire-reader".into())
             .spawn(move || {
-                read_pipewire_stream(stdout, sender, reader_overflowed, channels);
+                read_pipewire_stream(stdout, sender, reader_overflowed, reader_stopping, channels);
             }) {
             Ok(reader) => reader,
             Err(error) => {
@@ -141,6 +144,7 @@ impl PipeWireCapture {
             receiver,
             reader: Some(reader),
             overflowed,
+            stopping,
             config,
         })
     }
@@ -165,6 +169,7 @@ impl PipeWireCapture {
 
     /// Stops pw-cat and returns chunks still queued but not yet consumed.
     pub fn stop(mut self) -> Result<Vec<Vec<f32>>, CaptureError> {
+        self.stopping.store(true, Ordering::Release);
         if let Some(child) = self.child.as_mut() {
             let was_running = child
                 .try_wait()
@@ -203,6 +208,7 @@ impl PipeWireCapture {
 
 impl Drop for PipeWireCapture {
     fn drop(&mut self) {
+        self.stopping.store(true, Ordering::Release);
         if let Some(mut child) = self.child.take() {
             if child.try_wait().ok().flatten().is_none() {
                 let _ = child.kill();
@@ -234,6 +240,7 @@ fn read_pipewire_stream(
     mut stdout: impl Read,
     sender: SyncSender<Result<Vec<f32>, CaptureError>>,
     overflowed: Arc<AtomicBool>,
+    stopping: Arc<AtomicBool>,
     channels: usize,
 ) {
     let mut pending_bytes = Vec::new();
@@ -242,7 +249,23 @@ fn read_pipewire_stream(
 
     loop {
         let count = match stdout.read(&mut buffer) {
-            Ok(0) => break,
+            Ok(0) => {
+                if !stopping.load(Ordering::Acquire) {
+                    if !pending_bytes.is_empty() {
+                        let _ = sender.try_send(Err(CaptureError::Read(
+                            "PipeWire stream ended with a partial f32 sample".into(),
+                        )));
+                        return;
+                    }
+                    if !pending_samples.is_empty() {
+                        let _ = sender.try_send(Err(CaptureError::Read(
+                            "PipeWire stream ended with an incomplete interleaved frame".into(),
+                        )));
+                        return;
+                    }
+                }
+                break;
+            },
             Ok(count) => count,
             Err(error) => {
                 let _ = sender.try_send(Err(CaptureError::Read(error.to_string())));
@@ -275,6 +298,42 @@ fn read_pipewire_stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unexpected_eof_rejects_partial_f32_samples() {
+        let (sender, receiver) = mpsc::sync_channel(2);
+        let overflowed = Arc::new(AtomicBool::new(false));
+        let stopping = Arc::new(AtomicBool::new(false));
+        read_pipewire_stream(
+            std::io::Cursor::new(vec![0_u8; 3]),
+            sender,
+            overflowed,
+            stopping,
+            1,
+        );
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(Err(CaptureError::Read(message))) if message.contains("partial f32")
+        ));
+    }
+
+    #[test]
+    fn unexpected_eof_rejects_incomplete_interleaved_frames() {
+        let (sender, receiver) = mpsc::sync_channel(2);
+        let overflowed = Arc::new(AtomicBool::new(false));
+        let stopping = Arc::new(AtomicBool::new(false));
+        read_pipewire_stream(
+            std::io::Cursor::new(0.25_f32.to_ne_bytes().to_vec()),
+            sender,
+            overflowed,
+            stopping,
+            2,
+        );
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(Err(CaptureError::Read(message))) if message.contains("incomplete interleaved")
+        ));
+    }
 
     #[test]
     fn default_config_matches_pipewire_desktop_capture() {
