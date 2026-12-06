@@ -159,9 +159,14 @@ fn run() -> Result<(), Box<dyn Error>> {
             &mut optimizers,
             &mut rng,
         )?;
+        let training = evaluate(&model, &samples, &train_indices, &mean, &inverse_std)?;
         let validation = evaluate(&model, &samples, &validation_indices, &mean, &inverse_std)?;
         println!(
-            "EPOCH={epoch} VALIDATION_ACCURACY={:.6} VALIDATION_LOSS={:.6} VALIDATION_MACRO_ACCURACY={:.6} VALIDATION_MACRO_LOSS={:.6}",
+            "EPOCH={epoch} TRAIN_ACCURACY={:.6} TRAIN_LOSS={:.6} TRAIN_MACRO_ACCURACY={:.6} TRAIN_MACRO_LOSS={:.6} VALIDATION_ACCURACY={:.6} VALIDATION_LOSS={:.6} VALIDATION_MACRO_ACCURACY={:.6} VALIDATION_MACRO_LOSS={:.6}",
+            training.accuracy,
+            training.loss,
+            training.macro_accuracy,
+            training.macro_loss,
             validation.accuracy,
             validation.loss,
             validation.macro_accuracy,
