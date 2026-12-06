@@ -355,8 +355,7 @@ impl PhoenixIreeRuntime {
                 "IREE returned success without an input buffer view",
             ));
         }
-        let actual_input_byte_length =
-            unsafe { sys::iree_hal_buffer_view_byte_length(input_view) };
+        let actual_input_byte_length = unsafe { sys::iree_hal_buffer_view_byte_length(input_view) };
         if actual_input_byte_length != input_byte_length {
             unsafe { sys::iree_hal_buffer_view_release(input_view) };
             return Err(runtime_error(
