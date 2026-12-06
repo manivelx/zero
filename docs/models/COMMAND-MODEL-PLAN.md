@@ -113,3 +113,16 @@ Dataset provenance, licence decisions and the Rust-only training/export workflow
 - NPU1 softmax microkernel: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/uKernels/npu1/chess/softmax.cc
 - Softmax compiler lowering: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/compiler/plugins/target/AMD-AIE/iree-amd-aie/Transforms/AMDAIELowerToUKernels.cpp
 - Convolution lowering sample: https://github.com/nod-ai/iree-amd-aie/blob/fddfec1be6ceefbdb890079d957947dfa1fe0848/compiler/plugins/target/AMD-AIE/iree-amd-aie/Transforms/test/lowering_strategy_conv.mlir
+
+
+## Temporal-moment frontend candidate — 2026-12-06
+
+The current experimental frontend implementation is now `zero-logmel-temporal-moments-v1`, superseding the earlier 1,280-input feature proposal for the next validation experiment:
+
+- Extract 40-band log-Mel frames using the same deterministic Rust DSP frontend.
+- Divide each accepted utterance into eight ordered bins relative to its observed duration.
+- Emit 40 per-band means and 40 population standard deviations per bin.
+- Flatten [8, 80] to 640 F32 inputs; normalization, dense layers, rejection and class selection remain inside the Phoenix graph.
+- Training, WAV evaluation, audio preparation and live microphone capture share the same extractor.
+
+This is an experiment, not a frozen contract or an accuracy claim. Old `zero-logmel-experimental-v0` artifacts are incompatible. Validation-only comparison must use the original 180-train / 90-validation sessions, keep held-out test audio unread, and skip export/NPU dispatch. The new versioned contract is documented in [AUDIO-FEATURE-CONTRACT.md](AUDIO-FEATURE-CONTRACT.md).
