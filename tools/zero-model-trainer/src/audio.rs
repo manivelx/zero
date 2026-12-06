@@ -4,7 +4,7 @@ use zero_audio_features::{extract_log_mel, prepare_mono, AudioConfig};
 
 pub const MEL_BANDS: usize = 40;
 pub const FEATURE_CHANNELS: usize = MEL_BANDS * 2;
-pub const FEATURE_FRAMES: usize = 256;
+pub const FEATURE_FRAMES: usize = 320;
 pub const TEMPORAL_BINS: usize = 8;
 pub const INPUTS: usize = FEATURE_CHANNELS * TEMPORAL_BINS;
 
@@ -182,6 +182,15 @@ mod tests {
         let features = extract_fixed_features(&wav).unwrap();
         assert_eq!(features.len(), INPUTS);
         assert!(features.iter().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn three_second_voice_window_fits_but_longer_utterances_are_rejected() {
+        let three_seconds = pcm16_wav(&vec![0_i16; 48_000]);
+        assert_eq!(extract_fixed_features(&three_seconds).unwrap().len(), INPUTS);
+
+        let four_seconds = pcm16_wav(&vec![0_i16; 64_000]);
+        assert!(extract_fixed_features(&four_seconds).is_err());
     }
 
     #[test]
