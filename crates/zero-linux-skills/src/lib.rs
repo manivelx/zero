@@ -240,6 +240,7 @@ impl<R: ProcessRunner> LinuxSkillExecutor<R> {
 
 impl<R: ProcessRunner> SkillExecutor for LinuxSkillExecutor<R> {
     fn execute(&mut self, authorized: AuthorizedIntent) -> Result<(), SkillError> {
+        self.last_status = None;
         let skill = LinuxSkill::try_from(authorized.intent())?;
         let output = self.execute_skill(skill)?;
         self.last_status = Some(SkillStatus { skill, output });
@@ -432,6 +433,21 @@ mod tests {
         let mut router = CommandRouter::default();
         let decision = router.route_class_id(ClassId(2));
         assert!(execute_decision(decision, &mut executor).is_err());
+    }
+
+    #[test]
+    fn failed_skill_does_not_leave_a_stale_success_status() {
+        let runner = MockRunner {
+            volume_status: VecDeque::from([
+                "Volume: 0.50".to_owned(),
+                "Volume: 0.50".to_owned(),
+            ]),
+            ..MockRunner::default()
+        };
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        execute_decision(router.route_class_id(ClassId(3)), &mut executor).unwrap_err();
+        assert!(executor.last_status().is_none());
     }
 
     #[test]
