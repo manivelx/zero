@@ -63,15 +63,17 @@ This test performs real NPU work. It is not run automatically by repository setu
 
 - Audit IREE's C runtime API, `amdxdna` HAL registration, device selection, buffer ownership, synchronization and error lifetimes.
 - Implement the first-build application/runtime binding in Rust through IREE's native C runtime API; keep unsafe FFI isolated. The future Rust-only compiler/runtime rebuild remains separate.
-- Keep one persistent runtime instance/device/session and reusable buffers.
+- Keep one persistent runtime instance/device/session. Allocate one typed input buffer per loaded model and refresh it through `iree_hal_device_transfer_h2d` for each inference; verify that no per-inference input-buffer allocation occurs. Verify output-buffer reuse separately or record why the pinned runtime cannot reuse it.
 - Force `amdxdna` explicitly; absent device or failed dispatch returns a structured error.
 - No per-inference process launch and no silent backend fallback.
 
 ### P0-E: voice-command flow
 
+- v1 input mode is terminal Enter-to-speak push-to-talk; a dedicated wake-word model is not required for v1.
 - PipeWire microphone capture and bounded audio buffering.
 - Deterministic VAD, framing, resampling and log-Mel feature extraction.
-- NPU-only Hey Zero wake model and command classifier.
+- The command classifier and all learned operations run exclusively on the NPU.
+- Any future `Hey Zero` wake-word model must also run exclusively on the NPU.
 - Final NPU-selected class/intent ID maps to a typed allowlisted action.
 - Exact-action confirmation for destructive/power operations.
 - Polkit or trusted terminal handles administrator authentication; ZERO never captures spoken passwords.
