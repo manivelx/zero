@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/scripts/lib/zero-model-integrity.sh"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+for name in model normalization mlir metrics dataset_manifest; do
+  printf '%s-data\n' "$name" > "$TMP/$name"
+done
+
+{
+  printf 'artifact_or_sample_id\tsha256\n'
+  for name in model normalization mlir metrics dataset_manifest; do
+    printf '%s\t%s\n' "$name" "$(sha256sum "$TMP/$name" | awk '{print $1}')"
+  done
+} > "$TMP/integrity.tsv"
+
+INTEGRITY_SHA256="$(sha256sum "$TMP/integrity.tsv" | awk '{print $1}')"
+zero_verify_integrity_manifest "$TMP/integrity.tsv" "$INTEGRITY_SHA256"
+for name in model normalization mlir metrics dataset_manifest; do
+  zero_verify_training_artifact "$TMP/integrity.tsv" "$name" "$TMP/$name"
+done
+
+ln -s "$TMP/model" "$TMP/model-link"
+if zero_verify_training_artifact "$TMP/integrity.tsv" model "$TMP/model-link"; then
+  echo "FAIL: symlinked training artifact was accepted" >&2
+  exit 1
+fi
+
+printf 'duplicate\t%s\nduplicate\t%s\n' "$(printf duplicate | sha256sum | awk '{print $1}')" "$(printf duplicate | sha256sum | awk '{print $1}')" >> "$TMP/integrity.tsv"
+if zero_verify_training_artifact "$TMP/integrity.tsv" duplicate "$TMP/model"; then
+  echo "FAIL: duplicate integrity entries were accepted" >&2
+  exit 1
+fi
+
+mkdir "$TMP/compile-report"
+printf 'compiler-report\n' > "$TMP/compile-report/compile.log"
+(
+  cd "$TMP/compile-report"
+  sha256sum compile.log > SHA256SUMS
+)
+zero_verify_checksum_manifest "$TMP/compile-report"
+printf 'tampered\n' >> "$TMP/compile-report/compile.log"
+if zero_verify_checksum_manifest "$TMP/compile-report"; then
+  echo "FAIL: modified compiler report passed checksum verification" >&2
+  exit 1
+fi
+
+echo "ZERO_MODEL_ARTIFACT_INTEGRITY_TEST=PASS"
