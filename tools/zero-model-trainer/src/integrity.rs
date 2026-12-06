@@ -108,7 +108,17 @@ mod tests {
     }
 
     #[test]
-    fn matches_multiblock_sha256_vector() {
+    fn matches_padding_boundary_and_multiblock_sha256_vectors() {
+        let boundary = [b'a'; 56];
+        assert_eq!(
+            sha256_hex(&boundary),
+            "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"
+        );
+        let exact_block = [b'a'; 64];
+        assert_eq!(
+            sha256_hex(&exact_block),
+            "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"
+        );
         let input = [b'a'; 1_000];
         assert_eq!(
             sha256_hex(&input),
