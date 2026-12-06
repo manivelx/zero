@@ -62,7 +62,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - The first owner-trained candidate used 180 train / 90 validation / 90 test recordings from the four intended sessions. Held-out post-rejection accuracy was 32.22%, unknown false-accept rate 70.00%, and known false-reject rate 26.25%; it remains rejected as a release candidate.
 - The original metrics confusion matrix represented predictions after the rejection gate only. It could not distinguish a raw neural-classifier error from a rejection decision.
 - Commit `170ed880dc5444e2e2fa4169dc765bf866638e34` adds raw pre-rejection accuracy, raw unknown false-accept and known false-reject rates, and a separate raw confusion matrix. Existing post-rejection metrics remain unchanged for comparison.
-- This change is diagnostic, not a model-quality improvement. Run CI, then retrain against the same selected validation session and untouched test split before selecting any architecture, feature, or calibration changes.
+- This change is diagnostic, not a model-quality improvement. CI #1477 (run `47627805765`) passed both `rust-policy` and `native-iree-api` for commit `97b2c077c34e1827b0280e8d0d18ae7b26f9ef92`. Retrain against the same selected validation session and untouched test split before selecting any architecture, feature, or calibration changes.
 - Do not dispatch the current candidate to Phoenix or enable live actions; model quality remains below acceptance.
 
 ### 2026-12-06 corpus-resume and validation-session correction
