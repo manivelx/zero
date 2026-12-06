@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use zero_audio_features::{normalize_features, FEATURE_CONTRACT_VERSION};
 use zero_model_trainer::audio::{
-    extract_fixed_features, FEATURE_FRAMES, INPUTS, MEL_BANDS, TEMPORAL_BINS,
+    extract_fixed_features, FEATURE_CHANNELS, FEATURE_FRAMES, INPUTS, MEL_BANDS, TEMPORAL_BINS,
 };
 use zero_model_trainer::integrity::sha256_hex;
 
@@ -110,8 +110,8 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("OPTIMIZER=AdamW");
     println!("WEIGHT_DECAY={:.8}", args.weight_decay);
     println!("VALIDATION_ONLY={}", args.validation_only);
-    println!("FEATURE_SHAPE=[{FEATURE_FRAMES},{MEL_BANDS}]");
-    println!("POOLED_FEATURE_SHAPE=[{TEMPORAL_BINS},{MEL_BANDS}]");
+    println!("RAW_MEL_FEATURE_SHAPE=[{FEATURE_FRAMES},{MEL_BANDS}]");
+    println!("POOLED_FEATURE_SHAPE=[{TEMPORAL_BINS},{FEATURE_CHANNELS}]");
     println!("DATASET_ROWS={}", rows.len());
     println!("SPLIT_MODE={:?}", args.split_mode);
     if let Some(session_id) = args.validation_session_id.as_deref() {
@@ -1513,7 +1513,9 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         file,
         "- Artifact/sample integrity manifest SHA-256: {integrity_sha256}"
     )?;
-    writeln!(file, "- Raw feature shape: [{TEMPORAL_BINS}, {MEL_BANDS}]")?;
+    writeln!(file, "- Raw log-Mel bands: {MEL_BANDS}")?;
+    writeln!(file, "- Temporal-moment feature shape: [{TEMPORAL_BINS}, {FEATURE_CHANNELS}]")?;
+    writeln!(file, "- Each bin stores 40 band means followed by 40 band standard deviations")?;
     writeln!(file, "- Flattened input count: {INPUTS}")?;
     writeln!(file, "- Output: one NPU-selected i32 class ID")?;
     writeln!(
@@ -2012,7 +2014,7 @@ mod tests {
         write_mlir(&path, &model, &mean, &inverse_std).unwrap();
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains("tensor<1x8xf32>"));
-        assert!(text.contains("tensor<1280x8xf32>"));
+        assert!(text.contains("tensor<640x8xf32>"));
         assert!(text.contains("tensor<8x9xf32>"));
         assert!(!text.contains("tensor<1x32xf32>"));
         fs::remove_file(path).unwrap();
