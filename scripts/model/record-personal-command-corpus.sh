@@ -48,22 +48,32 @@ else
   STATE_VALIDATION="validation-$STAMP"
   STATE_TEST="test-$STAMP"
   STATE_TMP="$SESSION_STATE.tmp.$$"
-  {
-    printf 'train1=%s\n' "$STATE_TRAIN1"
-    printf 'train2=%s\n' "$STATE_TRAIN2"
-    printf 'validation=%s\n' "$STATE_VALIDATION"
-    printf 'test=%s\n' "$STATE_TEST"
-    printf 'speaker=%s\n' "$SPEAKER_ID"
-    printf 'samples_per_class=%s\n' "$SAMPLES_PER_CLASS"
-    printf 'training_sessions=%s\n' "$TRAINING_SESSIONS"
-  } > "$STATE_TMP"
+  if ! (
+    set -o noclobber
+    {
+      printf 'train1=%s\n' "$STATE_TRAIN1"
+      printf 'train2=%s\n' "$STATE_TRAIN2"
+      printf 'validation=%s\n' "$STATE_VALIDATION"
+      printf 'test=%s\n' "$STATE_TEST"
+      printf 'speaker=%s\n' "$SPEAKER_ID"
+      printf 'samples_per_class=%s\n' "$SAMPLES_PER_CLASS"
+      printf 'training_sessions=%s\n' "$TRAINING_SESSIONS"
+    } > "$STATE_TMP"
+  ) 2>/dev/null; then
+    echo "Could not safely create temporary session state." >&2
+    exit 2
+  fi
   chmod 600 "$STATE_TMP"
-  if ! (set -o noclobber; cat "$STATE_TMP" > "$SESSION_STATE") 2>/dev/null; then
+  if ! mv -n -- "$STATE_TMP" "$SESSION_STATE"; then
+    rm -f -- "$STATE_TMP"
+    echo "Could not persist session state." >&2
+    exit 2
+  fi
+  if [[ -e "$STATE_TMP" ]]; then
     rm -f -- "$STATE_TMP"
     echo "Session state was created concurrently; rerun to load the saved IDs." >&2
     exit 2
   fi
-  rm -f -- "$STATE_TMP"
 fi
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer"
 export CARGO_TARGET_DIR
