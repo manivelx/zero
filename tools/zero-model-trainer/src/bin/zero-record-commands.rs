@@ -514,16 +514,18 @@ fn run() -> Result<(), String> {
             let transcript = prompt.to_owned();
             if let Err(error) = append_manifest(
                 &manifest,
-                &sample_id,
-                &args.speaker_id,
-                &args.session_id,
-                &args.split,
-                label,
-                &transcript,
-                &relative_path,
-                &format!("owner-recording-{}", args.session_id),
-                &args.license_id,
-                &args.consent_scope,
+                ManifestEntry {
+                    sample_id: &sample_id,
+                    speaker_id: &args.speaker_id,
+                    session_id: &args.session_id,
+                    split: &args.split,
+                    label,
+                    transcript: &transcript,
+                    audio_path: &relative_path,
+                    source_id: &format!("owner-recording-{}", args.session_id),
+                    license_id: &args.license_id,
+                    consent_scope: &args.consent_scope,
+                },
             ) {
                 let _ = fs::remove_file(root.join(&relative_path));
                 return Err(error);
@@ -631,11 +633,7 @@ fn safe_id(value: String) -> Result<String, String> {
 }
 
 fn clean_field(value: &str) -> String {
-    value
-        .trim()
-        .replace('\t', " ")
-        .replace('\r', " ")
-        .replace('\n', " ")
+    value.trim().replace(['\t', '\r', '\n'], " ")
 }
 
 fn record_one_utterance() -> Result<SpeechSegment, String> {
@@ -758,19 +756,32 @@ fn ensure_manifest(path: &Path) -> Result<(), String> {
     }
 }
 
-fn append_manifest(
-    manifest: &Path,
-    sample_id: &str,
-    speaker_id: &str,
-    session_id: &str,
-    split: &str,
-    label: &str,
-    transcript: &str,
-    audio_path: &Path,
-    source_id: &str,
-    license_id: &str,
-    consent_scope: &str,
-) -> Result<(), String> {
+struct ManifestEntry<'a> {
+    sample_id: &'a str,
+    speaker_id: &'a str,
+    session_id: &'a str,
+    split: &'a str,
+    label: &'a str,
+    transcript: &'a str,
+    audio_path: &'a Path,
+    source_id: &'a str,
+    license_id: &'a str,
+    consent_scope: &'a str,
+}
+
+fn append_manifest(manifest: &Path, entry: ManifestEntry<'_>) -> Result<(), String> {
+    let ManifestEntry {
+        sample_id,
+        speaker_id,
+        session_id,
+        split,
+        label,
+        transcript,
+        audio_path,
+        source_id,
+        license_id,
+        consent_scope,
+    } = entry;
     let audio_path = audio_path
         .to_str()
         .ok_or_else(|| "audio path is not valid UTF-8".to_owned())?;
@@ -899,10 +910,10 @@ mod tests {
                 &class_prompts[20..30],
                 &class_prompts[30..40],
             ];
-            for left in 0..blocks.len() {
-                let left_set: HashSet<&str> = blocks[left].iter().copied().collect();
-                for right in (left + 1)..blocks.len() {
-                    assert!(blocks[right]
+            for (left, left_block) in blocks.iter().enumerate() {
+                let left_set: HashSet<&str> = left_block.iter().copied().collect();
+                for right_block in blocks.iter().skip(left + 1) {
+                    assert!(right_block
                         .iter()
                         .all(|phrase| !left_set.contains(phrase)));
                 }
