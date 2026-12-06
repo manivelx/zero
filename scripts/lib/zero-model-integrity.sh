@@ -87,6 +87,7 @@ zero_verify_checksum_manifest() {
       return 1
     }
     seen["$relative"]=1
+    path_components=()
     IFS='/' read -r -a path_components <<< "$relative"
     cursor="$report_dir"
     for component in "${path_components[@]}"; do
