@@ -194,10 +194,7 @@ fn write_frame_until(
     stream.flush()
 }
 
-fn read_frame_until(
-    stream: &mut UnixStream,
-    deadline: Instant,
-) -> io::Result<(u16, Vec<u8>)> {
+fn read_frame_until(stream: &mut UnixStream, deadline: Instant) -> io::Result<(u16, Vec<u8>)> {
     let mut header = [0_u8; HEADER_SIZE];
     read_exact_until(stream, &mut header, deadline)?;
     if header[..4] != MAGIC {
