@@ -51,8 +51,9 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Verify the current source state in CI #1272: both jobs passed. This is repository/CI evidence, not owner-PC shared-runtime linking or physical command-model inference.
 - [ ] Verify exact local Peano source/patch and binary hashes, IREE runtime build configuration, installed headers/shared-library symbols and actual Rust shared-runtime linking on the owner PC.
 - [ ] Compile the generated 1,280→32→9 graph with the pinned Phoenix toolchain and inspect lowered IR to confirm normalization, all learned operations, rejection, argmax and final class selection remain on NPU.
-- [ ] Collect genuine Indian-English command recordings across train/validation/test sessions, approve each recording, audit labels and provenance, and train the first model.
-- [ ] Run the held-out evaluator on the physical NPU, set/approve quality thresholds, and only then establish `MODEL_ACCEPTANCE=PASS`.
+- [x] Collect and approve a real personal command corpus. The original four sessions contain 360 samples (180 train / 90 validation / 90 test); the local manifest subsequently grew to 392 rows after a fifth partial validation session added 32 samples. Provenance is personal-use-only. The first model trained successfully but is a poor baseline: 32.22% held-out test accuracy, 70.00% false-accept rate and 26.25% false-reject rate. It is not accepted.
+- [ ] Improve corpus quality/quantity and retrain; validation checkpoint selection now uses nine-class macro accuracy/loss to avoid overweighting classes with more validation rows.
+- [ ] Run the held-out evaluator on the physical NPU only after software quality is adequate; set/approve quality thresholds, and only then establish `MODEL_ACCEPTANCE=PASS`. The first model has not been compiled or dispatched.
 - [ ] Run the microphone-to-NPU dry-run on the owner PC, then complete live voice-to-skill acceptance after the model gate passes.
 
 ### Current v1 scope boundaries
