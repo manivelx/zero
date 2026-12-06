@@ -114,6 +114,118 @@ fn read_frame_or_eof(stream: &mut UnixStream) -> io::Result<Option<(u16, Vec<u8>
     Ok(Some((kind, payload)))
 }
 
+fn read_exact_until(
+    stream: &mut UnixStream,
+    mut buffer: &mut [u8],
+    deadline: Instant,
+) -> io::Result<()> {
+    while !buffer.is_empty() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "IPC request deadline expired",
+            ));
+        }
+        stream.set_read_timeout(Some(remaining))?;
+        match stream.read(buffer) {
+            Ok(0) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "IPC peer closed during a frame",
+                ));
+            }
+            Ok(count) => buffer = &mut buffer[count..],
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+fn write_all_until(
+    stream: &mut UnixStream,
+    mut buffer: &[u8],
+    deadline: Instant,
+) -> io::Result<()> {
+    while !buffer.is_empty() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "IPC request deadline expired",
+            ));
+        }
+        stream.set_write_timeout(Some(remaining))?;
+        match stream.write(buffer) {
+            Ok(0) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::WriteZero,
+                    "IPC peer accepted no frame bytes",
+                ));
+            }
+            Ok(count) => buffer = &buffer[count..],
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+fn write_frame_until(
+    stream: &mut UnixStream,
+    kind: u16,
+    payload: &[u8],
+    deadline: Instant,
+) -> io::Result<()> {
+    if payload.len() > MAX_PAYLOAD {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "IPC payload exceeds the protocol limit",
+        ));
+    }
+    let mut header = [0_u8; HEADER_SIZE];
+    header[..4].copy_from_slice(&MAGIC);
+    header[4..6].copy_from_slice(&VERSION.to_le_bytes());
+    header[6..8].copy_from_slice(&kind.to_le_bytes());
+    header[8..12].copy_from_slice(&(payload.len() as u32).to_le_bytes());
+    write_all_until(stream, &header, deadline)?;
+    write_all_until(stream, payload, deadline)?;
+    stream.flush()
+}
+
+fn read_frame_until(
+    stream: &mut UnixStream,
+    deadline: Instant,
+) -> io::Result<(u16, Vec<u8>)> {
+    let mut header = [0_u8; HEADER_SIZE];
+    read_exact_until(stream, &mut header, deadline)?;
+    if header[..4] != MAGIC {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "IPC message magic is invalid",
+        ));
+    }
+    let version = u16::from_le_bytes([header[4], header[5]]);
+    if version != VERSION {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("unsupported IPC protocol version {version}"),
+        ));
+    }
+    let kind = u16::from_le_bytes([header[6], header[7]]);
+    let length = u32::from_le_bytes([header[8], header[9], header[10], header[11]]) as usize;
+    if length > MAX_PAYLOAD {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "IPC payload length exceeds the protocol limit",
+        ));
+    }
+    let mut payload = vec![0_u8; length];
+    read_exact_until(stream, &mut payload, deadline)?;
+    Ok((kind, payload))
+}
+
 pub struct NpuWorkerClient {
     child: Child,
     stream: UnixStream,
@@ -277,13 +389,14 @@ impl NpuWorkerClient {
             payload.extend_from_slice(&value.to_le_bytes());
         }
 
-        if let Err(error) = write_frame(&mut self.stream, MSG_INFER, &payload) {
+        let deadline = Instant::now() + REQUEST_TIMEOUT;
+        if let Err(error) = write_frame_until(&mut self.stream, MSG_INFER, &payload, deadline) {
             self.terminate();
             return Err(format!(
                 "NPU worker request failed; worker stopped: {error}"
             ));
         }
-        let (kind, response) = match read_frame(&mut self.stream) {
+        let (kind, response) = match read_frame_until(&mut self.stream, deadline) {
             Ok(response) => response,
             Err(error) => {
                 self.terminate();
@@ -577,6 +690,27 @@ mod tests {
         drop(stream);
         server.join().unwrap().unwrap();
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn inference_frame_deadline_is_absolute_across_partial_reads() {
+        let (mut writer, mut reader) = UnixStream::pair().unwrap();
+        let mut frame = Vec::new();
+        frame.extend_from_slice(b"ZNPU");
+        frame.extend_from_slice(&VERSION.to_le_bytes());
+        frame.extend_from_slice(&MSG_INFER_RESULT.to_le_bytes());
+        frame.extend_from_slice(&4_u32.to_le_bytes());
+        frame.extend_from_slice(&[1, 2, 3, 4]);
+
+        let sender = thread::spawn(move || {
+            writer.write_all(&frame[..1]).unwrap();
+            thread::sleep(Duration::from_millis(100));
+            writer.write_all(&frame[1..]).unwrap();
+        });
+        let deadline = Instant::now() + Duration::from_millis(25);
+        let error = read_frame_until(&mut reader, deadline).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        sender.join().unwrap();
     }
 
     #[test]
