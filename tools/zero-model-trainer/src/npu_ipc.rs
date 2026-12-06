@@ -580,7 +580,7 @@ mod tests {
         use std::net::Shutdown;
 
         let (mut writer, mut reader) = UnixStream::pair().unwrap();
-        writer.write_all(b"ZNPU\\x01\\x00").unwrap();
+        writer.write_all(b"ZNPU\x01\x00").unwrap();
         writer.shutdown(Shutdown::Write).unwrap();
         assert_eq!(
             read_frame(&mut reader).unwrap_err().kind(),
