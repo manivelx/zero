@@ -72,6 +72,7 @@ struct Args {
     epochs: usize,
     seed: u64,
     split_mode: SplitMode,
+    validation_session_id: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -90,7 +91,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     validate_label_file(&args.labels)?;
     let root = fs::canonicalize(&args.dataset_root)?;
     let manifest_sha256_before = sha256_hex(&fs::read(&args.manifest)?);
-    let rows = read_manifest(&root, &args.manifest, args.split_mode)?;
+    let rows = read_manifest(&root, &args.manifest, args.split_mode, args.validation_session_id.as_deref())?;
     validate_splits(&rows, args.split_mode)?;
 
     println!("ZERO_MODEL_TRAINING=START");
@@ -99,6 +100,9 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("POOLED_FEATURE_SHAPE=[{TEMPORAL_BINS},{MEL_BANDS}]");
     println!("DATASET_ROWS={}", rows.len());
     println!("SPLIT_MODE={:?}", args.split_mode);
+    if let Some(session_id) = args.validation_session_id.as_deref() {
+        println!("VALIDATION_SESSION_ID={session_id}");
+    }
     println!("DATASET_ROOT={}", root.display());
 
     let mut samples = Vec::with_capacity(rows.len());
@@ -256,6 +260,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut epochs = 100usize;
     let mut seed = 20_261_205_u64;
     let mut split_mode = SplitMode::SpeakerIndependent;
+    let mut validation_session_id = None;
 
     while let Some(flag) = values.next() {
         let value = values
@@ -268,6 +273,12 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--output" => output = Some(PathBuf::from(value)),
             "--epochs" => epochs = value.parse()?,
             "--seed" => seed = value.parse()?,
+            "--validation-session-id" => {
+                if value.is_empty() || value.len() > 64 || !value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                    return Err("--validation-session-id must be a non-empty safe session ID (max 64 chars)".into());
+                }
+                validation_session_id = Some(value);
+            }
             "--split-mode" => {
                 split_mode = match value.as_str() {
                     "speaker-independent" => SplitMode::SpeakerIndependent,
@@ -295,6 +306,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         epochs,
         seed,
         split_mode,
+        validation_session_id,
     })
 }
 
@@ -325,6 +337,7 @@ fn read_manifest(
     root: &Path,
     path: &Path,
     split_mode: SplitMode,
+    validation_session_id: Option<&str>,
 ) -> Result<Vec<Row>, Box<dyn Error>> {
     let text = fs::read_to_string(path)?;
     let mut lines = text.lines();
@@ -451,6 +464,11 @@ fn read_manifest(
             );
         }
 
+        if split == Split::Validation
+            && validation_session_id.is_some_and(|selected| selected != session_id)
+        {
+            continue;
+        }
         rows.push(Row {
             sample_id: sample_id.to_owned(),
             speaker_id: speaker_id.to_owned(),
@@ -464,7 +482,15 @@ fn read_manifest(
         });
     }
     if rows.is_empty() {
-        return Err("manifest contains no samples".into());
+        return Err("manifest contains no samples after applying the validation-session filter".into());
+    }
+    if let Some(selected) = validation_session_id {
+        let selected_rows = rows.iter().filter(|row| row.split == Split::Validation).count();
+        if selected_rows == 0 {
+            return Err(format!("validation session {selected} has no rows in the manifest").into());
+        }
+        println!("VALIDATION_SESSION_FILTER=APPLIED");
+        println!("VALIDATION_ROWS_SELECTED={selected_rows}");
     }
     Ok(rows)
 }
