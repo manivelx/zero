@@ -881,7 +881,11 @@ struct DetailedReport {
     accuracy: f32,
     false_accept_rate: f32,
     false_reject_rate: f32,
+    raw_accuracy: f32,
+    raw_false_accept_rate: f32,
+    raw_false_reject_rate: f32,
     confusion: Vec<Vec<usize>>,
+    raw_confusion: Vec<Vec<usize>>,
 }
 
 fn top_two(logits: &[f32]) -> (usize, f32, f32) {
@@ -972,38 +976,56 @@ fn evaluate_detailed(
         return Err("test split is empty".into());
     }
     let mut confusion = vec![vec![0usize; CLASSES]; CLASSES];
+    let mut raw_confusion = vec![vec![0usize; CLASSES]; CLASSES];
     let mut correct = 0usize;
+    let mut raw_correct = 0usize;
     let mut unknown_total = 0usize;
     let mut false_accepts = 0usize;
+    let mut raw_false_accepts = 0usize;
     let mut known_total = 0usize;
     let mut false_rejects = 0usize;
+    let mut raw_false_rejects = 0usize;
     for &index in indices {
         let sample = &samples[index];
         let pass = model.forward(&sample.features, mean, inverse_std)?;
         let (top_class, top, second) = top_two(&pass.logits);
+        raw_confusion[sample.label][top_class] += 1;
+        if top_class == sample.label {
+            raw_correct += 1;
+        }
+        if sample.label == 0 {
+            unknown_total += 1;
+            if top_class != 0 {
+                raw_false_accepts += 1;
+            }
+        } else {
+            known_total += 1;
+            if top_class == 0 {
+                raw_false_rejects += 1;
+            }
+        }
+
         let rejected = top_class == 0 || (top - second) < model.reject_margin_threshold;
         let predicted = if rejected { 0 } else { top_class };
         confusion[sample.label][predicted] += 1;
         if predicted == sample.label {
             correct += 1;
         }
-        if sample.label == 0 {
-            unknown_total += 1;
-            if !rejected {
-                false_accepts += 1;
-            }
-        } else {
-            known_total += 1;
-            if rejected {
-                false_rejects += 1;
-            }
+        if sample.label == 0 && !rejected {
+            false_accepts += 1;
+        } else if sample.label != 0 && rejected {
+            false_rejects += 1;
         }
     }
     Ok(DetailedReport {
         accuracy: correct as f32 / indices.len() as f32,
         false_accept_rate: ratio(false_accepts, unknown_total),
         false_reject_rate: ratio(false_rejects, known_total),
+        raw_accuracy: raw_correct as f32 / indices.len() as f32,
+        raw_false_accept_rate: ratio(raw_false_accepts, unknown_total),
+        raw_false_reject_rate: ratio(raw_false_rejects, known_total),
         confusion,
+        raw_confusion,
     })
 }
 
@@ -1476,6 +1498,21 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
         "false_reject_rate\tknown\tknown\t{:.8}",
         report.false_reject_rate
     )?;
+    writeln!(
+        file,
+        "raw_accuracy\tall\tall\t{:.8}",
+        report.raw_accuracy
+    )?;
+    writeln!(
+        file,
+        "raw_false_accept_rate\tunknown\tunknown\t{:.8}",
+        report.raw_false_accept_rate
+    )?;
+    writeln!(
+        file,
+        "raw_false_reject_rate\tknown\tknown\t{:.8}",
+        report.raw_false_reject_rate
+    )?;
     for class in 0..CLASSES {
         let true_positive = report.confusion[class][class];
         let predicted_count: usize = (0..CLASSES)
@@ -1498,6 +1535,19 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
     }
     writeln!(file)?;
     for (actual, row) in report.confusion.iter().enumerate() {
+        write!(file, "{}", LABELS[actual])?;
+        for count in row {
+            write!(file, "\t{count}")?;
+        }
+        writeln!(file)?;
+    }
+    writeln!(file, "\nraw_confusion_matrix\tclassifier_before_rejection")?;
+    write!(file, "actual")?;
+    for label in LABELS {
+        write!(file, "\t{label}")?;
+    }
+    writeln!(file)?;
+    for (actual, row) in report.raw_confusion.iter().enumerate() {
         write!(file, "{}", LABELS[actual])?;
         for count in row {
             write!(file, "\t{count}")?;
@@ -1638,6 +1688,48 @@ mod tests {
             "validation-b",
             None
         ));
+    }
+
+    #[test]
+    fn detailed_evaluation_separates_classifier_errors_from_rejection_errors() {
+        let mut model = Model::new(7);
+        model.w1.fill(0.0);
+        model.b1.fill(0.0);
+        model.w2.fill(0.0);
+        model.b2.fill(0.0);
+        model.b2[1] = 2.0;
+        model.reject_margin_threshold = 0.0;
+        let samples = vec![
+            Sample {
+                sample_id: "unknown".to_owned(),
+                audio_sha256: String::new(),
+                features: vec![0.0; INPUTS],
+                label: 0,
+                split: Split::Test,
+            },
+            Sample {
+                sample_id: "show-time".to_owned(),
+                audio_sha256: String::new(),
+                features: vec![0.0; INPUTS],
+                label: 1,
+                split: Split::Test,
+            },
+        ];
+        let report = evaluate_detailed(
+            &model,
+            &samples,
+            &[0, 1],
+            &vec![0.0; INPUTS],
+            &vec![1.0; INPUTS],
+        )
+        .unwrap();
+        assert!((report.raw_accuracy - 0.5).abs() < 1.0e-6);
+        assert!((report.raw_false_accept_rate - 1.0).abs() < 1.0e-6);
+        assert_eq!(report.raw_false_reject_rate, 0.0);
+        assert_eq!(report.raw_confusion[0][1], 1);
+        assert_eq!(report.raw_confusion[1][1], 1);
+        assert_eq!(report.confusion[0][1], 1);
+        assert_eq!(report.confusion[1][1], 1);
     }
 
     #[test]
