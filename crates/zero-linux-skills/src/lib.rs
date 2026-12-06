@@ -112,6 +112,50 @@ pub struct SkillStatus {
     pub output: Option<String>,
 }
 
+fn parse_wpctl_volume(output: &str) -> Result<f32, SkillError> {
+    let value = output
+        .trim()
+        .strip_prefix("Volume:")
+        .ok_or_else(|| SkillError {
+            message: format!("wpctl returned an invalid volume response: {output}"),
+        })?
+        .split_whitespace()
+        .next()
+        .ok_or_else(|| SkillError {
+            message: "wpctl returned an empty volume value".into(),
+        })?
+        .parse::<f32>()
+        .map_err(|error| SkillError {
+            message: format!("wpctl returned an invalid volume value: {error}"),
+        })?;
+    if !value.is_finite() || !(0.0..=10.0).contains(&value) {
+        return Err(SkillError {
+            message: format!("wpctl volume is outside the accepted range: {value}"),
+        });
+    }
+    Ok(value)
+}
+
+fn verify_volume_change(before: &str, after: &str, increase: bool) -> Result<(), SkillError> {
+    let before_value = parse_wpctl_volume(before)?;
+    let after_value = parse_wpctl_volume(after)?;
+    let changed_as_requested = if increase {
+        after_value > before_value
+    } else {
+        after_value < before_value
+    };
+    if !changed_as_requested {
+        return Err(SkillError {
+            message: format!(
+                "volume postcondition failed: before={}, after={}, increase={increase}",
+                before.trim(),
+                after.trim()
+            ),
+        });
+    }
+    Ok(())
+}
+
 pub struct LinuxSkillExecutor<R: ProcessRunner> {
     runner: R,
     last_status: Option<SkillStatus>,
@@ -163,19 +207,17 @@ impl<R: ProcessRunner> LinuxSkillExecutor<R> {
                 }
                 Ok(Some(after))
             }
-            LinuxSkill::VolumeUp => {
-                self.runner
-                    .run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"])?;
-                self.runner
-                    .run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])
-                    .map(Some)
-            }
-            LinuxSkill::VolumeDown => {
-                self.runner
-                    .run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"])?;
-                self.runner
-                    .run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])
-                    .map(Some)
+            LinuxSkill::VolumeUp | LinuxSkill::VolumeDown => {
+                let increase = skill == LinuxSkill::VolumeUp;
+                let before = self.runner.run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])?;
+                let adjustment = if increase { "5%+" } else { "5%-" };
+                self.runner.run(
+                    "wpctl",
+                    &["set-volume", "@DEFAULT_AUDIO_SINK@", adjustment],
+                )?;
+                let after = self.runner.run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])?;
+                verify_volume_change(&before, &after, increase)?;
+                Ok(Some(after))
             }
             LinuxSkill::OpenTerminal => {
                 const TERMINALS: &[&str] = &["konsole", "kitty", "foot", "alacritty", "xterm"];
@@ -222,6 +264,7 @@ mod tests {
         calls: RecordedCalls,
         available: Vec<String>,
         media_status: VecDeque<String>,
+        volume_status: VecDeque<String>,
     }
 
     impl ProcessRunner for MockRunner {
@@ -233,7 +276,9 @@ mod tests {
             ));
             Ok(match program {
                 "date" => "20:15".into(),
-                "wpctl" if args.first() == Some(&"get-volume") => "Volume: 0.55".into(),
+                "wpctl" if args.first() == Some(&"get-volume") => {
+                    self.volume_status.pop_front().unwrap_or_else(|| "Volume: 0.55".into())
+                },
                 "playerctl" if args.first() == Some(&"status") => {
                     self.media_status.pop_front().unwrap_or_default()
                 }
@@ -279,7 +324,13 @@ mod tests {
 
     #[test]
     fn volume_adjustment_is_bounded_and_verified_by_query() {
-        let runner = MockRunner::default();
+        let runner = MockRunner {
+            volume_status: VecDeque::from([
+                "Volume: 0.50".to_owned(),
+                "Volume: 0.55".to_owned(),
+            ]),
+            ..MockRunner::default()
+        };
         let calls = Rc::clone(&runner.calls);
         let mut executor = LinuxSkillExecutor::new(runner);
         let mut router = CommandRouter::default();
@@ -288,6 +339,11 @@ mod tests {
         assert_eq!(
             calls.borrow().as_slice(),
             &[
+                (
+                    "wpctl".into(),
+                    vec!["get-volume".into(), "@DEFAULT_AUDIO_SINK@".into()],
+                    false
+                ),
                 (
                     "wpctl".into(),
                     vec![
@@ -307,6 +363,38 @@ mod tests {
         assert_eq!(
             executor.last_status().unwrap().output.as_deref(),
             Some("Volume: 0.55")
+        );
+    }
+
+    #[test]
+    fn volume_up_fails_when_the_requested_change_did_not_happen() {
+        let runner = MockRunner {
+            volume_status: VecDeque::from([
+                "Volume: 0.55".to_owned(),
+                "Volume: 0.55".to_owned(),
+            ]),
+            ..MockRunner::default()
+        };
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        assert!(execute_decision(router.route_class_id(ClassId(3)), &mut executor).is_err());
+    }
+
+    #[test]
+    fn volume_down_requires_a_verified_decrease() {
+        let runner = MockRunner {
+            volume_status: VecDeque::from([
+                "Volume: 0.55".to_owned(),
+                "Volume: 0.50".to_owned(),
+            ]),
+            ..MockRunner::default()
+        };
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        execute_decision(router.route_class_id(ClassId(4)), &mut executor).unwrap();
+        assert_eq!(
+            executor.last_status().unwrap().output.as_deref(),
+            Some("Volume: 0.50")
         );
     }
 
