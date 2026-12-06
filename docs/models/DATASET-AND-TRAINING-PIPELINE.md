@@ -79,7 +79,7 @@ The collector records all nine command labels, including 10 real examples per cl
 - Keep source-level provenance, licence text, checksums and a manifest of every included sample.
 - Never commit raw voice recordings or personal audio to the public Git repository.
 
-The acceptance target is per-class precision/recall, confusion matrix, false accept rate, false reject rate, rejection coverage and latency. Use speaker-independent evaluation for multi-speaker models or the explicit session-independent policy for the personal single-speaker model. Dataset adequacy is a measured gate, not a fixed claim based on total clip count.
+The acceptance target is per-class precision/recall, confusion matrix, false accept rate, false reject rate, rejection coverage and latency. The trainer logs per-epoch train and validation accuracy/loss (including macro values) to expose training-versus-session generalization gaps; these training metrics do not replace held-out test evaluation. Use speaker-independent evaluation for multi-speaker models or the explicit session-independent policy for the personal single-speaker model. Dataset adequacy is a measured gate, not a fixed claim based on total clip count.
 
 ## 5. Feature and candidate model shape
 
