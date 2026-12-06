@@ -452,7 +452,19 @@ fn run() -> Result<(), String> {
     for (label_id, label) in LABELS.iter().enumerate() {
         println!();
         println!("CLASS {label_id}: {label}");
-        for sample_index in 0..args.samples_per_class {
+        let completed = completed_samples_for_label(
+            &manifest,
+            &args.speaker_id,
+            &args.session_id,
+            &args.split,
+            label,
+            label_id,
+            args.samples_per_class,
+        )?;
+        if completed > 0 {
+            println!("RESUME_SKIPPED={completed} already accepted samples for {label}");
+        }
+        for sample_index in completed..args.samples_per_class {
             println!(
                 "Recording {}/{} for {label}.",
                 sample_index + 1,
@@ -540,6 +552,51 @@ fn run() -> Result<(), String> {
     println!("ZERO_COMMAND_RECORDING=PASS");
     println!("NEXT=Repeat with separate session IDs for train, validation and test; then run the Rust trainer in session-independent mode.");
     Ok(())
+}
+
+fn completed_samples_for_label(
+    manifest: &Path,
+    speaker_id: &str,
+    session_id: &str,
+    split: &str,
+    label: &str,
+    label_id: usize,
+    samples_per_class: usize,
+) -> Result<usize, String> {
+    let contents = fs::read_to_string(manifest)
+        .map_err(|error| format!("cannot inspect manifest for resume: {error}"))?;
+    let mut seen = vec![false; samples_per_class];
+    let prefix = format!("{session_id}-{label_id:02}-");
+    for (line_number, line) in contents.lines().enumerate().skip(1) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 10
+            || fields[1] != speaker_id
+            || fields[2] != session_id
+            || fields[3] != split
+            || fields[4] != label
+        {
+            continue;
+        }
+        let suffix = fields[0]
+            .strip_prefix(&prefix)
+            .ok_or_else(|| format!("manifest line {} has an invalid sample ID for this session", line_number + 1))?;
+        let index_text = suffix
+            .split('-')
+            .next()
+            .ok_or_else(|| format!("manifest line {} has a malformed sample ID", line_number + 1))?;
+        let index: usize = index_text
+            .parse()
+            .map_err(|_| format!("manifest line {} has a malformed sample index", line_number + 1))?;
+        if index >= samples_per_class || seen[index] {
+            return Err(format!("manifest contains an out-of-range or duplicate sample for {label}"));
+        }
+        seen[index] = true;
+    }
+    let completed = seen.iter().take_while(|present| **present).count();
+    if seen.iter().skip(completed).any(|present| *present) {
+        return Err(format!("manifest samples for {label} are not contiguous; refusing unsafe resume"));
+    }
+    Ok(completed)
 }
 
 fn parse_args() -> Result<Args, String> {
