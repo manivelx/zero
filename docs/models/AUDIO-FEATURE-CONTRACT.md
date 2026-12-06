@@ -24,11 +24,11 @@ No learned operation, confidence/rejection calculation, argmax or class selectio
 ## Static model input
 
 - Target sample rate: 16,000 Hz.
-- Raw log-Mel tensor: up to [256, 40].
+- Raw log-Mel tensor: up to [320, 40].
 - Model feature tensor: [8, 80], flattened to 640 F32 values.
 - Temporal bins are relative to the utterance's observed frame count; trailing silence padding is not appended.
 - Each bin contains 40 means followed by 40 standard deviations.
-- The command-model frontend rejects more than 256 feature frames rather than truncating the utterance.
+- The command-model frontend rejects more than 320 feature frames rather than truncating the utterance.
 
 This halves the input count from the previous 32×40 (1,280) pooled representation while retaining coarse temporal order and within-bin variability. The statistics are deterministic DSP, not learned inference.
 
