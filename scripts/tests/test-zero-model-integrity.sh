@@ -70,6 +70,18 @@ if zero_verify_checksum_manifest "$TMP/evidence-symlink-report"; then
   echo "FAIL: symlinked compiler evidence file was accepted" >&2
   exit 1
 fi
+mkdir "$TMP/external-evidence-dir"
+printf 'nested external evidence\n' > "$TMP/external-evidence-dir/evidence.bin"
+mkdir "$TMP/parent-symlink-report"
+ln -s "$TMP/external-evidence-dir" "$TMP/parent-symlink-report/nested"
+(
+  cd "$TMP/parent-symlink-report"
+  sha256sum nested/evidence.bin > SHA256SUMS
+)
+if zero_verify_checksum_manifest "$TMP/parent-symlink-report"; then
+  echo "FAIL: symlinked compiler evidence parent directory was accepted" >&2
+  exit 1
+fi
 printf 'tampered\n' >> "$TMP/compile-report/compile.log"
 if zero_verify_checksum_manifest "$TMP/compile-report"; then
   echo "FAIL: modified compiler report passed checksum verification" >&2
