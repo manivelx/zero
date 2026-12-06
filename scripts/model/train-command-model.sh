@@ -64,15 +64,17 @@ CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
 NORMALIZATION="$MODEL.norm.f32le"
 MLIR="$OUT/zero-command-v1.mlir"
 METRICS="$MODEL.metrics.tsv"
+LEARNING_CURVE="$MODEL.learning-curve.tsv"
 RELEASE_MANIFEST="$OUT/zero-command-v1.manifest.md"
-for artifact in "$MODEL" "$NORMALIZATION" "$MLIR" "$METRICS" "$RELEASE_MANIFEST"; do
+for artifact in "$MODEL" "$NORMALIZATION" "$MLIR" "$METRICS" "$LEARNING_CURVE" "$RELEASE_MANIFEST"; do
   [[ -s "$artifact" ]] || { echo "Missing or empty model artifact: $artifact" | tee -a "$LOG"; exit 20; }
 done
 
 (
   cd "$OUT"
   sha256sum "$(basename "$MODEL")" "$(basename "$NORMALIZATION")" \
-    "$(basename "$MLIR")" "$(basename "$METRICS")" "$(basename "$RELEASE_MANIFEST")" > SHA256SUMS
+    "$(basename "$MLIR")" "$(basename "$METRICS")" "$(basename "$LEARNING_CURVE")" \
+    "$(basename "$RELEASE_MANIFEST")" > SHA256SUMS
 )
 {
   echo "MODEL_SHA256=$(sha256sum "$MODEL" | awk '{print $1}')"
