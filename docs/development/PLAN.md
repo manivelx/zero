@@ -121,3 +121,15 @@ Load one runtime instance/session and reuse it. Measure cold start, warm inferen
 - Hardened compiler report verification to reject absolute/traversal/duplicate paths, symlinked report directories, checksum manifests, evidence files and parent directories.
 - The owner acceptance script now runs the trainer's formatter/tests/Clippy and repository shell regression tests. It permits only a locally modified root `Cargo.lock`, verifies that `origin/development` does not change that lockfile, and checks its hash after updating.
 - These are software/CI changes. The generated command model, real corpus, pinned Phoenix command graph compilation and physical NPU inference still require the owner's PC.
+
+
+### 2026-12-06 capacity sweep — owner evidence
+
+- [x] Run the validation-only capacity sweep on the owner's existing private corpus using the original 90-row validation session.
+- [x] Confirm the source manifest SHA-256 is unchanged: `b687863b7c539d9dec65151de6e5065b499f9720a55570f5f5ae6412105f965b`.
+- [x] Record width 4/8/16 results in [the capacity report](../research/2026-12-06-validation-capacity-results.md). Width 32 from the earlier regularization experiment remains the leading validation candidate at 41.11% macro accuracy; width 16 reached 38.89%.
+- [x] Keep the held-out test split sealed; no export or NPU dispatch occurred.
+- [x] Verify CI #1531 (run `47646774829`) passed both `rust-policy` and `native-iree-api` for the capacity-sweep implementation.
+- [ ] Investigate a lower-dimensional, temporally robust feature representation with one shared Rust training/inference contract; compare it using train and the original validation session only. Do not inspect the held-out test split.
+- [ ] Once validation supports a stable candidate, perform the single reserved held-out evaluation, then complete Phoenix command-graph compilation, physical NPU inference and microphone-to-skill acceptance.
+
