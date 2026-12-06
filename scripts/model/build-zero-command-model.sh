@@ -53,12 +53,30 @@ NORMALIZATION="$(awk -F= '/^NORMALIZATION_FILE=/{value=$2} END{print value}' <<<
 INTEGRITY_FILE="$(awk -F= '/^INTEGRITY_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
 INTEGRITY_SHA256="$(awk -F= '/^INTEGRITY_SHA256=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
 MLIR="$(awk -F= '/^MLIR_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
+METRICS_FILE="$(awk -F= '/^METRICS_FILE=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
 TRAIN_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$TRAIN_OUTPUT")"
-for artifact in "$MODEL_FILE" "$NORMALIZATION" "$INTEGRITY_FILE" "$MLIR" "$TRAIN_DIR"; do
+for artifact in "$MODEL_FILE" "$NORMALIZATION" "$INTEGRITY_FILE" "$MLIR" "$METRICS_FILE" "$TRAIN_DIR"; do
   [[ -n "$artifact" && -e "$artifact" ]] || { echo "Training output is incomplete: $artifact" >&2; exit 20; }
 done
 
 [[ "$INTEGRITY_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "Training integrity digest is missing or invalid" >&2; exit 20; }
+command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 2; }
+
+verify_training_artifact() {
+  local name="$1"
+  local path="$2"
+  local expected actual
+  expected="$(awk -F '\\t' -v key="$name" '$1 == key { value=$2 } END { print value }' "$INTEGRITY_FILE")"
+  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Training integrity manifest has no valid $name digest" >&2; exit 20; }
+  actual="$(sha256sum "$path" | awk '{print $1}')"
+  [[ "$actual" == "$expected" ]] || { echo "Training artifact hash mismatch: $name" >&2; exit 20; }
+}
+verify_training_artifact model "$MODEL_FILE"
+verify_training_artifact normalization "$NORMALIZATION"
+verify_training_artifact mlir "$MLIR"
+verify_training_artifact metrics "$METRICS_FILE"
+verify_training_artifact dataset_manifest "$MANIFEST"
+echo "TRAINING_ARTIFACTS=HASH_VERIFIED" | tee -a "$REPORT/build.log"
 
 COMPILE_OUTPUT="$(bash scripts/research/compile-phoenix-command-model.sh \
   "$MLIR" "$IREE_SOURCE" "$IREE_INSTALL" "$PEANO_INSTALL" "$ROWS" "$COLS" 2>&1 | tee "$REPORT/compile.log")"
