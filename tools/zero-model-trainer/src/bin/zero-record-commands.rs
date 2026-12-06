@@ -577,24 +577,36 @@ fn completed_samples_for_label(
         {
             continue;
         }
-        let suffix = fields[0]
-            .strip_prefix(&prefix)
-            .ok_or_else(|| format!("manifest line {} has an invalid sample ID for this session", line_number + 1))?;
-        let index_text = suffix
-            .split('-')
-            .next()
-            .ok_or_else(|| format!("manifest line {} has a malformed sample ID", line_number + 1))?;
-        let index: usize = index_text
-            .parse()
-            .map_err(|_| format!("manifest line {} has a malformed sample index", line_number + 1))?;
+        let suffix = fields[0].strip_prefix(&prefix).ok_or_else(|| {
+            format!(
+                "manifest line {} has an invalid sample ID for this session",
+                line_number + 1
+            )
+        })?;
+        let index_text = suffix.split('-').next().ok_or_else(|| {
+            format!(
+                "manifest line {} has a malformed sample ID",
+                line_number + 1
+            )
+        })?;
+        let index: usize = index_text.parse().map_err(|_| {
+            format!(
+                "manifest line {} has a malformed sample index",
+                line_number + 1
+            )
+        })?;
         if index >= samples_per_class || seen[index] {
-            return Err(format!("manifest contains an out-of-range or duplicate sample for {label}"));
+            return Err(format!(
+                "manifest contains an out-of-range or duplicate sample for {label}"
+            ));
         }
         seen[index] = true;
     }
     let completed = seen.iter().take_while(|present| **present).count();
     if seen.iter().skip(completed).any(|present| *present) {
-        return Err(format!("manifest samples for {label} are not contiguous; refusing unsafe resume"));
+        return Err(format!(
+            "manifest samples for {label} are not contiguous; refusing unsafe resume"
+        ));
     }
     Ok(completed)
 }
