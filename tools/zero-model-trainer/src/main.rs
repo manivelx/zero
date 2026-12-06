@@ -1730,10 +1730,8 @@ mod tests {
         assert_eq!(report.confusion[0][0], 1);
         assert_eq!(report.confusion[1][0], 1);
 
-        let path = std::env::temp_dir().join(format!(
-            "zero-raw-metrics-{}.tsv",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("zero-raw-metrics-{}.tsv", std::process::id()));
         write_metrics(&path, &report).unwrap();
         let metrics = fs::read_to_string(&path).unwrap();
         assert!(metrics.contains("raw_accuracy\tall\tall\t0.50000000"));
