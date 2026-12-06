@@ -138,7 +138,7 @@ Load one runtime instance/session and reuse it. Measure cold start, warm inferen
 ### 2026-12-06 temporal-moment feature candidate
 
 - [x] Add a shared Rust temporal-moment frontend: eight relative-duration bins, each containing 40 log-Mel means and 40 population standard deviations (640 F32 inputs total).
-- [x] Keep raw 40-band log-Mel extraction, finite-value checks and the 256-frame upper bound; do not truncate long utterances.
+- [x] Keep raw 40-band log-Mel extraction, finite-value checks and the 320-frame upper bound; do not truncate long utterances.
 - [x] Route trainer, WAV evaluator, preparation CLI and live microphone assistant through the same extractor and update the NPU model input contract to 640 features.
 - [x] Version the incompatible frontend as `zero-logmel-temporal-moments-v1`; old 1,280-feature model artifacts must not be paired with it.
 - [ ] Run the validation-only feature/capacity sweep on the owner's private corpus. Test split, model export and NPU dispatch remain skipped.
