@@ -119,8 +119,13 @@ fn run() -> Result<(), Box<dyn Error>> {
     }
     println!("DATASET_ROOT={}", root.display());
 
-    let mut samples = Vec::with_capacity(rows.len());
-    for (index, row) in rows.iter().enumerate() {
+    // Validation-only experiments must not read held-out test audio at all.
+    let feature_rows: Vec<&Row> = rows
+        .iter()
+        .filter(|row| include_feature_row(row.split, args.validation_only))
+        .collect();
+    let mut samples = Vec::with_capacity(feature_rows.len());
+    for (index, row) in feature_rows.iter().enumerate() {
         let path = root.join(&row.audio_path);
         let canonical = fs::canonicalize(&path)?;
         if !canonical.starts_with(&root) {
@@ -141,7 +146,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             label: row.label,
             split: row.split,
         });
-        if (index + 1) % 100 == 0 || index + 1 == rows.len() {
+        if (index + 1) % 100 == 0 || index + 1 == feature_rows.len() {
             println!("FEATURES_READY={}/{}", index + 1, rows.len());
         }
     }
@@ -588,6 +593,10 @@ fn read_manifest(
         println!("VALIDATION_ROWS_SELECTED={selected_rows}");
     }
     Ok(rows)
+}
+
+fn include_feature_row(split: Split, validation_only: bool) -> bool {
+    !validation_only || split != Split::Test
 }
 
 fn include_manifest_row(
@@ -1881,6 +1890,14 @@ mod tests {
     fn macro_average_weights_each_class_equally() {
         assert!((macro_average(&[1.0, 0.0, 0.5]) - 0.5).abs() < 1.0e-6);
         assert_eq!(macro_average(&[]), 0.0);
+    }
+
+    #[test]
+    fn validation_only_training_never_reads_held_out_test_audio() {
+        assert!(include_feature_row(Split::Train, true));
+        assert!(include_feature_row(Split::Validation, true));
+        assert!(!include_feature_row(Split::Test, true));
+        assert!(include_feature_row(Split::Test, false));
     }
 
     #[test]
