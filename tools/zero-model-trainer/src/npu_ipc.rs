@@ -433,8 +433,7 @@ fn serve_worker_with_expected_parent<R: NpuModelRunner>(
 mod tests {
     use super::{
         read_frame, read_frame_or_eof, serve_worker_with_expected_parent, set_peer_timeouts,
-        verify_peer, write_frame,
-        MSG_HELLO, MSG_HELLO_ACK, MSG_INFER, MSG_INFER_RESULT, VERSION,
+        verify_peer, write_frame, MSG_HELLO, MSG_HELLO_ACK, MSG_INFER, MSG_INFER_RESULT, VERSION,
     };
     use std::io::Write;
     use std::os::unix::net::UnixStream;
