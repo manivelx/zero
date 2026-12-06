@@ -144,6 +144,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mut model = Model::new(args.seed);
     let mut optimizers = Optimizers::new(&model);
     let mut best_model = model.clone();
+    let mut learning_curve = Vec::with_capacity(args.epochs.min(256));
     let mut best_accuracy = -1.0_f32;
     let mut best_loss = f32::INFINITY;
     let mut stale_epochs = 0usize;
@@ -172,6 +173,17 @@ fn run() -> Result<(), Box<dyn Error>> {
             validation.macro_accuracy,
             validation.macro_loss
         );
+        learning_curve.push(EpochMetrics {
+            epoch,
+            train_accuracy: training.accuracy,
+            train_loss: training.loss,
+            train_macro_accuracy: training.macro_accuracy,
+            train_macro_loss: training.macro_loss,
+            validation_accuracy: validation.accuracy,
+            validation_loss: validation.loss,
+            validation_macro_accuracy: validation.macro_accuracy,
+            validation_macro_loss: validation.macro_loss,
+        });
         // Select checkpoints with equal class weight. This prevents an uneven
         // validation manifest from favoring classes with more recordings.
         if validation.macro_accuracy > best_accuracy
@@ -205,6 +217,9 @@ fn run() -> Result<(), Box<dyn Error>> {
     write_mlir(&mlir_path, &best_model, &mean, &inverse_std)?;
     let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
     write_metrics(&metrics_path, &report)?;
+    let learning_curve_path =
+        PathBuf::from(format!("{}.learning-curve.tsv", args.output.display()));
+    write_learning_curve(&learning_curve_path, &learning_curve)?;
     let release_manifest_path = args.output.with_extension("manifest.md");
     let manifest_sha256_after = sha256_hex(&fs::read(&args.manifest)?);
     if manifest_sha256_after != manifest_sha256_before {
@@ -220,6 +235,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             ("normalization", normalization_path.as_path()),
             ("mlir", mlir_path.as_path()),
             ("metrics", metrics_path.as_path()),
+            ("learning_curve", learning_curve_path.as_path()),
             ("dataset_manifest", args.manifest.as_path()),
         ],
         &samples,
@@ -251,6 +267,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("NORMALIZATION_FILE={}", normalization_path.display());
     println!("MLIR_FILE={}", mlir_path.display());
     println!("METRICS_FILE={}", metrics_path.display());
+    println!("LEARNING_CURVE_FILE={}", learning_curve_path.display());
     println!("RELEASE_MANIFEST={}", release_manifest_path.display());
     println!("INTEGRITY_FILE={}", integrity_path.display());
     println!("INTEGRITY_SHA256={integrity_sha256}");
@@ -823,6 +840,19 @@ struct ValidationReport {
     loss: f32,
     macro_accuracy: f32,
     macro_loss: f32,
+}
+
+#[derive(Clone, Copy)]
+struct EpochMetrics {
+    epoch: usize,
+    train_accuracy: f32,
+    train_loss: f32,
+    train_macro_accuracy: f32,
+    train_macro_loss: f32,
+    validation_accuracy: f32,
+    validation_loss: f32,
+    validation_macro_accuracy: f32,
+    validation_macro_loss: f32,
 }
 
 fn evaluate(
@@ -1499,6 +1529,40 @@ fn write_artifact_integrity(
     }
     fs::write(path, content.as_bytes())?;
     Ok(sha256_hex(content.as_bytes()))
+}
+
+fn write_learning_curve(
+    path: &Path,
+    epochs: &[EpochMetrics],
+) -> Result<(), Box<dyn Error>> {
+    if epochs.is_empty() {
+        return Err("learning curve cannot be empty".into());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut file = fs::File::create(path)?;
+    writeln!(
+        file,
+        "epoch\\ttrain_accuracy\\ttrain_loss\\ttrain_macro_accuracy\\ttrain_macro_loss\\tvalidation_accuracy\\tvalidation_loss\\tvalidation_macro_accuracy\\tvalidation_macro_loss"
+    )?;
+    for row in epochs {
+        writeln!(
+            file,
+            "{}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}",
+            row.epoch,
+            row.train_accuracy,
+            row.train_loss,
+            row.train_macro_accuracy,
+            row.train_macro_loss,
+            row.validation_accuracy,
+            row.validation_loss,
+            row.validation_macro_accuracy,
+            row.validation_macro_loss
+        )?;
+    }
+    file.sync_all()?;
+    Ok(())
 }
 
 fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Error>> {
