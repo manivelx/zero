@@ -141,10 +141,6 @@ MODEL_MLIR_SHA256_AFTER="$(sha256sum "$MODEL_MLIR" | awk '{print $1}')"
   echo "Generated MLIR changed during Phoenix compilation" | tee -a "$LOG"
   exit 20
 }
-(
-  cd "$OUT"
-  find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-)
 {
   echo "VMFB=$VMFB"
   echo "MODEL_MLIR_SHA256=$MODEL_MLIR_SHA256"
@@ -154,3 +150,12 @@ MODEL_MLIR_SHA256_AFTER="$(sha256sum "$MODEL_MLIR" | awk '{print $1}')"
   echo "ZERO_PHOENIX_COMMAND_MODEL_COMPILE=PASS"
   echo "REPORT_DIR=$OUT"
 } | tee -a "$LOG"
+
+(
+  cd "$OUT"
+  find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+  sha256sum --check --status SHA256SUMS
+) || {
+  echo "Phoenix compile report failed its artifact checksum verification" >&2
+  exit 20
+}
