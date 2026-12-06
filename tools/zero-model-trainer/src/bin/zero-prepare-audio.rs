@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use zero_audio_features::FEATURE_CONTRACT_VERSION;
-use zero_model_trainer::audio::{extract_fixed_features, INPUTS, MEL_BANDS, TEMPORAL_BINS};
+use zero_model_trainer::audio::{extract_fixed_features, FEATURE_CHANNELS, INPUTS, MEL_BANDS, TEMPORAL_BINS};
 
 fn main() -> ExitCode {
     match run() {
@@ -61,7 +61,8 @@ fn run() -> Result<(), String> {
 
     println!("ZERO_AUDIO_PREPARE=PASS");
     println!("FEATURE_CONTRACT={FEATURE_CONTRACT_VERSION}");
-    println!("FEATURE_SHAPE=[{TEMPORAL_BINS},{MEL_BANDS}]");
+    println!("RAW_MEL_BANDS={MEL_BANDS}");
+    println!("FEATURE_SHAPE=[{TEMPORAL_BINS},{FEATURE_CHANNELS}]");
     println!("FEATURE_COUNT={}", features.len());
     println!("FEATURE_FILE={}", output.display());
     println!("FEATURE_NORMALIZATION=NOT_APPLIED");
