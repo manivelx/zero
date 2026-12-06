@@ -24,7 +24,7 @@ const LABELS: [&str; 9] = [
     "shutdown",
     "restart",
 ];
-const HIDDEN: usize = 32;
+const DEFAULT_HIDDEN: usize = 32;
 const CLASSES: usize = LABELS.len();
 const BATCH_SIZE: usize = 16;
 const MIN_SAMPLES_PER_CLASS_PER_SPLIT: usize = 10;
@@ -75,6 +75,7 @@ struct Args {
     validation_session_id: Option<String>,
     weight_decay: f32,
     validation_only: bool,
+    hidden_size: usize,
 }
 
 fn main() -> ExitCode {
@@ -102,7 +103,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     validate_splits(&rows, args.split_mode)?;
 
     println!("ZERO_MODEL_TRAINING=START");
-    println!("MODEL_ARCHITECTURE=MLP_{INPUTS}_{HIDDEN}_{CLASSES}");
+    println!("MODEL_ARCHITECTURE=MLP_{}_{}_{}", INPUTS, args.hidden_size, CLASSES);
     println!("OPTIMIZER=AdamW");
     println!("WEIGHT_DECAY={:.8}", args.weight_decay);
     println!("VALIDATION_ONLY={}", args.validation_only);
@@ -146,7 +147,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let validation_indices = indices_for(&samples, Split::Validation);
     let test_indices = indices_for(&samples, Split::Test);
     let (mean, inverse_std) = fit_normalization(&samples, &train_indices)?;
-    let mut model = Model::new(args.seed);
+    let mut model = Model::new(args.seed, args.hidden_size);
     let mut optimizers = Optimizers::new(&model, args.weight_decay);
     let mut best_model = model.clone();
     let mut learning_curve = Vec::with_capacity(args.epochs.min(256));
@@ -323,6 +324,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut validation_session_id = None;
     let mut weight_decay = 0.0_f32;
     let mut validation_only = false;
+    let mut hidden_size = DEFAULT_HIDDEN;
 
     while let Some(flag) = values.next() {
         let value = values
@@ -336,6 +338,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--epochs" => epochs = value.parse()?,
             "--seed" => seed = value.parse()?,
             "--weight-decay" => weight_decay = value.parse()?,
+            "--hidden-size" => hidden_size = value.parse()?,
             "--validation-only" => {
                 validation_only = match value.as_str() {
                     "true" => true,
@@ -373,6 +376,9 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     if epochs == 0 || epochs > 2_000 {
         return Err("--epochs must be in 1..=2000".into());
     }
+    if !(4..=128).contains(&hidden_size) {
+        return Err("--hidden-size must be in 4..=128".into());
+    }
     if !weight_decay.is_finite() || !(0.0..=1.0).contains(&weight_decay) {
         return Err("--weight-decay must be finite and in 0..=1".into());
     }
@@ -387,6 +393,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         validation_session_id,
         weight_decay,
         validation_only,
+        hidden_size,
     })
 }
 
@@ -687,17 +694,17 @@ struct Model {
 }
 
 impl Model {
-    fn new(seed: u64) -> Self {
+    fn new(seed: u64, hidden_size: usize) -> Self {
         let mut rng = XorShift64::new(seed);
-        let limit1 = (6.0_f32 / (INPUTS + HIDDEN) as f32).sqrt();
-        let limit2 = (6.0_f32 / (HIDDEN + CLASSES) as f32).sqrt();
+        let limit1 = (6.0_f32 / (INPUTS + hidden_size) as f32).sqrt();
+        let limit2 = (6.0_f32 / (hidden_size + CLASSES) as f32).sqrt();
         Self {
             reject_margin_threshold: 0.0,
-            w1: (0..INPUTS * HIDDEN)
+            w1: (0..INPUTS * hidden_size)
                 .map(|_| rng.range(-limit1, limit1))
                 .collect(),
-            b1: vec![0.0; HIDDEN],
-            w2: (0..HIDDEN * CLASSES)
+            b1: vec![0.0; hidden_size],
+            w2: (0..hidden_size * CLASSES)
                 .map(|_| rng.range(-limit2, limit2))
                 .collect(),
             b2: vec![0.0; CLASSES],
@@ -714,7 +721,7 @@ impl Model {
         normalize_features(&mut normalized, mean, inverse_std)?;
         let mut pre_activation = self.b1.clone();
         for (input_index, &value) in normalized.iter().enumerate() {
-            let row = input_index * HIDDEN;
+            let row = input_index * self.b1.len();
             for (hidden_index, activation) in pre_activation.iter_mut().enumerate() {
                 *activation += value * self.w1[row + hidden_index];
             }
@@ -830,7 +837,7 @@ fn train_epoch(
                 .iter()
                 .map(|value| value.max(0.0))
                 .collect();
-            let mut hidden_gradient = [0.0_f32; HIDDEN];
+            let mut hidden_gradient = vec![0.0_f32; model.b1.len()];
             for (hidden_index, &hidden_value) in hidden.iter().enumerate() {
                 let row = hidden_index * CLASSES;
                 for (class, &delta) in probabilities.iter().enumerate() {
@@ -1137,7 +1144,7 @@ fn write_model(
     let mut file = fs::File::create(path)?;
     file.write_all(b"ZEROZML1")?;
     write_u32(&mut file, INPUTS as u32)?;
-    write_u32(&mut file, HIDDEN as u32)?;
+    write_u32(&mut file, model.b1.len() as u32)?;
     write_u32(&mut file, CLASSES as u32)?;
     write_u32(&mut file, FEATURE_FRAMES as u32)?;
     write_u32(&mut file, MEL_BANDS as u32)?;
@@ -1195,6 +1202,10 @@ fn write_mlir(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
+    let hidden = model.b1.len();
+    if model.w1.len() != INPUTS * hidden || model.w2.len() != hidden * CLASSES || model.b2.len() != CLASSES {
+        return Err("model tensors have inconsistent hidden-layer dimensions".into());
+    }
     let mut mlir = String::new();
     writeln!(mlir, "// Generated by ZERO's Rust command-model trainer.")?;
     writeln!(
@@ -1222,9 +1233,9 @@ fn write_mlir(
     }
     write_dense_matrix(&mut mlir, "mean", mean, 1, INPUTS)?;
     write_dense_matrix(&mut mlir, "inverse_std", inverse_std, 1, INPUTS)?;
-    write_dense_matrix(&mut mlir, "w1", &model.w1, INPUTS, HIDDEN)?;
-    write_dense_matrix(&mut mlir, "b1", &model.b1, 1, HIDDEN)?;
-    write_dense_matrix(&mut mlir, "w2", &model.w2, HIDDEN, CLASSES)?;
+    write_dense_matrix(&mut mlir, "w1", &model.w1, INPUTS, hidden)?;
+    write_dense_matrix(&mut mlir, "b1", &model.b1, 1, hidden)?;
+    write_dense_matrix(&mut mlir, "w2", &model.w2, hidden, CLASSES)?;
     write_dense_matrix(&mut mlir, "b2", &model.b2, 1, CLASSES)?;
 
     writeln!(mlir, "    %zero = arith.constant 0.0 : f32")?;
@@ -1262,10 +1273,10 @@ fn write_mlir(
     writeln!(mlir, "    }} -> tensor<1x{INPUTS}xf32>")?;
     writeln!(
         mlir,
-        "    %empty_hidden = tensor.empty() : tensor<1x{HIDDEN}xf32>"
+        "    %empty_hidden = tensor.empty() : tensor<1x{hidden}xf32>"
     )?;
     writeln!(mlir, "    %init_hidden = linalg.fill ins(%zero : f32) outs(%empty_hidden : tensor<1x{HIDDEN}xf32>) -> tensor<1x{HIDDEN}xf32>")?;
-    writeln!(mlir, "    %product_hidden = linalg.matmul ins(%normalized_input, %w1 : tensor<1x{INPUTS}xf32>, tensor<{INPUTS}x{HIDDEN}xf32>) outs(%init_hidden : tensor<1x{HIDDEN}xf32>) -> tensor<1x{HIDDEN}xf32>")?;
+    writeln!(mlir, "    %product_hidden = linalg.matmul ins(%normalized_input, %w1 : tensor<1x{INPUTS}xf32>, tensor<{INPUTS}x{hidden}xf32>) outs(%init_hidden : tensor<1x{HIDDEN}xf32>) -> tensor<1x{HIDDEN}xf32>")?;
     writeln!(mlir, "    %hidden = linalg.generic {{")?;
     writeln!(mlir, "      indexing_maps = [")?;
     writeln!(mlir, "        affine_map<(d0, d1) -> (d0, d1)>,")?;
@@ -1292,7 +1303,7 @@ fn write_mlir(
         "    %empty_scores = tensor.empty() : tensor<1x{CLASSES}xf32>"
     )?;
     writeln!(mlir, "    %init_scores = linalg.fill ins(%zero : f32) outs(%empty_scores : tensor<1x{CLASSES}xf32>) -> tensor<1x{CLASSES}xf32>")?;
-    writeln!(mlir, "    %product_scores = linalg.matmul ins(%hidden, %w2 : tensor<1x{HIDDEN}xf32>, tensor<{HIDDEN}x{CLASSES}xf32>) outs(%init_scores : tensor<1x{CLASSES}xf32>) -> tensor<1x{CLASSES}xf32>")?;
+    writeln!(mlir, "    %product_scores = linalg.matmul ins(%hidden, %w2 : tensor<1x{HIDDEN}xf32>, tensor<{hidden}x{CLASSES}xf32>) outs(%init_scores : tensor<1x{CLASSES}xf32>) -> tensor<1x{CLASSES}xf32>")?;
     writeln!(mlir, "    %scores = linalg.generic {{")?;
     writeln!(mlir, "      indexing_maps = [")?;
     writeln!(mlir, "        affine_map<(d0, d1) -> (d0, d1)>,")?;
@@ -1467,7 +1478,7 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         file,
         "- Status: trained candidate; Phoenix model acceptance is pending"
     )?;
-    writeln!(file, "- Architecture: MLP {INPUTS} → {HIDDEN} → {CLASSES}")?;
+    writeln!(file, "- Architecture: MLP {INPUTS} → {} → {CLASSES}", model.b1.len())?;
     writeln!(file, "- Feature contract: {FEATURE_CONTRACT_VERSION}")?;
     writeln!(
         file,
@@ -1875,7 +1886,7 @@ mod tests {
 
     #[test]
     fn detailed_evaluation_separates_classifier_errors_from_rejection_errors() {
-        let mut model = Model::new(7);
+        let mut model = Model::new(7, DEFAULT_HIDDEN);
         model.w1.fill(0.0);
         model.b1.fill(0.0);
         model.w2.fill(0.0);
