@@ -84,16 +84,17 @@ The package also includes Rust WAV preprocessing, a local PipeWire/VAD recording
 
 ## One-shot training, compilation and NPU evaluation
 
-After the four recording sessions (two distinct training sessions, one validation session and one test session) have populated the local dataset, this script runs trainer tests, trains the model, compiles its MLIR with the pinned Phoenix toolchain, and evaluates every held-out test WAV on the physical NPU:
+After the recording sessions have populated the local dataset, this script runs trainer tests, trains the model and compiles its MLIR with the pinned Phoenix toolchain. **It does not dispatch to the NPU by default.** For the current corpus, select the original 90-row validation session:
 
 ```sh
-bash scripts/model/build-zero-command-model.sh \
+ZERO_VALIDATION_SESSION_ID=validation-20261206-0739 \
+  bash scripts/model/build-zero-command-model.sh \
   "$HOME/zero-speech-data" \
   "$HOME/zero-speech-data/manifest.tsv" \
   100 20261205 session-independent
 ```
 
-It stops on the first failure and preserves separate logs/reports under `~/Downloads/zero-complete-model-build-*`. A successful hardware evaluation is not by itself a quality acceptance; review the measured metrics before enabling the live assistant.
+It stops on the first failure and preserves separate logs/reports under `~/Downloads/zero-complete-model-build-*`. Physical NPU evaluation is a separate explicit opt-in: set `ZERO_ENABLE_NPU_EVALUATION=1` only when you are ready for real Phoenix NPU dispatch. A successful hardware evaluation is not by itself a quality acceptance; review the measured metrics before enabling the live assistant.
 
 ## Prepare a real WAV for the inference harness
 
