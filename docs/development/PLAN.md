@@ -56,6 +56,15 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [ ] Run the held-out evaluator on the physical NPU only after software quality is adequate; set/approve quality thresholds, and only then establish `MODEL_ACCEPTANCE=PASS`. The first model has not been compiled or dispatched.
 - [ ] Run the microphone-to-NPU dry-run on the owner PC, then complete live voice-to-skill acceptance after the model gate passes.
 
+
+### 2026-12-06 corpus-resume and validation-session correction
+
+- Root cause: the top-level corpus script generated a fresh timestamp-derived session ID on every invocation. The Rust collector resumes correctly only when the exact original `--session-id` is reused; rerunning the wrapper could append a second validation session rather than continue the original. The additional 32 rows are preserved and are not deleted.
+- Fixed the collection script to persist the four session IDs in a private `.zero-recorder-session-state` file before capture and reuse them on rerun. The state file is parsed as data, not sourced as shell code, and mismatched corpus settings fail closed.
+- Added `--validation-session-id` to the Rust trainer and `ZERO_VALIDATION_SESSION_ID` to the training wrapper. Only validation rows from the selected exact session are included; train/test remain unchanged and the integrity manifest still hashes the complete source manifest.
+- Current intended validation set is the original `validation-20261206-0739` session (90 rows). The later `validation-20261206-1246` session (32 rows) remains preserved but excluded pending review.
+- CI #1447 passed both `rust-policy` and `native-iree-api`. CI #1450 is running for the resume/session-selection changes; no local corpus rerun or NPU test is claimed.
+
 ### Current v1 scope boundaries
 
 The first 9-class command model covers `unknown`, time, media play/pause, volume up/down, terminal, lock screen, shutdown and restart. The broader roadmap's package-management workflows, Spotify Web Player launch, next/previous transport, dedicated Hey Zero wake-word model and provenance-approved Nova recordings remain later feature work. Package update implementation must wait for inspection of the owner's installed pacman/yay/paru versions and exact supported AUR-only flags; no credentials may be captured from speech.
