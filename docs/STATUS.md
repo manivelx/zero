@@ -1,6 +1,6 @@
 # ZERO — Current Project Status
 
-**Updated:** 2026-12-05  
+**Updated:** 2026-12-06  
 **Active branch:** `development` (hybrid first build)  
 **Preserved branch:** `rust-only` (previous Rust-only compiler/runtime research)  
 **Target:** CachyOS/Linux, AMD Phoenix XDNA1 / NPU1 only.
@@ -112,11 +112,11 @@ This proves actual Phoenix execution of a deterministic fused matmul+bias fixtur
 | Phoenix device open/cleanup through Rust adapter | Owner hardware PASS; also exercised by subsequent fused-operation dispatch |
 | Standalone elementwise dispatch fixture | Known upstream ObjectFIFO tile-assignment failure; no VMFB; hardware not run |
 | Fused matmul + embedded bias fixture | Compiler generated VMFB/PDI/AIE2 ELF; actual Phoenix Rust dispatch passed 1,024 outputs with zero mismatches (1×1 geometry, embedded bias) |
-| Rust command-model trainer | Implemented: strict WAV/TSV ingestion, speaker-independent splits, MLP training, validation-calibrated rejection, per-class test metrics, binary model/normalization export and generated IREE MLIR; CI passed through #1272, including integrity-bound evaluation, push-to-talk and dry-run launch gates |
-| Real command-data collector | Rust PipeWire/VAD collector records real PCM16 WAV utterances locally from a 360-phrase curated text prompt bank with disjoint train/validation/test text; each sample is played back and requires human approval before manifest insertion; no owner recordings have been collected yet |
-| Artifact integrity | Rust-native SHA-256 records are emitted for model, normalization, MLIR, metrics and each training recording; Phoenix evaluation records model, normalization, manifest and held-out audio hashes; the evaluator verifies the training integrity digest, normalization and held-out audio hashes; live-launch gate rechecks the integrity file and evaluated artifacts and separately requires an explicit MODEL_ACCEPTANCE=PASS |
+| Rust command-model trainer | Implemented: strict WAV/TSV ingestion, speaker/session-independent splits, MLP training, validation-calibrated rejection, per-class test metrics, binary model/normalization export and generated IREE MLIR; software CI #1328 passed, including trainer tests, native worker type-check and IPC tests |
+| Real command-data collector | Rust PipeWire/VAD collector records real PCM16 WAV utterances locally from a 360-phrase curated prompt bank with disjoint train/validation/test text; every sample is played back and requires human approval. New recordings and manifests use private permissions, and symlinked paths are rejected; regression tests passed in CI #1328. No owner recordings have been collected yet |
+| Artifact integrity | Rust-native SHA-256 records cover model, normalization, MLIR, metrics and every training recording. The one-shot build rechecks the integrity-manifest digest and each training artifact before compile, binds compilation to the trained MLIR hash, and verifies the complete compiler report checksums. Phoenix evaluation binds the VMFB, normalization, manifest and held-out audio; the live gate rechecks evaluated artifacts and requires explicit MODEL_ACCEPTANCE=PASS |
 | Phoenix model normalization | Rust trainer embeds training-derived mean/inverse-standard-deviation constants in the generated NPU graph; runtime validates the sidecar for release consistency and passes raw deterministic DSP features. Compiler lowering and physical graph placement remain unverified |
-| Live Rust voice-to-skill loop | Implemented as an optional native-IREE binary: terminal push-to-talk → PipeWire/VAD → shared PCM16-consistent DSP → Phoenix graph (NPU-side normalization and inference) → typed intent router → allowlisted Linux skills; local beep feedback with microphone echo suppression and a 15-second spoken same-intent power confirmation are included; provenance-verified prerecorded voice assets remain pending, but no trained VMFB has been loaded or live loop tested yet |
+| Live Rust voice-to-skill loop | Implemented as an optional native-IREE assistant plus isolated NPU worker: terminal push-to-talk → PipeWire/VAD → shared PCM16-consistent DSP → Phoenix inference → typed intent router → allowlisted Linux skills. Versioned bounded Unix IPC checks peer credentials, applies timeouts and returns only the selected class ID. Local generated beep feedback and a 15-second spoken same-intent power confirmation are included. Software compile/IPC checks passed; no trained VMFB has been loaded and the live voice loop remains untested |
 | Held-out Phoenix evaluator | Rust batch evaluator dispatches test WAVs through one loaded Phoenix model and reports confusion, per-class precision/recall, FAR/FRR and NPU dispatch latency; native-IREE type-check passed, hardware run pending |
 | ZERO trained command model | Not present or trained; no eligible command-labelled corpus has been ingested |
 | NPU-side confidence/rejection/class selection | Rust exporter now emits an MLP graph with NPU-side top-two margin rejection and one i32 class output; compiler and hardware validation pending |
@@ -138,15 +138,15 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 
 ## Next engineering gates
 
-1. Complete CI validation for the latest terminal push-to-talk assistant changes; core trainer, WAV frontend, PipeWire/VAD collector, normalization loader and generated MLIR exporter passed through #1217.
-2. Collect genuine consented Indian-English command utterances locally; for the personal model, use separate recording sessions and the explicit session-independent split policy. No data has been recorded yet.
-3. Train/evaluate the first candidate on the real nine-class corpus and review per-class precision/recall, false accepts and false rejects.
-4. Compile the generated dense/ReLU/dense graph with the pinned IREE AMD-AIE/Peano toolchain, inspect pass-by-pass MLIR, and verify NPU-side top-two margin rejection and scalar class output survive lowering.
-5. Load the resulting VMFB and normalization sidecar through the Rust runtime, then run held-out WAV vectors on the physical Phoenix NPU.
-6. Freeze the versioned Indian-English feature contract only after waveform golden vectors and microphone measurements.
-7. Hardware-test the live push-to-talk → PipeWire/VAD → Phoenix inference → typed intent → allowlisted skill loop, including spoken confirmation, local beep feedback, failure injection and end-to-end acceptance.
+1. Finish CI for the newest recorder privacy and compiler-report checksum changes; the expanded trainer/worker/IPC suite passed in #1328, while the newest directory-creation hardening is still under CI.
+2. Record genuine consented Indian-English utterances on the owner's CachyOS PC using separate train, validation and test sessions and the explicit session-independent policy. No owner corpus exists yet.
+3. Train the nine-class model on those real recordings and review per-class precision/recall, false accepts, false rejects and dataset adequacy.
+4. Compile the generated dense/ReLU/dense graph with the pinned IREE AMD-AIE/Peano toolchain; inspect MLIR lowering and verify normalization, learned layers, rejection and class selection remain on the NPU.
+5. Load the exact VMFB through the Rust runtime and run held-out WAV vectors on the physical Phoenix NPU.
+6. Freeze the Indian-English feature contract only after waveform golden vectors, microphone calibration and repeatability tests.
+7. Review measured quality against explicit acceptance thresholds, then hardware-test the full push-to-talk → NPU → typed intent → allowlisted Linux skill loop, including destructive-action confirmation and failure injection.
 
-GitHub Actions run #996 (`47505790931`) passed for commit `82c8d07dfb289527f518bce2a78e5b6fb1956d01`. The production Rust runtime output contract was then corrected so the production VMFB returns exactly one i32 class ID, while the deterministic dispatch fixture retains its repeated-vector output contract. The native-API CI job passed for commit `1a2c567f0ef805d6a6fc7ae0de7d2fc08f91aaf1`; its policy job caught a rustfmt-only issue, which was corrected in commit `1fd8d7c348b8006213d8b94423c016be93508b97`. The follow-up CI run is pending. Repository CI/unit tests do not substitute for owner hardware acceptance. The fused embedded-bias fixture has passed actual Phoenix execution, but ZERO learned command-model inference remains unproven.
+GitHub Actions #1319 passed both jobs after adding an explicit compile-only check for the isolated NPU worker and 10 bounded IPC tests. #1320 and #1321 also passed. The expanded recorder privacy regression tests and Rust formatting passed in #1328. The newest directory-creation hardening and compiler-report checksum-chain changes are under subsequent CI runs. CI verifies software contracts only; it does not compile the trained command graph with the owner's pinned AMD-AIE/Peano toolchain or dispatch it on the physical NPU. The previously verified fused embedded-bias fixture remains separate from learned command-model inference.
 
 
 The assistant launcher now has two modes: live mode requires `MODEL_ACCEPTANCE=PASS` and exact evaluation-artifact hash matches; `--dry-run` requires a completed, hash-verified NPU evaluation but never executes Linux skills. This allows future microphone/NPU integration testing before model quality acceptance without enabling OS actions.
