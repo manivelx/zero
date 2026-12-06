@@ -15,11 +15,11 @@ TRAINING_SESSIONS="${4:-2}"
 [[ "$SAMPLES_PER_CLASS" =~ ^([1-9]|10)$ ]] || { echo "Samples per class must be 1..10" >&2; exit 2; }
 [[ "$TRAINING_SESSIONS" =~ ^[12]$ ]] || { echo "Training sessions must be 1 or 2" >&2; exit 2; }
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
+umask 077
 mkdir -p "$DATASET_ROOT"
 # Persist exact session IDs before the first recording. A rerun reuses these
 # IDs, allowing the Rust collector to resume rather than creating a new split.
 SESSION_STATE="$DATASET_ROOT/.zero-recorder-session-state"
-umask 077
 if [[ -e "$SESSION_STATE" ]]; then
   [[ -f "$SESSION_STATE" && ! -L "$SESSION_STATE" ]] || { echo "Unsafe session-state file" >&2; exit 2; }
   mapfile -t STATE_LINES < "$SESSION_STATE"
