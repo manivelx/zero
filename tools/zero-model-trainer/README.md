@@ -96,7 +96,7 @@ The WAV must decode to an utterance within the model's fixed 2.56-second feature
 
 ## Evaluate the held-out test split on Phoenix
 
-The batch evaluator verifies the training integrity manifest, exact dataset-manifest hash, normalization hash and every held-out WAV hash; it then loads the VMFB once, preprocesses each `test` WAV with the shared Rust frontend, and dispatches raw features to the physical NPU graph (where normalization runs): and writes a confusion matrix, per-class precision/recall, false-accept/false-reject rates and measured NPU dispatch latency (mean, p50, p95, max):
+The batch evaluator verifies the training integrity manifest, exact dataset-manifest hash, normalization hash and every held-out WAV hash; it then loads the VMFB once, preprocesses each `test` WAV with the shared Rust frontend, and dispatches raw features to the physical NPU graph (where normalization runs), and writes a confusion matrix, per-class precision/recall, false-accept/false-reject rates and measured NPU dispatch latency (mean, p50, p95, max).
 
 ```sh
 bash scripts/npu/evaluate-phoenix-command-model.sh \
