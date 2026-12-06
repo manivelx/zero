@@ -32,7 +32,7 @@ zero_verify_training_artifact() {
   local path="$3"
   local expected actual
 
-  expected="$(awk -F '\\t' -v key="$name" '$1 == key { count++; value=$2 } END { if (count == 1) print value; else exit 1 }' "$manifest")" || {
+  expected="$(awk -F '\t' -v key="$name" '$1 == key { count++; value=$2 } END { if (count == 1) print value; else exit 1 }' "$manifest")" || {
     echo "Training integrity manifest has no unique $name entry" >&2
     return 1
   }
