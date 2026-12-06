@@ -2,19 +2,21 @@
 
 This checklist is active on `development`. The original Rust-only checklist remains on `rust-only`.
 
-## Current authoritative state — 2026-12-05
+## Current authoritative state — 2026-12-06
 
 This section supersedes contradictory statements in the earlier chronological session notes below.
 
-- The 2026-12-04 owner decision explicitly authorizes the hybrid IREE AMD-AIE/Peano toolchain on `development`; the separate `rust-only` branch remains preserved. The architecture-governance conflict is resolved for this first hybrid product build.
-- CI #1272 passed both jobs on commit `f08785ee`, including the NPU-normalization source correction, Rust SHA-256/integrity work (including the exact dataset manifest), spoken power confirmation, human-reviewed recording collector, media-state verification, removal of unapproved TTS, terminal push-to-talk, dry-run mode and the acceptance-gated live launcher.
+- The 2026-12-04 owner decision explicitly authorizes the hybrid IREE AMD-AIE/Peano toolchain on `development`; the separate `rust-only` branch remains preserved.
+- CI #1376 passed both `rust-policy` and `native-iree-api` on 2026-12-06. It includes root workspace checks, separate trainer formatting/tests/strict Clippy, recorder privacy tests, synthetic audio golden vectors, PipeWire truncation tests, bounded IPC tests and launch/integrity regressions. CI #1377's Rust-policy job passed; its native job was pending at the last check.
+- The isolated NPU worker is compile-checked only in CI. Its IPC verifies peer credentials, uses bounded request/read/write timeouts, validates feature dimensions before device initialization and returns only a selected class ID. The worker has not been linked/launched against the owner's installed runtime in this CI path.
 - Training-derived normalization is emitted as graph constants and applied in generated MLIR before the first dense layer. The runtime passes raw DSP features. Compiler lowering and actual graph placement remain unverified.
-- Training emits a Rust-native SHA-256 integrity TSV covering model, normalization, MLIR, metrics, exact dataset manifest and every source recording. Phoenix evaluation binds its report to VMFB, normalization, manifest and held-out WAV hashes; the launch script checks the evaluated artifacts.
-- The collector plays each WAV back and requires explicit human approval before adding its prompt-derived label to the manifest. This is a quality gate, not independent transcription.
-- Destructive actions require the same spoken intent within 15 seconds. The live assistant uses terminal Enter-to-speak push-to-talk; the dedicated `Hey Zero` wake-word model remains future work.
-- Feedback is a locally generated beep. Natural-language prerecorded feedback is blocked until a voice asset has approved provenance, licence, redistribution terms and hashes. No external TTS is invoked.
+- Training emits a Rust-native SHA-256 integrity TSV covering model, normalization, MLIR, metrics, exact dataset manifest and every source recording. Build/evaluation/launch scripts verify the dataset manifest and artifacts; compiler evidence checksums reject traversal, duplicates, symlinks and tampering.
+- The collector plays each WAV back and requires explicit human approval before adding its prompt-derived label to the manifest. This is a quality gate, not independent transcription. Recordings/manifests use private permissions; failed manifest insertion removes the candidate WAV.
+- The audio frontend has synthetic log-Mel golden-value tests and WAV/live-capture parity tests. PipeWire rejects unexpected truncated samples/frames while distinguishing intentional capture stop. Feature contract v0 remains experimental pending microphone calibration.
+- The allowlisted Linux skills validate time output and verify before/after media and volume state. Lock-screen, terminal-window and power-transition postconditions still need owner-host validation.
+- Destructive actions require the same spoken intent within 15 seconds. The live assistant uses terminal Enter-to-speak push-to-talk; the dedicated `Hey Zero` wake-word model remains future work. Feedback is a locally generated beep; no external TTS is invoked.
 - No real command corpus, trained ZERO model, compiled command VMFB, physical command-model inference or full voice-to-action acceptance is claimed. Those require genuine recordings and owner-side toolchain/NPU testing.
-- Root `Cargo.lock` remains unchanged by these code changes.
+- The owner acceptance script runs the separate trainer checks and shell regressions. It preserves a locally modified root `Cargo.lock` and refuses to pull if the remote branch changes that lockfile.
 
 ## H0 — Architecture preservation
 - [x] Create `rust-only` snapshot branch from the pre-transition `development` head.
@@ -105,24 +107,24 @@ This section supersedes contradictory statements in the earlier chronological se
 - [ ] Load a deterministic VMFB fixture, dispatch it on Phoenix and verify the returned class ID.
 - [ ] Harden partial-initialization cleanup, persistent input-buffer reuse and lifecycle stress tests.
 - [x] Add Rust-native artifact/sample SHA-256 recording and evaluation-to-launch artifact binding; CI verification passed through #1217.
-- [ ] Implement persistent NPU worker/context and reusable buffers.
+- [x] Implement the isolated persistent NPU worker process/context with bounded versioned IPC and peer verification; [ ] prove runtime link/device inference and reusable input/output buffers on the owner host.
 - [x] Enforce Phoenix device identity, NPU-only model contract and fail-closed inference.
-- [ ] Add bounded inference/dispatch timeouts and runtime lifecycle stress coverage.
+- [x] Add bounded worker IPC request and peer read/write timeouts; [ ] add a true IREE device-dispatch timeout and runtime lifecycle stress coverage.
 - [ ] Prove no compiler/helper process is needed for each product inference.
 
 ## H5 — ZERO application
-- [ ] Rust core, typed intents, IPC and skill registry.
+- [x] Rust core, typed intents, versioned bounded Unix IPC and allowlisted skill registry.
 - [x] PipeWire audio capture, deterministic preprocessing and terminal push-to-talk capture mode.
 - [ ] NPU-only wake phrase and command-classifier integration.
 - [x] Spoken same-intent destructive-action confirmation with a 15-second expiry.
-- [ ] Trusted Polkit/admin authentication boundary and complete skill postcondition checks.
-- [ ] Initial Linux system/application/desktop/media/network/file/developer skills.
+- [ ] Validate the OS-managed Polkit/admin boundary and remaining lock-screen, terminal and power-transition postconditions; time, media and volume postconditions are implemented.
+- [x] Initial v1 skills: time, media play/pause, volume up/down, terminal, lock screen, shutdown and restart; broader package/application/network/file/developer skills remain future work.
 - [x] Local beep feedback with microphone capture stopped during playback.
 - [ ] Prerecorded natural-language audio confirmations with approved asset provenance/licence/hash manifest.
 
 ## H6 — Ready for owner NPU acceptance
 - [ ] Clean reproducible build.
-- [ ] Unit/integration/model golden-vector tests pass.
+- [x] Synthetic audio-feature golden values, WAV/live feature parity and software IPC/launch/integrity regression tests pass CI; [ ] compiled model golden-vector dispatch tests remain pending.
 - [ ] No CPU/GPU inference fallback can be selected.
 - [x] Add one consolidated owner acceptance script and a read-only native IREE prerequisite audit.
 - [ ] Owner hardware report proves model dispatch and correct outputs.
