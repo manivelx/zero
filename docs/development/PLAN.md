@@ -133,3 +133,15 @@ Load one runtime instance/session and reuse it. Measure cold start, warm inferen
 - [ ] Investigate a lower-dimensional, temporally robust feature representation with one shared Rust training/inference contract; compare it using train and the original validation session only. Do not inspect the held-out test split.
 - [ ] Once validation supports a stable candidate, perform the single reserved held-out evaluation, then complete Phoenix command-graph compilation, physical NPU inference and microphone-to-skill acceptance.
 
+
+
+### 2026-12-06 temporal-moment feature candidate
+
+- [x] Add a shared Rust temporal-moment frontend: eight relative-duration bins, each containing 40 log-Mel means and 40 population standard deviations (640 F32 inputs total).
+- [x] Keep raw 40-band log-Mel extraction, finite-value checks and the 256-frame upper bound; do not truncate long utterances.
+- [x] Route trainer, WAV evaluator, preparation CLI and live microphone assistant through the same extractor and update the NPU model input contract to 640 features.
+- [x] Version the incompatible frontend as `zero-logmel-temporal-moments-v1`; old 1,280-feature model artifacts must not be paired with it.
+- [ ] Run the validation-only feature/capacity sweep on the owner's private corpus. Test split, model export and NPU dispatch remain skipped.
+- [ ] If validation establishes a candidate, train/export, compile the complete graph with pinned Phoenix toolchain, run reserved held-out NPU evaluation, then test the microphone-to-skill loop.
+
+This representation is an experiment, not a claimed accuracy improvement or frozen production contract.
