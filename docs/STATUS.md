@@ -138,15 +138,15 @@ The Rust Linux adapter accepts only the unforgeable `AuthorizedIntent` token fro
 
 ## Next engineering gates
 
-1. Finish CI for the newest recorder privacy and compiler-report checksum changes; the expanded trainer/worker/IPC suite passed in #1328, while the newest directory-creation hardening is still under CI.
-2. Record genuine consented Indian-English utterances on the owner's CachyOS PC using separate train, validation and test sessions and the explicit session-independent policy. No owner corpus exists yet.
-3. Train the nine-class model on those real recordings and review per-class precision/recall, false accepts, false rejects and dataset adequacy.
-4. Compile the generated dense/ReLU/dense graph with the pinned IREE AMD-AIE/Peano toolchain; inspect MLIR lowering and verify normalization, learned layers, rejection and class selection remain on the NPU.
-5. Load the exact VMFB through the Rust runtime and run held-out WAV vectors on the physical Phoenix NPU.
-6. Freeze the Indian-English feature contract only after waveform golden vectors, microphone calibration and repeatability tests.
-7. Review measured quality against explicit acceptance thresholds, then hardware-test the full push-to-talk → NPU → typed intent → allowlisted Linux skill loop, including destructive-action confirmation and failure injection.
+1. Record genuine consented Indian-English utterances on the owner's CachyOS PC using separate train, validation and test sessions and the explicit session-independent policy. No owner corpus exists yet.
+2. Train the nine-class model on those real recordings and review per-class precision/recall, false accepts, false rejects and dataset adequacy.
+3. Compile the generated dense/ReLU/dense graph with the pinned IREE AMD-AIE/Peano toolchain; inspect MLIR lowering and verify normalization, learned layers, rejection and class selection remain on the NPU.
+4. Link and launch the isolated NPU worker against the owner's installed IREE runtime, load the exact VMFB and run held-out WAV vectors on the physical Phoenix NPU.
+5. Freeze the Indian-English feature contract only after waveform golden vectors, microphone calibration and repeatability tests.
+6. Review measured quality against explicit acceptance thresholds.
+7. Hardware-test the full push-to-talk → NPU → typed intent → allowlisted Linux skill loop, including destructive-action confirmation and failure injection.
 
-GitHub Actions #1319 passed both jobs after adding an explicit compile-only check for the isolated NPU worker and 10 bounded IPC tests. #1320 and #1321 also passed. The expanded recorder privacy regression tests and Rust formatting passed in #1328. The newest directory-creation hardening and compiler-report checksum-chain changes are under subsequent CI runs. CI verifies software contracts only; it does not compile the trained command graph with the owner's pinned AMD-AIE/Peano toolchain or dispatch it on the physical NPU. The previously verified fused embedded-bias fixture remains separate from learned command-model inference.
+GitHub Actions #1333 passed both jobs on the current documentation and implementation baseline. #1319 passed the isolated worker compile-only check and 10 bounded IPC tests; #1328 passed recorder privacy/symlink regression tests; #1329/#1330 passed the compiler-report checksum-chain changes; #1331 passed private directory creation; and #1332/#1333 passed the status/README updates. The worker CI check is explicitly compile-only and does not link or launch the worker against the installed runtime. CI verifies software contracts only; it does not compile the trained command graph with the owner's pinned AMD-AIE/Peano toolchain or dispatch it on the physical NPU. The previously verified fused embedded-bias fixture remains separate from learned command-model inference.
 
 
 The assistant launcher now has two modes: live mode requires `MODEL_ACCEPTANCE=PASS` and exact evaluation-artifact hash matches; `--dry-run` requires a completed, hash-verified NPU evaluation but never executes Linux skills. This allows future microphone/NPU integration testing before model quality acceptance without enabling OS actions.
