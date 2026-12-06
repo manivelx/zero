@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use zero_audio_features::FEATURE_CONTRACT_VERSION;
-use zero_model_trainer::audio::{extract_fixed_features, FEATURE_CHANNELS, INPUTS, MEL_BANDS, TEMPORAL_BINS};
+use zero_model_trainer::audio::{
+    extract_fixed_features, FEATURE_CHANNELS, INPUTS, MEL_BANDS, TEMPORAL_BINS,
+};
 
 fn main() -> ExitCode {
     match run() {
