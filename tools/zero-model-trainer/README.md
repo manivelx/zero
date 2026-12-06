@@ -27,7 +27,7 @@ For convenience, one script records two distinct training sessions plus separate
 bash scripts/model/record-personal-command-corpus.sh "$HOME/zero-speech-data" owner-01 10
 ```
 
-It records 360 utterances in total by default (270 if you pass `1` as the fourth argument to use one training session). Training, validation and test use disjoint phrase text so the held-out metrics do not simply memorize the prompts. You can also run the recorder manually per split if you prefer to pause between sessions.
+It records 360 utterances in total by default (270 if you pass `1` as the fourth argument to use one training session). A private `.zero-recorder-session-state` file stores the generated session IDs; rerunning the same script with the same corpus settings reuses those IDs, allowing the collector to resume rather than creating another validation/test session. Do not delete or edit this state file during collection. Training, validation and test use disjoint phrase text so the held-out metrics do not simply memorize the prompts. If recording manually, always pass the exact same `--session-id` when resuming an interrupted session.
 
 For a personal single-speaker model, record two distinct training sessions plus separate validation and test sessions. Use the same anonymized speaker ID and unique session IDs. The prompt offsets keep the phrase text disjoint across all four sessions:
 
@@ -50,6 +50,20 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin ze
 ```
 
 Each session records 10 distinct curated text prompts for each of the nine classes, including ordinary non-command speech for `unknown`. The collector displays a distinct curated text phrase for every class and split; train, validation and test use disjoint prompt text to avoid transcript leakage. It automatically opens the microphone after each prompt; speak the displayed phrase naturally when it says it is listening. The audio is captured from the real microphone and the displayed text is stored as its transcript—no generated speech or synthetic audio is used. Audio directories are created with mode `0700`; new WAVs and the manifest use mode `0600`. Symlinked audio directories and manifest paths are rejected. The default metadata is `owner-recording-consent` and `personal-use-only`. This mode evaluates session-to-session consistency for that speaker; it does not prove multi-speaker generalization. Keep the resulting recordings private and outside Git.
+
+## Select one validation session when a manifest contains accidental extras
+
+The trainer normally includes every row in the manifest. If a validation split contains multiple sessions, select the intended session without editing or deleting any source recordings. For the current owner corpus, the intended original validation session is `validation-20261206-0739`; the additional partial session `validation-20261206-1246` remains preserved but excluded pending review:
+
+```sh
+ZERO_VALIDATION_SESSION_ID=validation-20261206-0739 \
+  bash scripts/model/train-command-model.sh \
+  "$HOME/zero-speech-data" \
+  "$HOME/zero-speech-data/manifest.tsv" \
+  100 20261205 session-independent
+```
+
+The filter applies only to validation rows. All training and test rows remain unchanged, and the integrity record still binds the complete original manifest hash. The trainer fails if the selected session has no rows or does not meet the per-class minimum.
 
 ## Run
 
