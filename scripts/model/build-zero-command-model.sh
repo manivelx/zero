@@ -60,9 +60,9 @@ for artifact in "$MODEL_FILE" "$NORMALIZATION" "$INTEGRITY_FILE" "$MLIR" "$METRI
 done
 
 [[ "$INTEGRITY_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "Training integrity digest is missing or invalid" >&2; exit 20; }
+command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 2; }
 ACTUAL_INTEGRITY_SHA256="$(sha256sum "$INTEGRITY_FILE" | awk '{print $1}')"
 [[ "$ACTUAL_INTEGRITY_SHA256" == "$INTEGRITY_SHA256" ]] || { echo "Training integrity manifest hash mismatch" >&2; exit 20; }
-command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 2; }
 
 verify_training_artifact() {
   local name="$1"
