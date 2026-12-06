@@ -13,6 +13,7 @@ if [[ $# -eq 4 ]]; then
 fi
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/scripts/lib/zero-model-integrity.sh"
 VMFB="$(realpath "$1")"
 NORMALIZATION="$(realpath "$2")"
 EVAL_RESULT="$(realpath "$3")"
@@ -37,15 +38,14 @@ EXPECTED_INTEGRITY_SHA256="$(awk -F= '/^INTEGRITY_SHA256=/{value=$2} END{print v
 INTEGRITY_FILE="$(awk -F= '/^INTEGRITY_FILE=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_VMFB_SHA256="$(awk -F= '/^VMFB_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_NORMALIZATION_SHA256="$(awk -F= '/^NORMALIZATION_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
+EXPECTED_MANIFEST_SHA256="$(awk -F= '/^MANIFEST_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_PREDICTIONS_SHA256="$(awk -F= '/^PREDICTIONS_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_EVALUATION_LOG_SHA256="$(awk -F= '/^EVALUATION_LOG_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 REPORT_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' "$EVAL_RESULT")"
-for digest in "$EXPECTED_INTEGRITY_SHA256" "$EXPECTED_VMFB_SHA256" "$EXPECTED_NORMALIZATION_SHA256" "$EXPECTED_PREDICTIONS_SHA256" "$EXPECTED_EVALUATION_LOG_SHA256"; do
+for digest in "$EXPECTED_INTEGRITY_SHA256" "$EXPECTED_VMFB_SHA256" "$EXPECTED_NORMALIZATION_SHA256" "$EXPECTED_MANIFEST_SHA256" "$EXPECTED_PREDICTIONS_SHA256" "$EXPECTED_EVALUATION_LOG_SHA256"; do
   [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "Evaluation result is missing required artifact hashes" >&2; exit 2; }
 done
-[[ -s "$INTEGRITY_FILE" ]] || { echo "Training integrity manifest is missing: $INTEGRITY_FILE" >&2; exit 2; }
-ACTUAL_INTEGRITY_SHA256="$(sha256sum "$INTEGRITY_FILE" | awk '{print $1}')"
-[[ "$ACTUAL_INTEGRITY_SHA256" == "$EXPECTED_INTEGRITY_SHA256" ]] || {
+zero_verify_integrity_manifest "$INTEGRITY_FILE" "$EXPECTED_INTEGRITY_SHA256" || {
   echo "Training integrity manifest does not match the evaluated corpus/model" >&2
   exit 2
 }
@@ -59,15 +59,23 @@ ACTUAL_NORMALIZATION_SHA256="$(sha256sum "$NORMALIZATION" | awk '{print $1}')"
   echo "Normalization artifact does not match the evaluated artifact" >&2
   exit 2
 }
-[[ -d "$REPORT_DIR" && -s "$REPORT_DIR/SHA256SUMS" ]] || {
-  echo "Evaluation evidence directory or checksum list is missing" >&2
+zero_verify_checksum_manifest "$REPORT_DIR" || {
+  echo "Evaluation evidence files failed checksum verification" >&2
   exit 2
 }
-(
-  cd "$REPORT_DIR"
-  sha256sum --check --status SHA256SUMS
-) || {
-  echo "Evaluation evidence files failed checksum verification" >&2
+mapfile -t MANIFEST_LINES < <(grep '^MANIFEST=' "$REPORT_DIR/evaluation.log" || true)
+[[ "${#MANIFEST_LINES[@]}" -eq 1 ]] || {
+  echo "Evaluation log must identify exactly one dataset manifest" >&2
+  exit 2
+}
+DATASET_MANIFEST="${MANIFEST_LINES[0]#MANIFEST=}"
+zero_verify_training_artifact "$INTEGRITY_FILE" dataset_manifest "$DATASET_MANIFEST" || {
+  echo "Dataset manifest does not match the integrity-verified training corpus" >&2
+  exit 2
+}
+ACTUAL_MANIFEST_SHA256="$(sha256sum "$DATASET_MANIFEST" | awk '{print $1}')"
+[[ "$ACTUAL_MANIFEST_SHA256" == "$EXPECTED_MANIFEST_SHA256" ]] || {
+  echo "Dataset manifest does not match the evaluated manifest hash" >&2
   exit 2
 }
 grep -Fxq "INTEGRITY_SHA256=$EXPECTED_INTEGRITY_SHA256" "$REPORT_DIR/evaluation.log" || {
@@ -76,6 +84,10 @@ grep -Fxq "INTEGRITY_SHA256=$EXPECTED_INTEGRITY_SHA256" "$REPORT_DIR/evaluation.
 }
 grep -Fxq "VMFB_SHA256=$EXPECTED_VMFB_SHA256" "$REPORT_DIR/evaluation.log" || {
   echo "Evaluation log does not identify the expected VMFB" >&2
+  exit 2
+}
+grep -Fxq "MANIFEST_SHA256=$EXPECTED_MANIFEST_SHA256" "$REPORT_DIR/evaluation.log" || {
+  echo "Evaluation log does not identify the expected dataset manifest" >&2
   exit 2
 }
 grep -Fxq "NORMALIZATION_SHA256=$EXPECTED_NORMALIZATION_SHA256" "$REPORT_DIR/evaluation.log" || {
