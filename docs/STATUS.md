@@ -5,6 +5,12 @@
 **Preserved branch:** `rust-only` (previous Rust-only compiler/runtime research)  
 **Target:** CachyOS/Linux, AMD Phoenix XDNA1 / NPU1 only.
 
+## Current command-model candidate — 2026-12-06
+
+The owner trained the first real personal command-model candidate from 180 training, 90 selected validation and 90 held-out test recordings. It remains **not accepted**: post-rejection test accuracy is 32.22%, unknown false-accept rate is 70.00%, and known false-reject rate is 26.25%. The original validation session `validation-20261206-0739` was selected explicitly; the additional 32-row validation session remains preserved and excluded.
+
+The first metrics report combined classifier mistakes and rejection decisions in one confusion matrix. Commit `170ed880dc5444e2e2fa4169dc765bf866638e34` adds separate pre-rejection classifier metrics and a raw confusion matrix while retaining the existing post-rejection metrics. This is diagnostic instrumentation only; it does not improve or accept the model. CI and a new owner-side training report are required before interpreting the raw classifier stage. No NPU command-model inference or live skill execution has been run.
+
 ## Software and CI baseline — 2026-12-06
 
 CI #1410, #1411 and #1415 passed both `rust-policy` and `native-iree-api`. CI #1420 also passed both jobs for `8c22ed7f22104c88bd7cca44aa3917c08b3acdfd`. CI #1423 passed the Rust-policy job, CI #1426 passed both jobs for `dca949b6a4cc5344d798c3bf4beb271f6a697c55`, CI #1430 passed both jobs for `26160bd1a78265c555a3b1a98c42b0895f20878c`, CI #1432 passed both jobs for commit `c1045c2aff3222025d04eaff4a31ebd133dc599f`; CI #1436 passed both jobs for commit `93dfcb9fee5cb4634fc9146b88b1f86dda2c8503`.
