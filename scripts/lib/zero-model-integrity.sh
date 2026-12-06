@@ -7,8 +7,8 @@ zero_verify_integrity_manifest() {
   local expected="$2"
   local actual
 
-  [[ -s "$path" ]] || {
-    echo "Training integrity manifest is missing or empty" >&2
+  [[ -f "$path" && ! -L "$path" && -s "$path" ]] || {
+    echo "Training integrity manifest is missing, empty or not a regular file" >&2
     return 1
   }
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || {
@@ -53,8 +53,12 @@ zero_verify_training_artifact() {
 
 zero_verify_checksum_manifest() {
   local report_dir="$1"
-  [[ -s "$report_dir/SHA256SUMS" ]] || {
-    echo "Artifact checksum manifest is missing or empty" >&2
+  [[ -d "$report_dir" && ! -L "$report_dir" ]] || {
+    echo "Artifact report directory is missing or is a symlink" >&2
+    return 1
+  }
+  [[ -f "$report_dir/SHA256SUMS" && ! -L "$report_dir/SHA256SUMS" && -s "$report_dir/SHA256SUMS" ]] || {
+    echo "Artifact checksum manifest is missing, empty or not a regular file" >&2
     return 1
   }
   (
