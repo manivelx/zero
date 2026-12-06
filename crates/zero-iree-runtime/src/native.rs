@@ -441,8 +441,11 @@ impl PhoenixIreeRuntime {
                 self.input_buffer,
                 0,
                 self.input_byte_length,
-                sys::IREE_HAL_TRANSFER_BUFFER_FLAG_DEFAULT,
-                sys::iree_infinite_timeout(),
+                0, // IREE_HAL_TRANSFER_BUFFER_FLAG_DEFAULT
+                sys::iree_timeout_t {
+                    type_: 0, // IREE_TIMEOUT_ABSOLUTE
+                    nanos: i64::MAX, // IREE_TIME_INFINITE_FUTURE
+                },
             )
         };
         check_status("INPUT_TRANSFER", input_transfer_status)?;
