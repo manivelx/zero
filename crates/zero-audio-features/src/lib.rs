@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::fmt;
 
-pub const FEATURE_CONTRACT_VERSION: &str = "zero-logmel-experimental-v0";
+pub const FEATURE_CONTRACT_VERSION: &str = "zero-logmel-temporal-moments-v1";
 pub const TARGET_SAMPLE_RATE: u32 = 16_000;
 pub const DEFAULT_FRAME_SAMPLES: usize = 400;
 pub const DEFAULT_HOP_SAMPLES: usize = 160;
@@ -142,7 +142,7 @@ impl fmt::Display for AudioError {
             Self::InvalidPaddingValue => write!(f, "feature padding value must be finite"),
             Self::InvalidTemporalBins => write!(
                 f,
-                "temporal pooling bins must divide the padded frame count"
+                "temporal pooling bin configuration is invalid"
             ),
             Self::InvalidNormalization => write!(
                 f,
@@ -209,6 +209,51 @@ impl FeatureTensor {
         let mut output = Vec::with_capacity(target_len);
         output.extend_from_slice(&self.values);
         output.resize(target_len, padding_value);
+        Ok(output)
+    }
+
+    /// Compresses the complete utterance into ordered temporal bins. Each bin
+    /// stores per-band mean energy followed by per-band population standard
+    /// deviation. The temporal grid is relative to the utterance duration.
+    pub fn pool_mean_std_to_bins(
+        &self,
+        temporal_bins: usize,
+    ) -> Result<Vec<f32>, AudioError> {
+        if temporal_bins == 0 || self.frames == 0 || self.bands == 0
+            || self.values.len() != self.frames.saturating_mul(self.bands)
+        {
+            return Err(AudioError::InvalidTemporalBins);
+        }
+        if let Some((index, _)) = self.values.iter().enumerate()
+            .find(|(_, value)| !value.is_finite())
+        {
+            return Err(AudioError::NonFiniteFeature { index });
+        }
+        let mut output = Vec::with_capacity(temporal_bins * self.bands * 2);
+        for bin in 0..temporal_bins {
+            let start = (bin * self.frames / temporal_bins).min(self.frames - 1);
+            let mut end = (bin + 1) * self.frames / temporal_bins;
+            if end <= start { end = start + 1; }
+            end = end.min(self.frames);
+            let count = (end - start) as f64;
+            let mut means = vec![0.0_f64; self.bands];
+            for frame in start..end {
+                for (band, mean) in means.iter_mut().enumerate() {
+                    *mean += self.values[frame * self.bands + band] as f64;
+                }
+            }
+            for mean in &mut means { *mean /= count; output.push(*mean as f32); }
+            for band in 0..self.bands {
+                let variance = (start..end).map(|frame| {
+                    let delta = self.values[frame * self.bands + band] as f64 - means[band];
+                    delta * delta
+                }).sum::<f64>() / count;
+                output.push(variance.sqrt() as f32);
+            }
+        }
+        if output.iter().any(|value| !value.is_finite()) {
+            return Err(AudioError::InvalidFeatureTensor);
+        }
         Ok(output)
     }
 
@@ -772,6 +817,21 @@ mod tests {
             tensor.pool_to_bins(4, 2, -1.0).unwrap(),
             vec![2.0, 3.0, -1.0, -1.0]
         );
+    }
+
+    #[test]
+    fn temporal_moments_preserve_order_and_emit_mean_then_standard_deviation() {
+        let tensor = FeatureTensor { frames: 4, bands: 2,
+            values: vec![1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0] };
+        assert_eq!(tensor.pool_mean_std_to_bins(2).unwrap(),
+            vec![2.0,3.0,1.0,1.0,6.0,7.0,1.0,1.0]);
+    }
+
+    #[test]
+    fn temporal_moments_handle_short_input_without_empty_bins() {
+        let tensor = FeatureTensor { frames: 1, bands: 2, values: vec![3.0,-2.0] };
+        assert_eq!(tensor.pool_mean_std_to_bins(2).unwrap(),
+            vec![3.0,-2.0,0.0,0.0,3.0,-2.0,0.0,0.0]);
     }
 
     #[test]
