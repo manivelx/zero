@@ -165,6 +165,8 @@ Artifact SHA-256:
 - Integrity manifest: `e99d7aa1e0cc5a7e01a180fb2ba674def3d3890dd8592167453754e6c91336af`
 
 The trainer was subsequently changed in commit `fc104a35c9d5d087181505af3c9db6d56d9e473e` to retain micro validation metrics but select checkpoints using nine-class macro accuracy and macro loss, preventing classes with more validation samples from dominating checkpoint selection. The new policy has not yet been run against the owner's corpus; a fresh training artifact and metrics report are required.
+The combined build script is now safe by default: it performs trainer checks/training and compile-only, while physical Phoenix NPU dispatch requires the explicit `ZERO_ENABLE_NPU_EVALUATION=1` opt-in.
+
 The fifth session was caused by a resume-workflow defect: the top-level recording script generated a new timestamp/session ID on each invocation, while the Rust collector resumed only when given the exact prior session ID. The original validation session `validation-20261206-0739` remains the intended 90-row validation split. The additional partial session `validation-20261206-1246` contains 32 rows and is preserved, not deleted. The recorder wrapper now persists exact session IDs for future reruns. The trainer also supports `ZERO_VALIDATION_SESSION_ID=validation-20261206-0739` to include only the intended validation session while retaining the full source-manifest hash in the integrity record.
  No command-model MLIR compile, VMFB load, NPU inference or model acceptance is claimed for this candidate.
 
