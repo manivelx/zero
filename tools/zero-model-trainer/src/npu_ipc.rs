@@ -562,6 +562,127 @@ mod tests {
     }
 
     #[test]
+    fn rejects_oversized_declared_frame_before_allocating_payload() {
+        let (mut writer, mut reader) = UnixStream::pair().unwrap();
+        let mut header = [0_u8; super::HEADER_SIZE];
+        header[..4].copy_from_slice(b"ZNPU");
+        header[4..6].copy_from_slice(&VERSION.to_le_bytes());
+        header[6..8].copy_from_slice(&MSG_INFER.to_le_bytes());
+        header[8..12].copy_from_slice(&((super::MAX_PAYLOAD as u32) + 1).to_le_bytes());
+        writer.write_all(&header).unwrap();
+
+        let error = read_frame(&mut reader).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn rejects_truncated_frame_header_and_payload() {
+        use std::net::Shutdown;
+
+        let (mut writer, mut reader) = UnixStream::pair().unwrap();
+        writer.write_all(b"ZNPU\\x01\\x00").unwrap();
+        writer.shutdown(Shutdown::Write).unwrap();
+        assert_eq!(
+            read_frame(&mut reader).unwrap_err().kind(),
+            std::io::ErrorKind::UnexpectedEof
+        );
+
+        let (mut writer, mut reader) = UnixStream::pair().unwrap();
+        let mut header = [0_u8; super::HEADER_SIZE];
+        header[..4].copy_from_slice(b"ZNPU");
+        header[4..6].copy_from_slice(&VERSION.to_le_bytes());
+        header[6..8].copy_from_slice(&MSG_INFER.to_le_bytes());
+        header[8..12].copy_from_slice(&4_u32.to_le_bytes());
+        writer.write_all(&header).unwrap();
+        writer.write_all(&[1, 2]).unwrap();
+        writer.shutdown(Shutdown::Write).unwrap();
+        assert_eq!(
+            read_frame(&mut reader).unwrap_err().kind(),
+            std::io::ErrorKind::UnexpectedEof
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_dimensions_before_binding_worker_socket() {
+        let directory = std::env::temp_dir().join(format!(
+            "zero-npu-ipc-invalid-dimensions-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        let socket_path = directory.join("worker.sock");
+
+        let result = serve_worker_with_expected_parent(
+            &socket_path,
+            FakeRunner,
+            0,
+            9,
+            std::process::id() as i32,
+        );
+
+        assert!(result.is_err());
+        assert!(!socket_path.exists());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn worker_rejects_non_finite_features_before_model_execution() {
+        let directory = std::env::temp_dir().join(format!(
+            "zero-npu-ipc-nonfinite-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        let socket_path = directory.join("worker.sock");
+        let server_path = socket_path.clone();
+        let parent_pid = std::process::id() as i32;
+        let server = thread::spawn(move || {
+            serve_worker_with_expected_parent(&server_path, FakeRunner, 4, 9, parent_pid)
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut stream = loop {
+            match UnixStream::connect(&socket_path) {
+                Ok(stream) => break stream,
+                Err(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+                Err(error) => panic!("worker socket did not appear: {error}"),
+            }
+        };
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        verify_peer(&stream, parent_pid).unwrap();
+
+        let mut hello = Vec::new();
+        hello.extend_from_slice(&4_u32.to_le_bytes());
+        hello.extend_from_slice(&9_u16.to_le_bytes());
+        hello.extend_from_slice(&0_u16.to_le_bytes());
+        write_frame(&mut stream, MSG_HELLO, &hello).unwrap();
+        let (kind, ack) = read_frame(&mut stream).unwrap();
+        assert_eq!(kind, MSG_HELLO_ACK);
+        assert_eq!(u16::from_le_bytes([ack[0], ack[1]]), 0);
+
+        let mut request = Vec::new();
+        request.extend_from_slice(&7_u64.to_le_bytes());
+        request.extend_from_slice(&4_u32.to_le_bytes());
+        for feature in [0.1_f32, f32::NAN, 0.3, 0.4] {
+            request.extend_from_slice(&feature.to_le_bytes());
+        }
+        write_frame(&mut stream, MSG_INFER, &request).unwrap();
+
+        let error = server.join().unwrap().unwrap_err();
+        assert!(error.contains("non-finite"));
+        drop(stream);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn rejects_invalid_magic_and_unsupported_protocol_version() {
         let (mut left, mut right) = UnixStream::pair().unwrap();
         left.write_all(b"NOPE\x01\x00\x03\x00\x00\x00\x00\x00")
