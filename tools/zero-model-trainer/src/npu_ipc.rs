@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -113,12 +113,11 @@ impl NpuWorkerClient {
             .as_nanos();
         let socket_dir =
             std::env::temp_dir().join(format!("zero-npu-{}-{nonce}", std::process::id()));
-        fs::create_dir(&socket_dir)
+        let mut socket_dir_builder = fs::DirBuilder::new();
+        socket_dir_builder
+            .mode(0o700)
+            .create(&socket_dir)
             .map_err(|error| format!("cannot create private NPU socket directory: {error}"))?;
-        if let Err(error) = fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o700)) {
-            let _ = fs::remove_dir_all(&socket_dir);
-            return Err(format!("cannot secure NPU socket directory: {error}"));
-        }
         let socket_path = socket_dir.join("worker.sock");
 
         let mut child = match Command::new(worker_executable)
@@ -330,6 +329,9 @@ fn serve_worker_with_expected_parent<R: NpuModelRunner>(
         .accept()
         .map_err(|error| format!("NPU worker accept failed: {error}"))?;
     verify_peer(&stream, expected_parent)?;
+    stream
+        .set_read_timeout(Some(PEER_TIMEOUT))
+        .map_err(|error| format!("cannot set NPU worker read timeout: {error}"))?;
     stream
         .set_write_timeout(Some(PEER_TIMEOUT))
         .map_err(|error| format!("cannot set NPU worker write timeout: {error}"))?;
