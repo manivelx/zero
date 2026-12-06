@@ -232,3 +232,6 @@ This is a validation candidate only. No accuracy improvement is claimed. The own
 
 
 Validation-only training now excludes held-out test rows before feature extraction: test WAV bytes are not read, transformed or hashed during validation experiments. The manifest schema/path checks still validate the split structure, but the test audio remains sealed until the reserved final evaluator run.
+
+
+The model frontend frame ceiling is now 320 frames (about 3.2 seconds at the 10 ms hop), covering the live assistant's configured three-second VAD segment limit. A regression test confirms a three-second PCM16 utterance is accepted and a four-second utterance is rejected. This does not change the 640-value feature shape.
