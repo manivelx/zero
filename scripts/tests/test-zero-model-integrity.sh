@@ -59,6 +59,17 @@ if zero_verify_checksum_manifest "$TMP/checksum-symlink-report"; then
   echo "FAIL: symlinked compiler checksum manifest was accepted" >&2
   exit 1
 fi
+mkdir "$TMP/evidence-symlink-report"
+printf 'external evidence\n' > "$TMP/external-evidence"
+ln -s "$TMP/external-evidence" "$TMP/evidence-symlink-report/evidence.bin"
+(
+  cd "$TMP/evidence-symlink-report"
+  sha256sum evidence.bin > SHA256SUMS
+)
+if zero_verify_checksum_manifest "$TMP/evidence-symlink-report"; then
+  echo "FAIL: symlinked compiler evidence file was accepted" >&2
+  exit 1
+fi
 printf 'tampered\n' >> "$TMP/compile-report/compile.log"
 if zero_verify_checksum_manifest "$TMP/compile-report"; then
   echo "FAIL: modified compiler report passed checksum verification" >&2
