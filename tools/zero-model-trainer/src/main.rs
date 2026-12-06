@@ -855,7 +855,7 @@ fn train_epoch(
                 let delta = if activation > 0.0 { gradient } else { 0.0 };
                 gb1[hidden_index] += delta;
                 for (input_index, &normalized_value) in pass.normalized.iter().enumerate() {
-                    gw1[input_index * HIDDEN + hidden_index] += normalized_value * delta;
+                    gw1[input_index * model.b1.len() + hidden_index] += normalized_value * delta;
                 }
             }
         }
@@ -1275,8 +1275,8 @@ fn write_mlir(
         mlir,
         "    %empty_hidden = tensor.empty() : tensor<1x{hidden}xf32>"
     )?;
-    writeln!(mlir, "    %init_hidden = linalg.fill ins(%zero : f32) outs(%empty_hidden : tensor<1x{HIDDEN}xf32>) -> tensor<1x{HIDDEN}xf32>")?;
-    writeln!(mlir, "    %product_hidden = linalg.matmul ins(%normalized_input, %w1 : tensor<1x{INPUTS}xf32>, tensor<{INPUTS}x{hidden}xf32>) outs(%init_hidden : tensor<1x{HIDDEN}xf32>) -> tensor<1x{HIDDEN}xf32>")?;
+    writeln!(mlir, "    %init_hidden = linalg.fill ins(%zero : f32) outs(%empty_hidden : tensor<1x{hidden}xf32>) -> tensor<1x{hidden}xf32>")?;
+    writeln!(mlir, "    %product_hidden = linalg.matmul ins(%normalized_input, %w1 : tensor<1x{INPUTS}xf32>, tensor<{INPUTS}x{hidden}xf32>) outs(%init_hidden : tensor<1x{hidden}xf32>) -> tensor<1x{hidden}xf32>")?;
     writeln!(mlir, "    %hidden = linalg.generic {{")?;
     writeln!(mlir, "      indexing_maps = [")?;
     writeln!(mlir, "        affine_map<(d0, d1) -> (d0, d1)>,")?;
@@ -1286,24 +1286,24 @@ fn write_mlir(
     writeln!(mlir, "      iterator_types = [\"parallel\", \"parallel\"]")?;
     writeln!(
         mlir,
-        "    }} ins(%product_hidden, %b1 : tensor<1x{HIDDEN}xf32>, tensor<1x{HIDDEN}xf32>)"
+        "    }} ins(%product_hidden, %b1 : tensor<1x{hidden}xf32>, tensor<1x{hidden}xf32>)"
     )?;
     writeln!(
         mlir,
-        "      outs(%empty_hidden : tensor<1x{HIDDEN}xf32>) {{"
+        "      outs(%empty_hidden : tensor<1x{hidden}xf32>) {{"
     )?;
     writeln!(mlir, "      ^bb0(%value: f32, %bias: f32, %unused: f32):")?;
     writeln!(mlir, "        %sum = arith.addf %value, %bias : f32")?;
     writeln!(mlir, "        %relu = arith.maximumf %sum, %zero : f32")?;
     writeln!(mlir, "        linalg.yield %relu : f32")?;
-    writeln!(mlir, "    }} -> tensor<1x{HIDDEN}xf32>")?;
+    writeln!(mlir, "    }} -> tensor<1x{hidden}xf32>")?;
 
     writeln!(
         mlir,
         "    %empty_scores = tensor.empty() : tensor<1x{CLASSES}xf32>"
     )?;
     writeln!(mlir, "    %init_scores = linalg.fill ins(%zero : f32) outs(%empty_scores : tensor<1x{CLASSES}xf32>) -> tensor<1x{CLASSES}xf32>")?;
-    writeln!(mlir, "    %product_scores = linalg.matmul ins(%hidden, %w2 : tensor<1x{HIDDEN}xf32>, tensor<{hidden}x{CLASSES}xf32>) outs(%init_scores : tensor<1x{CLASSES}xf32>) -> tensor<1x{CLASSES}xf32>")?;
+    writeln!(mlir, "    %product_scores = linalg.matmul ins(%hidden, %w2 : tensor<1x{hidden}xf32>, tensor<{hidden}x{CLASSES}xf32>) outs(%init_scores : tensor<1x{CLASSES}xf32>) -> tensor<1x{CLASSES}xf32>")?;
     writeln!(mlir, "    %scores = linalg.generic {{")?;
     writeln!(mlir, "      indexing_maps = [")?;
     writeln!(mlir, "        affine_map<(d0, d1) -> (d0, d1)>,")?;
