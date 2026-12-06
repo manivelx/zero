@@ -68,8 +68,26 @@ fn write_frame(stream: &mut UnixStream, kind: u16, payload: &[u8]) -> io::Result
 }
 
 fn read_frame(stream: &mut UnixStream) -> io::Result<(u16, Vec<u8>)> {
+    read_frame_or_eof(stream)?.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "IPC peer closed before sending a frame",
+        )
+    })
+}
+
+fn read_frame_or_eof(stream: &mut UnixStream) -> io::Result<Option<(u16, Vec<u8>)>> {
     let mut header = [0_u8; HEADER_SIZE];
-    stream.read_exact(&mut header)?;
+    loop {
+        match stream.read(&mut header[..1]) {
+            Ok(0) => return Ok(None),
+            Ok(1) => break,
+            Ok(_) => unreachable!("one-byte read cannot return more than one byte"),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    stream.read_exact(&mut header[1..])?;
     if header[..4] != MAGIC {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -93,7 +111,7 @@ fn read_frame(stream: &mut UnixStream) -> io::Result<(u16, Vec<u8>)> {
     }
     let mut payload = vec![0_u8; length];
     stream.read_exact(&mut payload)?;
-    Ok((kind, payload))
+    Ok(Some((kind, payload)))
 }
 
 pub struct NpuWorkerClient {
@@ -365,9 +383,9 @@ fn serve_worker_with_expected_parent<R: NpuModelRunner>(
     }
 
     loop {
-        let (kind, request) = match read_frame(&mut stream) {
-            Ok(frame) => frame,
-            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+        let (kind, request) = match read_frame_or_eof(&mut stream) {
+            Ok(Some(frame)) => frame,
+            Ok(None) => return Ok(()),
             Err(error) => return Err(format!("NPU worker protocol read failed: {error}")),
         };
         if kind != MSG_INFER || request.len() != 12 + input_features * 4 {
@@ -414,7 +432,8 @@ fn serve_worker_with_expected_parent<R: NpuModelRunner>(
 #[cfg(test)]
 mod tests {
     use super::{
-        read_frame, serve_worker_with_expected_parent, set_peer_timeouts, verify_peer, write_frame,
+        read_frame, read_frame_or_eof, serve_worker_with_expected_parent, set_peer_timeouts,
+        verify_peer, write_frame,
         MSG_HELLO, MSG_HELLO_ACK, MSG_INFER, MSG_INFER_RESULT, VERSION,
     };
     use std::io::Write;
@@ -559,6 +578,19 @@ mod tests {
         drop(stream);
         server.join().unwrap().unwrap();
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn clean_peer_close_is_distinguished_from_a_truncated_frame() {
+        let (writer, mut reader) = UnixStream::pair().unwrap();
+        drop(writer);
+        assert!(read_frame_or_eof(&mut reader).unwrap().is_none());
+
+        let (mut writer, mut reader) = UnixStream::pair().unwrap();
+        writer.write_all(b"Z").unwrap();
+        writer.shutdown(std::net::Shutdown::Write).unwrap();
+        let error = read_frame_or_eof(&mut reader).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
     }
 
     #[test]
