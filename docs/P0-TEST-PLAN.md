@@ -63,7 +63,7 @@ This test performs real NPU work. It is not run automatically by repository setu
 
 - Audit IREE's C runtime API, `amdxdna` HAL registration, device selection, buffer ownership, synchronization and error lifetimes.
 - Implement the first-build application/runtime binding in Rust through IREE's native C runtime API; keep unsafe FFI isolated. The future Rust-only compiler/runtime rebuild remains separate.
-- Keep one persistent runtime instance/device/session. Allocate one typed input buffer per loaded model and refresh it through `iree_hal_device_transfer_h2d` for each inference; verify that no per-inference input-buffer allocation occurs. Verify output-buffer reuse separately or record why the pinned runtime cannot reuse it.
+- Keep one persistent runtime instance/device/session. Allocate one typed input buffer per loaded model and refresh it through `iree_hal_device_transfer_h2d` for each inference; verify that no per-inference input-buffer allocation occurs. The product model returns one `i32` class ID, which the current adapter reads and releases after each call; output-buffer reuse is not a v1 gate unless owner-host profiling shows its allocation cost is material. Record output allocation/transfer timing separately.
 - Force `amdxdna` explicitly; absent device or failed dispatch returns a structured error.
 - No per-inference process launch and no silent backend fallback.
 
