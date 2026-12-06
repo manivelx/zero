@@ -59,6 +59,7 @@ fn main() {
 #include "iree/hal/driver_registry.h"
 #include "iree/hal/driver.h"
 #include "iree/hal/buffer_view_util.h"
+#include "iree/hal/buffer_transfer.h"
 #include "iree/hal/buffer.h"
 iree_status_t iree_hal_amdxdna_driver_module_register(iree_hal_driver_registry_t* registry);
 "#;
