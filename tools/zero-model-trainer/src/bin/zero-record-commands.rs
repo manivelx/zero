@@ -782,11 +782,21 @@ fn write_wav(path: &Path, segment: &SpeechSegment, dataset_root: &Path) -> Resul
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|error| format!("cannot create audio directory: {error}"))?;
+        let canonical_parent = fs::canonicalize(parent)
+            .map_err(|error| format!("cannot resolve audio directory: {error}"))?;
+        if !canonical_parent.starts_with(dataset_root) {
+            return Err("audio directory resolves outside the private dataset root".into());
+        }
         let audio_root = dataset_root.join("audio");
         let mut directory = parent.to_path_buf();
         loop {
             if !directory.starts_with(&audio_root) {
                 break;
+            }
+            let metadata = fs::symlink_metadata(&directory)
+                .map_err(|error| format!("cannot inspect audio directory: {error}"))?;
+            if metadata.file_type().is_symlink() {
+                return Err("audio directory must not contain symlinks".into());
             }
             fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
                 .map_err(|error| format!("cannot secure audio directory: {error}"))?;
