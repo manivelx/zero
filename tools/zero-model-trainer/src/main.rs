@@ -1498,11 +1498,7 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
         "false_reject_rate\tknown\tknown\t{:.8}",
         report.false_reject_rate
     )?;
-    writeln!(
-        file,
-        "raw_accuracy\tall\tall\t{:.8}",
-        report.raw_accuracy
-    )?;
+    writeln!(file, "raw_accuracy\tall\tall\t{:.8}", report.raw_accuracy)?;
     writeln!(
         file,
         "raw_false_accept_rate\tunknown\tunknown\t{:.8}",
