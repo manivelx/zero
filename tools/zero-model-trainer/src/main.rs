@@ -879,8 +879,8 @@ fn evaluate_detailed(
     let mut false_rejects = 0usize;
     for &index in indices {
         let sample = &samples[index];
-        let (_, _, logits) = model.forward(&sample.features, mean, inverse_std)?;
-        let (top_class, top, second) = top_two(&logits);
+        let pass = model.forward(&sample.features, mean, inverse_std)?;
+        let (top_class, top, second) = top_two(&pass.logits);
         let rejected = top_class == 0 || (top - second) < model.reject_margin_threshold;
         let predicted = if rejected { 0 } else { top_class };
         confusion[sample.label][predicted] += 1;
