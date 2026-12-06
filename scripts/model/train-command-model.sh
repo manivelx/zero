@@ -44,6 +44,12 @@ LOG="$OUT/training.log"
   echo "SPLIT_MODE=$SPLIT_MODE"
 } | tee "$LOG"
 
+TRAINER_EXTRA_ARGS=()
+if [[ -n "$VALIDATION_SESSION_ID" ]]; then
+  TRAINER_EXTRA_ARGS+=(--validation-session-id "$VALIDATION_SESSION_ID")
+  echo "VALIDATION_SESSION_ID=$VALIDATION_SESSION_ID" | tee -a "$LOG"
+fi
+
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
   --manifest-path "$ROOT/tools/zero-model-trainer/Cargo.toml" --bin zero-model-trainer -- \
   --dataset-root "$DATASET_ROOT" \
@@ -52,7 +58,7 @@ CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
   --output "$MODEL" \
   --epochs "$EPOCHS" \
   --seed "$SEED" \
-  --split-mode "$SPLIT_MODE" \\
+  --split-mode "$SPLIT_MODE" \
   "${TRAINER_EXTRA_ARGS[@]}" 2>&1 | tee -a "$LOG"
 
 NORMALIZATION="$MODEL.norm.f32le"
