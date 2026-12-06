@@ -414,8 +414,8 @@ fn serve_worker_with_expected_parent<R: NpuModelRunner>(
 #[cfg(test)]
 mod tests {
     use super::{
-        read_frame, serve_worker_with_expected_parent, set_peer_timeouts, verify_peer, write_frame, MSG_HELLO,
-        MSG_HELLO_ACK, MSG_INFER, MSG_INFER_RESULT, VERSION,
+        read_frame, serve_worker_with_expected_parent, set_peer_timeouts, verify_peer, write_frame,
+        MSG_HELLO, MSG_HELLO_ACK, MSG_INFER, MSG_INFER_RESULT, VERSION,
     };
     use std::io::Write;
     use std::os::unix::net::UnixStream;
@@ -427,13 +427,22 @@ mod tests {
     fn worker_peer_stream_has_bounded_read_and_write_timeouts() {
         let (mut left, _right) = UnixStream::pair().unwrap();
         set_peer_timeouts(&left, Duration::from_millis(20)).unwrap();
-        assert_eq!(left.read_timeout().unwrap(), Some(Duration::from_millis(20)));
-        assert_eq!(left.write_timeout().unwrap(), Some(Duration::from_millis(20)));
+        assert_eq!(
+            left.read_timeout().unwrap(),
+            Some(Duration::from_millis(20))
+        );
+        assert_eq!(
+            left.write_timeout().unwrap(),
+            Some(Duration::from_millis(20))
+        );
         let mut byte = [0_u8; 1];
         let started = Instant::now();
         let error = std::io::Read::read(&mut left, &mut byte).unwrap_err();
         assert!(
-            matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut),
+            matches!(
+                error.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ),
             "unexpected timeout error: {error}"
         );
         assert!(started.elapsed() < Duration::from_secs(1));
