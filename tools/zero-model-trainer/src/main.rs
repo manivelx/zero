@@ -103,7 +103,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     validate_splits(&rows, args.split_mode)?;
 
     println!("ZERO_MODEL_TRAINING=START");
-    println!("MODEL_ARCHITECTURE=MLP_{}_{}_{}", INPUTS, args.hidden_size, CLASSES);
+    println!(
+        "MODEL_ARCHITECTURE=MLP_{}_{}_{}",
+        INPUTS, args.hidden_size, CLASSES
+    );
     println!("OPTIMIZER=AdamW");
     println!("WEIGHT_DECAY={:.8}", args.weight_decay);
     println!("VALIDATION_ONLY={}", args.validation_only);
@@ -1203,7 +1206,10 @@ fn write_mlir(
         fs::create_dir_all(parent)?;
     }
     let hidden = model.b1.len();
-    if model.w1.len() != INPUTS * hidden || model.w2.len() != hidden * CLASSES || model.b2.len() != CLASSES {
+    if model.w1.len() != INPUTS * hidden
+        || model.w2.len() != hidden * CLASSES
+        || model.b2.len() != CLASSES
+    {
         return Err("model tensors have inconsistent hidden-layer dimensions".into());
     }
     let mut mlir = String::new();
@@ -1478,7 +1484,11 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         file,
         "- Status: trained candidate; Phoenix model acceptance is pending"
     )?;
-    writeln!(file, "- Architecture: MLP {INPUTS} → {} → {CLASSES}", model.b1.len())?;
+    writeln!(
+        file,
+        "- Architecture: MLP {INPUTS} → {} → {CLASSES}",
+        model.b1.len()
+    )?;
     writeln!(file, "- Feature contract: {FEATURE_CONTRACT_VERSION}")?;
     writeln!(
         file,
