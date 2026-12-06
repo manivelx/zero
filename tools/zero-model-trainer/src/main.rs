@@ -2003,8 +2003,10 @@ mod tests {
         assert_eq!(model.w2.len(), hidden * CLASSES);
         assert_eq!(model.b2.len(), CLASSES);
 
-        let path = std::env::temp_dir()
-            .join(format!("zero-command-model-hidden-{hidden}-{}.mlir", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "zero-command-model-hidden-{hidden}-{}.mlir",
+            std::process::id()
+        ));
         let mean = vec![0.0_f32; INPUTS];
         let inverse_std = vec![1.0_f32; INPUTS];
         write_mlir(&path, &model, &mean, &inverse_std).unwrap();
@@ -2033,16 +2035,27 @@ mod tests {
     fn model_artifact_records_configured_hidden_width() {
         let hidden = 8;
         let model = Model::new(11, hidden);
-        let path = std::env::temp_dir()
-            .join(format!("zero-command-model-hidden-{hidden}-{}.zmodel", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "zero-command-model-hidden-{hidden}-{}.zmodel",
+            std::process::id()
+        ));
         let mean = vec![0.0_f32; INPUTS];
         let inverse_std = vec![1.0_f32; INPUTS];
         write_model(&path, &model, &mean, &inverse_std).unwrap();
         let bytes = fs::read(&path).unwrap();
         assert_eq!(&bytes[..8], b"ZEROZML1");
-        assert_eq!(u32::from_le_bytes(bytes[8..12].try_into().unwrap()), INPUTS as u32);
-        assert_eq!(u32::from_le_bytes(bytes[12..16].try_into().unwrap()), hidden as u32);
-        assert_eq!(u32::from_le_bytes(bytes[16..20].try_into().unwrap()), CLASSES as u32);
+        assert_eq!(
+            u32::from_le_bytes(bytes[8..12].try_into().unwrap()),
+            INPUTS as u32
+        );
+        assert_eq!(
+            u32::from_le_bytes(bytes[12..16].try_into().unwrap()),
+            hidden as u32
+        );
+        assert_eq!(
+            u32::from_le_bytes(bytes[16..20].try_into().unwrap()),
+            CLASSES as u32
+        );
         fs::remove_file(path).unwrap();
     }
 
