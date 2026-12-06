@@ -725,7 +725,9 @@ fn ensure_manifest(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) => {
             if metadata.file_type().is_symlink() || !metadata.is_file() {
-                return Err("manifest must be a regular file, not a symlink or special file".into());
+                return Err(
+                    "manifest must be a regular file, not a symlink or special file".into(),
+                );
             }
             let text = fs::read_to_string(path)
                 .map_err(|error| format!("cannot read existing manifest: {error}"))?;
@@ -916,10 +918,8 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!(
-            "zero-recorder-test-{}-{nonce}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("zero-recorder-test-{}-{nonce}", std::process::id()));
         fs::create_dir(&root).unwrap();
 
         let manifest = root.join("manifest.tsv");
@@ -940,7 +940,11 @@ mod tests {
             0o600
         );
         assert_eq!(
-            fs::metadata(root.join("audio")).unwrap().permissions().mode() & 0o777,
+            fs::metadata(root.join("audio"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
             0o700
         );
 
