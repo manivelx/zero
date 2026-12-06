@@ -88,20 +88,47 @@ fi
 # These C ABI entry points must be linkable by the Rust process. Merely finding
 # libIREECompiler.so or the e2e test executable is not sufficient.
 REQUIRED_SYMBOLS=(
+  # Runtime, session and reusable-call lifecycle.
   iree_allocator_libc_ctl
   iree_runtime_instance_create
+  iree_runtime_instance_driver_registry
+  iree_runtime_instance_options_initialize
+  iree_runtime_instance_release
   iree_runtime_session_create_with_device
+  iree_runtime_session_options_initialize
   iree_runtime_session_append_bytecode_module_from_file
+  iree_runtime_session_release
   iree_runtime_call_initialize_by_name
+  iree_runtime_call_deinitialize
+  iree_runtime_call_reset
+  iree_runtime_call_inputs_push_back_buffer_view
   iree_runtime_call_invoke
+  iree_runtime_call_outputs_pop_front_buffer_view
+  iree_status_free
+  # Explicit AMD-XDNA device creation and async proactor lifetime.
+  iree_hal_amdxdna_driver_module_register
+  iree_hal_driver_registry_allocate
+  iree_hal_driver_registry_free
+  iree_hal_driver_registry_try_create
+  iree_hal_driver_create_device_by_path
+  iree_hal_driver_release
+  iree_hal_device_allocator
+  iree_hal_device_release
+  iree_async_proactor_pool_create
+  iree_async_proactor_pool_options_default
+  iree_async_proactor_pool_release
+  # Persistent input allocation, H2D refresh and output readback.
   iree_hal_device_transfer_h2d
   iree_hal_buffer_view_allocate_buffer_copy
   iree_hal_buffer_view_buffer
+  iree_hal_buffer_view_byte_length
+  iree_hal_buffer_view_element_type
+  iree_hal_buffer_view_shape_dim
+  iree_hal_buffer_view_shape_rank
   iree_hal_buffer_view_release
   iree_hal_buffer_retain
   iree_hal_buffer_release
-  iree_hal_driver_registry_try_create
-  iree_hal_driver_create_device_by_path
+  iree_hal_buffer_map_read
 )
 ALL_SYMBOLS=""
 RUNTIME_LIBRARY_COUNT=0
