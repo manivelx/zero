@@ -201,17 +201,17 @@ fn run() -> Result<(), Box<dyn Error>> {
         ],
         &samples,
     )?;
-    write_release_manifest(
-        &release_manifest_path,
-        &best_model,
-        &report,
-        &rows,
-        args.epochs,
-        args.seed,
-        args.split_mode,
-        &integrity_path,
-        &integrity_sha256,
-    )?;
+    write_release_manifest(ReleaseManifestInput {
+        path: &release_manifest_path,
+        model: &best_model,
+        report: &report,
+        rows: &rows,
+        max_epochs: args.epochs,
+        seed: args.seed,
+        split_mode: args.split_mode,
+        integrity_path: &integrity_path,
+        integrity_sha256: &integrity_sha256,
+    })?;
 
     println!("TRAIN_SAMPLES={}", train_indices.len());
     println!("VALIDATION_SAMPLES={}", validation_indices.len());
@@ -537,6 +537,12 @@ fn fit_normalization(
     Ok((means, inverse_std))
 }
 
+struct ForwardPass {
+    normalized: Vec<f32>,
+    pre_activation: Vec<f32>,
+    logits: Vec<f32>,
+}
+
 #[derive(Clone)]
 struct Model {
     reject_margin_threshold: f32,
@@ -569,27 +575,29 @@ impl Model {
         input: &[f32],
         mean: &[f32],
         inverse_std: &[f32],
-    ) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), zero_audio_features::AudioError> {
+    ) -> Result<ForwardPass, zero_audio_features::AudioError> {
         let mut normalized = input.to_vec();
         normalize_features(&mut normalized, mean, inverse_std)?;
         let mut pre_activation = self.b1.clone();
-        for input_index in 0..INPUTS {
-            let value = normalized[input_index];
+        for (input_index, &value) in normalized.iter().enumerate() {
             let row = input_index * HIDDEN;
-            for hidden in 0..HIDDEN {
-                pre_activation[hidden] += value * self.w1[row + hidden];
+            for (hidden_index, activation) in pre_activation.iter_mut().enumerate() {
+                *activation += value * self.w1[row + hidden_index];
             }
         }
         let hidden: Vec<f32> = pre_activation.iter().map(|value| value.max(0.0)).collect();
         let mut logits = self.b2.clone();
-        for hidden_index in 0..HIDDEN {
-            let value = hidden[hidden_index];
+        for (hidden_index, &value) in hidden.iter().enumerate() {
             let row = hidden_index * CLASSES;
-            for class in 0..CLASSES {
-                logits[class] += value * self.w2[row + class];
+            for (class, logit) in logits.iter_mut().enumerate() {
+                *logit += value * self.w2[row + class];
             }
         }
-        Ok((normalized, pre_activation, logits))
+        Ok(ForwardPass {
+            normalized,
+            pre_activation,
+            logits,
+        })
     }
 }
 
@@ -675,34 +683,34 @@ fn train_epoch(
 
         for &sample_index in batch {
             let sample = &samples[sample_index];
-            let (normalized, pre_activation, logits) =
-                model.forward(&sample.features, mean, inverse_std)?;
-            let mut probabilities = softmax(&logits);
+            let pass = model.forward(&sample.features, mean, inverse_std)?;
+            let mut probabilities = softmax(&pass.logits);
             probabilities[sample.label] -= 1.0;
 
-            let mut hidden = pre_activation.clone();
-            for value in &mut hidden {
-                *value = value.max(0.0);
-            }
-            let mut hidden_gradient = vec![0.0_f32; HIDDEN];
-            for hidden_index in 0..HIDDEN {
+            let hidden: Vec<f32> = pass
+                .pre_activation
+                .iter()
+                .map(|value| value.max(0.0))
+                .collect();
+            let mut hidden_gradient = [0.0_f32; HIDDEN];
+            for (hidden_index, &hidden_value) in hidden.iter().enumerate() {
                 let row = hidden_index * CLASSES;
-                for class in 0..CLASSES {
-                    let delta = probabilities[class];
-                    gw2[row + class] += hidden[hidden_index] * delta;
+                for (class, &delta) in probabilities.iter().enumerate() {
+                    gw2[row + class] += hidden_value * delta;
                     gb2[class] += delta;
                     hidden_gradient[hidden_index] += model.w2[row + class] * delta;
                 }
             }
-            for hidden_index in 0..HIDDEN {
-                let delta = if pre_activation[hidden_index] > 0.0 {
-                    hidden_gradient[hidden_index]
-                } else {
-                    0.0
-                };
+            for (hidden_index, (&activation, &gradient)) in pass
+                .pre_activation
+                .iter()
+                .zip(hidden_gradient.iter())
+                .enumerate()
+            {
+                let delta = if activation > 0.0 { gradient } else { 0.0 };
                 gb1[hidden_index] += delta;
-                for input_index in 0..INPUTS {
-                    gw1[input_index * HIDDEN + hidden_index] += normalized[input_index] * delta;
+                for (input_index, &normalized_value) in pass.normalized.iter().enumerate() {
+                    gw1[input_index * HIDDEN + hidden_index] += normalized_value * delta;
                 }
             }
         }
@@ -755,7 +763,8 @@ fn evaluate(
     let mut loss = 0.0_f64;
     for &index in indices {
         let sample = &samples[index];
-        let (_, _, logits) = model.forward(&sample.features, mean, inverse_std)?;
+        let pass = model.forward(&sample.features, mean, inverse_std)?;
+        let logits = pass.logits;
         let probabilities = softmax(&logits);
         if argmax(&logits) == sample.label {
             correct += 1;
@@ -803,7 +812,8 @@ fn calibrate_rejection_threshold(
     }
     let mut candidates = vec![0.0_f32];
     for &index in indices {
-        let (_, _, logits) = model.forward(&samples[index].features, mean, inverse_std)?;
+        let pass = model.forward(&samples[index].features, mean, inverse_std)?;
+        let logits = pass.logits;
         let (class_id, top, second) = top_two(&logits);
         if class_id != 0 {
             candidates.push((top - second).max(0.0));
@@ -828,7 +838,8 @@ fn calibrate_rejection_threshold(
         let mut correctly_accepted_known = 0usize;
         for &index in indices {
             let sample = &samples[index];
-            let (_, _, logits) = model.forward(&sample.features, mean, inverse_std)?;
+            let pass = model.forward(&sample.features, mean, inverse_std)?;
+            let logits = pass.logits;
             let (class_id, top, second) = top_two(&logits);
             let rejected = class_id == 0 || (top - second) < threshold;
             if sample.label == 0 && rejected {
@@ -1186,17 +1197,30 @@ fn write_dense_matrix(
     Ok(())
 }
 
-fn write_release_manifest(
-    path: &Path,
-    model: &Model,
-    report: &DetailedReport,
-    rows: &[Row],
+struct ReleaseManifestInput<'a> {
+    path: &'a Path,
+    model: &'a Model,
+    report: &'a DetailedReport,
+    rows: &'a [Row],
     max_epochs: usize,
     seed: u64,
     split_mode: SplitMode,
-    integrity_path: &Path,
-    integrity_sha256: &str,
-) -> Result<(), Box<dyn Error>> {
+    integrity_path: &'a Path,
+    integrity_sha256: &'a str,
+}
+
+fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn Error>> {
+    let ReleaseManifestInput {
+        path,
+        model,
+        report,
+        rows,
+        max_epochs,
+        seed,
+        split_mode,
+        integrity_path,
+        integrity_sha256,
+    } = input;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -1373,10 +1397,10 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
         write!(file, "\t{label}")?;
     }
     writeln!(file)?;
-    for actual in 0..CLASSES {
+    for (actual, row) in report.confusion.iter().enumerate() {
         write!(file, "{}", LABELS[actual])?;
-        for predicted in 0..CLASSES {
-            write!(file, "\t{}", report.confusion[actual][predicted])?;
+        for count in row {
+            write!(file, "\t{count}")?;
         }
         writeln!(file)?;
     }
