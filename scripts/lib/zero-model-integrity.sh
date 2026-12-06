@@ -53,12 +53,49 @@ zero_verify_training_artifact() {
 
 zero_verify_checksum_manifest() {
   local report_dir="$1"
+  local line digest separator relative target count=0
+  declare -A seen=()
+
   [[ -d "$report_dir" && ! -L "$report_dir" ]] || {
     echo "Artifact report directory is missing or is a symlink" >&2
     return 1
   }
   [[ -f "$report_dir/SHA256SUMS" && ! -L "$report_dir/SHA256SUMS" && -s "$report_dir/SHA256SUMS" ]] || {
     echo "Artifact checksum manifest is missing, empty or not a regular file" >&2
+    return 1
+  }
+
+  while IFS= read -r line; do
+    [[ "${#line}" -ge 67 && "${line:0:1}" != "\\" ]] || {
+      echo "Malformed or escaped compiler checksum entry" >&2
+      return 1
+    }
+    digest="${line:0:64}"
+    separator="${line:64:2}"
+    relative="${line:66}"
+    [[ "$digest" =~ ^[0-9a-f]{64}$ && ( "$separator" == "  " || "$separator" == " *" ) ]] || {
+      echo "Malformed compiler checksum entry" >&2
+      return 1
+    }
+    [[ -n "$relative" && "$relative" != /* && "/$relative/" != *"/../"* && "/$relative/" != *"/./"* ]] || {
+      echo "Unsafe compiler evidence path: $relative" >&2
+      return 1
+    }
+    [[ -z "${seen[$relative]+present}" ]] || {
+      echo "Duplicate compiler evidence path: $relative" >&2
+      return 1
+    }
+    seen["$relative"]=1
+    target="$report_dir/$relative"
+    [[ -f "$target" && ! -L "$target" ]] || {
+      echo "Compiler evidence is missing or is not a regular file: $relative" >&2
+      return 1
+    }
+    count=$((count + 1))
+  done < "$report_dir/SHA256SUMS"
+
+  [[ "$count" -gt 0 ]] || {
+    echo "Compiler checksum manifest contains no evidence files" >&2
     return 1
   }
   (
