@@ -101,7 +101,7 @@ fi
 
 {
   echo "TRAINING_ARTIFACTS=HASH_VERIFIED"
-  echo "ZERO_COMPLETE_MODEL_BUILD=PASS"
+  echo "ZERO_MODEL_COMPILE_BUILD=PASS"
   echo "MODEL_FILE=$MODEL_FILE"
   echo "NORMALIZATION_FILE=$NORMALIZATION"
   echo "INTEGRITY_FILE=$INTEGRITY_FILE"
@@ -115,9 +115,11 @@ fi
   echo "NPU_EVALUATION_REPORT=$EVAL_DIR"
   echo "MODEL_ACCEPTANCE=NOT_CLAIMED"
   if [[ "$EVAL_DIR" == "NOT_RUN" ]]; then
+    echo "ZERO_COMPLETE_MODEL_BUILD=NOT_COMPLETE_NPU_PENDING"
     echo "NPU_INFERENCE=NOT_RUN"
     echo "NEXT=Review training metrics, then explicitly opt in to NPU evaluation with ZERO_ENABLE_NPU_EVALUATION=1 when ready"
   else
+    echo "ZERO_COMPLETE_MODEL_BUILD=PASS"
     echo "NEXT=Review NPU metrics and establish owner-approved model acceptance; use dry-run for no-side-effect integration testing"
     echo "DRY_RUN_ASSISTANT_COMMAND=bash scripts/model/run-zero-assistant.sh $VMFB $NORMALIZATION $EVAL_DIR/RESULT.txt --dry-run"
     echo "LIVE_ASSISTANT_COMMAND=bash scripts/model/run-zero-assistant.sh $VMFB $NORMALIZATION $EVAL_DIR/RESULT.txt (requires MODEL_ACCEPTANCE=PASS)"
