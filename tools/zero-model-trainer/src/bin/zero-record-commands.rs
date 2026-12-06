@@ -512,7 +512,7 @@ fn run() -> Result<(), String> {
                 "three recording attempts were not accepted; resume the corpus collector".to_owned()
             })?;
             let transcript = prompt.to_owned();
-            append_manifest(
+            if let Err(error) = append_manifest(
                 &manifest,
                 &sample_id,
                 &args.speaker_id,
@@ -524,7 +524,10 @@ fn run() -> Result<(), String> {
                 &format!("owner-recording-{}", args.session_id),
                 &args.license_id,
                 &args.consent_scope,
-            )?;
+            ) {
+                let _ = fs::remove_file(root.join(&relative_path));
+                return Err(error);
+            }
             recorded += 1;
             println!("SAVED_SAMPLE={sample_id}");
         }
