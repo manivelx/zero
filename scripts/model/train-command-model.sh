@@ -13,6 +13,7 @@ MANIFEST="$(realpath "$2")"
 EPOCHS="${3:-100}"
 SEED="${4:-20261205}"
 SPLIT_MODE="${5:-speaker-independent}"
+VALIDATION_SESSION_ID="${ZERO_VALIDATION_SESSION_ID:-}"
 OUT="$HOME/Downloads/zero-command-model-$(date -u +%Y%m%d-%H%M%S)"
 MODEL="$OUT/zero-command-v1.zmodel"
 
@@ -51,7 +52,8 @@ CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
   --output "$MODEL" \
   --epochs "$EPOCHS" \
   --seed "$SEED" \
-  --split-mode "$SPLIT_MODE" 2>&1 | tee -a "$LOG"
+  --split-mode "$SPLIT_MODE" \\
+  ${VALIDATION_SESSION_ID:+--validation-session-id "$VALIDATION_SESSION_ID"} 2>&1 | tee -a "$LOG"
 
 NORMALIZATION="$MODEL.norm.f32le"
 MLIR="$OUT/zero-command-v1.mlir"
