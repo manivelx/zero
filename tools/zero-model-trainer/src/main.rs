@@ -73,6 +73,8 @@ struct Args {
     seed: u64,
     split_mode: SplitMode,
     validation_session_id: Option<String>,
+    weight_decay: f32,
+    validation_only: bool,
 }
 
 fn main() -> ExitCode {
@@ -101,6 +103,9 @@ fn run() -> Result<(), Box<dyn Error>> {
 
     println!("ZERO_MODEL_TRAINING=START");
     println!("MODEL_ARCHITECTURE=MLP_{INPUTS}_{HIDDEN}_{CLASSES}");
+    println!("OPTIMIZER=AdamW");
+    println!("WEIGHT_DECAY={:.8}", args.weight_decay);
+    println!("VALIDATION_ONLY={}", args.validation_only);
     println!("FEATURE_SHAPE=[{FEATURE_FRAMES},{MEL_BANDS}]");
     println!("POOLED_FEATURE_SHAPE=[{TEMPORAL_BINS},{MEL_BANDS}]");
     println!("DATASET_ROWS={}", rows.len());
@@ -159,6 +164,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             &inverse_std,
             &mut optimizers,
             &mut rng,
+            args.weight_decay,
         )?;
         let training = evaluate(&model, &samples, &train_indices, &mean, &inverse_std)?;
         let validation = evaluate(&model, &samples, &validation_indices, &mean, &inverse_std)?;
@@ -202,6 +208,30 @@ fn run() -> Result<(), Box<dyn Error>> {
         }
     }
 
+    let learning_curve_path =
+        PathBuf::from(format!("{}.learning-curve.tsv", args.output.display()));
+    write_learning_curve(&learning_curve_path, &learning_curve)?;
+    if args.validation_only {
+        let validation = evaluate(&best_model, &samples, &validation_indices, &mean, &inverse_std)?;
+        let manifest_sha256_after = sha256_hex(&fs::read(&args.manifest)?);
+        if manifest_sha256_after != manifest_sha256_before {
+            return Err("dataset manifest changed during validation-only training".into());
+        }
+        println!("TRAIN_SAMPLES={}", train_indices.len());
+        println!("VALIDATION_SAMPLES={}", validation_indices.len());
+        println!("TEST_EVALUATION=SKIPPED");
+        println!("BEST_VALIDATION_MACRO_ACCURACY={best_accuracy:.6}");
+        println!("BEST_VALIDATION_MACRO_LOSS={best_loss:.6}");
+        println!("SELECTED_VALIDATION_ACCURACY={:.6}", validation.accuracy);
+        println!("SELECTED_VALIDATION_LOSS={:.6}", validation.loss);
+        println!("LEARNING_CURVE_FILE={}", learning_curve_path.display());
+        println!("NPU_INFERENCE=NOT_RUN");
+        println!("MODEL_EXPORT=SKIPPED");
+        println!("MODEL_ACCEPTANCE=NOT_CLAIMED");
+        println!("ZERO_MODEL_VALIDATION_EXPERIMENT=PASS");
+        return Ok(());
+    }
+
     best_model.reject_margin_threshold = calibrate_rejection_threshold(
         &best_model,
         &samples,
@@ -217,9 +247,6 @@ fn run() -> Result<(), Box<dyn Error>> {
     write_mlir(&mlir_path, &best_model, &mean, &inverse_std)?;
     let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
     write_metrics(&metrics_path, &report)?;
-    let learning_curve_path =
-        PathBuf::from(format!("{}.learning-curve.tsv", args.output.display()));
-    write_learning_curve(&learning_curve_path, &learning_curve)?;
     let release_manifest_path = args.output.with_extension("manifest.md");
     let manifest_sha256_after = sha256_hex(&fs::read(&args.manifest)?);
     if manifest_sha256_after != manifest_sha256_before {
@@ -248,6 +275,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         max_epochs: args.epochs,
         seed: args.seed,
         split_mode: args.split_mode,
+        weight_decay: args.weight_decay,
         integrity_path: &integrity_path,
         integrity_sha256: &integrity_sha256,
     })?;
@@ -288,6 +316,8 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut seed = 20_261_205_u64;
     let mut split_mode = SplitMode::SpeakerIndependent;
     let mut validation_session_id = None;
+    let mut weight_decay = 0.0_f32;
+    let mut validation_only = false;
 
     while let Some(flag) = values.next() {
         let value = values
@@ -300,6 +330,14 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--output" => output = Some(PathBuf::from(value)),
             "--epochs" => epochs = value.parse()?,
             "--seed" => seed = value.parse()?,
+            "--weight-decay" => weight_decay = value.parse()?,
+            "--validation-only" => {
+                validation_only = match value.as_str() {
+                    "true" => true,
+                    "false" => false,
+                    _ => return Err("--validation-only must be true or false".into()),
+                }
+            }
             "--validation-session-id" => {
                 if value.is_empty()
                     || value.len() > 64
@@ -330,6 +368,9 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     if epochs == 0 || epochs > 2_000 {
         return Err("--epochs must be in 1..=2000".into());
     }
+    if !weight_decay.is_finite() || !(0.0..=1.0).contains(&weight_decay) {
+        return Err("--weight-decay must be finite and in 0..=1".into());
+    }
     Ok(Args {
         dataset_root: dataset_root.ok_or("--dataset-root is required")?,
         manifest: manifest.ok_or("--manifest is required")?,
@@ -339,6 +380,8 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         seed,
         split_mode,
         validation_session_id,
+        weight_decay,
+        validation_only,
     })
 }
 
@@ -709,6 +752,7 @@ impl AdamState {
         gradients: &[f32],
         learning_rate: f32,
         batch_count: usize,
+        weight_decay: f32,
     ) {
         self.step += 1;
         let correction1 = 1.0 - 0.9_f32.powf(self.step as f32);
@@ -719,6 +763,7 @@ impl AdamState {
             self.second[index] = 0.999 * self.second[index] + 0.001 * gradient * gradient;
             let first_hat = self.first[index] / correction1;
             let second_hat = self.second[index] / correction2;
+            parameters[index] *= 1.0 - learning_rate * weight_decay;
             parameters[index] -= learning_rate * first_hat / (second_hat.sqrt() + 1.0e-8);
         }
     }
@@ -750,6 +795,7 @@ fn train_epoch(
     inverse_std: &[f32],
     optimizers: &mut Optimizers,
     rng: &mut XorShift64,
+    weight_decay: f32,
 ) -> Result<(), Box<dyn Error>> {
     if indices.is_empty() {
         return Err("training split is empty".into());
@@ -804,16 +850,16 @@ fn train_epoch(
         let learning_rate = 0.003;
         optimizers
             .w1
-            .update(&mut model.w1, &gw1, learning_rate, batch.len());
+            .update(&mut model.w1, &gw1, learning_rate, batch.len(), weight_decay);
         optimizers
             .b1
-            .update(&mut model.b1, &gb1, learning_rate, batch.len());
+            .update(&mut model.b1, &gb1, learning_rate, batch.len(), 0.0);
         optimizers
             .w2
-            .update(&mut model.w2, &gw2, learning_rate, batch.len());
+            .update(&mut model.w2, &gw2, learning_rate, batch.len(), weight_decay);
         optimizers
             .b2
-            .update(&mut model.b2, &gb2, learning_rate, batch.len());
+            .update(&mut model.b2, &gb2, learning_rate, batch.len(), 0.0);
 
         if batch_number % 50 == 0 && !model_parameters_finite(model) {
             return Err("training produced non-finite model parameters".into());
@@ -1362,6 +1408,7 @@ struct ReleaseManifestInput<'a> {
     max_epochs: usize,
     seed: u64,
     split_mode: SplitMode,
+    weight_decay: f32,
     integrity_path: &'a Path,
     integrity_sha256: &'a str,
 }
@@ -1375,6 +1422,7 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         max_epochs,
         seed,
         split_mode,
+        weight_decay,
         integrity_path,
         integrity_sha256,
     } = input;
@@ -1433,6 +1481,7 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
     writeln!(file, "- Split policy: {split_mode:?}")?;
     writeln!(file, "- Maximum training epochs: {max_epochs}")?;
     writeln!(file, "- Random seed: {seed}")?;
+    writeln!(file, "- AdamW weight decay: {weight_decay:.8}")?;
     writeln!(
         file,
         "- Validation-calibrated rejection margin: {:.8}",
