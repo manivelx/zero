@@ -7,9 +7,11 @@
 
 ## Software and CI baseline — 2026-12-06
 
-CI #1398 completed successfully for `aca7278f7e193cd5d2aeb7e105afecffeb1fe60a`: both `rust-policy` and `native-iree-api` passed. The native job compiled the pinned-header IREE adapter with persistent input-buffer reuse, type-checked the assistant/evaluator/worker, and passed the bounded worker IPC protocol tests. The trainer's native-feature test target passed 16/16 tests, including clean EOF versus truncated frames, oversized frames, invalid dimensions and non-finite feature rejection.
+CI #1410 passed both `rust-policy` and `native-iree-api` for `47ec04e2a1d95213bd01caa25afb3f7400297fed`. CI #1411 passed both jobs for `c08d1dbf263ec4e2bac1d446275e9d71a423ed36`. CI #1412–#1414 included a formatting failure on the newly added input-view length guard; the exact rustfmt correction was applied and CI #1415 passed both jobs for `5e9ed140467dec1b82cd0b37f9d05c509cb39bcb`.
 
-CI #1399 passed both jobs for `5332f29a5dda8bbd12c4354f13519df56dc00886`, verifying the expanded read-only IREE prerequisite audit for the input-buffer allocation, view, retain/release and H2D transfer exports. CI #1406 also passed both jobs for `f0e4ca5afe4cebf18ab84b6d82f9794c6571f14f`. These runs verify formatting, tests, linting, pinned-header compilation and type-checking; they do not prove shared-runtime linking, model loading, model compilation, NPU dispatch or hardware inference. The persistent input buffer is implemented in Rust but remains unvalidated against the owner's installed runtime and physical NPU.
+The native job compiles the Rust IREE adapter and Phoenix inference harness against the pinned IREE headers, type-checks the assistant/evaluator and isolated worker, and tests the bounded worker IPC protocol. The Rust-policy job runs formatting, workspace tests, Clippy, separate trainer formatting/tests/strict Clippy, shell syntax and integrity regressions. The current adapter explicitly includes the pinned buffer-transfer, buffer-view, device and status headers; the prerequisite audit now checks every IREE C function called by the adapter. The persistent input view's byte length is checked before the backing buffer is retained.
+
+These are CI compile/type-check and software-test results. They do not prove shared-runtime linking for the current source, VMFB loading, generated command-model compilation, NPU dispatch or hardware inference. The earlier owner-provided IREE matmul and Rust device-init results remain separate hardware milestones; neither is ZERO command-model inference.
 
 ## Verified hardware milestones
 
