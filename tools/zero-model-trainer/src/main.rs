@@ -1531,10 +1531,7 @@ fn write_artifact_integrity(
     Ok(sha256_hex(content.as_bytes()))
 }
 
-fn write_learning_curve(
-    path: &Path,
-    epochs: &[EpochMetrics],
-) -> Result<(), Box<dyn Error>> {
+fn write_learning_curve(path: &Path, epochs: &[EpochMetrics]) -> Result<(), Box<dyn Error>> {
     if epochs.is_empty() {
         return Err("learning curve cannot be empty".into());
     }
@@ -1717,10 +1714,8 @@ mod tests {
 
     #[test]
     fn learning_curve_artifact_is_tab_delimited_and_preserves_epoch_metrics() {
-        let path = std::env::temp_dir().join(format!(
-            "zero-learning-curve-{}.tsv",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("zero-learning-curve-{}.tsv", std::process::id()));
         let rows = [EpochMetrics {
             epoch: 3,
             train_accuracy: 0.75,
