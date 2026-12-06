@@ -112,6 +112,25 @@ pub struct SkillStatus {
     pub output: Option<String>,
 }
 
+fn validate_time_output(output: String) -> Result<String, SkillError> {
+    let value = output.trim();
+    let bytes = value.as_bytes();
+    let valid = bytes.len() == 5
+        && bytes[0].is_ascii_digit()
+        && bytes[1].is_ascii_digit()
+        && bytes[2] == b':'
+        && bytes[3].is_ascii_digit()
+        && bytes[4].is_ascii_digit()
+        && value[0..2].parse::<u8>().is_ok_and(|hour| hour < 24)
+        && value[3..5].parse::<u8>().is_ok_and(|minute| minute < 60);
+    if !valid {
+        return Err(SkillError {
+            message: format!("date returned an invalid 24-hour time: {value}"),
+        });
+    }
+    Ok(value.to_owned())
+}
+
 fn parse_wpctl_volume(output: &str) -> Result<f32, SkillError> {
     let value = output
         .trim()
@@ -183,7 +202,10 @@ impl<R: ProcessRunner> LinuxSkillExecutor<R> {
 
     fn execute_skill(&mut self, skill: LinuxSkill) -> Result<Option<String>, SkillError> {
         match skill {
-            LinuxSkill::ShowTime => self.runner.run("date", &["+%H:%M"]).map(Some),
+            LinuxSkill::ShowTime => {
+                let output = self.runner.run("date", &["+%H:%M"])?;
+                validate_time_output(output).map(Some)
+            }
             LinuxSkill::MediaPlayPause => {
                 let before = self.runner.run("playerctl", &["status"])?;
                 let expected = match before.trim() {
@@ -324,6 +346,14 @@ mod tests {
             executor.last_status().unwrap().output.as_deref(),
             Some("20:15")
         );
+    }
+
+    #[test]
+    fn time_output_must_be_a_valid_24_hour_value() {
+        assert_eq!(validate_time_output("20:15".into()).unwrap(), "20:15");
+        assert!(validate_time_output("25:15".into()).is_err());
+        assert!(validate_time_output("20:75".into()).is_err());
+        assert!(validate_time_output("not-time".into()).is_err());
     }
 
     #[test]
