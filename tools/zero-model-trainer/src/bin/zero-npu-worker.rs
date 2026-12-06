@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use zero_iree_runtime::PhoenixIreeRuntime;
-use zero_model_trainer::npu_ipc::serve_worker;
+use zero_model_trainer::npu_ipc::{serve_worker, MAX_FEATURES};
 use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
 
 fn main() -> ExitCode {
@@ -95,6 +95,7 @@ fn parse_args() -> Result<Args, String> {
     if !args.vmfb.is_file()
         || !args.normalization.is_file()
         || args.input_features == 0
+        || args.input_features as usize > MAX_FEATURES
         || args.class_count == 0
     {
         return Err("worker model inputs or dimensions are invalid".into());
