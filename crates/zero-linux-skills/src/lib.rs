@@ -209,13 +209,15 @@ impl<R: ProcessRunner> LinuxSkillExecutor<R> {
             }
             LinuxSkill::VolumeUp | LinuxSkill::VolumeDown => {
                 let increase = skill == LinuxSkill::VolumeUp;
-                let before = self.runner.run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])?;
+                let before = self
+                    .runner
+                    .run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])?;
                 let adjustment = if increase { "5%+" } else { "5%-" };
-                self.runner.run(
-                    "wpctl",
-                    &["set-volume", "@DEFAULT_AUDIO_SINK@", adjustment],
-                )?;
-                let after = self.runner.run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])?;
+                self.runner
+                    .run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", adjustment])?;
+                let after = self
+                    .runner
+                    .run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"])?;
                 verify_volume_change(&before, &after, increase)?;
                 Ok(Some(after))
             }
@@ -277,9 +279,10 @@ mod tests {
             ));
             Ok(match program {
                 "date" => "20:15".into(),
-                "wpctl" if args.first() == Some(&"get-volume") => {
-                    self.volume_status.pop_front().unwrap_or_else(|| "Volume: 0.55".into())
-                },
+                "wpctl" if args.first() == Some(&"get-volume") => self
+                    .volume_status
+                    .pop_front()
+                    .unwrap_or_else(|| "Volume: 0.55".into()),
                 "playerctl" if args.first() == Some(&"status") => {
                     self.media_status.pop_front().unwrap_or_default()
                 }
@@ -326,10 +329,7 @@ mod tests {
     #[test]
     fn volume_adjustment_is_bounded_and_verified_by_query() {
         let runner = MockRunner {
-            volume_status: VecDeque::from([
-                "Volume: 0.50".to_owned(),
-                "Volume: 0.55".to_owned(),
-            ]),
+            volume_status: VecDeque::from(["Volume: 0.50".to_owned(), "Volume: 0.55".to_owned()]),
             ..MockRunner::default()
         };
         let calls = Rc::clone(&runner.calls);
@@ -370,10 +370,7 @@ mod tests {
     #[test]
     fn volume_up_fails_when_the_requested_change_did_not_happen() {
         let runner = MockRunner {
-            volume_status: VecDeque::from([
-                "Volume: 0.55".to_owned(),
-                "Volume: 0.55".to_owned(),
-            ]),
+            volume_status: VecDeque::from(["Volume: 0.55".to_owned(), "Volume: 0.55".to_owned()]),
             ..MockRunner::default()
         };
         let mut executor = LinuxSkillExecutor::new(runner);
@@ -384,10 +381,7 @@ mod tests {
     #[test]
     fn volume_down_requires_a_verified_decrease() {
         let runner = MockRunner {
-            volume_status: VecDeque::from([
-                "Volume: 0.55".to_owned(),
-                "Volume: 0.50".to_owned(),
-            ]),
+            volume_status: VecDeque::from(["Volume: 0.55".to_owned(), "Volume: 0.50".to_owned()]),
             ..MockRunner::default()
         };
         let mut executor = LinuxSkillExecutor::new(runner);
@@ -438,10 +432,7 @@ mod tests {
     #[test]
     fn failed_skill_does_not_leave_a_stale_success_status() {
         let runner = MockRunner {
-            volume_status: VecDeque::from([
-                "Volume: 0.50".to_owned(),
-                "Volume: 0.50".to_owned(),
-            ]),
+            volume_status: VecDeque::from(["Volume: 0.50".to_owned(), "Volume: 0.50".to_owned()]),
             ..MockRunner::default()
         };
         let mut executor = LinuxSkillExecutor::new(runner);
