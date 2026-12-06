@@ -3,8 +3,14 @@ use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=ZERO_IREE_LIB_DIR");
+    println!("cargo:rerun-if-env-changed=ZERO_IREE_TYPECHECK_ONLY");
 
     if env::var_os("CARGO_FEATURE_NATIVE_IREE").is_none() {
+        return;
+    }
+
+    if env::var_os("ZERO_IREE_TYPECHECK_ONLY").is_some() {
+        println!("cargo:warning=ZERO_IREE_TYPECHECK_ONLY is set; native runtime linking is not being tested");
         return;
     }
 
