@@ -1,6 +1,6 @@
 # ZERO v1 — Speech Dataset and Training Pipeline
 
-**Status:** Rust trainer, real-audio collector, fixed DSP frontend, model exporter and Phoenix runtime path are implemented; no real command corpus has been collected and no ZERO command model has been trained or accepted.  
+**Status:** Rust trainer, real-audio collector, fixed DSP frontend, model exporter and Phoenix runtime path are implemented. A real personal corpus has been collected and a first ZERO command-model candidate has been trained, but it is not accepted: held-out post-rejection accuracy is 32.22%, unknown false-accept rate is 70.00%, and known false-reject rate is 26.25%. The intended training run uses 180 train / 90 validation / 90 test rows; an additional 32-row validation session remains preserved but excluded.  
 **Implementation policy:** Rust-only application, preprocessing, training, evaluation and export.  
 **Inference target:** AMD Phoenix XDNA1 through IREE AMD-AIE / `amdxdna`.
 
