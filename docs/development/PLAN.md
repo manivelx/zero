@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-06  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: software implementation and strict trainer lint/test baseline passed CI #1376; #1377 passed both jobs with the Cargo.lock-preserving owner acceptance script; #1378 passed parent-symlink regression tests; #1383's Rust-policy job passed the exact compiler checksum-generation regression. Phoenix matmul dispatch and fused embedded-bias fixture are proven on owner hardware, but genuine command-model training, full graph compilation, worker runtime launch and physical command inference remain unverified.
+Status: software implementation and strict trainer lint/test baseline passed CI #1376, #1377 and #1386; #1378 passed parent-symlink regression tests. CI #1386 completed both `rust-policy` and `native-iree-api` successfully for `3d60856c1ae9a0b5dc27e2eb901d0b529e4118d7` on 2026-12-06. The native job compile-checked the adapter, assistant, evaluator and worker (the worker check is compile-only, without runtime linking). Phoenix matmul dispatch and fused embedded-bias fixture are proven on owner hardware, but genuine command-model training, full graph compilation, worker runtime launch and physical command inference remain unverified.
 
 ## Mission and fixed decisions
 
