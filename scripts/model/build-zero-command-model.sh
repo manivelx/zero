@@ -87,6 +87,18 @@ COMPILE_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$COMPILE
 COMPILED_MLIR_SHA256="$(awk -F= '/^MODEL_MLIR_SHA256=/{value=$2} END{print value}' <<< "$COMPILE_OUTPUT")"
 EXPECTED_MLIR_SHA256="$(awk -F '\t' '$1 == "mlir" { value=$2 } END { print value }' "$INTEGRITY_FILE")"
 [[ -s "$VMFB" ]] || { echo "Phoenix compiler did not produce a VMFB" >&2; exit 21; }
+[[ -d "$COMPILE_DIR" && -s "$COMPILE_DIR/SHA256SUMS" ]] || {
+  echo "Phoenix compiler report or checksum manifest is missing" >&2
+  exit 21
+}
+(
+  cd "$COMPILE_DIR"
+  sha256sum --check --status SHA256SUMS
+) || {
+  echo "Phoenix compiler report failed artifact checksum verification" >&2
+  exit 21
+}
+echo "COMPILE_ARTIFACTS=HASH_VERIFIED" | tee -a "$REPORT/build.log"
 [[ "$COMPILED_MLIR_SHA256" =~ ^[0-9a-f]{64}$ && "$COMPILED_MLIR_SHA256" == "$EXPECTED_MLIR_SHA256" ]] || {
   echo "Phoenix compiler did not compile the integrity-verified trained MLIR" >&2
   exit 21
@@ -105,6 +117,7 @@ EVAL_DIR="$(awk -F= '/^REPORT_DIR=/{value=$2} END{print value}' <<< "$EVAL_OUTPU
   echo "INTEGRITY_SHA256=$INTEGRITY_SHA256"
   echo "MLIR_FILE=$MLIR"
   echo "COMPILED_MLIR_SHA256=$COMPILED_MLIR_SHA256"
+  echo "COMPILE_ARTIFACTS=HASH_VERIFIED"
   echo "TRAINING_REPORT=$TRAIN_DIR"
   echo "VMFB=$VMFB"
   echo "COMPILER_REPORT=$COMPILE_DIR"
