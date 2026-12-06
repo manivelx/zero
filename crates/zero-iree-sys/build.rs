@@ -50,6 +50,7 @@ fn main() {
     let bindings = out_dir.join("iree_bindings.rs");
     let wrapper_contents = r#"
 #include "iree/base/allocator.h"
+#include "iree/base/status.h"
 #include "iree/base/string_view.h"
 #include "iree/async/util/proactor_pool.h"
 #include "iree/runtime/api.h"
@@ -58,7 +59,9 @@ fn main() {
 #include "iree/runtime/session.h"
 #include "iree/hal/driver_registry.h"
 #include "iree/hal/driver.h"
+#include "iree/hal/device.h"
 #include "iree/hal/buffer_view_util.h"
+#include "iree/hal/buffer_view.h"
 #include "iree/hal/buffer_transfer.h"
 #include "iree/hal/buffer.h"
 iree_status_t iree_hal_amdxdna_driver_module_register(iree_hal_driver_registry_t* registry);
