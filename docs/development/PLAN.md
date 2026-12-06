@@ -57,6 +57,13 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [ ] Run the microphone-to-NPU dry-run on the owner PC, then complete live voice-to-skill acceptance after the model gate passes.
 
 
+### 2026-12-06 validation-only regularization experiments
+
+- Added decoupled AdamW weight decay as an explicit trainer parameter. It applies only to learned weight matrices; biases are not decayed. Default zero decay preserves the previous training behavior.
+- Added validation-only mode. It selects a checkpoint using the chosen validation session and writes the learning curve, but skips test evaluation, rejection calibration and model export. The wrapper exposes `ZERO_WEIGHT_DECAY` and `ZERO_VALIDATION_ONLY=1`.
+- Added unit tests for non-zero AdamW decay and zero-decay compatibility. This provides a safe validation-only experiment path; it does not claim a better model. Keep the held-out test split untouched during regularization/architecture selection.
+- CI pending for commits `eb25c16`, `8341a68`, `401409c` and `485ec59`.
+
 ### 2026-12-06 command-model evaluation diagnostics
 
 - The first owner-trained candidate used 180 train / 90 validation / 90 test recordings from the four intended sessions. Held-out post-rejection accuracy was 32.22%, unknown false-accept rate 70.00%, and known false-reject rate 26.25%; it remains rejected as a release candidate.
