@@ -136,6 +136,36 @@ This proves actual Phoenix execution of a deterministic fused matmul+bias fixtur
 | PipeWire capture | Rust `pw-cat` transport implemented; owner-side microphone validation and complete voice-loop integration pending |
 | Complete ZERO voice assistant | Not complete |
 
+## First owner corpus and model baseline — 2026-12-06
+
+The owner completed four manually reviewed real-voice collection sessions with 360 accepted WAVs (two train sessions, one validation session and one test session). A later fifth session, `validation-20261206-1246`, appended 32 additional validation rows. The current manifest therefore contains 392 rows across five sessions:
+
+- Train: 180 (20 per class).
+- Validation: 122 (per-class counts are uneven: 10–20).
+- Test: 90 (10 per class).
+- Speaker policy: one consenting owner across distinct sessions; this measures session-to-session stability, not multi-speaker generalization.
+- Raw recordings remain local under the owner's home directory and are not committed to Git.
+
+The first training run completed on the owner's PC and produced a candidate at `~/Downloads/zero-command-model-20261206-080534`. It was trained with the original micro-accuracy checkpoint-selection policy, before the macro-balanced validation change below:
+
+| Metric | Result |
+|---|---:|
+| Best validation accuracy (micro) | 40.98% |
+| Held-out test accuracy after rejection | 32.22% |
+| Unknown false-accept rate | 70.00% |
+| Known-command false-reject rate | 26.25% |
+| Rejection margin | 0.00364566 |
+
+Per-class test recall: unknown 30%, show_time 30%, media_play_pause 80%, volume_up 20%, volume_down 10%, open_terminal 60%, lock_screen 10%, shutdown 30%, restart 20%. This is a poor baseline and is not suitable for live use.
+
+Artifact SHA-256:
+- Model: `dcc41bb6f9562f70dad9fa7156b568fa10f160aa88cdd80841636b2ed36291da`
+- Normalization: `06171fa142ad7da21625a89b284c777184e3b23eeb07a673d92c138e833d8bc6`
+- MLIR: `f3592e97d3d879b63b522c1a7b82d751067d7af431081d127a7fa4d575730b29`
+- Integrity manifest: `e99d7aa1e0cc5a7e01a180fb2ba674def3d3890dd8592167453754e6c91336af`
+
+The trainer was subsequently changed in commit `fc104a35c9d5d087181505af3c9db6d56d9e473e` to retain micro validation metrics but select checkpoints using nine-class macro accuracy and macro loss, preventing classes with more validation samples from dominating checkpoint selection. The new policy has not yet been run against the owner's corpus; a fresh training artifact and metrics report are required. No command-model MLIR compile, VMFB load, NPU inference or model acceptance is claimed for this candidate.
+
 ## Audio preprocessing milestone
 
 The dependency-free Rust `zero-audio-features` crate validates finite audio, downmixes 1–8 interleaved channels, linearly resamples to 16 kHz, emits deterministic frame-major 40-band log-Mel energies using a radix-2 FFT, detects speech with bounded pre-roll/trailing-silence endpointing, and packs features to a static frame count. CI now checks synthetic waveform-to-feature golden values and WAV/live-capture feature parity. The PipeWire reader rejects unexpected truncated f32 samples and incomplete channel frames while treating intentional capture stop separately.
