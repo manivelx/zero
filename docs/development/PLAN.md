@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-06  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: software implementation and strict trainer lint/test baseline passed CI #1376, #1377 and #1386; #1378 passed parent-symlink regression tests. CI #1386 completed both `rust-policy` and `native-iree-api` successfully for `3d60856c1ae9a0b5dc27e2eb901d0b529e4118d7` on 2026-12-06. The native job compile-checked the adapter, assistant, evaluator and worker (the worker check is compile-only, without runtime linking). Phoenix matmul dispatch and fused embedded-bias fixture are proven on owner hardware, but genuine command-model training, full graph compilation, worker runtime launch and physical command inference remain unverified.
+Status: persistent Phoenix input-buffer reuse and expanded worker IPC validation are implemented. CI #1398 passed both `rust-policy` and `native-iree-api` for `aca7278f7e193cd5d2aeb7e105afecffeb1fe60a` on 2026-12-06, including pinned-header native adapter compilation, assistant/evaluator/worker type-checks and 16/16 worker/audio/integrity tests. The current head `5332f29a5dda8bbd12c4354f13519df56dc00886` adds the expanded IREE runtime symbol preflight; CI #1399 is running. No shared-runtime link, model load, generated model compilation, physical NPU command inference or full microphone-to-skill acceptance is claimed.
 
 ## Mission and fixed decisions
 
