@@ -25,7 +25,7 @@ const MAX_FEATURES: usize = 4_096;
 const MAX_PAYLOAD: usize = 12 + MAX_FEATURES * 4;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
-
+const PEER_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn verify_peer(stream: &UnixStream, expected_pid: i32) -> Result<(), String> {
     let credentials = unix_peer_credentials(stream)
@@ -111,15 +111,11 @@ impl NpuWorkerClient {
             .duration_since(UNIX_EPOCH)
             .map_err(|error| format!("system clock error: {error}"))?
             .as_nanos();
-        let socket_dir = std::env::temp_dir().join(format!(
-            "zero-npu-{}-{nonce}",
-            std::process::id()
-        ));
+        let socket_dir =
+            std::env::temp_dir().join(format!("zero-npu-{}-{nonce}", std::process::id()));
         fs::create_dir(&socket_dir)
             .map_err(|error| format!("cannot create private NPU socket directory: {error}"))?;
-        if let Err(error) =
-            fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o700))
-        {
+        if let Err(error) = fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o700)) {
             let _ = fs::remove_dir_all(&socket_dir);
             return Err(format!("cannot secure NPU socket directory: {error}"));
         }
@@ -256,7 +252,9 @@ impl NpuWorkerClient {
 
         if let Err(error) = write_frame(&mut self.stream, MSG_INFER, &payload) {
             self.terminate();
-            return Err(format!("NPU worker request failed; worker stopped: {error}"));
+            return Err(format!(
+                "NPU worker request failed; worker stopped: {error}"
+            ));
         }
         let (kind, response) = match read_frame(&mut self.stream) {
             Ok(response) => response,
