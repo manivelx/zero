@@ -48,6 +48,17 @@ printf 'compiler-report\n' > "$TMP/compile-report/compile.log"
   sha256sum compile.log > SHA256SUMS
 )
 zero_verify_checksum_manifest "$TMP/compile-report"
+ln -s "$TMP/compile-report" "$TMP/compile-report-link"
+if zero_verify_checksum_manifest "$TMP/compile-report-link"; then
+  echo "FAIL: symlinked compiler report directory was accepted" >&2
+  exit 1
+fi
+mkdir "$TMP/checksum-symlink-report"
+ln -s "$TMP/compile-report/SHA256SUMS" "$TMP/checksum-symlink-report/SHA256SUMS"
+if zero_verify_checksum_manifest "$TMP/checksum-symlink-report"; then
+  echo "FAIL: symlinked compiler checksum manifest was accepted" >&2
+  exit 1
+fi
 printf 'tampered\n' >> "$TMP/compile-report/compile.log"
 if zero_verify_checksum_manifest "$TMP/compile-report"; then
   echo "FAIL: modified compiler report passed checksum verification" >&2
