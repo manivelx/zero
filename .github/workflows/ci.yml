@@ -67,3 +67,7 @@ jobs:
         env:
           ZERO_IREE_INCLUDE_DIRS: ${{ runner.temp }}/iree/runtime/src
         run: cargo check --manifest-path tools/zero-model-trainer/Cargo.toml --features native-api --bin zero-assistant --bin zero-evaluate-phoenix
+      - name: Type-check isolated Phoenix NPU worker
+        env:
+          ZERO_IREE_INCLUDE_DIRS: ${{ runner.temp }}/iree/runtime/src
+        run: cargo check --manifest-path tools/zero-model-trainer/Cargo.toml --features native-iree --bin zero-npu-worker
