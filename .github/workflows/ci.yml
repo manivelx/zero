@@ -71,3 +71,7 @@ jobs:
         env:
           ZERO_IREE_INCLUDE_DIRS: ${{ runner.temp }}/iree/runtime/src
         run: cargo check --manifest-path tools/zero-model-trainer/Cargo.toml --features native-iree --bin zero-npu-worker
+      - name: Test bounded Phoenix worker IPC protocol
+        env:
+          ZERO_IREE_INCLUDE_DIRS: ${{ runner.temp }}/iree/runtime/src
+        run: cargo test --manifest-path tools/zero-model-trainer/Cargo.toml --features native-api --lib
