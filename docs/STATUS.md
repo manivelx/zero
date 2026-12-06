@@ -5,6 +5,10 @@
 **Preserved branch:** `rust-only` (previous Rust-only compiler/runtime research)  
 **Target:** CachyOS/Linux, AMD Phoenix XDNA1 / NPU1 only.
 
+## Software and CI baseline — 2026-12-06
+
+The active `development` head is `3d60856c1ae9a0b5dc27e2eb901d0b529e4118d7`. GitHub Actions run #1386 completed successfully for this exact commit: both `rust-policy` and `native-iree-api` jobs passed. The Rust-policy job covered the Rust source policy, formatting, workspace tests, Clippy, separate trainer formatting/tests/strict Clippy and shell/integrity regressions. The native job compiled the IREE Rust adapter and type-checked the assistant, evaluator and isolated worker. The worker check is compile-only: no local runtime link, model load, NPU dispatch or physical command-model inference is implied.
+
 ## Verified hardware milestones
 
 ### Phoenix IREE matmul — 2026-12-04
