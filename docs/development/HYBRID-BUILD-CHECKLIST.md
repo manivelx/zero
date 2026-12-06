@@ -7,7 +7,7 @@ This checklist is active on `development`. The original Rust-only checklist rema
 This section supersedes contradictory statements in the earlier chronological session notes below.
 
 - The 2026-12-04 owner decision explicitly authorizes the hybrid IREE AMD-AIE/Peano toolchain on `development`; the separate `rust-only` branch remains preserved.
-- CI #1376, #1377 and #1386 passed both `rust-policy` and `native-iree-api` on 2026-12-06. CI #1386 is for exact head `3d60856c1ae9a0b5dc27e2eb901d0b529e4118d7`; both jobs completed successfully. Its Rust-policy job ran policy, formatting, workspace tests, Clippy, trainer formatting/tests/strict Clippy and shell/integrity regressions. Its native job compiled the Rust IREE adapter and type-checked the assistant/evaluator plus isolated worker; the worker check is compile-only and does not prove runtime linking or dispatch. CI #1378 passed parent-symlink integrity regression tests.
+- CI #1376, #1377 and #1386 passed both `rust-policy` and `native-iree-api` on 2026-12-06. CI #1398 also passed both jobs for `aca7278f7e193cd5d2aeb7e105afecffeb1fe60a`: pinned-header native adapter compilation, assistant/evaluator/worker type-checks and 16/16 trainer IPC/audio/integrity tests passed. The current head `5332f29a5dda8bbd12c4354f13519df56dc00886` expands the runtime symbol/header preflight; CI #1399 is running. Native CI remains compile/type-check only, not runtime linking or physical dispatch.
 - The isolated NPU worker is compile-checked only in CI. Its IPC verifies peer credentials, uses bounded request/read/write timeouts, validates feature dimensions before device initialization and returns only a selected class ID. The worker has not been linked/launched against the owner's installed runtime in this CI path.
 - Training-derived normalization is emitted as graph constants and applied in generated MLIR before the first dense layer. The runtime passes raw DSP features. Compiler lowering and actual graph placement remain unverified.
 - Training emits a Rust-native SHA-256 integrity TSV covering model, normalization, MLIR, metrics, exact dataset manifest and every source recording. Build/evaluation/launch scripts verify the dataset manifest and artifacts; compiler evidence checksums reject traversal, duplicates, symlinks and tampering.
@@ -105,11 +105,11 @@ This section supersedes contradictory statements in the earlier chronological se
 - [x] Open the actual Phoenix device through the Rust adapter and cleanly release it after the latest source changes; owner hardware report: `zero-phoenix-device-20261205-131050/device-init.log`.
 - [x] Re-run host link/build preflight after the latest proactor-pool and formatting commits.
 - [ ] Load a deterministic VMFB fixture, dispatch it on Phoenix and verify the returned class ID.
-- [ ] Harden partial-initialization cleanup, persistent input-buffer reuse and lifecycle stress tests.
+- [x] Implement persistent Phoenix input-buffer allocation/reuse through the pinned IREE H2D transfer API; native adapter compile/type-check passed CI #1398. [ ] Add runtime fault-injection/lifecycle stress tests and validate reuse against the installed shared runtime.
 - [x] Add Rust-native artifact/sample SHA-256 recording and evaluation-to-launch artifact binding; CI verification passed through #1217.
-- [x] Implement the isolated persistent NPU worker process/context with bounded versioned IPC and peer verification; [ ] prove runtime link/device inference and reusable input/output buffers on the owner host.
+- [x] Implement the isolated persistent NPU worker process/context with bounded versioned IPC and peer verification; [ ] prove installed-runtime linking/device inference and output-buffer reuse on the owner host.
 - [x] Enforce Phoenix device identity, NPU-only model contract and fail-closed inference.
-- [x] Add bounded worker IPC request and peer read/write timeouts; [ ] add a true IREE device-dispatch timeout and runtime lifecycle stress coverage.
+- [x] Add bounded worker IPC request and peer read/write timeouts; CI #1398 passes clean-EOF/truncated-frame, oversized-frame, invalid-dimension, non-finite-input and peer-timeout regressions. [ ] Add a true IREE device-dispatch timeout and runtime lifecycle stress coverage.
 - [ ] Prove no compiler/helper process is needed for each product inference.
 
 ## H5 — ZERO application
