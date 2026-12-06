@@ -7,7 +7,9 @@
 
 ## Software and CI baseline — 2026-12-06
 
-The active `development` head is `3d60856c1ae9a0b5dc27e2eb901d0b529e4118d7`. GitHub Actions run #1386 completed successfully for this exact commit: both `rust-policy` and `native-iree-api` jobs passed. The Rust-policy job covered the Rust source policy, formatting, workspace tests, Clippy, separate trainer formatting/tests/strict Clippy and shell/integrity regressions. The native job compiled the IREE Rust adapter and type-checked the assistant, evaluator and isolated worker. The worker check is compile-only: no local runtime link, model load, NPU dispatch or physical command-model inference is implied.
+The active `development` head is `5332f29a5dda8bbd12c4354f13519df56dc00886`. CI #1398 completed successfully for `aca7278f7e193cd5d2aeb7e105afecffeb1fe60a`: both `rust-policy` and `native-iree-api` passed. The native job compiled the pinned-header IREE adapter with persistent input-buffer reuse, type-checked the assistant/evaluator/worker, and passed the bounded worker IPC protocol tests. The trainer's native-feature test target passed 16/16 tests, including clean EOF versus truncated frames, oversized frames, invalid dimensions and non-finite feature rejection.
+
+The current head additionally expands the read-only IREE prerequisite audit to require the input-buffer allocation, view, retain/release and H2D transfer exports. CI #1399 is running for that exact head. CI compile/type-check does not prove shared-runtime linking, model loading, model compilation, NPU dispatch or hardware inference. The persistent input buffer is implemented in Rust but remains unvalidated against the owner's installed runtime and physical NPU.
 
 ## Verified hardware milestones
 
