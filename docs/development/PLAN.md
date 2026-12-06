@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-06  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: persistent Phoenix input-buffer reuse and expanded worker IPC validation are implemented. CI #1398 passed both `rust-policy` and `native-iree-api` for `aca7278f7e193cd5d2aeb7e105afecffeb1fe60a`; CI #1399 passed both jobs for `5332f29a5dda8bbd12c4354f13519df56dc00886`, including the expanded IREE buffer/H2D symbol preflight. The subsequent commits update documentation only; CI for the latest documentation head is pending. No shared-runtime link, model load, generated model compilation, physical NPU command inference or full microphone-to-skill acceptance is claimed.
+Status: persistent Phoenix input-buffer reuse and expanded worker IPC validation are implemented. CI #1398 passed both jobs for `aca7278f7e193cd5d2aeb7e105afecffeb1fe60a`; CI #1399 passed both jobs for `5332f29a5dda8bbd12c4354f13519df56dc00886`; CI #1406 passed both jobs for `f0e4ca5afe4cebf18ab84b6d82f9794c6571f14f`. The verified native job compiles the pinned-header adapter and type-checks the assistant, evaluator and isolated worker; 16/16 trainer IPC/audio/integrity tests passed. These are software/CI results only. No shared-runtime link, model load, generated model compilation, physical NPU command inference or full microphone-to-skill acceptance is claimed.
 
 ## Mission and fixed decisions
 
