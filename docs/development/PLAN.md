@@ -1,9 +1,9 @@
 # ZERO Development Plan — Hybrid First Build
 
-Last reviewed: 2026-12-05  
+Last reviewed: 2026-12-06  
 Active branch: `development`  
 Preserved Rust-only branch: `rust-only`  
-Status: v1 model/voice source implementation is CI-verified through #1272; Phoenix matmul dispatch is proven on owner hardware, but local shared-runtime linking, complete command-model compilation and physical command inference remain unverified.
+Status: software implementation and strict trainer lint/test baseline passed CI #1376; #1377's Rust-policy job also passed. Phoenix matmul dispatch and fused embedded-bias fixture are proven on owner hardware, but genuine command-model training, full graph compilation, worker runtime launch and physical command inference remain unverified.
 
 ## Mission and fixed decisions
 
@@ -32,7 +32,14 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Add terminal push-to-talk assistant loop, isolated Rust NPU worker over versioned bounded Unix IPC, peer-credential validation and 5-second request timeout; NPU-selected typed intents, 15-second spoken same-intent confirmation, local beep feedback and dry-run mode that cannot execute Linux skills.
 - [x] Add exact evaluated-artifact and training-integrity checks; live OS actions require separate `MODEL_ACCEPTANCE=PASS`.
 - [x] Add allowlisted Rust Linux skill executor with exact power-action confirmation, media-state postcondition verification and unit tests.
-- [x] CI #1272 passed both `rust-policy` and `native-iree-api` jobs on 2026-12-05.
+- [x] Verify time formatting and before/after media/volume postconditions; lock-screen, terminal-window and power-transition outcomes remain host-validation gates.
+- [x] Add bounded NPU worker peer read/write timeouts, private socket-directory creation and pre-device input-dimension bounds.
+- [x] Bind live launch to the exact integrity-verified dataset manifest and add dataset-tamper regression coverage.
+- [x] Add strict compiler evidence checksum-path validation, including duplicate, traversal, symlink and tamper rejection tests.
+- [x] Add synthetic log-Mel golden values, PipeWire truncated-stream rejection and private recording/manifest regression tests.
+- [x] Add separate trainer formatting, unit-test and strict Clippy checks; refactor the trainer and collector to pass them.
+- [x] Expand the owner acceptance script to run trainer and shell regression checks while preserving a locally modified root `Cargo.lock`.
+- [x] CI #1376 passed both `rust-policy` and `native-iree-api` jobs on 2026-12-06; #1377's Rust-policy job also passed, with native job pending at the last check.
 
 
 ### 2026-12-05 development evidence
@@ -58,3 +65,14 @@ Load one runtime instance/session and reuse it. Measure cold start, warm inferen
 ## Completion criteria
 
 "Build complete" means reproducible source/toolchain/model packaging and all repository tests pass. "NPU validated" additionally requires owner-side logs proving the trained ZERO model's complete graph executes on Phoenix with verified output. "Assistant complete" additionally requires end-to-end microphone-to-safe-skill-to-audio-confirmation testing.
+
+
+### 2026-12-06 software-only hardening
+
+- Added strict Clippy coverage to the separate Rust command-model trainer. The initial run exposed previously unlinted training/collector code; loops, typed forward-pass output, release-manifest arguments and manifest-entry arguments were refactored rather than suppressing the warnings.
+- Added synthetic log-Mel golden values and explicit truncated PipeWire stream handling. Unexpected partial samples/interleaved frames fail; intentional capture shutdown is distinguished.
+- Added worker peer read/write timeouts and validation of input dimensions before opening the NPU device.
+- Added exact dataset-manifest binding to the live launch gate; changing the manifest after evaluation is rejected.
+- Hardened compiler report verification to reject absolute/traversal/duplicate paths, symlinked report directories, checksum manifests, evidence files and parent directories.
+- The owner acceptance script now runs the trainer's formatter/tests/Clippy and repository shell regression tests. It permits only a locally modified root `Cargo.lock`, verifies that `origin/development` does not change that lockfile, and checks its hash after updating.
+- These are software/CI changes. The generated command model, real corpus, pinned Phoenix command graph compilation and physical NPU inference still require the owner's PC.
