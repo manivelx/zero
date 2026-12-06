@@ -38,6 +38,7 @@ if [[ -e "$SESSION_STATE" ]]; then
     echo "Existing session state belongs to a different corpus configuration; do not overwrite it. Use a new dataset root for a new collection plan." >&2
     exit 2
   }
+  SESSION_STATE_STATUS="REUSED"
 else
   if [[ -s "$DATASET_ROOT/manifest.tsv" ]] && (( $(wc -l < "$DATASET_ROOT/manifest.tsv") > 1 )); then
     echo "The manifest already contains recordings but no session-state file exists. Refusing to create new sessions over an existing corpus. Resume manually with the exact existing --session-id, or use a new dataset root for a new collection." >&2
@@ -74,6 +75,7 @@ else
     echo "Session state was created concurrently; rerun to load the saved IDs." >&2
     exit 2
   fi
+  SESSION_STATE_STATUS="CREATED"
 fi
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer"
 export CARGO_TARGET_DIR
@@ -89,7 +91,11 @@ echo "SPEAKER_ID=$SPEAKER_ID"
 echo "SAMPLES_PER_CLASS=$SAMPLES_PER_CLASS"
 echo "TRAINING_SESSIONS=$TRAINING_SESSIONS"
 echo "SESSION_STATE=$SESSION_STATE"
-echo "SESSION_STATE_REUSED=YES"
+echo "SESSION_STATE_STATUS=$SESSION_STATE_STATUS"
+echo "TRAIN1_SESSION_ID=$STATE_TRAIN1"
+echo "TRAIN2_SESSION_ID=$STATE_TRAIN2"
+echo "VALIDATION_SESSION_ID=$STATE_VALIDATION"
+echo "TEST_SESSION_ID=$STATE_TEST"
 echo "TOTAL_UTTERANCES=$(((TRAINING_SESSIONS + 2) * SAMPLES_PER_CLASS * 9))"
 echo "The same speaker is recorded in separate sessions; training uses disjoint phrase sets and session-independent validation."
 echo "No audio is uploaded. Only record your own voice or voices with explicit consent."
