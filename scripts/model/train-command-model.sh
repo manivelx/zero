@@ -44,7 +44,7 @@ LOG="$OUT/training.log"
 } | tee "$LOG"
 
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
-  --manifest-path "$ROOT/tools/zero-model-trainer/Cargo.toml" -- \
+  --manifest-path "$ROOT/tools/zero-model-trainer/Cargo.toml" --bin zero-model-trainer -- \
   --dataset-root "$DATASET_ROOT" \
   --manifest "$MANIFEST" \
   --labels "$ROOT/models/manifests/command-v1.labels" \
