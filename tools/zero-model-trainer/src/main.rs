@@ -150,12 +150,22 @@ fn run() -> Result<(), Box<dyn Error>> {
             &mut optimizers,
             &mut rng,
         )?;
-        let (accuracy, loss) =
+        let validation =
             evaluate(&model, &samples, &validation_indices, &mean, &inverse_std)?;
-        println!("EPOCH={epoch} VALIDATION_ACCURACY={accuracy:.6} VALIDATION_LOSS={loss:.6}");
-        if accuracy > best_accuracy || (accuracy == best_accuracy && loss < best_loss) {
-            best_accuracy = accuracy;
-            best_loss = loss;
+        println!(
+            "EPOCH={epoch} VALIDATION_ACCURACY={:.6} VALIDATION_LOSS={:.6} VALIDATION_MACRO_ACCURACY={:.6} VALIDATION_MACRO_LOSS={:.6}",
+            validation.accuracy,
+            validation.loss,
+            validation.macro_accuracy,
+            validation.macro_loss
+        );
+        // Select checkpoints with equal class weight. This prevents an uneven
+        // validation manifest from favoring classes with more recordings.
+        if validation.macro_accuracy > best_accuracy
+            || (validation.macro_accuracy == best_accuracy && validation.macro_loss < best_loss)
+        {
+            best_accuracy = validation.macro_accuracy;
+            best_loss = validation.macro_loss;
             best_model = model.clone();
             stale_epochs = 0;
         } else {
@@ -216,7 +226,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("TRAIN_SAMPLES={}", train_indices.len());
     println!("VALIDATION_SAMPLES={}", validation_indices.len());
     println!("TEST_SAMPLES={}", test_indices.len());
-    println!("BEST_VALIDATION_ACCURACY={best_accuracy:.6}");
+    println!("BEST_VALIDATION_MACRO_ACCURACY={best_accuracy:.6}");
     println!("TEST_ACCURACY={:.6}", report.accuracy);
     println!(
         "REJECT_MARGIN_THRESHOLD={:.8}",
@@ -749,16 +759,26 @@ fn model_parameters_finite(model: &Model) -> bool {
         .all(|value| value.is_finite())
 }
 
+struct ValidationReport {
+    accuracy: f32,
+    loss: f32,
+    macro_accuracy: f32,
+    macro_loss: f32,
+}
+
 fn evaluate(
     model: &Model,
     samples: &[Sample],
     indices: &[usize],
     mean: &[f32],
     inverse_std: &[f32],
-) -> Result<(f32, f32), Box<dyn Error>> {
+) -> Result<ValidationReport, Box<dyn Error>> {
     if indices.is_empty() {
         return Err("evaluation split is empty".into());
     }
+    let mut correct_by_class = [0usize; CLASSES];
+    let mut count_by_class = [0usize; CLASSES];
+    let mut loss_by_class = [0.0_f64; CLASSES];
     let mut correct = 0usize;
     let mut loss = 0.0_f64;
     for &index in indices {
@@ -766,15 +786,43 @@ fn evaluate(
         let pass = model.forward(&sample.features, mean, inverse_std)?;
         let logits = pass.logits;
         let probabilities = softmax(&logits);
+        let sample_loss = -(probabilities[sample.label] as f64).max(1.0e-12).ln();
         if argmax(&logits) == sample.label {
             correct += 1;
+            correct_by_class[sample.label] += 1;
         }
-        loss -= (probabilities[sample.label] as f64).max(1.0e-12).ln();
+        count_by_class[sample.label] += 1;
+        loss += sample_loss;
+        loss_by_class[sample.label] += sample_loss;
     }
-    Ok((
-        correct as f32 / indices.len() as f32,
-        (loss / indices.len() as f64) as f32,
-    ))
+    let mut class_accuracies = Vec::with_capacity(CLASSES);
+    let mut class_losses = Vec::with_capacity(CLASSES);
+    for class_id in 0..CLASSES {
+        if count_by_class[class_id] == 0 {
+            return Err(format!(
+                "validation split has no examples for class {}",
+                LABELS[class_id]
+            )
+            .into());
+        }
+        class_accuracies.push(
+            correct_by_class[class_id] as f32 / count_by_class[class_id] as f32,
+        );
+        class_losses.push((loss_by_class[class_id] / count_by_class[class_id] as f64) as f32);
+    }
+    Ok(ValidationReport {
+        accuracy: correct as f32 / indices.len() as f32,
+        loss: (loss / indices.len() as f64) as f32,
+        macro_accuracy: macro_average(&class_accuracies),
+        macro_loss: macro_average(&class_losses),
+    })
+}
+
+fn macro_average(values: &[f32]) -> f32 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    values.iter().sum::<f32>() / values.len() as f32
 }
 
 struct DetailedReport {
@@ -1503,6 +1551,12 @@ mod tests {
     #[test]
     fn argmax_is_deterministic_on_ties() {
         assert_eq!(argmax(&[0.2, 0.7, 0.7, 0.1]), 1);
+    }
+
+    #[test]
+    fn macro_average_weights_each_class_equally() {
+        assert!((macro_average(&[1.0, 0.0, 0.5]) - 0.5).abs() < 1.0e-6);
+        assert_eq!(macro_average(&[]), 0.0);
     }
 
     #[test]
