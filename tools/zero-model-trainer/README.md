@@ -83,7 +83,7 @@ For controlled generalization experiments, `--weight-decay` configures decoupled
 Run the owner-corpus capacity sweep with one command (it runs three validation-only experiments at hidden widths 4, 8 and 16 with weight decay fixed at 0.5, keeps separate timestamped logs/reports under `~/Downloads`, and verifies the source manifest hash is unchanged):
 
 ```sh
-bash scripts/model/run-validation-regularization-sweep.sh \\
+bash scripts/model/run-validation-capacity-sweep.sh \\
   "$HOME/zero-speech-data" \\
   "$HOME/zero-speech-data/manifest.tsv" \\
   validation-20261206-0739
