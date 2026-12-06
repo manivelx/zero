@@ -191,6 +191,14 @@ fn write_frame_until(
     header[8..12].copy_from_slice(&(payload.len() as u32).to_le_bytes());
     write_all_until(stream, &header, deadline)?;
     write_all_until(stream, payload, deadline)?;
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "IPC request deadline expired",
+        ));
+    }
+    stream.set_write_timeout(Some(remaining))?;
     stream.flush()
 }
 
