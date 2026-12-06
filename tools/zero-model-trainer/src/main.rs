@@ -1544,12 +1544,12 @@ fn write_learning_curve(
     let mut file = fs::File::create(path)?;
     writeln!(
         file,
-        "epoch\\ttrain_accuracy\\ttrain_loss\\ttrain_macro_accuracy\\ttrain_macro_loss\\tvalidation_accuracy\\tvalidation_loss\\tvalidation_macro_accuracy\\tvalidation_macro_loss"
+        "epoch\ttrain_accuracy\ttrain_loss\ttrain_macro_accuracy\ttrain_macro_loss\tvalidation_accuracy\tvalidation_loss\tvalidation_macro_accuracy\tvalidation_macro_loss"
     )?;
     for row in epochs {
         writeln!(
             file,
-            "{}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}\\t{:.8}",
+            "{}\t{:.8}\t{:.8}\t{:.8}\t{:.8}\t{:.8}\t{:.8}\t{:.8}\t{:.8}",
             row.epoch,
             row.train_accuracy,
             row.train_loss,
@@ -1714,6 +1714,34 @@ impl XorShift64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn learning_curve_artifact_is_tab_delimited_and_preserves_epoch_metrics() {
+        let path = std::env::temp_dir().join(format!(
+            "zero-learning-curve-{}.tsv",
+            std::process::id()
+        ));
+        let rows = [EpochMetrics {
+            epoch: 3,
+            train_accuracy: 0.75,
+            train_loss: 0.5,
+            train_macro_accuracy: 0.75,
+            train_macro_loss: 0.5,
+            validation_accuracy: 0.6,
+            validation_loss: 0.8,
+            validation_macro_accuracy: 0.6,
+            validation_macro_loss: 0.8,
+        }];
+        write_learning_curve(&path, &rows).unwrap();
+        let content = fs::read_to_string(&path).unwrap();
+        let mut lines = content.lines();
+        let header = lines.next().unwrap();
+        assert_eq!(header.split('\t').count(), 9);
+        let values = lines.next().unwrap();
+        assert_eq!(values.split('\t').count(), 9);
+        assert!(values.starts_with("3\t0.75000000\t0.50000000"));
+        fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn command_v1_label_order_matches_core_contract() {
