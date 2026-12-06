@@ -787,6 +787,24 @@ fn write_wav(path: &Path, segment: &SpeechSegment, dataset_root: &Path) -> Resul
         return Err("VAD returned an empty or invalid speech segment".into());
     }
     if let Some(parent) = path.parent() {
+        let relative_parent = parent
+            .strip_prefix(dataset_root)
+            .map_err(|_| "audio path is not inside the dataset root")?;
+        let mut cursor = dataset_root.to_path_buf();
+        for component in relative_parent.components() {
+            cursor.push(component.as_os_str());
+            match fs::symlink_metadata(&cursor) {
+                Ok(metadata) if metadata.file_type().is_symlink() => {
+                    return Err("audio directory must not contain symlinks".into());
+                }
+                Ok(metadata) if !metadata.is_dir() => {
+                    return Err("audio path component is not a directory".into());
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => break,
+                Err(error) => return Err(format!("cannot inspect audio path: {error}")),
+            }
+        }
         fs::create_dir_all(parent)
             .map_err(|error| format!("cannot create audio directory: {error}"))?;
         let canonical_parent = fs::canonicalize(parent)
