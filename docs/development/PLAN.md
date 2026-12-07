@@ -148,3 +148,16 @@ This representation is an experiment, not a claimed accuracy improvement or froz
 
 
 - [x] Harden validation-only training so held-out test WAV contents are not opened or feature-extracted during candidate selection; a regression test enforces this boundary. The reserved test audio remains for the final evaluation only.
+
+
+### 2026-12-07 temporal-moment validation — owner evidence
+
+- [x] Receive and inspect the owner's validation-only archive for feature contract `zero-logmel-temporal-moments-v1` (640 F32 inputs), using 180 training and the original 90-row `validation-20261206-0739` session.
+- [x] Compare hidden widths 8, 16 and 32 at AdamW weight decay 0.5. Best validation macro accuracy/loss: width 8 = 27.78% / 2.195699; width 16 = 36.67% / 2.397950; width 32 = 37.78% / 2.172970. Width 32 is only the relative winner in this sweep, not an accepted model.
+- [x] Inspect all three learning curves. Width 32 reaches 100% training accuracy by epoch 15 while validation peaks at 37.78%; width 16 reaches 99.44% training accuracy and 36.67% validation; width 8 reaches 88.89% training accuracy and 27.78% validation. The train/validation gap remains severe.
+- [x] Preserve the held-out test split: the uploaded archive contains only summary and train/validation learning curves; the validation-only trainer path skips test WAV reads, evaluation, export and NPU dispatch.
+- [ ] Do not accept or export the temporal-moment candidate. The 37.78% best validation macro accuracy is below the earlier width-32 capacity result of 41.11% recorded above; this frontend has not demonstrated an improvement.
+- [x] Add a validation-only strong-decay follow-up sweep for widths 4/8/16/32 at the trainer's maximum supported AdamW weight decay 1.0. It reuses the original validation session, checks the manifest hash before/after, and skips test evaluation, model export and NPU inference.
+- [ ] Run `scripts/model/run-validation-temporal-moments-strong-decay-sweep.sh` on the owner PC and inspect its archive before deciding whether to retain this frontend or revisit feature/corpus design.
+
+The uploaded archive does not include the manifest hash or raw console logs, so the exact digest is not independently visible in this evidence package. No held-out test metric, trained release model, compiled command VMFB, or command-model hardware inference is claimed.
