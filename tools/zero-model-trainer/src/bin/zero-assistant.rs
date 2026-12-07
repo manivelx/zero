@@ -343,11 +343,7 @@ fn parse_args() -> Result<Args, String> {
 
     while let Some(flag) = values.next() {
         if flag == "--dry-run" || flag == "--live" {
-            if execution_mode_selected {
-                return Err("--dry-run and --live are mutually exclusive and may appear only once".into());
-            }
-            execution_mode_selected = true;
-            dry_run = flag == "--dry-run";
+            dry_run = parse_execution_mode_flag(&flag, &mut execution_mode_selected)?;
             continue;
         }
         let value = values
@@ -375,19 +371,41 @@ fn parse_args() -> Result<Args, String> {
         entry_point,
         dry_run,
     })
-} 
+}
+fn parse_execution_mode_flag(flag: &str, selected: &mut bool) -> Result<bool, String> {
+    if *selected {
+        return Err("--dry-run and --live are mutually exclusive and may appear only once".into());
+    }
+    *selected = true;
+    match flag {
+        "--dry-run" => Ok(true),
+        "--live" => Ok(false),
+        _ => Err(format!("unknown execution mode: {flag}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::parse_execution_mode_flag;
+
     #[test]
-    fn direct_assistant_invocation_defaults_to_dry_run() {
-        // The CLI's default is dry-run; live execution must be explicitly selected.
-        let default_dry_run = true;
-        assert!(default_dry_run);
+    fn explicit_dry_run_mode_is_safe() {
+        let mut selected = false;
+        assert!(parse_execution_mode_flag("--dry-run", &mut selected).unwrap());
+        assert!(selected);
     }
 
     #[test]
-    fn explicit_modes_are_distinct() {
-        assert_eq!("--dry-run" == "--dry-run", true);
-        assert_eq!("--live" == "--dry-run", false);
+    fn live_mode_requires_explicit_selection() {
+        let mut selected = false;
+        assert!(!parse_execution_mode_flag("--live", &mut selected).unwrap());
+        assert!(selected);
+    }
+
+    #[test]
+    fn execution_mode_cannot_be_selected_twice() {
+        let mut selected = false;
+        assert!(parse_execution_mode_flag("--dry-run", &mut selected).unwrap());
+        assert!(parse_execution_mode_flag("--live", &mut selected).is_err());
     }
 }
