@@ -175,3 +175,13 @@ The uploaded archive does not include the manifest hash or raw console logs, so 
 - [ ] Do not export or accept a temporal-moment model from these experiments.
 - [ ] Next investigation: read-only audit of owner-local recording metadata and audio quality/session variability, without modifying recordings or manifest. Decide from that evidence whether additional owner-approved real recordings and a revised capture/split protocol are needed.
 - [ ] Only after a stable validation candidate and predeclared quality criteria exist, reserve the held-out evaluation once, then compile the Phoenix graph, perform physical command-model NPU inference and run the microphone-to-skill acceptance flow.
+
+
+### 2026-12-07 read-only corpus audit implementation
+
+- [x] Add a Rust `zero-audio-audit` CLI to inspect training and validation WAV metadata and signal-level heuristics using the existing WAV decoder.
+- [x] Report sample rate, channel count, bit depth, duration, RMS, peak, DC offset, near-silence ratio, clipping ratio and per-session/per-label sample counts without printing transcripts or local audio paths.
+- [x] Keep the held-out test split sealed: the audit counts test manifest rows but deliberately does not resolve, stat, hash or open test WAV paths.
+- [x] Document the invocation and explain that signal flags are triage heuristics, not transcript correctness or model acceptance.
+- [ ] Run formatting, trainer tests and strict Clippy in CI for the new binary; no successful CI run for this addition is confirmed yet.
+- [ ] Owner runs the audit locally and shares its TSV output. Only then decide whether capture quality/session variability requires new owner-approved train/validation sessions. Do not retrain or inspect test audio during this audit stage.
