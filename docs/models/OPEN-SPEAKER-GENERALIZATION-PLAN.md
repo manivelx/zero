@@ -1,7 +1,7 @@
 # Open-speaker generalization and dataset policy
 
 **Decision date:** 2026-12-07  
-**Status:** Required direction for ZERO's distributable model  
+**Status:** Required direction for ZERO's distributable model; the existing owner-specific model is preserved as a separate private track  
 **Owner recording requirement:** None. Do not ask the owner to record or re-record command phrases.
 
 ## Product requirement
@@ -9,6 +9,18 @@
 ZERO is an open-source assistant intended to work for people other than its original developer. Its default command-recognition model must not depend on the developer's voice, microphone, accent, or private recordings.
 
 The product model must generalize across speakers, accents, pitch ranges, speaking rates, microphones, rooms and ordinary background noise. A single-speaker session-independent score is not evidence of this property.
+
+## Two-model strategy: preserve the personal model and build a separate public model
+
+The owner explicitly requested that the existing voice-specific ZERO work be preserved. This is a permanent project decision:
+
+- **Personal model track:** preserve the current single-speaker corpus, manifest, experiments, feature work, trainer outputs and any locally held model artifacts for the owner's own voice. Do not delete, overwrite, repurpose or discard this work. Keep private audio, transcripts and manifests on the owner's machine; do not publish them.
+- **Public model track:** build a separate general-purpose model using legally reusable multi-speaker data and speaker-disjoint evaluation. It must not depend on the owner's recordings.
+- Keep model artifacts, manifests, feature contracts, evaluation reports and release identities separate. Never mix the personal validation/test partitions into public-model training or evaluation.
+- The personal model is an experimental, unaccepted candidate at present. Preservation does not imply production accuracy, NPU compatibility or permission to enable live actions.
+- No more recording is required from the owner for either track. Continue with existing personal data and investigate public sources/model candidates independently.
+
+This gives the owner a personal voice-specific model while keeping ZERO's public release useful to other people.
 
 ## Data separation and privacy
 
@@ -25,7 +37,7 @@ The owner has explicitly said they are finished recording command samples. No fu
 
 ## Preferred model direction: general-purpose speech recognition plus deterministic intent parsing
 
-The current nine-class MLP is a closed-set acoustic classifier trained on a small personal corpus. Its validation results show that it does not generalize sufficiently. Repeatedly tuning its width or weight decay cannot create missing speaker diversity.
+The current nine-class MLP is a closed-set acoustic classifier trained on the owner's personal corpus. It remains preserved for the personal track, but its validation results show that it is not yet accurate enough for production. It must not be presented as the public multi-speaker model. Repeatedly tuning its width or weight decay cannot create missing speaker diversity.
 
 Investigate replacing or supplementing that classifier with this pipeline:
 
