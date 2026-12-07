@@ -42,3 +42,7 @@ required-features = ["native-api"]
 name = "zero-npu-worker"
 path = "src/bin/zero-npu-worker.rs"
 required-features = ["native-iree"]
+
+[[bin]]
+name = "zero-audio-audit"
+path = "src/bin/zero-audio-audit.rs"
