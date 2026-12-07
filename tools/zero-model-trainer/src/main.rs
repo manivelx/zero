@@ -165,16 +165,19 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mut best_loss = f32::INFINITY;
     let mut stale_epochs = 0usize;
     let mut rng = XorShift64::new(args.seed);
+    let training_features = TrainingFeatureConfig {
+        mean: &mean,
+        inverse_std: &inverse_std,
+        augment_training: args.augment_training,
+    };
 
     for epoch in 1..=args.epochs {
         train_epoch(
             &mut model,
             &samples,
             &train_indices,
-            &mean,
-            &inverse_std,
+            &training_features,
             &mut optimizers,
-            args.augment_training,
             &mut rng,
         )?;
         let training = evaluate(&model, &samples, &train_indices, &mean, &inverse_std)?;
@@ -838,6 +841,12 @@ impl Optimizers {
     }
 }
 
+struct TrainingFeatureConfig<'a> {
+    mean: &'a [f32],
+    inverse_std: &'a [f32],
+    augment_training: bool,
+}
+
 fn augment_training_features(
     features: &[f32],
     mean: &[f32],
@@ -876,9 +885,8 @@ fn augment_training_features(
     if rng.unit() < 0.5 {
         let bin = (rng.next() as usize) % TEMPORAL_BINS;
         let start = bin * FEATURE_CHANNELS;
-        for index in start..start + FEATURE_CHANNELS {
-            augmented[index] = mean[index];
-        }
+        augmented[start..start + FEATURE_CHANNELS]
+            .copy_from_slice(&mean[start..start + FEATURE_CHANNELS]);
     }
     if rng.unit() < 0.5 {
         let width = 1 + (rng.next() as usize % 3);
@@ -902,12 +910,15 @@ fn train_epoch(
     model: &mut Model,
     samples: &[Sample],
     indices: &[usize],
-    mean: &[f32],
-    inverse_std: &[f32],
+    training_features: &TrainingFeatureConfig<'_>,
     optimizers: &mut Optimizers,
-    augment_training: bool,
     rng: &mut XorShift64,
 ) -> Result<(), Box<dyn Error>> {
+    let TrainingFeatureConfig {
+        mean,
+        inverse_std,
+        augment_training,
+    } = training_features;
     if indices.is_empty() {
         return Err("training split is empty".into());
     }
