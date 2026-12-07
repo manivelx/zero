@@ -7,6 +7,11 @@ pub mod integrity;
 pub mod npu_ipc;
 
 pub mod execution_mode {
+    /// Safe default for direct binary invocation.
+    pub const fn default_dry_run() -> bool {
+        true
+    }
+
     /// Parses an explicit assistant execution-mode flag.
     ///
     /// The assistant itself defaults to dry-run; this helper only accepts a
@@ -28,6 +33,11 @@ pub mod execution_mode {
     #[cfg(test)]
     mod tests {
         use super::parse_flag;
+
+        #[test]
+        fn default_execution_mode_never_runs_live_actions() {
+            assert!(super::default_dry_run());
+        }
 
         #[test]
         fn dry_run_is_explicit_and_safe() {
