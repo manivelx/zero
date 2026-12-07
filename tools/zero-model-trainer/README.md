@@ -175,3 +175,18 @@ bash scripts/research/compile-phoenix-command-model.sh \
 ```
 
 This compiler step is separate from training and remains compile-only. It does not open the NPU. The VMFB must be loaded and dispatched through the Rust IREE runtime on Phoenix before the model can be accepted.
+
+
+## Read-only corpus quality audit
+
+Before another training sweep, inspect the existing training and validation recordings for basic capture-quality and session-shift indicators. This command does not modify WAVs or the manifest, does not print transcripts or filesystem paths, and deliberately never resolves, stats, hashes or opens any test-split WAV:
+
+```sh
+cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
+  --bin zero-audio-audit -- \
+  "$HOME/zero-speech-data" \
+  "$HOME/zero-speech-data/manifest.tsv" \
+  | tee "$HOME/Downloads/zero-audio-audit-$(date -u +%Y%m%d-%H%M%S).tsv"
+```
+
+The report includes sample rate, channel count, bit depth, duration, RMS, peak, DC offset, near-silence ratio and clipping ratio for train/validation WAVs, plus per-session/per-label row counts. It flags very short or long recordings, low level, mostly silent samples, clipping, DC offset, resampling and multichannel input. These thresholds are triage heuristics only: a flagged recording is not automatically wrong, and an unflagged recording is not proof that its transcript is correct. The tool reports `TEST_AUDIO=NOT_READ`; do not use test audio to select features, thresholds or training settings. Review the output and decide whether new owner-approved train/validation sessions are needed before any further model experiment.
