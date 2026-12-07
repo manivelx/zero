@@ -1,3 +1,17 @@
+## Authoritative update — 2026-12-07 (supersedes older recording and model instructions)
+
+- **No more owner recordings.** The owner has completed the personal command corpus and explicitly opted out of recording/re-recording. Do not run the corpus recorder or request further samples.
+- The private personal corpus is preserved locally: 392 manifest rows (180 train, 122 validation, 90 test); the selected experiment uses 180 train and the original 90-row validation session `validation-20261206-0739`. The additional 32 validation rows remain preserved and excluded from the selected validation run. Never upload or commit personal WAVs, transcripts or the private manifest.
+- **Two independent model tracks are mandatory:** preserve the current personal voice model privately; develop the public multi-speaker model separately from legally reusable public resources. Never mix the personal corpus/test split into public model training or evaluation.
+- Latest personal validation-only temporal-moments candidate: 37.78% best validation macro accuracy; training reached 100% by epoch 15. It is not accepted. Shutdown recall was 10%; no live OS actions, model export or NPU inference may use this candidate.
+- The read-only audio audit has been run by the owner. It inspected 302 non-test WAVs, found zero decode/path failures and two clipping heuristic flags. The owner listened to both and elected to retain them. 48 kHz audio is supported and resampled by the shared frontend. No further personal recording is a follow-up action.
+- CI #1590 (run `47843660310`, exact head `da97280bb9113b1b8b679b22f064d8a55d23430b`) passed both `rust-policy` and `native-iree-api`. This is software CI only, not command-model compilation or physical inference.
+- A safety hardening change now makes the compiled assistant default to dry-run; the launcher passes explicit `--live` only after its model/evidence acceptance checks. Its latest CI run is pending; do not mark that change verified until CI completes.
+- Public ASR research is recorded in [the Phoenix ASR feasibility note](../research/2026-12-07-public-asr-phoenix-feasibility.md). Moonshine English Tiny Streaming is a compiler-only candidate, not a supported Phoenix model. The community Whisper-XDNA project is a research reference only because it uses Python/C++/XRT, keeps the decoder on CPU and has host fallback paths.
+- Remaining gates: verify latest CI; finish runtime/safety software audit; prove the complete command graph compiles and dispatches on Phoenix; validate microphone-to-skill behavior on CachyOS. The current personal model remains rejected and the full assistant is not complete.
+
+---
+
 ## Session update — 2026-12-07 (temporal-moment owner validation)
 
 - Owner archive received and inspected: 180 training samples, 90 samples from the original `validation-20261206-0739` session, 640-feature `zero-logmel-temporal-moments-v1`, hidden widths 8/16/32, AdamW weight decay 0.5.
