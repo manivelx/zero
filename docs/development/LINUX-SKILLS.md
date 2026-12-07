@@ -28,4 +28,4 @@ All commands are invoked with std::process::Command and fixed argument arrays. N
 - PipeWire capture, trained model, NPU runtime integration and end-to-end hardware tests remain separate release gates.
 
 
-Systemd logind session-lock behavior and `LockedHint` are documented at https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html.
+Systemd logind session-lock behavior and `LockedHint` are documented at https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html; the `loginctl show-session self`, `lock-session` and `--value` CLI semantics are documented at https://www.freedesktop.org/software/systemd/man/latest/loginctl.html.
