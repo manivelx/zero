@@ -305,6 +305,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         seed: args.seed,
         split_mode: args.split_mode,
         weight_decay: args.weight_decay,
+        augment_training: args.augment_training,
         integrity_path: &integrity_path,
         integrity_sha256: &integrity_sha256,
     })?;
@@ -1556,6 +1557,7 @@ struct ReleaseManifestInput<'a> {
     seed: u64,
     split_mode: SplitMode,
     weight_decay: f32,
+    augment_training: bool,
     integrity_path: &'a Path,
     integrity_sha256: &'a str,
 }
@@ -1570,6 +1572,7 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         seed,
         split_mode,
         weight_decay,
+        augment_training,
         integrity_path,
         integrity_sha256,
     } = input;
@@ -1641,6 +1644,17 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
     writeln!(file, "- Maximum training epochs: {max_epochs}")?;
     writeln!(file, "- Random seed: {seed}")?;
     writeln!(file, "- AdamW weight decay: {weight_decay:.8}")?;
+    writeln!(
+        file,
+        "- Train-only feature augmentation: {}",
+        if augment_training { "enabled" } else { "disabled" }
+    )?;
+    if augment_training {
+        writeln!(
+            file,
+            "- Augmentation policy: normalized gain ±0.04, feature noise ±0.015, 50% temporal-bin mask, 50% frequency mask width 1..=3"
+        )?;
+    }
     writeln!(
         file,
         "- Validation-calibrated rejection margin: {:.8}",
