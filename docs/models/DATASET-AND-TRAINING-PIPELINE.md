@@ -73,7 +73,7 @@ The collector's historical workflow used disjoint human-authored prompts, WAV pl
 
 For the public model, investigate existing legally reusable multi-speaker datasets and pretrained models separately. Do not mix the private personal corpus or its validation/test partitions into public model development.
 
-## 4. Recording and quality policy
+## 5. Recording and quality policy
 
 - Use only real recordings from sources whose licence and consent cover model training.
 - Include natural Indian-English pronunciation and multiple speakers where available.
@@ -85,7 +85,7 @@ For the public model, investigate existing legally reusable multi-speaker datase
 
 The acceptance target is per-class precision/recall, confusion matrix, false accept rate, false reject rate, rejection coverage and latency. The trainer logs per-epoch train and validation accuracy/loss (including macro values) to expose training-versus-session generalization gaps; these training metrics do not replace held-out test evaluation. Use speaker-independent evaluation for multi-speaker models or the explicit session-independent policy for the personal single-speaker model. Dataset adequacy is a measured gate, not a fixed claim based on total clip count.
 
-## 5. Feature and candidate model shape
+## 6. Feature and candidate model shape
 
 The current shared Rust log-Mel frontend remains experimental v0: 16 kHz mono, 25 ms frames, 10 ms hop, 40 Mel bands. The trainer and inference path now share this implementation; its final acceptance remains pending waveform/microphone golden vectors.
 
@@ -100,7 +100,7 @@ A compiler-friendly MLP is the first candidate, not a final architecture decisio
 
 The 1,280→32→9 candidate graph is emitted by the Rust trainer. Training-derived mean/inverse-standard-deviation constants are now embedded in the graph and applied by an NPU-side linalg.generic before the first dense layer; the runtime passes raw DSP features and does not normalize them on the CPU. Compiler lowering and physical NPU execution are still required. Input pooling, hidden width and numeric precision must be tuned using real data and confirmed compiler support. Do not claim this candidate is trained or accepted.
 
-## 6. Experimental train-only feature augmentation — 2026-12-07
+## 7. Experimental train-only feature augmentation — 2026-12-07
 
 An opt-in augmentation path is available for the preserved personal model. It is disabled by default and does not modify the WAV files or manifest.
 
@@ -114,7 +114,7 @@ The augmentation uses the trainer's seeded PRNG, applies only to indices in the 
 
 This is a single regularization experiment, not an accuracy claim. It may improve robustness to capture variation, but it cannot create new speaker identities or establish multi-speaker generalization. It is intended only for the private personal-model track; the public model remains independent.
 
-## 7. Rust-only training and export stages
+## 8. Rust-only training and export stages
 
 1. Validate the dataset manifest, licences, checksums and either speaker-separated splits or explicit personal session-separated splits.
 2. Decode supported real audio formats and run the same versioned Rust preprocessing used by inference.
@@ -127,7 +127,7 @@ This is a single regularization experiment, not an accuracy claim. It may improv
 9. Run golden vectors on the physical Phoenix NPU and compare every returned class ID.
 10. Only then mark the model accepted and enable the live voice-to-skill loop. The live loop code exists but must remain gated on a real trained model and hardware evaluation.
 
-## 8. Model release contents
+## 9. Model release contents
 
 Each release must contain a model version, SHA-256, feature-contract version, ordered labels, dataset provenance/licences, training configuration and seed, compiler/toolchain pins, golden feature inputs, expected class IDs, evaluation report, and hardware-dispatch report.
 
