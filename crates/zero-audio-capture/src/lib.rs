@@ -160,9 +160,21 @@ impl PipeWireCapture {
             return Err(CaptureError::QueueOverflow);
         }
         match self.receiver.recv_timeout(timeout) {
-            Ok(Ok(samples)) => Ok(Some(samples)),
+            Ok(Ok(samples)) => {
+                if self.overflowed.load(Ordering::Acquire) {
+                    Err(CaptureError::QueueOverflow)
+                } else {
+                    Ok(Some(samples))
+                }
+            }
             Ok(Err(error)) => Err(error),
+            Err(RecvTimeoutError::Timeout) if self.overflowed.load(Ordering::Acquire) => {
+                Err(CaptureError::QueueOverflow)
+            }
             Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) if self.overflowed.load(Ordering::Acquire) => {
+                Err(CaptureError::QueueOverflow)
+            }
             Err(RecvTimeoutError::Disconnected) => Err(CaptureError::StreamEnded),
         }
     }
@@ -298,6 +310,24 @@ fn read_pipewire_stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queued_audio_is_rejected_after_capture_overflow() {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        sender.send(Ok(vec![0.25, -0.25])).unwrap();
+        let capture = PipeWireCapture {
+            child: None,
+            receiver,
+            reader: None,
+            overflowed: Arc::new(AtomicBool::new(true)),
+            stopping: Arc::new(AtomicBool::new(false)),
+            config: CaptureConfig::default(),
+        };
+        assert_eq!(
+            capture.read_chunk_timeout(Duration::ZERO),
+            Err(CaptureError::QueueOverflow)
+        );
+    }
 
     #[test]
     fn unexpected_eof_rejects_partial_f32_samples() {
