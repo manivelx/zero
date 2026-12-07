@@ -50,9 +50,9 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - Rust typed intent mapping, command router, exact-action confirmation, plus an allowlisted Linux skill executor using fixed commands/arguments without a shell.
 - Deterministic Rust audio preprocessing (mono downmix, resampling, log-Mel, streaming energy VAD/endpointing and fixed-shape feature packing); PipeWire raw capture transport is implemented using a persistent pw-cat process; owner-side device validation and end-to-end integration remain pending.
 - Native Rust-to-IREE C API adapter is implemented; local host build/link and physical Phoenix device initialization/cleanup have passed.
-- Rust command-model trainer, real PipeWire/VAD recording collector, provenance metadata, SHA-256 artifact manifest, held-out evaluator and live push-to-talk assistant/isolated NPU worker are implemented and pass the current software CI baseline.
+- Rust command-model trainer, PipeWire/VAD recording collector, provenance metadata, SHA-256 artifact manifest, held-out evaluator and live push-to-talk assistant/isolated NPU worker are implemented. CI #1590 passed both software jobs for exact commit `da97280bb9113b1b8b679b22f064d8a55d23430b`; a subsequent direct-execution safety hardening change defaults the assistant binary to dry-run and is awaiting its own CI result.
 - The Rust trainer emits an MLP graph with NPU-embedded normalization, learned dense layers, top-two margin rejection and final class selection. The complete command graph has not yet passed the pinned Phoenix compiler or physical NPU dispatch.
-- A private owner-voice corpus has been collected and its experimental command model is preserved for the personal-only track. It is not yet accurate enough for production and has not passed full Phoenix command-model inference. A separate multi-speaker model is required for the public release; the owner's recordings are not a dependency. Microphone, full VMFB inference, dry-run voice loop and end-to-end Linux skill validation require the owner's CachyOS PC.
+- A private owner-voice corpus has been collected; no further owner recording is required. Its experimental command model is preserved for the personal-only track. It is not yet accurate enough for production and has not passed full Phoenix command-model inference. A separate multi-speaker model is required for the public release; the owner's recordings are not a dependency. Microphone, full VMFB inference, dry-run voice loop and end-to-end Linux skill validation require the owner's CachyOS PC.
 
 ## Development
 
@@ -65,6 +65,7 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - [IREE C API integration audit](docs/research/IREE-C-API-RUST-INTEGRATION.md)
 - [Command model plan](docs/models/COMMAND-MODEL-PLAN.md)
 - [Personal and open-speaker model strategy](docs/models/OPEN-SPEAKER-GENERALIZATION-PLAN.md)
+- [Public ASR feasibility on Phoenix XDNA1](docs/research/2026-12-07-public-asr-phoenix-feasibility.md)
 - [Experimental audio feature contract](docs/models/AUDIO-FEATURE-CONTRACT.md)
 - [Linux skill adapter](docs/development/LINUX-SKILLS.md)
 - [Phoenix IREE NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
