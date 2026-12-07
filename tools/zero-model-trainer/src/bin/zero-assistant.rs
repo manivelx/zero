@@ -12,7 +12,7 @@ use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutc
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
 use zero_model_trainer::audio::{extract_fixed_features_from_capture, INPUTS};
 use zero_model_trainer::execution_mode::{
-    default_dry_run, parse_flag as parse_execution_mode_flag,
+    default_dry_run, parse_flag as parse_execution_mode_flag, validate_live_gate,
 };
 use zero_model_trainer::npu_ipc::NpuWorkerClient;
 
@@ -368,6 +368,8 @@ fn parse_args() -> Result<Args, String> {
     if entry_point.trim().is_empty() || !entry_point.contains('.') {
         return Err("entry point must be fully qualified".into());
     }
+    let gate_verified = matches!(env::var("ZERO_LIVE_GATE_VERIFIED").as_deref(), Ok("1"));
+    validate_live_gate(dry_run, gate_verified).map_err(str::to_owned)?;
     Ok(Args {
         vmfb,
         normalization,
