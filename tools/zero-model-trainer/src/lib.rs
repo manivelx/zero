@@ -13,7 +13,9 @@ pub mod execution_mode {
     /// single explicit mode selection.
     pub fn parse_flag(flag: &str, selected: &mut bool) -> Result<bool, String> {
         if *selected {
-            return Err("--dry-run and --live are mutually exclusive and may appear only once".into());
+            return Err(
+                "--dry-run and --live are mutually exclusive and may appear only once".into(),
+            );
         }
         *selected = true;
         match flag {
