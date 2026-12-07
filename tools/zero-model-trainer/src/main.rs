@@ -1662,7 +1662,11 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
     writeln!(
         file,
         "- Train-only feature augmentation: {}",
-        if augment_training { "enabled" } else { "disabled" }
+        if augment_training {
+            "enabled"
+        } else {
+            "disabled"
+        }
     )?;
     if augment_training {
         writeln!(
