@@ -128,9 +128,9 @@ echo "NPU_EVALUATION_RESULT=$EVAL_RESULT"
 echo "NPU_TARGET=Phoenix_XDNA1"
 echo "EXECUTION_MODE=$EXECUTION_MODE"
 echo "MODEL_ACCEPTANCE=REQUIRES_REAL_TRAINED_MODEL_AND_HARDWARE_TEST"
-DRY_RUN_ARGS=()
+ASSISTANT_MODE_ARGS=(--live)
 if [[ "$EXECUTION_MODE" == "DRY_RUN" ]]; then
-  DRY_RUN_ARGS=(--dry-run)
+  ASSISTANT_MODE_ARGS=(--dry-run)
 fi
 
 cargo build --release --manifest-path tools/zero-model-trainer/Cargo.toml \
@@ -144,4 +144,4 @@ WORKER_BIN="$CARGO_TARGET_DIR/release/zero-npu-worker"
 "$ASSISTANT_BIN" \
   --vmfb "$VMFB" \
   --normalization "$NORMALIZATION" \
-  "${DRY_RUN_ARGS[@]}"
+  "${ASSISTANT_MODE_ARGS[@]}"
