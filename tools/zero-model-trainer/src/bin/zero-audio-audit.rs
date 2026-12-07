@@ -265,8 +265,7 @@ fn wav_bits_per_sample(bytes: &[u8]) -> Option<u16> {
     }
     let mut cursor = 12usize;
     while cursor.checked_add(8)? <= bytes.len() {
-        let size =
-            u32::from_le_bytes(bytes.get(cursor + 4..cursor + 8)?.try_into().ok()?) as usize;
+        let size = u32::from_le_bytes(bytes.get(cursor + 4..cursor + 8)?.try_into().ok()?) as usize;
         let start = cursor.checked_add(8)?;
         let end = start.checked_add(size)?;
         if end > bytes.len() {
