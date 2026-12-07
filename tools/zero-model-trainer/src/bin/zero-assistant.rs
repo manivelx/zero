@@ -11,7 +11,7 @@ use zero_audio_features::{SpeechSegment, VadConfig, VoiceActivityDetector};
 use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
 use zero_model_trainer::audio::{extract_fixed_features_from_capture, INPUTS};
-use zero_model_trainer::execution_mode::parse_flag as parse_execution_mode_flag;
+use zero_model_trainer::execution_mode::{default_dry_run, parse_flag as parse_execution_mode_flag};
 use zero_model_trainer::npu_ipc::NpuWorkerClient;
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -339,7 +339,7 @@ fn parse_args() -> Result<Args, String> {
     let mut normalization = None;
     let mut entry_point = "module.zero_command_classifier".to_owned();
     // Safe by default: direct binary invocation never executes Linux skills.
-    let mut dry_run = true;
+    let mut dry_run = default_dry_run();
     let mut execution_mode_selected = false;
 
     while let Some(flag) = values.next() {
