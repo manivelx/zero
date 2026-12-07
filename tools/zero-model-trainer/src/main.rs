@@ -866,6 +866,9 @@ fn augment_training_features(
     }
     for (index, value) in augmented.iter_mut().enumerate() {
         *value += rng.range(-0.015, 0.015) / inverse_std[index];
+        if index % FEATURE_CHANNELS >= MEL_BANDS {
+            *value = value.max(0.0);
+        }
     }
 
     // SpecAugment-style masks operate only on the training copy. A masked
