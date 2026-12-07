@@ -5,6 +5,9 @@
 //! Commands are fixed by typed Intent values. No recognized audio, model output
 //! or caller-provided text is ever interpreted as a shell command.
 
+use std::thread;
+use std::time::Duration;
+
 use zero_core::{AuthorizedIntent, Intent, SkillError, SkillExecutor};
 
 pub trait ProcessRunner {
@@ -155,6 +158,45 @@ fn parse_wpctl_volume(output: &str) -> Result<f32, SkillError> {
     Ok(value)
 }
 
+fn parse_systemd_boolean(output: &str, property: &str) -> Result<bool, SkillError> {
+    match output.trim() {
+        "yes" | "true" | "1" => Ok(true),
+        "no" | "false" | "0" => Ok(false),
+        value => Err(SkillError {
+            message: format!("loginctl returned an invalid {property} value: {value}"),
+        }),
+    }
+}
+
+fn verify_session_lock<R: ProcessRunner>(runner: &mut R) -> Result<(), SkillError> {
+    let can_lock = runner.run(
+        "loginctl",
+        &["show-session", "self", "--property=CanLock", "--value"],
+    )?;
+    if !parse_systemd_boolean(&can_lock, "CanLock")? {
+        return Err(SkillError {
+            message: "current login session does not advertise screen-lock support".into(),
+        });
+    }
+
+    runner.run("loginctl", &["lock-session"])?;
+    for attempt in 0..5 {
+        let locked = runner.run(
+            "loginctl",
+            &["show-session", "self", "--property=LockedHint", "--value"],
+        )?;
+        if parse_systemd_boolean(&locked, "LockedHint")? {
+            return Ok(());
+        }
+        if attempt < 4 {
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+    Err(SkillError {
+        message: "login session did not report LockedHint=yes after lock request".into(),
+    })
+}
+
 fn verify_volume_change(before: &str, after: &str, increase: bool) -> Result<(), SkillError> {
     let before_value = parse_wpctl_volume(before)?;
     let after_value = parse_wpctl_volume(after)?;
@@ -255,7 +297,7 @@ impl<R: ProcessRunner> LinuxSkillExecutor<R> {
                 self.runner.spawn(terminal, &[])?;
                 Ok(None)
             }
-            LinuxSkill::LockScreen => self.runner.run("loginctl", &["lock-session"]).map(|_| None),
+            LinuxSkill::LockScreen => verify_session_lock(&mut self.runner).map(|_| None),
             LinuxSkill::Shutdown => self.runner.run("systemctl", &["poweroff"]).map(|_| None),
             LinuxSkill::Restart => self.runner.run("systemctl", &["reboot"]).map(|_| None),
         }
@@ -290,6 +332,7 @@ mod tests {
         available: Vec<String>,
         media_status: VecDeque<String>,
         volume_status: VecDeque<String>,
+        lock_status: VecDeque<String>,
     }
 
     impl ProcessRunner for MockRunner {
@@ -307,6 +350,9 @@ mod tests {
                     .unwrap_or_else(|| "Volume: 0.55".into()),
                 "playerctl" if args.first() == Some(&"status") => {
                     self.media_status.pop_front().unwrap_or_default()
+                }
+                "loginctl" if args.first() == Some(&"show-session") => {
+                    self.lock_status.pop_front().unwrap_or_else(|| "no".into())
                 }
                 _ => String::new(),
             })
@@ -485,6 +531,83 @@ mod tests {
             calls.borrow().as_slice(),
             &[("konsole".into(), Vec::new(), true)]
         );
+    }
+
+    #[test]
+    fn lock_screen_requires_can_lock_and_verified_locked_hint() {
+        let runner = MockRunner {
+            lock_status: VecDeque::from([
+                "yes".to_owned(),
+                "no".to_owned(),
+                "yes".to_owned(),
+            ]),
+            ..MockRunner::default()
+        };
+        let calls = Rc::clone(&runner.calls);
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        execute_decision(router.route_class_id(ClassId(6)), &mut executor).unwrap();
+        assert_eq!(
+            calls.borrow().as_slice(),
+            &[
+                (
+                    "loginctl".into(),
+                    vec![
+                        "show-session".into(),
+                        "self".into(),
+                        "--property=CanLock".into(),
+                        "--value".into()
+                    ],
+                    false
+                ),
+                ("loginctl".into(), vec!["lock-session".into()], false),
+                (
+                    "loginctl".into(),
+                    vec![
+                        "show-session".into(),
+                        "self".into(),
+                        "--property=LockedHint".into(),
+                        "--value".into()
+                    ],
+                    false
+                ),
+                (
+                    "loginctl".into(),
+                    vec![
+                        "show-session".into(),
+                        "self".into(),
+                        "--property=LockedHint".into(),
+                        "--value".into()
+                    ],
+                    false
+                )
+            ]
+        );
+    }
+
+    #[test]
+    fn lock_screen_fails_closed_when_session_cannot_lock() {
+        let runner = MockRunner {
+            lock_status: VecDeque::from(["no".to_owned()]),
+            ..MockRunner::default()
+        };
+        let calls = Rc::clone(&runner.calls);
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        assert!(execute_decision(router.route_class_id(ClassId(6)), &mut executor).is_err());
+        assert_eq!(calls.borrow().len(), 1);
+        assert_eq!(calls.borrow()[0].1[0], "show-session");
+    }
+
+    #[test]
+    fn lock_screen_fails_if_locked_hint_never_becomes_true() {
+        let runner = MockRunner {
+            lock_status: VecDeque::from(["yes".to_owned()]),
+            ..MockRunner::default()
+        };
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        assert!(execute_decision(router.route_class_id(ClassId(6)), &mut executor).is_err());
     }
 
     #[test]
