@@ -361,7 +361,17 @@ pub struct CommandRouter {
 
 impl CommandRouter {
     pub fn route_class_id(&mut self, class_id: ClassId) -> DispatchDecision {
-        self.confirmation.request(resolve_class(class_id).intent)
+        self.route_intent(resolve_class(class_id).intent)
+    }
+
+    /// Routes a typed intent from a future transcript/ASR frontend through
+    /// the same confirmation gate used by the NPU class-ID path.
+    pub fn route_transcript(&mut self, transcript: &str) -> DispatchDecision {
+        self.route_intent(resolve_transcript(transcript))
+    }
+
+    pub fn route_intent(&mut self, intent: Intent) -> DispatchDecision {
+        self.confirmation.request(intent)
     }
 
     pub fn confirm(&mut self, intent: Intent) -> DispatchDecision {
@@ -450,6 +460,31 @@ mod tests {
         assert_eq!(resolve_transcript("toggle playback"), Intent::MediaPlayPause);
         assert_eq!(resolve_transcript("shut down the computer"), Intent::Shutdown);
         assert_eq!(resolve_transcript("reboot"), Intent::Restart);
+    }
+
+    #[test]
+    fn transcript_route_uses_the_existing_confirmation_gate() {
+        let mut router = CommandRouter::default();
+        assert_eq!(
+            router.route_transcript("shut down the computer"),
+            DispatchDecision::NeedsConfirmation(Intent::Shutdown)
+        );
+        assert_eq!(
+            router.confirm(Intent::Shutdown),
+            DispatchDecision::Dispatch(AuthorizedIntent {
+                intent: Intent::Shutdown,
+            })
+        );
+    }
+
+    #[test]
+    fn transcript_route_rejects_negated_destructive_commands() {
+        let mut router = CommandRouter::default();
+        assert_eq!(
+            router.route_transcript("do not restart"),
+            DispatchDecision::RejectedUnknown
+        );
+        assert_eq!(router.pending_intent(), None);
     }
 
     #[test]
