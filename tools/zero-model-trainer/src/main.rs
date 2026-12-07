@@ -1577,6 +1577,13 @@ struct ReleaseManifestInput<'a> {
     integrity_sha256: &'a str,
 }
 
+fn distribution_scope(split_mode: SplitMode) -> &'static str {
+    match split_mode {
+        SplitMode::SessionIndependent => "PERSONAL_ONLY",
+        SplitMode::SpeakerIndependent => "REQUIRES_SOURCE_LICENCE_REVIEW",
+    }
+}
+
 fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn Error>> {
     let ReleaseManifestInput {
         path,
@@ -1656,6 +1663,11 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         "- Host inference: no learned operations, confidence, rejection or argmax"
     )?;
     writeln!(file, "- Split policy: {split_mode:?}")?;
+    writeln!(
+        file,
+        "- Distribution scope: {}",
+        distribution_scope(split_mode)
+    )?;
     writeln!(file, "- Maximum training epochs: {max_epochs}")?;
     writeln!(file, "- Random seed: {seed}")?;
     writeln!(file, "- AdamW weight decay: {weight_decay:.8}")?;
@@ -1952,6 +1964,18 @@ impl XorShift64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_independent_model_is_marked_personal_only() {
+        assert_eq!(
+            distribution_scope(SplitMode::SessionIndependent),
+            "PERSONAL_ONLY"
+        );
+        assert_eq!(
+            distribution_scope(SplitMode::SpeakerIndependent),
+            "REQUIRES_SOURCE_LICENCE_REVIEW"
+        );
+    }
 
     #[test]
     fn training_augmentation_is_deterministic_and_does_not_mutate_source() {
