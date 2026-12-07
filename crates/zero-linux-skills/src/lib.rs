@@ -173,7 +173,7 @@ fn verify_session_lock<R: ProcessRunner>(runner: &mut R) -> Result<(), SkillErro
     // LockedHint is then polled because the desktop lock manager updates it
     // asynchronously after handling the Lock() signal.
     runner.run("loginctl", &["lock-session"])?;
-    for attempt in 0..5 {
+    for attempt in 0..10 {
         let locked = runner.run(
             "loginctl",
             &["show-session", "self", "--property=LockedHint", "--value"],
@@ -181,8 +181,8 @@ fn verify_session_lock<R: ProcessRunner>(runner: &mut R) -> Result<(), SkillErro
         if parse_systemd_boolean(&locked, "LockedHint")? {
             return Ok(());
         }
-        if attempt < 4 {
-            thread::sleep(Duration::from_millis(50));
+        if attempt < 9 {
+            thread::sleep(Duration::from_millis(100));
         }
     }
     Err(SkillError {
