@@ -1,55 +1,78 @@
-# ZERO command-model build handoff
+# ZERO build handoff — current authoritative state
 
-**Current state:** Rust trainer, prompted real-voice collector, shared audio frontend, MLIR exporter, Phoenix batch evaluator and live assistant are implemented. The physical Phoenix fused-matmul smoke test has already passed. No personal speech corpus has been recorded, no trained command model exists yet, and no final model acceptance is claimed.
+**Updated:** 2026-12-07  
+**Active branch:** `development`  
+**Preserved branch:** `rust-only`  
+**Target:** CachyOS/Linux, AMD Phoenix XDNA1, IREE AMD-AIE / `amdxdna`.
 
-## Tomorrow: collect the real voice corpus
+## Owner decision: no more recordings
 
-Run from the repository root on CachyOS:
+The owner has completed the personal command-recording work and explicitly does not want to record or re-record any more phrases. Do not run `record-personal-command-corpus.sh`, do not request additional takes, and do not treat new personal recordings as a build prerequisite.
 
-\`\`\`sh
-bash scripts/model/record-personal-command-corpus.sh "$HOME/zero-speech-data" owner-01 10 2
-\`\`\`
+Preserve the existing private personal corpus and all model experiments. The corpus remains on the owner's PC and must not be uploaded or committed.
 
-- Captures 360 real microphone utterances: 20 training, 10 validation and 10 test examples per class.
-- Uses 360 curated text prompts, with disjoint text across train/validation/test; the training examples are the user's real microphone recordings, not generated audio.
-- Records the user's actual voice as local PCM16 WAV. No TTS or synthetic audio is used.
-- Writes \`~/zero-speech-data/manifest.tsv\` and \`audio/\`; nothing is uploaded or committed.
-- The same anonymized speaker ID is used across distinct recording sessions. This is session-independent personal-voice evaluation, not multi-speaker generalization.
-- The collector retries missed or overlong phrases up to three times.
+## Two independent model tracks
 
-If you want a shorter initial corpus, pass \`1\` as the fourth argument for one training session (270 utterances). The trainer still requires at least 10 samples per class in each split.
+1. **Personal voice model:** retain the owner's existing single-speaker corpus, manifest, experiments and local artifacts. This model is for the owner's own use. It is experimental and not yet accepted for live actions.
+2. **Public multi-speaker model:** develop separately using legally reusable public data/model resources and speaker-disjoint evaluation. It must not depend on the owner's private recordings.
 
-## Train, compile and evaluate
+Never mix the personal validation/test data into public model training or evaluation. Personalization is optional and must not be required by the public release.
 
-After recording completes:
+## Latest personal-model evidence
 
-\`\`\`sh
-bash scripts/model/build-zero-command-model.sh \\
-  "$HOME/zero-speech-data" \\
-  "$HOME/zero-speech-data/manifest.tsv" \\
-  100 20261205 session-independent
-\`\`\`
+The latest temporal-moments validation-only run used:
+- 180 training samples;
+- 90 samples from validation session `validation-20261206-0739`;
+- 640 F32 features (`zero-logmel-temporal-moments-v1`);
+- hidden width 32 and AdamW weight decay 0.5.
 
-This runs trainer formatting/tests, trains the candidate, exports the \`.zmodel\`, normalization sidecar and MLIR, compiles for \`amdxdna/npu1_4col\`, then loads the compiled model once and evaluates every held-out WAV on the physical Phoenix NPU.
+Best validation macro accuracy was **37.78%**. Training accuracy reached 100% by epoch 15, showing severe overfitting. Validation recall was especially weak for shutdown (10%) and media play/pause (30%). Test evaluation, export and NPU inference were skipped. This candidate is not accepted. Do not enable live OS actions with it.
 
-Reports are written under \`~/Downloads/zero-complete-model-build-*\`, with separate training, compiler and NPU evaluation reports. The compiler defaults to 1×1 geometry; if a compiler topology issue is observed, preserve the report and inspect it before changing geometry. The script also supports \`ZERO_PHOENIX_ROWS\` and \`ZERO_PHOENIX_COLS\`.
+The audio audit inspected non-test WAVs read-only. It found no decode/path failures and two clipping heuristic flags; the owner listened to both and chose to retain them. 48 kHz capture inputs are supported and resampled by the shared frontend.
 
-Review test accuracy, false-accept rate, false-reject rate, per-class precision/recall, confusion matrix and NPU dispatch latency. A successful dispatch evaluation does not automatically mean the model is good enough; \`MODEL_ACCEPTANCE=NOT_CLAIMED\` remains intentional.
+## What is already implemented
 
-## Start the live assistant
+- Rust application core, typed intent mapping, exact-action confirmation gate and allowlisted Linux skill executor.
+- PipeWire capture transport, deterministic Rust DSP/log-Mel frontend, VAD/endpointing and fixed-shape feature packing.
+- Rust personal command trainer, dataset manifest validation, integrity hashing, validation-only mode and evaluation reporting.
+- Rust-to-IREE C API adapter, Phoenix NPU worker and bounded IPC protocol.
+- Phoenix known-answer matmul and fused matmul+bias smoke fixtures have passed on the owner's hardware.
+- The latest native IREE CI job passed. The Rust policy job exposed a rustfmt-only failure in `zero-audio-audit.rs`; the formatting correction has been committed and its new CI run must be checked before calling the software baseline green.
 
-Only after reviewing the NPU test metrics, use the exact \`LIVE_ASSISTANT_COMMAND\` printed in the build report. The launcher requires the successful NPU evaluation \`RESULT.txt\`.
+These are software implementation and fixture milestones. They do not prove a trained command model has run successfully on Phoenix.
 
-The live loop is:
+## Remaining build gates
 
-\`PipeWire → VAD → shared PCM16-consistent DSP → normalization → Phoenix NPU model → typed intent router → allowlisted Linux skills\`.
+### Repository/software work
+- Keep CI green for the latest `development` head.
+- Keep documentation consistent with the no-more-recording decision and two-model split.
+- Audit runtime failure handling, confirmation state, skill postconditions and artifact/model-version binding.
+- Evaluate a public multi-speaker model path without violating the Rust application, local-only and NPU-only inference requirements.
+- Keep the personal candidate separate and unaccepted until it meets predeclared quality criteria.
 
-- No CPU/GPU inference fallback or external inference API.
-- Unknown/low-margin output is rejected by the NPU graph.
-- Shutdown and restart require exact typed confirmation.
-- Local feedback prefers an already-installed \`spd-say\` or \`espeak-ng\`, then falls back to a short beep via \`pw-play\` or \`aplay\`; microphone input is suppressed briefly during feedback to avoid loops.
-- No kernel, driver, firmware, boot, permission or desktop configuration changes are made.
+### Owner-PC / Phoenix work — only when the software gates are ready
+- Build/link the latest native adapter against the installed shared IREE runtime.
+- Compile the complete candidate graph using the pinned Phoenix toolchain.
+- Inspect the lowered graph to prove normalization, learned layers, rejection and class selection stay on the NPU.
+- Dispatch golden vectors and held-out audio on the physical Phoenix NPU.
+- Validate PipeWire microphone capture, end-to-end push-to-talk, feedback, and each Linux skill on CachyOS.
+- Verify shutdown/restart confirmation and failure/cancellation behavior without risking accidental power actions.
 
-## What remains unproven
+## Safety and product constraints
 
-The model has not yet been trained on your recordings, the generated model graph has not yet been compiled, and the complete live assistant has not yet been run on your PC. Those are the next hardware-dependent gates.
+- Do not let the current low-accuracy personal model execute Linux skills.
+- Shutdown/restart require a fresh, exact-intent confirmation; unknown or mismatched commands fail closed.
+- No arbitrary shell text from recognition.
+- No CPU/GPU/remote learned-inference fallback.
+- CPU may perform deterministic capture, DSP, routing, policy and OS actions only.
+- Do not modify kernel, driver, firmware, boot, permissions, udev or desktop configuration without separate owner approval.
+- V1 is push-to-talk direct command recognition, not conversational AI. `Hey Zero` wake-word support is later work.
+- Feedback is currently a local generated beep; do not claim the beep speaks natural-language prompts.
+
+## Build completion definition
+
+- **Software build complete:** clean reproducible build, formatting, tests, Clippy, shell checks and CI all pass.
+- **Phoenix model validated:** the complete accepted command model is compiled and dispatched on the physical NPU with golden and held-out evidence, with no learned CPU/GPU fallback.
+- **ZERO v1 complete:** microphone-to-NPU-to-safe-skill-to-feedback flow passes on CachyOS, model quality is accepted, all required skills and destructive-action safeguards are validated.
+
+Do not report the project as complete until all three gates have evidence. The current state is not yet complete.
