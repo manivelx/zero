@@ -20,7 +20,7 @@ The owner explicitly requested that the existing voice-specific ZERO work be pre
 - The personal model is an experimental, unaccepted candidate at present. Preservation does not imply production accuracy, NPU compatibility or permission to enable live actions.
 - No more recording is required from the owner for either track. Continue with existing personal data and investigate public sources/model candidates independently.
 
-This gives the owner a personal voice-specific model while keeping ZERO's public release useful to other people.
+This gives the owner a personal voice-specific model while keeping ZERO's public release useful to other people. The optional train-only feature-augmentation experiment documented in the training pipeline belongs only to this personal track; it cannot replace multi-speaker data or speaker-disjoint public evaluation.
 
 ## Data separation and privacy
 
