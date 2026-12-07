@@ -37,7 +37,7 @@ The audio audit inspected non-test WAVs read-only. It found no decode/path failu
 - Rust personal command trainer, dataset manifest validation, integrity hashing, validation-only mode and evaluation reporting.
 - Rust-to-IREE C API adapter, Phoenix NPU worker and bounded IPC protocol.
 - Phoenix known-answer matmul and fused matmul+bias smoke fixtures have passed on the owner's hardware.
-- CI #1622 (run `47845373462`, exact head `25b1133836fcd46908e9f15e046943409bda1e5d`) passed both `rust-policy` and `native-iree-api`, including dry-run-by-default and the verified live-launch marker. CI #1627 (run `47845725456`, exact head `ba222ace83dd3ad404977dc7550ac79f5c53e1b9`) passed `rust-policy` after PipeWire overflow/EOF hardening; its `native-iree-api` job is still in progress. Check the latest head's run before declaring CI green.
+- CI #1622 (run `47845373462`, exact head `25b1133836fcd46908e9f15e046943409bda1e5d`) passed both `rust-policy` and `native-iree-api`, including dry-run-by-default and the verified live-launch marker. CI #1627 (run `47845725456`, exact head `ba222ace83dd3ad404977dc7550ac79f5c53e1b9`) passed both `rust-policy` and `native-iree-api` after PipeWire overflow/EOF hardening. Check the latest head's run before declaring CI green.
 
 These are software implementation and fixture milestones. They do not prove a trained command model has run successfully on Phoenix.
 
