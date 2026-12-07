@@ -301,11 +301,7 @@ fn read_pipewire_stream(
             }
             Ok(count) => count,
             Err(error) => {
-                send_reader_error(
-                    &sender,
-                    CaptureError::Read(error.to_string()),
-                    &overflowed,
-                );
+                send_reader_error(&sender, CaptureError::Read(error.to_string()), &overflowed);
                 return;
             }
         };
