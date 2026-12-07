@@ -370,7 +370,12 @@ impl CommandRouter {
     /// Routes a typed intent from a future transcript/ASR frontend through
     /// the same confirmation gate used by the NPU class-ID path.
     pub fn route_transcript(&mut self, transcript: &str) -> DispatchDecision {
-        self.route_intent(resolve_transcript(transcript))
+        let intent = resolve_transcript(transcript);
+        if self.pending_intent().is_some() {
+            self.confirm(intent)
+        } else {
+            self.route_intent(intent)
+        }
     }
 
     pub fn route_intent(&mut self, intent: Intent) -> DispatchDecision {
@@ -485,7 +490,7 @@ mod tests {
             DispatchDecision::NeedsConfirmation(Intent::Shutdown)
         );
         assert_eq!(
-            router.confirm(Intent::Shutdown),
+            router.route_transcript("shutdown"),
             DispatchDecision::Dispatch(AuthorizedIntent {
                 intent: Intent::Shutdown,
             })
