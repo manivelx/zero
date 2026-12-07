@@ -68,7 +68,8 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
     }
 
     let mut candidates = Vec::new();
-    let mut add = |matched: bool, intent| {
+    {
+        let mut add = |matched: bool, intent| {
         if matched && !candidates.contains(&intent) {
             candidates.push(intent);
         }
@@ -204,6 +205,7 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
             ),
         Intent::Restart,
     );
+    }
 
     if candidates.len() == 1 {
         candidates[0]
