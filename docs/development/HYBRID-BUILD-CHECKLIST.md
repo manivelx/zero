@@ -191,3 +191,17 @@ This section supersedes contradictory statements in the earlier chronological se
 - Added `--dry-run` to the live assistant and launcher. It still requires a completed NPU evaluation and exact VMFB/normalization/report hash checks, but it never invokes Linux skill execution.
 - Live mode separately requires `MODEL_ACCEPTANCE=PASS` in both the result record and evaluation log. The current evaluator emits `NOT_CLAIMED`, so only dry-run is available until owner-approved quality acceptance exists.
 - Added a CI regression script that proves live mode rejects an unaccepted model and dry-run passes the evidence gate while forwarding the no-side-effect flag to the assistant.
+
+
+### 2026-12-07 temporal-moments strong-decay validation — owner evidence
+
+- [x] Receive and inspect `temporal-moments-strong-decay-results.tar.gz` for `zero-logmel-temporal-moments-v1` (640 F32 inputs), 180 training samples and the original 90-row `validation-20261206-0739` session, at AdamW weight decay 1.0 and hidden widths 4/8/16/32.
+- [x] Record best validation macro accuracy/loss: width 4 = 32.22% / 2.086509; width 8 = 31.11% / 2.171136; width 16 = 37.78% / 2.178607; width 32 = 36.67% / 2.066495. Width 16 is the within-sweep accuracy leader; width 32 has the lowest loss. Neither is accepted.
+- [x] Inspect learning curves: width 32 reaches 100% training accuracy by epoch 3; width 16 reaches 96.67% by epoch 10 and 99.44% by its final epoch; validation remains at or below 37.78%. Stronger decay does not remove the generalization gap.
+- [x] Compare against prior evidence: temporal-moment accuracy does not materially improve on the preceding 0.5-decay temporal sweep (37.78%) and remains below the earlier original-feature width-32 capacity result (41.11%).
+- [x] Confirm owner terminal reported unchanged manifest SHA-256 `b687863b7c539d9dec65151de6e5065b499f9720a55570f5f5ae6412105f965b`. The archive lacks the digest and trainer console logs, so this hash is terminal-reported evidence, not independently recomputed from the archive.
+- [x] Keep held-out test content sealed: uploaded archive has no test metrics/audio; terminal output says test evaluation skipped, model export skipped, NPU inference not run and model acceptance not claimed. Trainer validation-only source filters test rows before audio reads/features and exits before calibration/export.
+- [x] Record the result in `docs/research/2026-12-07-temporal-moments-strong-decay-results.md`.
+- [ ] Do not export or accept a temporal-moment model from these experiments.
+- [ ] Next investigation: read-only audit of owner-local recording metadata and audio quality/session variability, without modifying recordings or manifest. Decide from that evidence whether additional owner-approved real recordings and a revised capture/split protocol are needed.
+- [ ] Only after a stable validation candidate and predeclared quality criteria exist, reserve the held-out evaluation once, then compile the Phoenix graph, perform physical command-model NPU inference and run the microphone-to-skill acceptance flow.
