@@ -100,7 +100,21 @@ A compiler-friendly MLP is the first candidate, not a final architecture decisio
 
 The 1,280→32→9 candidate graph is emitted by the Rust trainer. Training-derived mean/inverse-standard-deviation constants are now embedded in the graph and applied by an NPU-side linalg.generic before the first dense layer; the runtime passes raw DSP features and does not normalize them on the CPU. Compiler lowering and physical NPU execution are still required. Input pooling, hidden width and numeric precision must be tuned using real data and confirmed compiler support. Do not claim this candidate is trained or accepted.
 
-## 6. Rust-only training and export stages
+## 6. Experimental train-only feature augmentation — 2026-12-07
+
+An opt-in augmentation path is available for the preserved personal model. It is disabled by default and does not modify the WAV files or manifest.
+
+When `ZERO_TRAIN_AUGMENTATION=1` is enabled, each training epoch makes a temporary feature copy for each training sample and applies:
+- small normalized log-Mel mean gain variation (±0.04);
+- small normalized feature noise (±0.015);
+- with 50% probability, one of the eight temporal bins is masked;
+- with 50% probability, one to three Mel bands are masked across all temporal bins.
+
+The augmentation uses the trainer's seeded PRNG, applies only to indices in the training split, and leaves validation/test samples unchanged. The feature normalization is still fitted from original training samples. The validation-only experiment script `scripts/model/run-validation-augmentation-experiment.sh` uses the original 180-train / 90-validation selection, verifies the manifest hash is unchanged, and skips held-out test audio reads, export and NPU inference.
+
+This is a single regularization experiment, not an accuracy claim. It may improve robustness to capture variation, but it cannot create new speaker identities or establish multi-speaker generalization. It is intended only for the private personal-model track; the public model remains independent.
+
+## 7. Rust-only training and export stages
 
 1. Validate the dataset manifest, licences, checksums and either speaker-separated splits or explicit personal session-separated splits.
 2. Decode supported real audio formats and run the same versioned Rust preprocessing used by inference.
@@ -113,7 +127,7 @@ The 1,280→32→9 candidate graph is emitted by the Rust trainer. Training-deri
 9. Run golden vectors on the physical Phoenix NPU and compare every returned class ID.
 10. Only then mark the model accepted and enable the live voice-to-skill loop. The live loop code exists but must remain gated on a real trained model and hardware evaluation.
 
-## 7. Model release contents
+## 8. Model release contents
 
 Each release must contain a model version, SHA-256, feature-contract version, ordered labels, dataset provenance/licences, training configuration and seed, compiler/toolchain pins, golden feature inputs, expected class IDs, evaluation report, and hardware-dispatch report.
 
