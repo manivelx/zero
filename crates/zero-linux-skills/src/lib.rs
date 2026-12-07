@@ -169,16 +169,9 @@ fn parse_systemd_boolean(output: &str, property: &str) -> Result<bool, SkillErro
 }
 
 fn verify_session_lock<R: ProcessRunner>(runner: &mut R) -> Result<(), SkillError> {
-    let can_lock = runner.run(
-        "loginctl",
-        &["show-session", "self", "--property=CanLock", "--value"],
-    )?;
-    if !parse_systemd_boolean(&can_lock, "CanLock")? {
-        return Err(SkillError {
-            message: "current login session does not advertise screen-lock support".into(),
-        });
-    }
-
+    // lock-session returns an error when logind cannot signal this session.
+    // LockedHint is then polled because the desktop lock manager updates it
+    // asynchronously after handling the Lock() signal.
     runner.run("loginctl", &["lock-session"])?;
     for attempt in 0..5 {
         let locked = runner.run(
@@ -534,13 +527,9 @@ mod tests {
     }
 
     #[test]
-    fn lock_screen_requires_can_lock_and_verified_locked_hint() {
+    fn lock_screen_reports_success_only_after_locked_hint() {
         let runner = MockRunner {
-            lock_status: VecDeque::from([
-                "yes".to_owned(),
-                "no".to_owned(),
-                "yes".to_owned(),
-            ]),
+            lock_status: VecDeque::from(["no".to_owned(), "yes".to_owned()]),
             ..MockRunner::default()
         };
         let calls = Rc::clone(&runner.calls);
@@ -550,16 +539,6 @@ mod tests {
         assert_eq!(
             calls.borrow().as_slice(),
             &[
-                (
-                    "loginctl".into(),
-                    vec![
-                        "show-session".into(),
-                        "self".into(),
-                        "--property=CanLock".into(),
-                        "--value".into()
-                    ],
-                    false
-                ),
                 ("loginctl".into(), vec!["lock-session".into()], false),
                 (
                     "loginctl".into(),
@@ -583,20 +562,6 @@ mod tests {
                 )
             ]
         );
-    }
-
-    #[test]
-    fn lock_screen_fails_closed_when_session_cannot_lock() {
-        let runner = MockRunner {
-            lock_status: VecDeque::from(["no".to_owned()]),
-            ..MockRunner::default()
-        };
-        let calls = Rc::clone(&runner.calls);
-        let mut executor = LinuxSkillExecutor::new(runner);
-        let mut router = CommandRouter::default();
-        assert!(execute_decision(router.route_class_id(ClassId(6)), &mut executor).is_err());
-        assert_eq!(calls.borrow().len(), 1);
-        assert_eq!(calls.borrow()[0].1[0], "show-session");
     }
 
     #[test]
