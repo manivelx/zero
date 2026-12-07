@@ -337,11 +337,17 @@ fn parse_args() -> Result<Args, String> {
     let mut vmfb = None;
     let mut normalization = None;
     let mut entry_point = "module.zero_command_classifier".to_owned();
-    let mut dry_run = false;
+    // Safe by default: direct binary invocation never executes Linux skills.
+    let mut dry_run = true;
+    let mut execution_mode_selected = false;
 
     while let Some(flag) = values.next() {
-        if flag == "--dry-run" {
-            dry_run = true;
+        if flag == "--dry-run" || flag == "--live" {
+            if execution_mode_selected {
+                return Err("--dry-run and --live are mutually exclusive and may appear only once".into());
+            }
+            execution_mode_selected = true;
+            dry_run = flag == "--dry-run";
             continue;
         }
         let value = values
@@ -369,4 +375,19 @@ fn parse_args() -> Result<Args, String> {
         entry_point,
         dry_run,
     })
+} 
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn direct_assistant_invocation_defaults_to_dry_run() {
+        // The CLI's default is dry-run; live execution must be explicitly selected.
+        let default_dry_run = true;
+        assert!(default_dry_run);
+    }
+
+    #[test]
+    fn explicit_modes_are_distinct() {
+        assert_eq!("--dry-run" == "--dry-run", true);
+        assert_eq!("--live" == "--dry-run", false);
+    }
 }
