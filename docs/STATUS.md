@@ -14,7 +14,7 @@ See [Open-speaker generalization and dataset policy](models/OPEN-SPEAKER-GENERAL
 
 | Gate | Status |
 |---|---|
-| Repository formatting, tests, strict Clippy, shell regressions and native IREE header/type checks | <badge color="success">CI passed</badge> through CI #1674; later commits are documentation-only |
+| Repository formatting, tests, strict Clippy, shell regressions and native IREE header/type checks | CI passed through #1674; later commits are documentation-only |
 | Personal voice model | Experimental only; 37.78% best validation macro accuracy, not accepted |
 | Public/open-speaker model | Not integrated; Moonshine is a compiler-investigation candidate only |
 | Complete ZERO command graph on Phoenix | Not compiled/dispatched |
