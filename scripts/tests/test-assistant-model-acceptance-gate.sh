@@ -94,6 +94,19 @@ grep -Fq "EXECUTION_MODE=DRY_RUN" <<< "$DRY_OUTPUT"
 grep -Fxq -- "--dry-run" "$ZERO_TEST_ASSISTANT_ARGS"
 grep -Fxq -- "zero-npu-worker" "$ZERO_TEST_CARGO_ARGS"
 
+# A model accepted in both the result record and evidence log may enter live mode.
+sed -i 's/^MODEL_ACCEPTANCE=NOT_CLAIMED$/MODEL_ACCEPTANCE=PASS/' "$REPORT/evaluation.log"
+(
+  cd "$REPORT"
+  sha256sum npu-test-predictions.tsv evaluation.log > SHA256SUMS
+)
+EVALUATION_LOG_SHA256="$(sha256sum "$REPORT/evaluation.log" | awk '{print $1}')"
+sed -i 's/^MODEL_ACCEPTANCE=NOT_CLAIMED$/MODEL_ACCEPTANCE=PASS/' "$RESULT"
+sed -i "s/^EVALUATION_LOG_SHA256=.*/EVALUATION_LOG_SHA256=$EVALUATION_LOG_SHA256/" "$RESULT"
+LIVE_ACCEPTED_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$TMP/cargo-target" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" 2>&1)"
+grep -Fq "EXECUTION_MODE=LIVE" <<< "$LIVE_ACCEPTED_OUTPUT"
+grep -Fxq -- "--live" "$ZERO_TEST_ASSISTANT_ARGS"
+
 printf 'tampered-dataset-manifest\n' >> "$DATASET_MANIFEST"
 set +e
 TAMPER_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$TMP/cargo-target" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --dry-run 2>&1)"
