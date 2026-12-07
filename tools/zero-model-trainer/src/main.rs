@@ -846,7 +846,9 @@ fn augment_training_features(
     if features.len() != INPUTS
         || mean.len() != INPUTS
         || inverse_std.len() != INPUTS
-        || inverse_std.iter().any(|value| !value.is_finite() || *value <= 0.0)
+        || inverse_std
+            .iter()
+            .any(|value| !value.is_finite() || *value <= 0.0)
     {
         return Err("training augmentation received invalid feature normalization".into());
     }
