@@ -205,3 +205,12 @@ This section supersedes contradictory statements in the earlier chronological se
 - [ ] Do not export or accept a temporal-moment model from these experiments.
 - [ ] Next investigation: read-only audit of owner-local recording metadata and audio quality/session variability, without modifying recordings or manifest. Decide from that evidence whether additional owner-approved real recordings and a revised capture/split protocol are needed.
 - [ ] Only after a stable validation candidate and predeclared quality criteria exist, reserve the held-out evaluation once, then compile the Phoenix graph, perform physical command-model NPU inference and run the microphone-to-skill acceptance flow.
+
+
+### 2026-12-07 read-only audio-corpus audit
+
+- [x] Add Rust `zero-audio-audit` CLI and document its use for train/validation capture-quality triage.
+- [x] Keep test audio sealed: only count test manifest rows; do not resolve or read any test WAV.
+- [x] Keep the report path-private and transcript-free; no source audio or manifest mutation.
+- [ ] Verify the new binary with formatting, trainer tests and strict Clippy in CI.
+- [ ] Owner runs the audit on the local corpus and shares the report. Decide on new train/validation capture only after reviewing the evidence.
