@@ -181,13 +181,16 @@ impl PipeWireCapture {
 
     /// Stops pw-cat and returns chunks still queued but not yet consumed.
     pub fn stop(mut self) -> Result<Vec<Vec<f32>>, CaptureError> {
-        self.stopping.store(true, Ordering::Release);
         if let Some(child) = self.child.as_mut() {
             let was_running = child
                 .try_wait()
                 .map_err(|error| CaptureError::Spawn(error.to_string()))?
                 .is_none();
             if was_running {
+                // Only suppress partial-frame EOF when we deliberately stop a
+                // still-running capture process. Unexpected prior exits must
+                // retain their truncation diagnostics.
+                self.stopping.store(true, Ordering::Release);
                 let _ = child.kill();
             }
             let status = child
