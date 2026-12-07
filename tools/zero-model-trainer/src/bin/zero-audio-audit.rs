@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::env;
 use std::error::Error;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use zero_model_trainer::audio::decode_wav;
@@ -51,7 +51,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("ZERO_AUDIO_AUDIT=START");
     println!("READ_ONLY=true");
     println!("TEST_AUDIO=NOT_READ");
-    println!("dataset_manifest\tline\tsample_id\tsession_id\tsplit\tlabel\tsample_rate_hz\tchannels\tbits_per_sample\tduration_seconds\trms\tpeak\tdc_offset\tsilence_ratio\tclipped_ratio\tstatus");
+    println!("line\tsample_id\tsession_id\tsplit\tlabel\tsample_rate_hz\tchannels\tbits_per_sample\tduration_seconds\trms\tpeak\tdc_offset\tsilence_ratio\tclipped_ratio\tstatus");
 
     for (offset, line) in lines.enumerate() {
         let line_number = offset + 2;
@@ -87,7 +87,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         let relative = Path::new(fields[6]);
         if relative.is_absolute() {
             failures += 1;
-            println!("{}\t{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:absolute_audio_path", manifest.display(), line_number, sample_id, session_id, split, label);
+            println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:absolute_audio_path", line_number, sample_id, session_id, split, label);
             continue;
         }
         let path = root.join(relative);
@@ -95,7 +95,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             Ok(value) if value.starts_with(&root) => value,
             _ => {
                 failures += 1;
-                println!("{}\t{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:missing_or_outside_root", manifest.display(), line_number, sample_id, session_id, split, label);
+                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:missing_or_outside_root", line_number, sample_id, session_id, split, label);
                 continue;
             }
         };
@@ -104,7 +104,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             Ok(value) => value,
             Err(_) => {
                 failures += 1;
-                println!("{}\t{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:read_error", manifest.display(), line_number, sample_id, session_id, split, label);
+                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:read_error", line_number, sample_id, session_id, split, label);
                 continue;
             }
         };
@@ -112,7 +112,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             Some(value) => value,
             None => {
                 failures += 1;
-                println!("{}\t{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:invalid_fmt_chunk", manifest.display(), line_number, sample_id, session_id, split, label);
+                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:invalid_fmt_chunk", line_number, sample_id, session_id, split, label);
                 continue;
             }
         };
@@ -120,7 +120,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             Ok(value) => value,
             Err(_) => {
                 failures += 1;
-                println!("{}\t{}\t{}\t{}\t{}\t{}\t0\t0\t{}\t0\t0\t0\t0\t0\t0\tFAIL:unsupported_or_malformed_wav", manifest.display(), line_number, sample_id, session_id, split, label, bits);
+                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t{}\t0\t0\t0\t0\t0\t0\tFAIL:unsupported_or_malformed_wav", line_number, sample_id, session_id, split, label, bits);
                 continue;
             }
         };
@@ -148,7 +148,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         if channels > 2 { flags.push("multichannel"); }
         let status = if flags.is_empty() { "OK".to_owned() } else { flags.join(",") };
 
-        println!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{}",
+        println!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{}",
             manifest.display(), line_number, sample_id, session_id, split, label,
             sample_rate, channels, bits, duration, rms, peak, dc, silence_ratio, clipped_ratio, status);
         inspected += 1;
