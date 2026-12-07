@@ -73,6 +73,12 @@ Previously audited data sources remain subject to their existing decisions:
 
 Do not fabricate command labels for unrelated speech. Only map a clip to a ZERO intent when its actual transcript unambiguously expresses that intent and the source licence permits the intended use. Do not use generated/TTS speech as a substitute for speaker diversity under the current project policy.
 
+## Rust transcript intent parser — software foundation added
+
+The Rust `zero-core` now contains a conservative English transcript-to-intent parser and a `CommandRouter::route_transcript` entry point. It recognizes only the currently supported bounded intents, rejects negation/meta-questions/conflicting intents/unsupported language, and routes destructive intents through the same exact-action confirmation gate as the existing NPU class-ID path. Unit tests cover supported phrases, ambiguity and destructive-command confirmation.
+
+This is a parser foundation only. It is not connected to a speech-recognition model, does not perform ASR, and does not establish Indian-English transcription quality. Do not enable transcript routing in the live assistant until a legally usable ASR model is integrated and its complete learned inference path is validated on Phoenix.
+
 ## Evaluation protocol for an open-speaker model
 
 - Speaker-disjoint train, validation and test partitions. No speaker may appear in more than one partition.
