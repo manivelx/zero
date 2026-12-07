@@ -1,3 +1,17 @@
+# Latest personal-model validation — 2026-12-07
+
+The owner explicitly requested preservation of the existing voice-specific model. It remains a separate **personal-only experimental track**; do not delete or overwrite the private corpus, manifest, experiments or local artifacts, and do not publish raw recordings/transcripts. The owner does not need to record more samples.
+
+The latest validation-only run used 180 training samples and 90 samples from validation session `validation-20261206-0739`, hidden width 32 and AdamW weight decay 0.5. Best validation accuracy was 37.78%; training accuracy reached 100% by epoch 15 and early stopping occurred at epoch 22. Per-class validation recall: unknown 70%, show_time 40%, media_play_pause 30%, volume_up 40%, volume_down 50%, open_terminal 30%, lock_screen 40%, shutdown 10%, restart 30%. Test evaluation, export and NPU inference were skipped. This candidate remains unaccepted and must not control live OS actions.
+
+ZERO now has two explicitly separate model tracks:
+- **Personal track:** preserve the owner's existing voice-specific data and experimental model privately. No additional owner recording is required.
+- **Public track:** independently investigate legally reusable multi-speaker data/pretrained speech models and speaker-disjoint evaluation. The public model must not depend on the owner's voice data.
+
+See [Open-speaker generalization and dataset policy](models/OPEN-SPEAKER-GENERALIZATION-PLAN.md). No personal corpus or test audio is to be uploaded or committed.
+
+---
+
 ## Latest validation-only capacity sweep — 2026-12-06
 
 The owner completed the width 4/8/16 sweep at AdamW weight decay 0.5 on the original 90-row validation session. Results: width 4 = 27.78% macro accuracy / 2.191720 macro loss; width 8 = 34.44% / 2.860030; width 16 = 38.89% / 2.322381. The earlier width-32, weight-decay-0.5 run remains the best candidate by the established primary metric at 41.11% macro accuracy (2.449767 macro loss). The full results and learning-curve interpretation are in [the capacity report](research/2026-12-06-validation-capacity-results.md).
