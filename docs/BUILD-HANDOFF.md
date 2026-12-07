@@ -32,12 +32,12 @@ The audio audit inspected non-test WAVs read-only. It found no decode/path failu
 
 ## What is already implemented
 
-- Rust application core, typed intent mapping, exact-action confirmation gate and allowlisted Linux skill executor.
+- Rust application core, typed intent mapping, exact-action confirmation gate, conservative transcript-to-intent parser and allowlisted Linux skill executor. The transcript parser is a future ASR integration point; it is not yet connected to a speech model.
 - PipeWire capture transport, deterministic Rust DSP/log-Mel frontend, VAD/endpointing and fixed-shape feature packing.
 - Rust personal command trainer, dataset manifest validation, integrity hashing, validation-only mode and evaluation reporting.
 - Rust-to-IREE C API adapter, Phoenix NPU worker and bounded IPC protocol.
 - Phoenix known-answer matmul and fused matmul+bias smoke fixtures have passed on the owner's hardware.
-- The latest native IREE CI job passed. The Rust policy job exposed a rustfmt-only failure in `zero-audio-audit.rs`; the formatting correction has been committed and its new CI run must be checked before calling the software baseline green.
+- CI #1622 (run `47845373462`, exact head `25b1133836fcd46908e9f15e046943409bda1e5d`) passed both `rust-policy` and `native-iree-api`, including dry-run-by-default and the verified live-launch marker. CI #1627 (run `47845725456`, exact head `ba222ace83dd3ad404977dc7550ac79f5c53e1b9`) passed `rust-policy` after PipeWire overflow/EOF hardening; its `native-iree-api` job is still in progress. Check the latest head's run before declaring CI green.
 
 These are software implementation and fixture milestones. They do not prove a trained command model has run successfully on Phoenix.
 
@@ -47,7 +47,7 @@ These are software implementation and fixture milestones. They do not prove a tr
 - Keep CI green for the latest `development` head.
 - Keep documentation consistent with the no-more-recording decision and two-model split.
 - Audit runtime failure handling, confirmation state, skill postconditions and artifact/model-version binding.
-- Evaluate a public multi-speaker model path without violating the Rust application, local-only and NPU-only inference requirements.
+- Continue the public ASR feasibility gate: Moonshine Tiny Streaming is only a compiler-investigation candidate; no complete ASR model is proven on Phoenix. See `docs/research/2026-12-07-public-asr-phoenix-feasibility.md`.
 - Keep the personal candidate separate and unaccepted until it meets predeclared quality criteria.
 
 ### Owner-PC / Phoenix work — only when the software gates are ready
@@ -60,7 +60,7 @@ These are software implementation and fixture milestones. They do not prove a tr
 
 ## Safety and product constraints
 
-- The compiled assistant and its shell launcher both default to dry-run; live execution requires explicit `--live` plus a fully verified, accepted evaluation record.
+- The compiled assistant and its shell launcher both default to dry-run; live execution requires explicit `--live`, a fully verified accepted evaluation record, and the process marker set by the verified launcher. Direct `--live` without that marker fails closed.
 - Do not let the current low-accuracy personal model execute Linux skills.
 - Shutdown/restart require a fresh, exact-intent confirmation; unknown or mismatched commands fail closed.
 - No arbitrary shell text from recognition.
