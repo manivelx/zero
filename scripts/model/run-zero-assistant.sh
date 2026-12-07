@@ -3,13 +3,17 @@ set -Eeuo pipefail
 export LC_ALL=C
 
 if [[ $# -lt 3 || $# -gt 4 ]]; then
-  echo "Usage: $0 <compiled-model.vmfb> <model.norm.f32le> <completed-npu-evaluation-RESULT.txt> [--dry-run]" >&2
+  echo "Usage: $0 <compiled-model.vmfb> <model.norm.f32le> <completed-npu-evaluation-RESULT.txt> [--live|--dry-run]" >&2
   exit 2
 fi
-EXECUTION_MODE="LIVE"
+# Safe by default. Live execution requires an explicit --live opt-in.
+EXECUTION_MODE="DRY_RUN"
 if [[ $# -eq 4 ]]; then
-  [[ "$4" == "--dry-run" ]] || { echo "Unknown optional argument: $4" >&2; exit 2; }
-  EXECUTION_MODE="DRY_RUN"
+  case "$4" in
+    --live) EXECUTION_MODE="LIVE" ;;
+    --dry-run) EXECUTION_MODE="DRY_RUN" ;;
+    *) echo "Unknown optional argument: $4" >&2; exit 2 ;;
+  esac
 fi
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -128,9 +132,9 @@ echo "NPU_EVALUATION_RESULT=$EVAL_RESULT"
 echo "NPU_TARGET=Phoenix_XDNA1"
 echo "EXECUTION_MODE=$EXECUTION_MODE"
 echo "MODEL_ACCEPTANCE=REQUIRES_REAL_TRAINED_MODEL_AND_HARDWARE_TEST"
-ASSISTANT_MODE_ARGS=(--live)
-if [[ "$EXECUTION_MODE" == "DRY_RUN" ]]; then
-  ASSISTANT_MODE_ARGS=(--dry-run)
+ASSISTANT_MODE_ARGS=(--dry-run)
+if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
+  ASSISTANT_MODE_ARGS=(--live)
 fi
 
 cargo build --release --manifest-path tools/zero-model-trainer/Cargo.toml \
