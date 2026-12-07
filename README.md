@@ -52,7 +52,7 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - Native Rust-to-IREE C API adapter is implemented; local host build/link and physical Phoenix device initialization/cleanup have passed.
 - Rust command-model trainer, real PipeWire/VAD recording collector, provenance metadata, SHA-256 artifact manifest, held-out evaluator and live push-to-talk assistant/isolated NPU worker are implemented and pass the current software CI baseline.
 - The Rust trainer emits an MLP graph with NPU-embedded normalization, learned dense layers, top-two margin rejection and final class selection. The complete command graph has not yet passed the pinned Phoenix compiler or physical NPU dispatch.
-- No genuine owner speech corpus has been collected and no ZERO command model has been trained or accepted. Microphone, full VMFB inference, dry-run voice loop and end-to-end Linux skill validation require the owner's CachyOS PC.
+- A private owner-voice corpus has been collected and its experimental command model is preserved for the personal-only track. It is not yet accurate enough for production and has not passed full Phoenix command-model inference. A separate multi-speaker model is required for the public release; the owner's recordings are not a dependency. Microphone, full VMFB inference, dry-run voice loop and end-to-end Linux skill validation require the owner's CachyOS PC.
 
 ## Development
 
@@ -64,6 +64,7 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - [ADR-0001: hybrid first build](docs/decisions/ADR-0001-hybrid-npu-toolchain.md)
 - [IREE C API integration audit](docs/research/IREE-C-API-RUST-INTEGRATION.md)
 - [Command model plan](docs/models/COMMAND-MODEL-PLAN.md)
+- [Personal and open-speaker model strategy](docs/models/OPEN-SPEAKER-GENERALIZATION-PLAN.md)
 - [Experimental audio feature contract](docs/models/AUDIO-FEATURE-CONTRACT.md)
 - [Linux skill adapter](docs/development/LINUX-SKILLS.md)
 - [Phoenix IREE NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
