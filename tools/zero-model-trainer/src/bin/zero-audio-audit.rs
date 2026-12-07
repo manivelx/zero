@@ -25,9 +25,7 @@ fn main() -> ExitCode {
 fn run() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().collect();
     if args.len() != 3 {
-        return Err(format!(
-            "Usage: cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-audio-audit -- <dataset-root> <manifest.tsv>\nThis audit is read-only and never opens test-split WAV files."
-        ).into());
+        return Err("Usage: cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-audio-audit -- <dataset-root> <manifest.tsv>\nThis audit is read-only and never opens test-split WAV files.".into());
     }
 
     let root = fs::canonicalize(&args[1])?;
