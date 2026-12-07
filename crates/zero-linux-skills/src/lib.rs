@@ -567,7 +567,7 @@ mod tests {
     #[test]
     fn lock_screen_fails_if_locked_hint_never_becomes_true() {
         let runner = MockRunner {
-            lock_status: VecDeque::from(["yes".to_owned()]),
+            lock_status: VecDeque::from(["no".to_owned()]),
             ..MockRunner::default()
         };
         let mut executor = LinuxSkillExecutor::new(runner);
