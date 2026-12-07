@@ -189,3 +189,37 @@ fn wav_bits_per_sample(bytes: &[u8]) -> Option<u16> {
     }
     None
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::wav_bits_per_sample;
+
+    fn pcm16_wav_header() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&36_u32.to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16_u32.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&16_000_u32.to_le_bytes());
+        bytes.extend_from_slice(&32_000_u32.to_le_bytes());
+        bytes.extend_from_slice(&2_u16.to_le_bytes());
+        bytes.extend_from_slice(&16_u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn reads_pcm_bit_depth_from_fmt_chunk() {
+        assert_eq!(wav_bits_per_sample(&pcm16_wav_header()), Some(16));
+    }
+
+    #[test]
+    fn rejects_non_wav_and_truncated_headers() {
+        assert_eq!(wav_bits_per_sample(b"not a wav"), None);
+        assert_eq!(wav_bits_per_sample(b"RIFF\x00\x00\x00\x00WAVE"), None);
+    }
+}
