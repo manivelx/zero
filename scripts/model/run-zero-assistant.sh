@@ -15,6 +15,7 @@ if [[ $# -eq 4 ]]; then
     *) echo "Unknown optional argument: $4" >&2; exit 2 ;;
   esac
 fi
+unset ZERO_LIVE_GATE_VERIFIED
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$ROOT/scripts/lib/zero-model-integrity.sh"
@@ -132,6 +133,9 @@ echo "NPU_EVALUATION_RESULT=$EVAL_RESULT"
 echo "NPU_TARGET=Phoenix_XDNA1"
 echo "EXECUTION_MODE=$EXECUTION_MODE"
 echo "MODEL_ACCEPTANCE=REQUIRES_REAL_TRAINED_MODEL_AND_HARDWARE_TEST"
+if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
+  export ZERO_LIVE_GATE_VERIFIED=1
+fi
 ASSISTANT_MODE_ARGS=(--dry-run)
 if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
   ASSISTANT_MODE_ARGS=(--live)
