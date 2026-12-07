@@ -51,6 +51,7 @@ These are software implementation and fixture milestones. They do not prove a tr
 - Keep the personal candidate separate and unaccepted until it meets predeclared quality criteria.
 
 ### Owner-PC / Phoenix work — only when the software gates are ready
+- If the owner wants to continue personal-model training, run the prepared validation-only train-feature-augmentation experiment against the existing corpus. It requires no new recordings, leaves the manifest/WAVs unchanged, and does not read held-out test WAV contents. Review validation results before any model export.
 - Build/link the latest native adapter against the installed shared IREE runtime.
 - Compile the complete candidate graph using the pinned Phoenix toolchain.
 - Inspect the lowered graph to prove normalization, learned layers, rejection and class selection stay on the NPU.
