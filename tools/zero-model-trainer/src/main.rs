@@ -238,6 +238,18 @@ fn run() -> Result<(), Box<dyn Error>> {
         println!("BEST_VALIDATION_MACRO_LOSS={best_loss:.6}");
         println!("SELECTED_VALIDATION_ACCURACY={:.6}", validation.accuracy);
         println!("SELECTED_VALIDATION_LOSS={:.6}", validation.loss);
+        println!("VALIDATION_CONFUSION_MATRIX=rows_actual_columns_predicted");
+        println!("ACTUAL\\PREDICTED\\t{}", LABELS.join("\\t"));
+        for (class_id, row) in validation.confusion.iter().enumerate() {
+            print!("{}\\t", LABELS[class_id]);
+            for (column, count) in row.iter().enumerate() {
+                if column > 0 {
+                    print!("\\t");
+                }
+                print!("{count}");
+            }
+            println!();
+        }
         println!("LEARNING_CURVE_FILE={}", learning_curve_path.display());
         println!("NPU_INFERENCE=NOT_RUN");
         println!("MODEL_EXPORT=SKIPPED");
@@ -920,6 +932,8 @@ struct ValidationReport {
     loss: f32,
     macro_accuracy: f32,
     macro_loss: f32,
+    /// Rows are actual classes; columns are predicted classes.
+    confusion: Vec<Vec<usize>>,
 }
 
 #[derive(Clone, Copy)]
@@ -950,13 +964,16 @@ fn evaluate(
     let mut loss_by_class = [0.0_f64; CLASSES];
     let mut correct = 0usize;
     let mut loss = 0.0_f64;
+    let mut confusion = vec![vec![0usize; CLASSES]; CLASSES];
     for &index in indices {
         let sample = &samples[index];
         let pass = model.forward(&sample.features, mean, inverse_std)?;
         let logits = pass.logits;
         let probabilities = softmax(&logits);
         let sample_loss = -(probabilities[sample.label] as f64).max(1.0e-12).ln();
-        if argmax(&logits) == sample.label {
+        let predicted = argmax(&logits);
+        confusion[sample.label][predicted] += 1;
+        if predicted == sample.label {
             correct += 1;
             correct_by_class[sample.label] += 1;
         }
@@ -982,6 +999,7 @@ fn evaluate(
         loss: (loss / indices.len() as f64) as f32,
         macro_accuracy: macro_average(&class_accuracies),
         macro_loss: macro_average(&class_losses),
+        confusion,
     })
 }
 
