@@ -43,6 +43,8 @@ These are software implementation and fixture milestones. They do not prove a tr
 
 ## Remaining build gates
 
+- **Open-source release blocker:** the repository currently has no root `LICENSE` or project SPDX licence metadata. The owner must choose MIT, Apache-2.0, GPL-3.0-only or another licence before ZERO can be described as an officially licensed open-source release. Do not choose a licence on the owner's behalf; see `docs/LICENSING-STATUS.md`.
+
 ### Repository/software work
 - Keep CI green for the latest `development` head.
 - Keep documentation consistent with the no-more-recording decision and two-model split.
