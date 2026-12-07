@@ -498,6 +498,20 @@ mod tests {
     }
 
     #[test]
+    fn transcript_route_cancels_when_confirmation_does_not_match() {
+        let mut router = CommandRouter::default();
+        assert_eq!(
+            router.route_transcript("shutdown"),
+            DispatchDecision::NeedsConfirmation(Intent::Shutdown)
+        );
+        assert_eq!(
+            router.route_transcript("restart"),
+            DispatchDecision::ConfirmationMismatch
+        );
+        assert_eq!(router.pending_intent(), None);
+    }
+
+    #[test]
     fn transcript_route_rejects_negated_destructive_commands() {
         let mut router = CommandRouter::default();
         assert_eq!(
