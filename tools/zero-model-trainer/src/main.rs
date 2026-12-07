@@ -176,7 +176,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             &mut model,
             &samples,
             &train_indices,
-            &training_features,
+            training_features,
             &mut optimizers,
             &mut rng,
         )?;
@@ -841,6 +841,7 @@ impl Optimizers {
     }
 }
 
+#[derive(Clone, Copy)]
 struct TrainingFeatureConfig<'a> {
     mean: &'a [f32],
     inverse_std: &'a [f32],
@@ -910,7 +911,7 @@ fn train_epoch(
     model: &mut Model,
     samples: &[Sample],
     indices: &[usize],
-    training_features: &TrainingFeatureConfig<'_>,
+    training_features: TrainingFeatureConfig<'_>,
     optimizers: &mut Optimizers,
     rng: &mut XorShift64,
 ) -> Result<(), Box<dyn Error>> {
