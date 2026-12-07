@@ -19,6 +19,7 @@ The current Moonshine model catalogue lists an English Tiny Streaming model with
 
 **Unresolved gates**
 - No evidence found that this model has been compiled for Phoenix XDNA1 or IREE AMD-AIE.
+- The model catalogue does not establish the training speaker count or demographic/accent composition; do not assume speaker diversity from the model name alone.
 - No verified Indian-English-specific evaluation result was found in the catalogue.
 - The model/runtime integration path must be reviewed; the upstream implementation is ONNX Runtime-oriented, not a Rust/IREE Phoenix implementation.
 - The complete learned graph, including any decoding-related learned operations, must execute on the NPU under ZERO's current inference invariant.
