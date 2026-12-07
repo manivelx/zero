@@ -140,7 +140,7 @@ fn run() -> Result<(), Box<dyn Error>> {
 
         let mut flags = Vec::new();
         if duration < 0.25 { flags.push("very_short"); }
-        if duration > 4.0 { flags.push("long_for_current_frontend"); }
+        if duration > 3.2 { flags.push("long_for_current_frontend"); }
         if rms < 0.005 { flags.push("low_rms"); }
         if silence_ratio > 0.50 { flags.push("mostly_silent"); }
         if clipped_ratio > 0.001 { flags.push("clipping"); }
