@@ -77,7 +77,7 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
                 candidates.push(intent);
             }
         };
-    
+
         add(
             contains_any_phrase(
                 &tokens,
