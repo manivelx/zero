@@ -12,6 +12,16 @@ pub mod execution_mode {
         true
     }
 
+    /// Prevents the assistant binary from entering live mode unless its
+    /// verified launcher has explicitly authorized the current process.
+    pub fn validate_live_gate(dry_run: bool, gate_verified: bool) -> Result<(), &'static str> {
+        if dry_run || gate_verified {
+            Ok(())
+        } else {
+            Err("live mode requires the verified ZERO acceptance launcher")
+        }
+    }
+
     /// Parses an explicit assistant execution-mode flag.
     ///
     /// The assistant itself defaults to dry-run; this helper only accepts a
@@ -37,6 +47,13 @@ pub mod execution_mode {
         #[test]
         fn default_execution_mode_never_runs_live_actions() {
             assert!(super::default_dry_run());
+        }
+
+        #[test]
+        fn live_mode_requires_the_verified_launcher_gate() {
+            assert!(super::validate_live_gate(true, false).is_ok());
+            assert!(super::validate_live_gate(false, false).is_err());
+            assert!(super::validate_live_gate(false, true).is_ok());
         }
 
         #[test]
