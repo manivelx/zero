@@ -87,7 +87,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         let relative = Path::new(fields[6]);
         if relative.is_absolute() {
             failures += 1;
-            println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:absolute_audio_path", line_number, sample_id, session_id, split, label);
+            println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tNOT_AVAILABLE\tFAIL:absolute_audio_path", line_number, sample_id, session_id, split, label);
             continue;
         }
         let path = root.join(relative);
@@ -95,7 +95,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             Ok(value) if value.starts_with(&root) => value,
             _ => {
                 failures += 1;
-                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:missing_or_outside_root", line_number, sample_id, session_id, split, label);
+                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tNOT_AVAILABLE\tFAIL:missing_or_outside_root", line_number, sample_id, session_id, split, label);
                 continue;
             }
         };
@@ -104,7 +104,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             Ok(value) => value,
             Err(_) => {
                 failures += 1;
-                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:read_error", line_number, sample_id, session_id, split, label);
+                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tNOT_AVAILABLE\tFAIL:read_error", line_number, sample_id, session_id, split, label);
                 continue;
             }
         };
@@ -112,7 +112,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             Some(value) => value,
             None => {
                 failures += 1;
-                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tFAIL:invalid_fmt_chunk", line_number, sample_id, session_id, split, label);
+                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t0\t0\t0\t0\t0\t0\t0\tNOT_AVAILABLE\tFAIL:invalid_fmt_chunk", line_number, sample_id, session_id, split, label);
                 continue;
             }
         };
@@ -120,7 +120,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             Ok(value) => value,
             Err(_) => {
                 failures += 1;
-                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t{}\t0\t0\t0\t0\t0\t0\tFAIL:unsupported_or_malformed_wav", line_number, sample_id, session_id, split, label, bits);
+                println!("{}\t{}\t{}\t{}\t{}\t0\t0\t{}\t0\t0\t0\t0\t0\t0\tNOT_AVAILABLE\tFAIL:unsupported_or_malformed_wav", line_number, sample_id, session_id, split, label, bits);
                 continue;
             }
         };
