@@ -239,12 +239,12 @@ fn run() -> Result<(), Box<dyn Error>> {
         println!("SELECTED_VALIDATION_ACCURACY={:.6}", validation.accuracy);
         println!("SELECTED_VALIDATION_LOSS={:.6}", validation.loss);
         println!("VALIDATION_CONFUSION_MATRIX=rows_actual_columns_predicted");
-        println!("ACTUAL\\PREDICTED\\t{}", LABELS.join("\\t"));
+        println!("ACTUAL\\PREDICTED\t{}", LABELS.join("\t"));
         for (class_id, row) in validation.confusion.iter().enumerate() {
-            print!("{}\\t", LABELS[class_id]);
+            print!("{}\t", LABELS[class_id]);
             for (column, count) in row.iter().enumerate() {
                 if column > 0 {
-                    print!("\\t");
+                    print!("\t");
                 }
                 print!("{count}");
             }
