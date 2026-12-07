@@ -32,6 +32,228 @@ pub struct RecognizedIntent {
     pub intent: Intent,
 }
 
+/// Resolve a bounded English transcript into one supported ZERO intent.
+///
+/// This parser is intended for a future local ASR frontend. It is deliberately
+/// conservative: negation, meta-questions, conflicting intents, unsupported
+/// phrases and non-ASCII text are rejected as Unknown. It never returns shell
+/// text or parameters.
+pub fn resolve_transcript(transcript: &str) -> Intent {
+    let Some(normalized) = normalize_transcript(transcript) else {
+        return Intent::Unknown;
+    };
+    let tokens: Vec<&str> = normalized.split_whitespace().collect();
+    if tokens.is_empty()
+        || tokens.len() > 20
+        || contains_any(&tokens, &["not", "dont", "never", "cancel", "without", "avoid", "no"])
+        || contains_any_phrase(
+            &tokens,
+            &[
+                "should i",
+                "should we",
+                "can i",
+                "may i",
+                "how do i",
+                "how to",
+                "what if",
+                "what happens if",
+                "do you think",
+                "i wonder",
+                "tell me about",
+                "maybe",
+            ],
+        )
+    {
+        return Intent::Unknown;
+    }
+
+    let mut candidates = Vec::new();
+    let mut add = |matched: bool, intent| {
+        if matched && !candidates.contains(&intent) {
+            candidates.push(intent);
+        }
+    };
+
+    add(
+        contains_any_phrase(
+            &tokens,
+            &[
+                "what time is it",
+                "what is the time",
+                "whats the time",
+                "tell me time",
+                "tell me the time",
+                "show time",
+                "show me the time",
+                "current time",
+                "time please",
+                "do you know what time it is",
+                "can you tell me the time",
+                "could you tell me the time",
+            ],
+        ),
+        Intent::ShowTime,
+    );
+    add(
+        contains_any_phrase(
+            &tokens,
+            &[
+                "toggle media",
+                "toggle playback",
+                "toggle music",
+                "play pause",
+                "play or pause",
+            ],
+        ),
+        Intent::MediaPlayPause,
+    );
+    add(
+        contains_any_phrase(
+            &tokens,
+            &[
+                "volume up",
+                "increase volume",
+                "turn up volume",
+                "turn volume up",
+                "turn up the volume",
+                "raise volume",
+                "make it louder",
+                "louder",
+            ],
+        ),
+        Intent::VolumeUp,
+    );
+    add(
+        contains_any_phrase(
+            &tokens,
+            &[
+                "volume down",
+                "decrease volume",
+                "turn down volume",
+                "turn volume down",
+                "turn down the volume",
+                "lower volume",
+                "make it quieter",
+                "quieter",
+            ],
+        ),
+        Intent::VolumeDown,
+    );
+    add(
+        contains_any_phrase(
+            &tokens,
+            &[
+                "open terminal",
+                "open the terminal",
+                "open my terminal",
+                "launch terminal",
+                "launch the terminal",
+                "start terminal",
+            ],
+        ),
+        Intent::OpenTerminal,
+    );
+    add(
+        contains_any_phrase(
+            &tokens,
+            &[
+                "lock screen",
+                "lock the screen",
+                "lock my screen",
+                "lock computer",
+                "lock my computer",
+                "lock session",
+                "lock my session",
+            ],
+        ),
+        Intent::LockScreen,
+    );
+    add(
+        normalized == "shutdown"
+            || normalized == "shut down"
+            || normalized == "power off"
+            || contains_any_phrase(
+                &tokens,
+                &[
+                    "shut down computer",
+                    "shut down the computer",
+                    "power off computer",
+                    "power off the computer",
+                    "turn off computer",
+                    "turn off the computer",
+                ],
+            ),
+        Intent::Shutdown,
+    );
+    add(
+        normalized == "restart"
+            || normalized == "reboot"
+            || contains_any_phrase(
+                &tokens,
+                &[
+                    "restart computer",
+                    "restart the computer",
+                    "restart my computer",
+                    "restart system",
+                    "restart the system",
+                    "reboot computer",
+                    "reboot the computer",
+                    "reboot system",
+                    "reboot the system",
+                ],
+            ),
+        Intent::Restart,
+    );
+
+    if candidates.len() == 1 {
+        candidates[0]
+    } else {
+        Intent::Unknown
+    }
+}
+
+fn normalize_transcript(input: &str) -> Option<String> {
+    if input.len() > 256 {
+        return None;
+    }
+    let mut normalized = String::with_capacity(input.len());
+    for character in input.chars() {
+        if character.is_ascii_alphanumeric() {
+            normalized.push(character.to_ascii_lowercase());
+        } else if character == '\'' || matches!(character, '’' | '‘') {
+            continue;
+        } else if character.is_ascii_whitespace()
+            || character.is_ascii_punctuation()
+            || matches!(character, '–' | '—' | '…')
+        {
+            if !normalized.ends_with(' ') {
+                normalized.push(' ');
+            }
+        } else {
+            return None;
+        }
+    }
+    let normalized = normalized.trim();
+    if normalized.is_empty() {
+        None
+    } else {
+        Some(normalized.to_owned())
+    }
+}
+
+fn contains_any(tokens: &[&str], candidates: &[&str]) -> bool {
+    tokens.iter().any(|token| candidates.contains(token))
+}
+
+fn contains_any_phrase(tokens: &[&str], phrases: &[&str]) -> bool {
+    phrases.iter().any(|phrase| {
+        let phrase_tokens: Vec<&str> = phrase.split_whitespace().collect();
+        tokens
+            .windows(phrase_tokens.len())
+            .any(|window| window == phrase_tokens.as_slice())
+    })
+}
+
 /// Initial development-fixture mapping only. It is not a trained model label
 /// map; production IDs must be versioned with the trained model manifest.
 pub fn resolve_class(class_id: ClassId) -> RecognizedIntent {
@@ -214,6 +436,39 @@ mod tests {
         assert_eq!(resolve_class(ClassId(1)).intent, Intent::ShowTime);
         assert_eq!(resolve_class(ClassId(5)).intent, Intent::OpenTerminal);
         assert_eq!(resolve_class(ClassId(65535)).intent, Intent::Unknown);
+    }
+
+    #[test]
+    fn transcript_parser_resolves_supported_direct_commands() {
+        assert_eq!(resolve_transcript("What's the time?"), Intent::ShowTime);
+        assert_eq!(resolve_transcript("please turn up the volume"), Intent::VolumeUp);
+        assert_eq!(resolve_transcript("make it quieter"), Intent::VolumeDown);
+        assert_eq!(resolve_transcript("could you open the terminal"), Intent::OpenTerminal);
+        assert_eq!(resolve_transcript("lock my screen"), Intent::LockScreen);
+        assert_eq!(resolve_transcript("toggle playback"), Intent::MediaPlayPause);
+        assert_eq!(resolve_transcript("shut down the computer"), Intent::Shutdown);
+        assert_eq!(resolve_transcript("reboot"), Intent::Restart);
+    }
+
+    #[test]
+    fn transcript_parser_rejects_negation_and_meta_questions() {
+        assert_eq!(resolve_transcript("do not restart"), Intent::Unknown);
+        assert_eq!(resolve_transcript("don't shut down"), Intent::Unknown);
+        assert_eq!(resolve_transcript("should I lock my screen"), Intent::Unknown);
+        assert_eq!(resolve_transcript("what happens if I restart"), Intent::Unknown);
+        assert_eq!(resolve_transcript("tell me about restart"), Intent::Unknown);
+    }
+
+    #[test]
+    fn transcript_parser_rejects_conflicting_or_unrecognized_phrases() {
+        assert_eq!(
+            resolve_transcript("increase volume and open terminal"),
+            Intent::Unknown
+        );
+        assert_eq!(resolve_transcript("play music"), Intent::Unknown);
+        assert_eq!(resolve_transcript(""), Intent::Unknown);
+        assert_eq!(resolve_transcript("தமிழ்"), Intent::Unknown);
+        assert_eq!(resolve_transcript(&"restart ".repeat(40)), Intent::Unknown);
     }
 
     #[test]
