@@ -9,6 +9,16 @@ These decisions were confirmed by the project owner on 2026-11-30, with later da
 - Direct command recognition is preferred; a full speech transcript is not required.
 - Wake phrase: Hey Zero.
 
+## Personal voice model and open-source model distribution
+
+Confirmed by the project owner on 2026-12-07:
+
+- Preserve the existing personal voice-specific model work, private recordings, dataset manifest, experiments and local artifacts. Do not delete or overwrite them.
+- The owner has completed recording and does not want to record or re-record any more command phrases. Do not request additional personal recordings.
+- Keep the personal model and its private data on the owner's machine. Do not commit or distribute the recordings, transcripts or private manifest.
+- ZERO's public/open-source release must use a separate model path that does not depend on the owner's voice. Investigate legally reusable multi-speaker data or pretrained speech models and evaluate speaker-disjoint generalization.
+- The personal model may remain a separate optional owner-specific build, but preserving it does not make it a production-accepted model or authorize live OS actions.
+
 ## Package management
 
 - Flatpak is not part of the owner's current environment and is out of scope for the initial update workflow.
