@@ -46,6 +46,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mut split_rows = BTreeMap::<String, usize>::new();
     let mut session_rows = BTreeMap::<(String, String, String), usize>::new();
     let mut failures = 0usize;
+    let mut quality_flagged = 0usize;
     let mut inspected = 0usize;
 
     println!("ZERO_AUDIO_AUDIT=START");
@@ -146,10 +147,11 @@ fn run() -> Result<(), Box<dyn Error>> {
         if dc.abs() > 0.05 { flags.push("dc_offset"); }
         if sample_rate != 16_000 { flags.push("resampling_required"); }
         if channels > 2 { flags.push("multichannel"); }
+        if !flags.is_empty() { quality_flagged += 1; }
         let status = if flags.is_empty() { "OK".to_owned() } else { flags.join(",") };
 
         println!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{}",
-            manifest.display(), line_number, sample_id, session_id, split, label,
+            line_number, sample_id, session_id, split, label,
             sample_rate, channels, bits, duration, rms, peak, dc, silence_ratio, clipped_ratio, status);
         inspected += 1;
     }
@@ -159,12 +161,13 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("VALIDATION_ROWS={}", split_rows.get("validation").copied().unwrap_or(0));
     println!("TEST_ROWS_MANIFEST_ONLY={}", split_rows.get("test").copied().unwrap_or(0));
     println!("NON_TEST_WAVS_INSPECTED={inspected}");
-    println!("AUDIO_QUALITY_FAILURES={failures}");
+    println!("AUDIO_DECODE_OR_PATH_FAILURES={failures}");
+    println!("AUDIO_QUALITY_FLAGGED={quality_flagged}");
     println!("SESSION_LABEL_COUNTS");
     for ((split, session, label), count) in session_rows {
         println!("{split}\t{session}\t{label}\t{count}");
     }
-    println!("ZERO_AUDIO_AUDIT={}", if failures == 0 { "PASS" } else { "REVIEW_REQUIRED" });
+    println!("ZERO_AUDIO_AUDIT={}", if failures == 0 && quality_flagged == 0 { "PASS" } else { "REVIEW_REQUIRED" });
     println!("NOTE=Heuristic signal metrics are triage indicators, not proof of correct transcripts or model quality.");
     Ok(())
 }
