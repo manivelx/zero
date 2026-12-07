@@ -76,6 +76,7 @@ struct Args {
     weight_decay: f32,
     validation_only: bool,
     hidden_size: usize,
+    augment_training: bool,
 }
 
 fn main() -> ExitCode {
@@ -110,6 +111,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("OPTIMIZER=AdamW");
     println!("WEIGHT_DECAY={:.8}", args.weight_decay);
     println!("VALIDATION_ONLY={}", args.validation_only);
+    println!("TRAIN_AUGMENTATION={}", args.augment_training);
     println!("RAW_MEL_FEATURE_SHAPE=[{FEATURE_FRAMES},{MEL_BANDS}]");
     println!("POOLED_FEATURE_SHAPE=[{TEMPORAL_BINS},{FEATURE_CHANNELS}]");
     println!("DATASET_ROWS={}", rows.len());
@@ -172,6 +174,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             &mean,
             &inverse_std,
             &mut optimizers,
+            args.augment_training,
             &mut rng,
         )?;
         let training = evaluate(&model, &samples, &train_indices, &mean, &inverse_std)?;
@@ -345,6 +348,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut weight_decay = 0.0_f32;
     let mut validation_only = false;
     let mut hidden_size = DEFAULT_HIDDEN;
+    let mut augment_training = false;
 
     while let Some(flag) = values.next() {
         let value = values
@@ -359,6 +363,13 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--seed" => seed = value.parse()?,
             "--weight-decay" => weight_decay = value.parse()?,
             "--hidden-size" => hidden_size = value.parse()?,
+            "--augment-training" => {
+                augment_training = match value.as_str() {
+                    "true" => true,
+                    "false" => false,
+                    _ => return Err("--augment-training must be true or false".into()),
+                }
+            }
             "--validation-only" => {
                 validation_only = match value.as_str() {
                     "true" => true,
@@ -414,6 +425,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         weight_decay,
         validation_only,
         hidden_size,
+        augment_training,
     })
 }
 
@@ -825,6 +837,61 @@ impl Optimizers {
     }
 }
 
+fn augment_training_features(
+    features: &[f32],
+    mean: &[f32],
+    inverse_std: &[f32],
+    rng: &mut XorShift64,
+) -> Result<Vec<f32>, Box<dyn Error>> {
+    if features.len() != INPUTS
+        || mean.len() != INPUTS
+        || inverse_std.len() != INPUTS
+        || inverse_std.iter().any(|value| !value.is_finite() || *value <= 0.0)
+    {
+        return Err("training augmentation received invalid feature normalization".into());
+    }
+
+    let mut augmented = features.to_vec();
+
+    // Small gain and feature-noise changes simulate capture-level variation.
+    let gain = rng.range(-0.04, 0.04);
+    for bin in 0..TEMPORAL_BINS {
+        for band in 0..MEL_BANDS {
+            let index = bin * FEATURE_CHANNELS + band;
+            augmented[index] += gain / inverse_std[index];
+        }
+    }
+    for (index, value) in augmented.iter_mut().enumerate() {
+        *value += rng.range(-0.015, 0.015) / inverse_std[index];
+    }
+
+    // SpecAugment-style masks operate only on the training copy. A masked
+    // feature is replaced by its training mean, which normalizes to zero.
+    if rng.unit() < 0.5 {
+        let bin = (rng.next() as usize) % TEMPORAL_BINS;
+        let start = bin * FEATURE_CHANNELS;
+        for index in start..start + FEATURE_CHANNELS {
+            augmented[index] = mean[index];
+        }
+    }
+    if rng.unit() < 0.5 {
+        let width = 1 + (rng.next() as usize % 3);
+        let start_band = (rng.next() as usize) % (MEL_BANDS - width + 1);
+        for bin in 0..TEMPORAL_BINS {
+            for band in start_band..start_band + width {
+                let mean_index = bin * FEATURE_CHANNELS + band;
+                let std_index = bin * FEATURE_CHANNELS + MEL_BANDS + band;
+                augmented[mean_index] = mean[mean_index];
+                augmented[std_index] = mean[std_index];
+            }
+        }
+    }
+    if augmented.iter().any(|value| !value.is_finite()) {
+        return Err("training augmentation produced non-finite features".into());
+    }
+    Ok(augmented)
+}
+
 fn train_epoch(
     model: &mut Model,
     samples: &[Sample],
@@ -832,6 +899,7 @@ fn train_epoch(
     mean: &[f32],
     inverse_std: &[f32],
     optimizers: &mut Optimizers,
+    augment_training: bool,
     rng: &mut XorShift64,
 ) -> Result<(), Box<dyn Error>> {
     if indices.is_empty() {
@@ -852,7 +920,15 @@ fn train_epoch(
 
         for &sample_index in batch {
             let sample = &samples[sample_index];
-            let pass = model.forward(&sample.features, mean, inverse_std)?;
+            let augmented_features;
+            let input_features = if augment_training {
+                augmented_features =
+                    augment_training_features(&sample.features, mean, inverse_std, rng)?;
+                &augmented_features
+            } else {
+                &sample.features
+            };
+            let pass = model.forward(input_features, mean, inverse_std)?;
             let mut probabilities = softmax(&pass.logits);
             probabilities[sample.label] -= 1.0;
 
@@ -1841,6 +1917,34 @@ impl XorShift64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn training_augmentation_is_deterministic_and_does_not_mutate_source() {
+        let features = vec![0.25_f32; INPUTS];
+        let original = features.clone();
+        let mean = vec![0.0_f32; INPUTS];
+        let inverse_std = vec![1.0_f32; INPUTS];
+        let mut first_rng = XorShift64::new(42);
+        let mut second_rng = XorShift64::new(42);
+        let first =
+            augment_training_features(&features, &mean, &inverse_std, &mut first_rng).unwrap();
+        let second =
+            augment_training_features(&features, &mean, &inverse_std, &mut second_rng).unwrap();
+        assert_eq!(first, second);
+        assert_ne!(first, original);
+        assert_eq!(features, original);
+        assert!(first.iter().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn training_augmentation_rejects_invalid_normalization() {
+        let features = vec![0.25_f32; INPUTS];
+        let mean = vec![0.0_f32; INPUTS];
+        let mut inverse_std = vec![1.0_f32; INPUTS];
+        inverse_std[0] = 0.0;
+        let mut rng = XorShift64::new(42);
+        assert!(augment_training_features(&features, &mean, &inverse_std, &mut rng).is_err());
+    }
 
     #[test]
     fn adamw_applies_decoupled_weight_decay_to_parameters() {
