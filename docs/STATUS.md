@@ -10,6 +10,17 @@ ZERO now has two explicitly separate model tracks:
 
 See [Open-speaker generalization and dataset policy](models/OPEN-SPEAKER-GENERALIZATION-PLAN.md). No personal corpus or test audio is to be uploaded or committed.
 
+## Current release gates
+
+| Gate | Status |
+|---|---|
+| Repository formatting, tests, strict Clippy, shell regressions and native IREE header/type checks | <badge color="success">CI passed</badge> through CI #1674; later commits are documentation-only |
+| Personal voice model | Experimental only; 37.78% best validation macro accuracy, not accepted |
+| Public/open-speaker model | Not integrated; Moonshine is a compiler-investigation candidate only |
+| Complete ZERO command graph on Phoenix | Not compiled/dispatched |
+| Microphone → NPU → safe Linux skill → feedback | Not accepted on owner hardware |
+| Project-wide open-source licence | Owner choice required; no root LICENSE yet |
+
 ## Software hardening and public-ASR foundation — 2026-12-07
 
 - Fixed a fail-open execution-mode default: direct invocation of the compiled assistant now defaults to dry-run. The launcher also defaults to dry-run; explicit `--live` is required. It passes live mode only after verifying the evaluation result, model acceptance marker, VMFB/normalization hashes, training integrity manifest, dataset manifest and evaluation evidence. A regression test covers rejected live launch, accepted live launch, dry-run and dataset tampering.
