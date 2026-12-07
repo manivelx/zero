@@ -54,6 +54,10 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 - The Rust trainer emits an MLP graph with NPU-embedded normalization, learned dense layers, top-two margin rejection and final class selection. The complete command graph has not yet passed the pinned Phoenix compiler or physical NPU dispatch.
 - A private owner-voice corpus has been collected; no further owner recording is required. Its experimental command model is preserved for the personal-only track. It is not yet accurate enough for production and has not passed full Phoenix command-model inference. A separate multi-speaker model is required for the public release; the owner's recordings are not a dependency. Microphone, full VMFB inference, dry-run voice loop and end-to-end Linux skill validation require the owner's CachyOS PC.
 
+## Licensing
+
+No project-wide licence has been selected or committed yet. Until the owner chooses and adds a root `LICENSE`, the repository is source-visible but is not yet an officially licensed open-source release. The private personal voice corpus and model artifacts are excluded from the public repository. See [licensing status](docs/LICENSING-STATUS.md).
+
 ## Development
 
 - [Current status](docs/STATUS.md)
