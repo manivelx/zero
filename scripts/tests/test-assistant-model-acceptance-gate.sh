@@ -58,7 +58,7 @@ REPORT_DIR=$REPORT
 EOF
 
 set +e
-LIVE_OUTPUT="$(ZERO_PHOENIX_LAB="$LAB" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" 2>&1)"
+LIVE_OUTPUT="$(ZERO_PHOENIX_LAB="$LAB" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --live 2>&1)"
 LIVE_STATUS=$?
 set -e
 if [[ "$LIVE_STATUS" -eq 0 ]] || ! grep -Fq "Model quality acceptance has not been established" <<< "$LIVE_OUTPUT"; then
@@ -93,6 +93,11 @@ DRY_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$T
 grep -Fq "EXECUTION_MODE=DRY_RUN" <<< "$DRY_OUTPUT"
 grep -Fxq -- "--dry-run" "$ZERO_TEST_ASSISTANT_ARGS"
 grep -Fxq -- "zero-npu-worker" "$ZERO_TEST_CARGO_ARGS"
+
+# The launcher also defaults to dry-run even when no mode is specified.
+DEFAULT_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$TMP/cargo-target" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --live 2>&1)"
+grep -Fq "EXECUTION_MODE=DRY_RUN" <<< "$DEFAULT_OUTPUT"
+grep -Fxq -- "--dry-run" "$ZERO_TEST_ASSISTANT_ARGS"
 
 # A model accepted in both the result record and evidence log may enter live mode.
 sed -i 's/^MODEL_ACCEPTANCE=NOT_CLAIMED$/MODEL_ACCEPTANCE=PASS/' "$REPORT/evaluation.log"
