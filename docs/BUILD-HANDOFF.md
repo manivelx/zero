@@ -56,7 +56,7 @@ These are software implementation and fixture milestones. They do not prove a tr
 - Compile the complete candidate graph using the pinned Phoenix toolchain.
 - Inspect the lowered graph to prove normalization, learned layers, rejection and class selection stay on the NPU.
 - Dispatch golden vectors and held-out audio on the physical Phoenix NPU.
-- Validate PipeWire microphone capture, end-to-end push-to-talk, feedback, and each Linux skill on CachyOS.
+- Validate PipeWire microphone capture, end-to-end push-to-talk, feedback, and each Linux skill on CachyOS. In particular, confirm the owner's existing Quickshell/X11 locker handles logind's Lock signal and sets `LockedHint=yes`; do not modify Quickshell, SDDM or desktop configuration as part of this check.
 - Verify shutdown/restart confirmation and failure/cancellation behavior without risking accidental power actions.
 
 ## Safety and product constraints
