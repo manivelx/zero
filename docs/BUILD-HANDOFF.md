@@ -60,6 +60,7 @@ These are software implementation and fixture milestones. They do not prove a tr
 
 ## Safety and product constraints
 
+- The compiled assistant and its shell launcher both default to dry-run; live execution requires explicit `--live` plus a fully verified, accepted evaluation record.
 - Do not let the current low-accuracy personal model execute Linux skills.
 - Shutdown/restart require a fresh, exact-intent confirmation; unknown or mismatched commands fail closed.
 - No arbitrary shell text from recognition.
