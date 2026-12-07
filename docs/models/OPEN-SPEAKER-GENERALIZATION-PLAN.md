@@ -49,6 +49,8 @@ Investigate replacing or supplementing that classifier with this pipeline:
 
 This architecture can accept natural paraphrases without needing a separate recording for every speaker or every wording. It is a research direction, not a claim that an ASR model already compiles or runs on Phoenix.
 
+Initial Phoenix feasibility findings are recorded in [Public multi-speaker ASR feasibility for Phoenix XDNA1](../research/2026-12-07-public-asr-phoenix-feasibility.md). Moonshine English Tiny Streaming (34M, MIT) is a compact candidate for compiler-only investigation; no Phoenix/IREE compatibility or Indian-English accuracy is established. The community Whisper-XDNA1 encoder project is a research reference only: it uses Python/C++/XRT, leaves the decoder on CPU and has host fallback paths, so it does not satisfy ZERO's current NPU-only learned-inference and Rust integration requirements.
+
 ## Public model and dataset requirements
 
 Evaluate existing public pretrained speech models and corpora before considering new data collection. For every candidate, record:
