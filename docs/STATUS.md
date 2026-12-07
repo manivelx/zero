@@ -10,6 +10,16 @@ ZERO now has two explicitly separate model tracks:
 
 See [Open-speaker generalization and dataset policy](models/OPEN-SPEAKER-GENERALIZATION-PLAN.md). No personal corpus or test audio is to be uploaded or committed.
 
+## Software hardening and public-ASR foundation — 2026-12-07
+
+- Fixed a fail-open execution-mode default: direct invocation of the compiled assistant now defaults to dry-run. The launcher passes explicit `--live` only after verifying the evaluation result, model acceptance marker, VMFB/normalization hashes, training integrity manifest, dataset manifest and evaluation evidence. A regression test covers rejected live launch, accepted live launch, dry-run and dataset tampering.
+- Added a tested Rust execution-mode parser; its default-dry-run behavior and mutually exclusive `--dry-run` / `--live` flags are covered by trainer library tests.
+- Added a conservative English transcript-to-intent parser to `zero-core`, with a `CommandRouter::route_transcript` API that uses the existing exact-intent confirmation gate. Tests cover supported direct phrases, negation, meta-questions, conflicting intents, unsupported language and destructive-command confirmation. This is not yet connected to an ASR model and is not used by the live assistant.
+- CI #1608 (run `47844689692`, exact head `9916e880d5167e8099661755ca482cad23afc858`) passed `rust-policy`; `native-iree-api` was still running at the last check. Do not call that run fully green until the native job completes.
+- Public ASR feasibility research is recorded in [the Phoenix ASR note](research/2026-12-07-public-asr-phoenix-feasibility.md). No pretrained ASR model is yet approved or proven to execute its complete learned path on Phoenix.
+
+The project remains incomplete: the personal classifier is not accepted, public ASR is not integrated, command-model compilation/dispatch is not proven, and owner-PC microphone-to-skill acceptance is pending.
+
 ---
 
 ## Latest validation-only capacity sweep — 2026-12-06
