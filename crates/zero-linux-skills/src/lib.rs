@@ -326,6 +326,7 @@ mod tests {
         media_status: VecDeque<String>,
         volume_status: VecDeque<String>,
         lock_status: VecDeque<String>,
+        fail_lock_request: bool,
     }
 
     impl ProcessRunner for MockRunner {
@@ -335,6 +336,14 @@ mod tests {
                 args.iter().map(|arg| (*arg).to_owned()).collect(),
                 false,
             ));
+            if program == "loginctl"
+                && args.first() == Some(&"lock-session")
+                && self.fail_lock_request
+            {
+                return Err(SkillError {
+                    message: "mock lock request failed".into(),
+                });
+            }
             Ok(match program {
                 "date" => "20:15".into(),
                 "wpctl" if args.first() == Some(&"get-volume") => self
@@ -562,6 +571,20 @@ mod tests {
                 )
             ]
         );
+    }
+
+    #[test]
+    fn lock_screen_stops_when_logind_rejects_the_lock_request() {
+        let runner = MockRunner {
+            fail_lock_request: true,
+            ..MockRunner::default()
+        };
+        let calls = Rc::clone(&runner.calls);
+        let mut executor = LinuxSkillExecutor::new(runner);
+        let mut router = CommandRouter::default();
+        assert!(execute_decision(router.route_class_id(ClassId(6)), &mut executor).is_err());
+        assert_eq!(calls.borrow().len(), 1);
+        assert_eq!(calls.borrow()[0].1, vec!["lock-session"]);
     }
 
     #[test]
