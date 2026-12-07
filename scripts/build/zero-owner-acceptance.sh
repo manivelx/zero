@@ -48,6 +48,8 @@ echo "KERNEL=$(uname -r)"
 echo "RUSTC=$(rustc --version)"
 echo "CARGO=$(cargo --version)"
 echo "DATE=$(date --iso-8601=seconds)"
+PERSONAL_AUGMENTATION="${ZERO_RUN_PERSONAL_AUGMENTATION:-0}"
+[[ "$PERSONAL_AUGMENTATION" == "0" || "$PERSONAL_AUGMENTATION" == "1" ]] || die "ZERO_RUN_PERSONAL_AUGMENTATION must be 0 or 1"
 
 echo "===== Rust formatting ====="
 cargo fmt --all -- --check
@@ -75,6 +77,13 @@ bash scripts/tests/test-zero-model-integrity.sh
 bash scripts/tests/test-phoenix-provenance-response-files.sh
 bash scripts/tests/test-phoenix-aie2-reference-encoding.sh
 bash scripts/tests/test-phoenix-aie2-clang-integrated-assembler.sh
+
+if [[ "$PERSONAL_AUGMENTATION" == "1" ]]; then
+  echo "===== Optional personal-model validation-only augmentation (no new recordings) ====="
+  bash scripts/model/run-validation-augmentation-experiment.sh
+else
+  echo "PERSONAL_MODEL_AUGMENTATION=SKIPPED (set ZERO_RUN_PERSONAL_AUGMENTATION=1 to opt in)"
+fi
 
 LAB="${ZERO_PHOENIX_LAB:-$HOME/Downloads/zero-npu-lab/phoenix}"
 export IREE_AMD_AIE_ROOT="${IREE_AMD_AIE_ROOT:-$LAB/source}"
