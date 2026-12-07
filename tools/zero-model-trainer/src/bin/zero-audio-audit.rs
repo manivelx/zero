@@ -45,12 +45,13 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mut session_rows = BTreeMap::<(String, String, String), usize>::new();
     let mut failures = 0usize;
     let mut quality_flagged = 0usize;
+    let mut resampling_required = 0usize;
     let mut inspected = 0usize;
 
     println!("ZERO_AUDIO_AUDIT=START");
     println!("READ_ONLY=true");
     println!("TEST_AUDIO=NOT_READ");
-    println!("line\tsample_id\tsession_id\tsplit\tlabel\tsample_rate_hz\tchannels\tbits_per_sample\tduration_seconds\trms\tpeak\tdc_offset\tsilence_ratio\tclipped_ratio\tstatus");
+    println!("line\tsample_id\tsession_id\tsplit\tlabel\tsample_rate_hz\tchannels\tbits_per_sample\tduration_seconds\trms\tpeak\tdc_offset\tsilence_ratio\tclipped_ratio\tpreprocessing\tstatus");
 
     for (offset, line) in lines.enumerate() {
         let line_number = offset + 2;
@@ -143,14 +144,19 @@ fn run() -> Result<(), Box<dyn Error>> {
         if silence_ratio > 0.50 { flags.push("mostly_silent"); }
         if clipped_ratio > 0.001 { flags.push("clipping"); }
         if dc.abs() > 0.05 { flags.push("dc_offset"); }
-        if sample_rate != 16_000 { flags.push("resampling_required"); }
+        let preprocessing = if sample_rate != 16_000 {
+            resampling_required += 1;
+            "resample_to_16000"
+        } else {
+            "none"
+        };
         if channels > 2 { flags.push("multichannel"); }
         if !flags.is_empty() { quality_flagged += 1; }
         let status = if flags.is_empty() { "OK".to_owned() } else { flags.join(",") };
 
-        println!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{}",
+        println!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{}\t{}",
             line_number, sample_id, session_id, split, label,
-            sample_rate, channels, bits, duration, rms, peak, dc, silence_ratio, clipped_ratio, status);
+            sample_rate, channels, bits, duration, rms, peak, dc, silence_ratio, clipped_ratio, preprocessing, status);
         inspected += 1;
     }
 
@@ -161,11 +167,13 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("NON_TEST_WAVS_INSPECTED={inspected}");
     println!("AUDIO_DECODE_OR_PATH_FAILURES={failures}");
     println!("AUDIO_QUALITY_FLAGGED={quality_flagged}");
+    println!("INPUTS_REQUIRING_FRONTEND_RESAMPLING={resampling_required}");
     println!("SESSION_LABEL_COUNTS");
     for ((split, session, label), count) in session_rows {
         println!("{split}\t{session}\t{label}\t{count}");
     }
     println!("ZERO_AUDIO_AUDIT={}", if failures == 0 && quality_flagged == 0 { "PASS" } else { "REVIEW_REQUIRED" });
+    println!("NOTE=48 kHz inputs are supported and resampled to 16 kHz by the shared frontend; preprocessing is reported separately from quality flags.");
     println!("NOTE=Heuristic signal metrics are triage indicators, not proof of correct transcripts or model quality.");
     Ok(())
 }
