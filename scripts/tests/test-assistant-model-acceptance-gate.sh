@@ -75,6 +75,7 @@ mkdir -p "$CARGO_TARGET_DIR/release"
 cat > "$CARGO_TARGET_DIR/release/zero-assistant" <<'ASSISTANT'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$ZERO_TEST_ASSISTANT_ARGS"
+printf '%s' "${ZERO_LIVE_GATE_VERIFIED:-}" > "$ZERO_TEST_LIVE_GATE"
 exit 0
 ASSISTANT
 chmod +x "$CARGO_TARGET_DIR/release/zero-assistant"
@@ -88,10 +89,12 @@ EOF
 chmod +x "$TMP/bin/cargo"
 ZERO_TEST_CARGO_ARGS="$TMP/cargo-args.txt"
 ZERO_TEST_ASSISTANT_ARGS="$TMP/assistant-args.txt"
-export ZERO_TEST_CARGO_ARGS ZERO_TEST_ASSISTANT_ARGS
+ZERO_TEST_LIVE_GATE="$TMP/live-gate.txt"
+export ZERO_TEST_CARGO_ARGS ZERO_TEST_ASSISTANT_ARGS ZERO_TEST_LIVE_GATE
 DRY_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$TMP/cargo-target" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --dry-run 2>&1)"
 grep -Fq "EXECUTION_MODE=DRY_RUN" <<< "$DRY_OUTPUT"
 grep -Fxq -- "--dry-run" "$ZERO_TEST_ASSISTANT_ARGS"
+[[ ! -s "$ZERO_TEST_LIVE_GATE" ]]
 grep -Fxq -- "zero-npu-worker" "$ZERO_TEST_CARGO_ARGS"
 
 # The launcher also defaults to dry-run even when no mode is specified.
@@ -111,6 +114,7 @@ sed -i "s/^EVALUATION_LOG_SHA256=.*/EVALUATION_LOG_SHA256=$EVALUATION_LOG_SHA256
 LIVE_ACCEPTED_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$TMP/cargo-target" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --live 2>&1)"
 grep -Fq "EXECUTION_MODE=LIVE" <<< "$LIVE_ACCEPTED_OUTPUT"
 grep -Fxq -- "--live" "$ZERO_TEST_ASSISTANT_ARGS"
+grep -Fxq "1" "$ZERO_TEST_LIVE_GATE"
 
 printf 'tampered-dataset-manifest\n' >> "$DATASET_MANIFEST"
 set +e
