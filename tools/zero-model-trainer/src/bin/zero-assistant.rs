@@ -11,6 +11,7 @@ use zero_audio_features::{SpeechSegment, VadConfig, VoiceActivityDetector};
 use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
 use zero_model_trainer::audio::{extract_fixed_features_from_capture, INPUTS};
+use zero_model_trainer::execution_mode::parse_flag as parse_execution_mode_flag;
 use zero_model_trainer::npu_ipc::NpuWorkerClient;
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -371,41 +372,4 @@ fn parse_args() -> Result<Args, String> {
         entry_point,
         dry_run,
     })
-}
-fn parse_execution_mode_flag(flag: &str, selected: &mut bool) -> Result<bool, String> {
-    if *selected {
-        return Err("--dry-run and --live are mutually exclusive and may appear only once".into());
-    }
-    *selected = true;
-    match flag {
-        "--dry-run" => Ok(true),
-        "--live" => Ok(false),
-        _ => Err(format!("unknown execution mode: {flag}")),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::parse_execution_mode_flag;
-
-    #[test]
-    fn explicit_dry_run_mode_is_safe() {
-        let mut selected = false;
-        assert!(parse_execution_mode_flag("--dry-run", &mut selected).unwrap());
-        assert!(selected);
-    }
-
-    #[test]
-    fn live_mode_requires_explicit_selection() {
-        let mut selected = false;
-        assert!(!parse_execution_mode_flag("--live", &mut selected).unwrap());
-        assert!(selected);
-    }
-
-    #[test]
-    fn execution_mode_cannot_be_selected_twice() {
-        let mut selected = false;
-        assert!(parse_execution_mode_flag("--dry-run", &mut selected).unwrap());
-        assert!(parse_execution_mode_flag("--live", &mut selected).is_err());
-    }
 }
