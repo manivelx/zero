@@ -3,7 +3,7 @@ use std::fmt;
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -248,6 +248,16 @@ fn decode_complete_f32(bytes: &[u8]) -> Result<Vec<f32>, CaptureError> {
     Ok(samples)
 }
 
+fn send_reader_error(
+    sender: &SyncSender<Result<Vec<f32>, CaptureError>>,
+    error: CaptureError,
+    overflowed: &AtomicBool,
+) {
+    if let Err(TrySendError::Full(_)) = sender.try_send(Err(error)) {
+        overflowed.store(true, Ordering::Release);
+    }
+}
+
 fn read_pipewire_stream(
     mut stdout: impl Read,
     sender: SyncSender<Result<Vec<f32>, CaptureError>>,
@@ -264,15 +274,23 @@ fn read_pipewire_stream(
             Ok(0) => {
                 if !stopping.load(Ordering::Acquire) {
                     if !pending_bytes.is_empty() {
-                        let _ = sender.try_send(Err(CaptureError::Read(
-                            "PipeWire stream ended with a partial f32 sample".into(),
-                        )));
+                        send_reader_error(
+                            &sender,
+                            CaptureError::Read(
+                                "PipeWire stream ended with a partial f32 sample".into(),
+                            ),
+                            &overflowed,
+                        );
                         return;
                     }
                     if !pending_samples.is_empty() {
-                        let _ = sender.try_send(Err(CaptureError::Read(
-                            "PipeWire stream ended with an incomplete interleaved frame".into(),
-                        )));
+                        send_reader_error(
+                            &sender,
+                            CaptureError::Read(
+                                "PipeWire stream ended with an incomplete interleaved frame".into(),
+                            ),
+                            &overflowed,
+                        );
                         return;
                     }
                 }
@@ -280,7 +298,11 @@ fn read_pipewire_stream(
             }
             Ok(count) => count,
             Err(error) => {
-                let _ = sender.try_send(Err(CaptureError::Read(error.to_string())));
+                send_reader_error(
+                    &sender,
+                    CaptureError::Read(error.to_string()),
+                    &overflowed,
+                );
                 return;
             }
         };
@@ -290,7 +312,7 @@ fn read_pipewire_stream(
         match decode_complete_f32(&pending_bytes[..usable_bytes]) {
             Ok(samples) => pending_samples.extend(samples),
             Err(error) => {
-                let _ = sender.try_send(Err(error));
+                send_reader_error(&sender, error, &overflowed);
                 return;
             }
         }
@@ -327,6 +349,22 @@ mod tests {
             capture.read_chunk_timeout(Duration::ZERO),
             Err(CaptureError::QueueOverflow)
         );
+    }
+
+    #[test]
+    fn reader_error_with_a_full_queue_marks_capture_overflowed() {
+        let (sender, _receiver) = mpsc::sync_channel(1);
+        sender.send(Ok(vec![0.25])).unwrap();
+        let overflowed = Arc::new(AtomicBool::new(false));
+        let stopping = Arc::new(AtomicBool::new(false));
+        read_pipewire_stream(
+            std::io::Cursor::new(vec![0_u8; 3]),
+            sender,
+            Arc::clone(&overflowed),
+            stopping,
+            1,
+        );
+        assert!(overflowed.load(Ordering::Acquire));
     }
 
     #[test]
