@@ -1,3 +1,12 @@
+## Session update — 2026-12-07 (temporal-moment owner validation)
+
+- Owner archive received and inspected: 180 training samples, 90 samples from the original `validation-20261206-0739` session, 640-feature `zero-logmel-temporal-moments-v1`, hidden widths 8/16/32, AdamW weight decay 0.5.
+- Best validation macro accuracy/loss: width 8 = 27.78% / 2.195699; width 16 = 36.67% / 2.397950; width 32 = 37.78% / 2.172970. Width 32 is only the relative winner in this sweep.
+- Learning curves show substantial overfitting: width 32 reaches 100% train accuracy by epoch 15 while validation peaks at 37.78%; width 16 reaches 99.44% train accuracy and 36.67% validation; width 8 reaches 88.89% train accuracy and 27.78% validation.
+- The temporal-moment frontend has not improved on the earlier width-32 validation macro result of 41.11%; do not export or accept this candidate. No test WAV contents, test metrics, model export or NPU dispatch were included in the uploaded archive.
+- Added `scripts/model/run-validation-temporal-moments-strong-decay-sweep.sh`: widths 4/8/16/32 at weight decay 1.0, original validation session only, manifest before/after guard, no test evaluation/export/NPU dispatch. The uploaded archive does not itself include the manifest digest or console logs.
+- Exact next owner action: run the new strong-decay sweep and upload `temporal-moments-strong-decay-results.tar.gz`. Reassess the feature candidate only after inspecting those curves.
+
 # Hybrid First-Build Checklist
 
 This checklist is active on `development`. The original Rust-only checklist remains on `rust-only`.
