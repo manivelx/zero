@@ -29,7 +29,7 @@ This list is a starting scope, not a frozen label index. IDs will be assigned on
 - Use only locally stored datasets and user-approved recordings; no external inference API.
 - Review dataset licence, provenance and redistribution conditions before inclusion.
 - Public command-speech datasets may provide an initial base, but must not be assumed to represent Indian-English pronunciation.
-- Include locally collected Indian-English examples with explicit consent, multiple speakers where available, normal speaking rates, microphone distances and realistic background noise.
+- Prefer legally reusable, already-existing multi-speaker Indian-English or accent-diverse speech resources where available. The owner has opted out of further recordings; do not request or collect additional owner samples. Keep public-model data independent of the private personal corpus.
 - Include silence, non-command speech, near-miss phrases and environmental noise as negative/rejection examples.
 - Split training, validation and test data by speaker/session to prevent leakage.
 - Report per-class precision/recall, confusion matrix, false-accept and false-reject rates, rejection behavior and latency. Overall accuracy alone is insufficient.
@@ -79,7 +79,7 @@ A model is not accepted merely because a VMFB compiles or a device buffer is all
 ## Work sequence
 
 1. Freeze the label vocabulary and versioned audio feature contract.
-2. Audit compatible public data and prepare a consented Indian-English recording set.
+2. Audit legally reusable multi-speaker public datasets and pretrained speech models. Do not make additional owner recordings a prerequisite or mix the private personal corpus into the public model.
 3. Build small static-shape graph candidates and validate IREE operator support.
 4. Train and evaluate locally; retain speaker-independent test splits.
 5. Export/translate into the supported IREE input dialect and compile the complete graph.
