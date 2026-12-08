@@ -3,6 +3,7 @@ name = "zero-audio-capture"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 description = "PipeWire raw audio capture transport for ZERO"
 
 [lib]
