@@ -3,6 +3,7 @@ name = "zero-runtime-contract"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 description = "Fail-closed IREE AMD-AIE runtime and model contract for ZERO"
 
 [dependencies]
