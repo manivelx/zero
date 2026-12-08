@@ -55,7 +55,7 @@ The owner acceptance run on 2026-12-08 completed with `ACCEPTANCE_EXIT=0`: forma
 ### Owner-PC / Phoenix work — only when the software gates are ready
 - If the owner wants to continue personal-model training, run the prepared validation-only train-feature-augmentation experiment against the existing corpus. It requires no new recordings, leaves the manifest/WAVs unchanged, and does not read held-out test WAV contents. It can be run directly with `bash scripts/model/run-validation-augmentation-experiment.sh`, or opted into the one-shot acceptance run with `ZERO_RUN_PERSONAL_AUGMENTATION=1 bash scripts/build/zero-owner-acceptance.sh`. Review validation results before any model export.
 - Build/link the latest native adapter against the installed shared IREE runtime.
-- Compile the complete candidate graph using the pinned Phoenix toolchain.
+- Compile the complete candidate graph using the pinned Phoenix toolchain. The compile-only gate `scripts/npu/phoenix-compile-zero-command-model.sh` verifies the model, normalization, metrics, learning-curve and MLIR hashes against the trainer integrity manifest, verifies the pinned IREE source/submodule revisions, then emits a VMFB without dispatching it. It requires a previously exported full-training candidate; the 2026-12-08 validation-only run intentionally produced no model/MLIR export.
 - Inspect the lowered graph to prove normalization, learned layers, rejection and class selection stay on the NPU.
 - Dispatch golden vectors and held-out audio on the physical Phoenix NPU.
 - Validate PipeWire microphone capture, end-to-end push-to-talk, feedback, and each Linux skill on CachyOS. In particular, confirm the owner's existing Quickshell/X11 locker handles logind's Lock signal and sets `LockedHint=yes`; do not modify Quickshell, SDDM or desktop configuration as part of this check.
@@ -76,7 +76,7 @@ The owner acceptance run on 2026-12-08 completed with `ACCEPTANCE_EXIT=0`: forma
 ## Build completion definition
 
 - **Software build complete:** clean reproducible build, formatting, tests, Clippy, shell checks and CI all pass.
-- **Phoenix model validated:** the complete accepted command model is compiled and dispatched on the physical NPU with golden and held-out evidence, with no learned CPU/GPU fallback.
+- **Phoenix model validated:** the complete accepted command model is compiled and dispatched on the physical NPU with golden and held-out evidence, with no learned CPU/GPU fallback. The new compile-only gate is a prerequisite check, not this validation.
 - **ZERO v1 complete:** microphone-to-NPU-to-safe-skill-to-feedback flow passes on CachyOS, model quality is accepted, all required skills and destructive-action safeguards are validated.
 
 Do not report the project as complete until all three gates have evidence. The current state is not yet complete.
