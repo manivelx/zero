@@ -1,6 +1,6 @@
 # ZERO v1 — Speech Dataset and Training Pipeline
 
-**Status:** Rust trainer, real-audio collector, fixed DSP frontend, model exporter and Phoenix runtime path are implemented. A real personal corpus has been collected and a first ZERO command-model candidate has been trained, but it is not accepted: held-out post-rejection accuracy is 32.22%, unknown false-accept rate is 70.00%, and known false-reject rate is 26.25%. The intended training run uses 180 train / 90 validation / 90 test rows; an additional 32-row validation session remains preserved but excluded.  
+**Status:** Rust trainer, real-audio collector, fixed DSP frontend, model exporter and Phoenix runtime path are implemented. The personal-only candidate remains experimental and unaccepted. The 2026-12-08 train-only augmentation validation reached 40.00% macro accuracy, with training accuracy reaching 100% by epoch 7; it was validation-only, did not read held-out test audio, and skipped export/NPU inference. Historical first-candidate held-out results were 32.22% post-rejection accuracy, 70.00% unknown false-accept rate and 26.25% known false-reject rate; these are not metrics for the latest validation-only candidate. The corpus contains 180 train / 122 validation / 90 test rows; the selected validation experiment uses the original 90-row session, with the additional 32-row session preserved but excluded.  
 **Implementation policy:** Rust-only application, preprocessing, training, evaluation and export.  
 **Inference target:** AMD Phoenix XDNA1 through IREE AMD-AIE / `amdxdna`.
 
