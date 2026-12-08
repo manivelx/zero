@@ -108,4 +108,15 @@ if bash "$COMPILE_GATE" "$MLIR" > "$TMP/tamper.log" 2>&1; then
 fi
 grep -Fq 'model artifact SHA-256 does not match' "$TMP/tamper.log"
 
+# Symlinked model artifacts are rejected even when their target bytes match.
+printf 'model bytes\\n' > "$MODEL_DIR/model-target"
+rm -f "$MODEL"
+ln -s model-target "$MODEL"
+export ZERO_COMMAND_COMPILE_DIR="$TMP/compile-symlink"
+if bash "$COMPILE_GATE" "$MLIR" > "$TMP/symlink.log" 2>&1; then
+  echo "compile gate accepted a symlinked model artifact" >&2
+  exit 1
+fi
+grep -Fq 'regular non-symlink file' "$TMP/symlink.log"
+
 echo "PHOENIX_COMMAND_MODEL_COMPILE_GATE_TEST=PASS"
