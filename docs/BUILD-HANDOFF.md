@@ -1,6 +1,6 @@
 # ZERO build handoff — current authoritative state
 
-**Updated:** 2026-12-07  
+**Updated:** 2026-12-08  
 **Active branch:** `development`  
 **Preserved branch:** `rust-only`  
 **Target:** CachyOS/Linux, AMD Phoenix XDNA1, IREE AMD-AIE / `amdxdna`.
@@ -26,7 +26,7 @@ The latest temporal-moments validation-only run used:
 - 640 F32 features (`zero-logmel-temporal-moments-v1`);
 - hidden width 32 and AdamW weight decay 0.5.
 
-Best validation macro accuracy was **37.78%**. Training accuracy reached 100% by epoch 15, showing severe overfitting. Validation recall was especially weak for shutdown (10%) and media play/pause (30%). Test evaluation, export and NPU inference were skipped. This candidate is not accepted. Do not enable live OS actions with it.
+The 2026-12-08 train-only augmentation experiment reached **40.00% validation macro accuracy** (+2.22 percentage points versus the previous 37.78% run). Training accuracy reached 100% by epoch 7, so severe overfitting remains. Validation recall was especially weak for shutdown (10%) and media play/pause (30%). Test evaluation, export and NPU inference were skipped. This candidate is not accepted. Do not enable live OS actions with it.
 
 The audio audit inspected non-test WAVs read-only. It found no decode/path failures and two clipping heuristic flags; the owner listened to both and chose to retain them. 48 kHz capture inputs are supported and resampled by the shared frontend.
 
@@ -39,11 +39,11 @@ The audio audit inspected non-test WAVs read-only. It found no decode/path failu
 - Phoenix known-answer matmul and fused matmul+bias smoke fixtures have passed on the owner's hardware.
 - CI #1622 (run `47845373462`, exact head `25b1133836fcd46908e9f15e046943409bda1e5d`) passed both `rust-policy` and `native-iree-api`, including dry-run-by-default and the verified live-launch marker. CI #1627 (run `47845725456`, exact head `ba222ace83dd3ad404977dc7550ac79f5c53e1b9`) passed both jobs after PipeWire overflow/EOF hardening. CI #1647 (run `47847102017`, exact head `70ec3be4d0ca5f49ea4bdd10e53670c7c6df5d1b`) passed both jobs for the train-only augmentation code. CI #1665 (run `47848041470`, exact head `e3f4102b13752285fc64ab28068fe89c7990d9d9`) passed both jobs for logind lock-state verification and the one-second LockedHint timeout. Check the latest head's run before declaring CI green.
 
-These are software implementation and fixture milestones. They do not prove a trained command model has run successfully on Phoenix.
+The owner acceptance run on 2026-12-08 completed with `ACCEPTANCE_EXIT=0`: formatting, Rust policy, workspace/trainer tests, strict Clippy, shell regressions, native IREE binding generation, native adapter compilation and shared-runtime link tests passed. The pinned IREE generic BF16 256×256 matmul smoke executed through explicit `amdxdna` on Phoenix and checked all outputs. These are software/runtime and generic NPU milestones; they do not prove a trained ZERO command model has run successfully on Phoenix.
 
 ## Remaining build gates
 
-- **Open-source release blocker:** the repository currently has no root `LICENSE` or project SPDX licence metadata. The owner must choose MIT, Apache-2.0, GPL-3.0-only or another licence before ZERO can be described as an officially licensed open-source release. Do not choose a licence on the owner's behalf; see `docs/LICENSING-STATUS.md`.
+- **Project licence:** Apache-2.0 is selected and committed in the root `LICENSE`, workspace Cargo metadata and standalone trainer manifest. Third-party dependencies, models and datasets retain their own licences; see `docs/LICENSING-STATUS.md`.
 
 ### Repository/software work
 - Keep CI green for the latest `development` head.
