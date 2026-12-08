@@ -56,7 +56,8 @@ Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.
 
 ## Licensing
 
-No project-wide licence has been selected or committed yet. Until the owner chooses and adds a root `LICENSE`, the repository is source-visible but is not yet an officially licensed open-source release. The private personal voice corpus and model artifacts are excluded from the public repository. See [licensing status](docs/LICENSING-STATUS.md).
+ZERO-authored project source is licensed under [Apache-2.0](LICENSE). This permissive licence includes an explicit patent grant and requires preservation of applicable notices and licence terms. Third-party dependencies, datasets, pretrained models, tokenizers and audio assets retain their own licences. The owner's private personal voice corpus and personal model artifacts are excluded from the public repository. See [licensing status](docs/LICENSING-STATUS.md).
+
 
 ## Development
 
