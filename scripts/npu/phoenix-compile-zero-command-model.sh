@@ -66,6 +66,7 @@ EXPECTED_IREE="26083307b8753a11870b8caf590afea15c9429fa"
 require_dir "IREE AMD-AIE source" "$IREE_AMD_AIE_ROOT"
 require_dir "IREE install" "$IREE_INSTALL_DIR"
 require_dir "Peano install" "$PEANO_INSTALL_DIR"
+require_dir "IREE submodule" "$IREE_AMD_AIE_ROOT/third_party/iree"
 IREE_COMPILE="$IREE_INSTALL_DIR/bin/iree-compile"
 [[ -x "$IREE_COMPILE" ]] || die "iree-compile not found: $IREE_COMPILE"
 
@@ -115,7 +116,7 @@ echo "NPU_DISPATCH=NOT_RUN"
 [[ -s "$VMFB" ]] || die "Compiler returned success but the VMFB is missing or empty"
 (
   cd "$OUT_DIR"
-  find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+  find . -type f ! -name SHA256SUMS ! -name compile.log -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
 )
 
 echo "VMFB=$VMFB"
