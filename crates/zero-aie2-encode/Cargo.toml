@@ -3,6 +3,7 @@ name = "zero-aie2-encode"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 description = "Dependency-free, bounded AIE2 single-slot instruction encoders"
 
 [dependencies]
