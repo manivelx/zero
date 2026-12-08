@@ -3,6 +3,7 @@ name = "zero-iree-sys"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 description = "Optional generated Rust bindings for the pinned IREE C runtime"
 
 [features]
