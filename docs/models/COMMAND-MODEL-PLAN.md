@@ -1,6 +1,6 @@
 # ZERO v1 Command Model — Training and Acceptance Plan
 
-**Status:** specification in progress; no trained ZERO model is present yet.  
+**Status:** experimental personal command model trained; no model is accepted. The latest 2026-12-08 train-only augmentation validation reached 40.00% macro accuracy but still severely overfits. Test evaluation, export and NPU inference were skipped. Public multi-speaker ASR is not integrated.  
 **Active target:** AMD Phoenix XDNA1, IREE AMD-AIE, `npu1_4col`.
 
 ## Product behavior
