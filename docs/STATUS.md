@@ -1,8 +1,8 @@
-# Latest personal-model validation — 2026-12-07
+# Latest personal-model validation — 2026-12-08
 
 The owner explicitly requested preservation of the existing voice-specific model. It remains a separate **personal-only experimental track**; do not delete or overwrite the private corpus, manifest, experiments or local artifacts, and do not publish raw recordings/transcripts. The owner does not need to record more samples.
 
-The latest validation-only run used 180 training samples and 90 samples from validation session `validation-20261206-0739`, hidden width 32 and AdamW weight decay 0.5. Best validation accuracy was 37.78%; training accuracy reached 100% by epoch 15 and early stopping occurred at epoch 22. Per-class validation recall: unknown 70%, show_time 40%, media_play_pause 30%, volume_up 40%, volume_down 50%, open_terminal 30%, lock_screen 40%, shutdown 10%, restart 30%. Test evaluation, export and NPU inference were skipped. This candidate remains unaccepted and must not control live OS actions.
+The latest validation-only run used 180 training samples and 90 samples from validation session `validation-20261206-0739`, hidden width 32 and AdamW weight decay 0.5. The latest train-only augmentation experiment reached 40.00% best validation accuracy; training accuracy reached 100% by epoch 7, so severe overfitting remains. This is a modest +2.22 percentage-point change from the previous 37.78% temporal-moments run, not an accepted model. Per-class validation recall: unknown 70%, show_time 40%, media_play_pause 30%, volume_up 40%, volume_down 50%, open_terminal 30%, lock_screen 40%, shutdown 10%, restart 30%. Test evaluation, model export and NPU inference were skipped. This candidate remains unaccepted and must not control live OS actions.
 
 ZERO now has two explicitly separate model tracks:
 - **Personal track:** preserve the owner's existing voice-specific data and experimental model privately. No additional owner recording is required.
@@ -14,14 +14,14 @@ See [Open-speaker generalization and dataset policy](models/OPEN-SPEAKER-GENERAL
 
 | Gate | Status |
 |---|---|
-| Repository formatting, tests, strict Clippy, shell regressions and native IREE header/type checks | CI passed through #1674; later commits are documentation-only |
-| Personal voice model | Experimental only; 37.78% best validation macro accuracy, not accepted |
+| Repository formatting, tests, strict Clippy, shell regressions and native IREE header/type checks | CI #1706 passed for commit `7cba774e38d79d835b478558b22de9ef1f9edbce`; owner acceptance also passed locally on that commit |
+| Personal voice model | Experimental only; 40.00% best validation macro accuracy after one train-only augmentation experiment; not accepted |
 | Public/open-speaker model | Not integrated; Moonshine is a compiler-investigation candidate only |
 | Complete ZERO command graph on Phoenix | Not compiled/dispatched |
 | Microphone → NPU → safe Linux skill → feedback | Not accepted on owner hardware |
-| Project-wide open-source licence | Owner choice required; no root LICENSE yet |
+| Project-wide open-source licence | Apache-2.0 selected; root `LICENSE` and Rust SPDX metadata committed |
 
-## Software hardening and public-ASR foundation — 2026-12-07
+## Software hardening and public-ASR foundation — 2026-12-07 (historical implementation notes)
 
 - Fixed a fail-open execution-mode default: direct invocation of the compiled assistant now defaults to dry-run. The launcher also defaults to dry-run; explicit `--live` is required. It passes live mode only after verifying the evaluation result, model acceptance marker, VMFB/normalization hashes, training integrity manifest, dataset manifest and evaluation evidence. A regression test covers rejected live launch, accepted live launch, dry-run and dataset tampering.
 - Added a tested Rust execution-mode parser; its default-dry-run behavior and mutually exclusive `--dry-run` / `--live` flags are covered by trainer library tests.
@@ -30,12 +30,12 @@ See [Open-speaker generalization and dataset policy](models/OPEN-SPEAKER-GENERAL
 - Public ASR feasibility research is recorded in [the Phoenix ASR note](research/2026-12-07-public-asr-phoenix-feasibility.md). No pretrained ASR model is yet approved or proven to execute its complete learned path on Phoenix.
 - Licensing audit found no root `LICENSE` file or Cargo SPDX licence metadata. ZERO is source-visible but not yet an officially licensed open-source release; the owner must choose a project licence before public redistribution/contribution claims. See [licensing status](LICENSING-STATUS.md).
 - Hardened PipeWire capture error handling: if a malformed-stream/read error cannot enter a full bounded queue, the overflow flag is raised so queued audio is rejected; queued chunks are also rejected after overflow. Intentional capture stop is distinguished from a process that had already exited, preserving truncated-frame diagnostics. CI #1627 (run `47845725456`, exact head `ba222ace83dd3ad404977dc7550ac79f5c53e1b9`) passed both `rust-policy` and `native-iree-api`.
-- Added an opt-in deterministic training-feature augmentation path for the personal model: normalized gain/noise variation plus temporal-bin and Mel-band masking, applied only to training samples. It is disabled by default, does not alter WAVs/manifests, and does not augment validation/test data. A single validation-only experiment script is prepared; it has not been run. The one-shot owner acceptance script can opt into it with `ZERO_RUN_PERSONAL_AUGMENTATION=1`; default behavior skips personal-corpus training. This may improve capture robustness but does not create speaker diversity.
+- Added an opt-in deterministic training-feature augmentation path for the personal model: normalized gain/noise variation plus temporal-bin and Mel-band masking, applied only to training samples. It is disabled by default, does not alter WAVs/manifests, and does not augment validation/test data. A single validation-only experiment script was prepared; the owner ran it on 2026-12-08, with 40.00% best validation accuracy. It did not improve speaker diversity or eliminate overfitting. The one-shot owner acceptance script can opt into it with `ZERO_RUN_PERSONAL_AUGMENTATION=1`; default behavior skips personal-corpus training. This may improve capture robustness but does not create speaker diversity.
 - The trainer's release manifest now marks `session-independent` artifacts as `PERSONAL_ONLY`; `speaker-independent` artifacts still require source-licence review before redistribution. CI #1657 (run `47847499604`, exact head `6e890cef2d37bd080e6f3309e5c2fc7693de231b`) passed both `rust-policy` and `native-iree-api`. CI #1674 (run `47848494948`, exact head `ec59276815432a41f12a47d1f326f33f6518f2dd`) passed both jobs for the optional no-recording augmentation step in the one-shot owner acceptance script.
 - Hardened LockScreen execution: ZERO now sends `loginctl lock-session` and polls the current session's `LockedHint` for up to one second; it reports success only when the session reports locked. A rejected lock request or missing LockedHint fails closed. This depends on the desktop session locker handling logind's Lock signal; the owner's Quickshell/X11 integration still needs host validation. CI #1663 (run `47847959757`, exact head `6ed35bf5bede8a33c1428d2e7584cebbef86c6df`) passed both `rust-policy` and `native-iree-api` for the lock-request failure and LockedHint postcondition tests. CI #1665 (run `47848041470`, exact head `e3f4102b13752285fc64ab28068fe89c7990d9d9`) passed both `rust-policy` and `native-iree-api` for the one-second LockedHint polling window.
 - CI #1647 (run `47847102017`, exact head `70ec3be4d0ca5f49ea4bdd10e53670c7c6df5d1b`) passed both `rust-policy` and `native-iree-api` for the augmentation implementation, deterministic tests, release-manifest recording and validation-only wrapper.
 
-The project remains incomplete: the personal classifier is not accepted, public ASR is not integrated, command-model compilation/dispatch is not proven, and owner-PC microphone-to-skill acceptance is pending.
+The 2026-12-08 owner acceptance run completed with `ACCEPTANCE_EXIT=0`. Rust formatting, policy, workspace tests, trainer tests, strict Clippy, shell regressions, native IREE header binding generation, native adapter compilation, shared-runtime linking and the Phoenix generic BF16 matmul smoke all passed. The matmul smoke checked all output elements on the physical Phoenix NPU. The train-only augmentation experiment passed but reached only 40.00% validation accuracy and remains unaccepted. This does not compile or dispatch ZERO's command-model VMFB. Public ASR is not integrated, and owner-PC microphone-to-skill acceptance remains pending.
 
 ---
 
