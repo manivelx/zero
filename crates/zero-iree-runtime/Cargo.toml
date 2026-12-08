@@ -3,6 +3,7 @@ name = "zero-iree-runtime"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 description = "Native Rust adapter for the pinned IREE AMD XDNA HAL runtime"
 build = "build.rs"
 
