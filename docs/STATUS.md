@@ -197,7 +197,7 @@ This proves actual Phoenix execution of a deterministic fused matmul+bias fixtur
 | Phoenix model normalization | Rust trainer embeds training-derived mean/inverse-standard-deviation constants in the generated NPU graph; runtime validates the sidecar for release consistency and passes raw deterministic DSP features. Compiler lowering and physical graph placement remain unverified |
 | Live Rust voice-to-skill loop | Implemented as an optional native-IREE assistant plus isolated NPU worker: terminal push-to-talk → PipeWire/VAD → shared PCM16-consistent DSP → Phoenix inference → typed intent router → allowlisted Linux skills. Versioned bounded Unix IPC checks peer credentials, applies client and peer read/write timeouts, validates worker input bounds before device initialization and returns only the selected class ID. Local generated beep feedback and a 15-second spoken same-intent power confirmation are included. Worker compile-only and IPC checks pass; no trained VMFB has been loaded and the live voice loop remains untested |
 | Held-out Phoenix evaluator | Rust batch evaluator dispatches test WAVs through one loaded Phoenix model and reports confusion, per-class precision/recall, FAR/FRR and NPU dispatch latency; native-IREE type-check passed, hardware run pending |
-| ZERO trained command model | Candidate trained with 180 train / 90 selected validation / 90 held-out test rows. Raw test accuracy 33.33%; post-rejection accuracy 32.22%; unknown false-accept 70.00%. Candidate is not accepted and must not be used for NPU inference or live actions |
+| ZERO trained command model | Historical full-training candidate: raw test accuracy 33.33%; post-rejection accuracy 32.22%; unknown false-accept 70.00%. Separate latest augmented validation-only candidate reached 40.00% macro validation accuracy; it skipped test evaluation/export/NPU inference. Neither candidate is accepted or permitted for live actions |
 | NPU-side confidence/rejection/class selection | Rust exporter now emits an MLP graph with NPU-side top-two margin rejection and one i32 class output; compiler and hardware validation pending |
 | Typed ZERO Core | Provisional class mapping, command router, exact-action confirmation and authorization-token boundary implemented |
 | Linux skill executor | Fixed-allowlist Rust executor implemented; validates 24-hour time output and verifies before/after media and volume state. Lock-screen, terminal-window and power-transition postconditions still need host validation |
@@ -219,7 +219,8 @@ The first training run completed on the owner's PC and produced a candidate at `
 
 | Metric | Result |
 |---|---:|
-| Best validation accuracy (micro) | 40.98% |
+| Historical best validation accuracy (micro; earlier full-training candidate) | 40.98% |
+| Latest augmented validation-only macro accuracy (2026-12-08) | 40.00% |
 | Held-out test accuracy after rejection | 32.22% |
 | Unknown false-accept rate | 70.00% |
 | Known-command false-reject rate | 26.25% |
