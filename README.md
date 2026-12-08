@@ -74,6 +74,7 @@ ZERO-authored project source is licensed under [Apache-2.0](LICENSE). This permi
 - [Experimental audio feature contract](docs/models/AUDIO-FEATURE-CONTRACT.md)
 - [Linux skill adapter](docs/development/LINUX-SKILLS.md)
 - [Phoenix IREE NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
+- [Integrity-bound ZERO command-model compile gate](scripts/npu/phoenix-compile-zero-command-model.sh)
 - [One-shot owner acceptance script](scripts/build/zero-owner-acceptance.sh)
 - [Read-only native IREE runtime audit](scripts/diagnostics/zero-iree-runtime-prerequisites.sh)
 - [Build the linkable shared IREE runtime](scripts/build/zero-build-iree-runtime-shared.sh)
