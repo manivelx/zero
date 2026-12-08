@@ -38,6 +38,8 @@ jobs:
         run: bash scripts/tests/test-assistant-model-acceptance-gate.sh
       - name: Test ZERO training and compiler artifact integrity gates
         run: bash scripts/tests/test-zero-model-integrity.sh
+      - name: Test integrity-bound Phoenix command-model compile gate
+        run: bash scripts/tests/test-phoenix-command-model-compile-gate.sh
       - name: Test Bootgen provenance response-file discovery
         run: bash scripts/tests/test-phoenix-provenance-response-files.sh
       - name: Test AIE2 reference encoding probe
