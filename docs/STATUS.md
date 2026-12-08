@@ -14,10 +14,10 @@ See [Open-speaker generalization and dataset policy](models/OPEN-SPEAKER-GENERAL
 
 | Gate | Status |
 |---|---|
-| Repository formatting, tests, strict Clippy, shell regressions and native IREE header/type checks | CI #1706 passed for commit `7cba774e38d79d835b478558b22de9ef1f9edbce`; owner acceptance also passed locally on that commit |
+| Repository formatting, tests, strict Clippy and shell regressions | CI #1721 `rust-policy` passed, including the new command-model compile-gate regression; `native-iree-api` is still running |
 | Personal voice model | Experimental only; 40.00% best validation macro accuracy after one train-only augmentation experiment; not accepted |
 | Public/open-speaker model | Not integrated; Moonshine is a compiler-investigation candidate only |
-| Complete ZERO command graph on Phoenix | Not compiled/dispatched |
+| Complete ZERO command graph on Phoenix | Not compiled/dispatched; integrity-bound compile-only script added and its stubbed-toolchain regression passed in CI #1721 |
 | Microphone → NPU → safe Linux skill → feedback | Not accepted on owner hardware |
 | Project-wide open-source licence | Apache-2.0 selected; root `LICENSE` and Rust SPDX metadata committed |
 
