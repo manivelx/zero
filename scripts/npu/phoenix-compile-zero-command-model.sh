@@ -5,7 +5,7 @@ set -Eeuo pipefail
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 require_dir() { [[ -d "$2" ]] || die "$1 directory not found: $2"; }
-require_file() { [[ -f "$2" ]] || die "$1 file not found: $2"; }
+require_file() { [[ -f "$2" && ! -L "$2" ]] || die "$1 must be a regular non-symlink file: $2"; }
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 MLIR_INPUT="${1:-}"
