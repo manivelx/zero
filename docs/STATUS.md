@@ -14,7 +14,7 @@ See [Open-speaker generalization and dataset policy](models/OPEN-SPEAKER-GENERAL
 
 | Gate | Status |
 |---|---|
-| Repository formatting, tests, strict Clippy and shell regressions | CI #1721 passed both `rust-policy` and `native-iree-api`, including the new command-model compile-gate regression; CI #1725 is checking subsequent symlink hardening |
+| Repository formatting, tests, strict Clippy and shell regressions | CI #1721 and #1725 passed both `rust-policy` and `native-iree-api`; #1725 includes the command-model compile-gate regression and symlink rejection tests |
 | Personal voice model | Experimental only; 40.00% best validation macro accuracy after one train-only augmentation experiment; not accepted |
 | Public/open-speaker model | Not integrated; Moonshine is a compiler-investigation candidate only |
 | Complete ZERO command graph on Phoenix | Not compiled/dispatched; integrity-bound compile-only script added and its stubbed-toolchain regression passed in CI #1721 |
