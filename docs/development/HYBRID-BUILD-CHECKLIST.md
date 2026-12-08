@@ -9,7 +9,8 @@
 - CI #1590 (run `47843660310`, exact head `da97280bb9113b1b8b679b22f064d8a55d23430b`) passed both `rust-policy` and `native-iree-api`. This is software CI only, not command-model compilation or physical inference.
 - A safety hardening change now makes the compiled assistant default to dry-run; the launcher passes explicit `--live` only after its model/evidence acceptance checks. Its latest CI run is pending; do not mark that change verified until CI completes.
 - Public ASR research is recorded in [the Phoenix ASR feasibility note](../research/2026-12-07-public-asr-phoenix-feasibility.md). Moonshine English Tiny Streaming is a compiler-only candidate, not a supported Phoenix model. The community Whisper-XDNA project is a research reference only because it uses Python/C++/XRT, keeps the decoder on CPU and has host fallback paths.
-- Remaining gates: verify latest CI; finish runtime/safety software audit; prove the complete command graph compiles and dispatches on Phoenix; validate microphone-to-skill behavior on CachyOS. The current personal model remains rejected and the full assistant is not complete.
+- Added `scripts/npu/phoenix-compile-zero-command-model.sh`: verifies the exported candidate's model/normalization/metrics/learning-curve/MLIR hashes against the trainer integrity manifest, checks pinned IREE AMD-AIE and IREE submodule revisions, and compiles for `npu1_4col`/`amdxdna` without dispatch. It requires a previously exported full-training candidate; the latest validation-only augmentation run intentionally has no model/MLIR export.
+- Remaining gates: verify latest CI; compile the integrity-bound candidate graph; prove the complete command graph dispatches on Phoenix; validate microphone-to-skill behavior on CachyOS. The current personal model remains rejected and the full assistant is not complete.
 
 ---
 
