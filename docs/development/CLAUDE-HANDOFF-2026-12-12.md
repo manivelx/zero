@@ -4,11 +4,12 @@
 
 - Repository: https://github.com/manivelx/zero
 - Working branch: `audit/reviewed-fixes`
-- Latest branch commit at handoff preparation: `ad7d24832883d02917342535aa59d522facce15a`
-- Previous audited code commit: `af46038d76337b29727b163fa74fcb1796ffd1a3`
+- Latest branch commit at handoff publication: `685a4fef507f647101c79afdb6e0336dcf79bd0b`
+- Housekeeping commit (nested Cargo target ignore): `ad7d24832883d02917342535aa59d522facce15a`
+- Audited code commit: `af46038d76337b29727b163fa74fcb1796ffd1a3`
 - Draft PR: https://github.com/manivelx/zero/pull/1
 - PR base: `development`; do not merge automatically.
-- The branch is one commit ahead of `development` at the audited code commit; the additional commits below add housekeeping/handoff documentation.
+- The PR contains the audited code plus housekeeping and handoff documentation. Confirm exact ahead/behind counts from GitHub before rebasing or merging.
 
 ## User's goal and non-negotiable constraints
 
@@ -92,11 +93,11 @@ Commit `af46038d76337b29727b163fa74fcb1796ffd1a3` contains:
 - Provisional evaluator framework; it does not emit an acceptance PASS marker.
 - Live execution remains gated off.
 
-A separate cleanup commit adds `/tools/zero-model-trainer/target/` to `.gitignore`, so nested Cargo build output is not accidentally staged.
+Housekeeping commit `ad7d24832883d02917342535aa59d522facce15a` adds `/tools/zero-model-trainer/target/` to `.gitignore`, preventing nested Cargo build output from being accidentally staged.
 
 ## Validation evidence already reported by user
 
-On the local CachyOS machine, before the housekeeping commits:
+On the local CachyOS machine, before the housekeeping/handoff documentation commits:
 - `cargo fmt --all -- --check` passed.
 - `git diff --check` passed.
 - `cargo clippy --workspace --all-targets -- -D warnings` passed.
@@ -105,7 +106,7 @@ On the local CachyOS machine, before the housekeeping commits:
 - `cargo test --manifest-path tools/zero-model-trainer/Cargo.toml`: 112 passed, 0 failed.
 - Total: 420 tests passed, 0 failed.
 
-These were local results, not CI results. At handoff preparation, GitHub Actions workflow runs and commit status checks for the audited code commit returned no runs/status entries. Re-check current PR checks rather than assuming CI is configured.
+These were local results, not CI results. At handoff preparation, GitHub Actions workflow runs and commit status checks for the branch head returned no runs/status entries. Re-check current PR checks rather than assuming CI is configured.
 
 ## Required next work — proceed autonomously where possible
 
