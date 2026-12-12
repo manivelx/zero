@@ -10,9 +10,10 @@ use zero_audio_capture::{CaptureConfig, PipeWireCapture};
 use zero_audio_features::{SpeechSegment, VadConfig, VoiceActivityDetector};
 use zero_core::{execute_decision, CommandRouter, DispatchDecision, ExecutionOutcome, Intent};
 use zero_linux_skills::{LinuxSkillExecutor, ProcessRunner, SystemProcessRunner};
+use zero_model_trainer::acceptance::{EvidencePaths, VerifiedEvidence};
 use zero_model_trainer::audio::{extract_fixed_features_from_capture, INPUTS};
 use zero_model_trainer::execution_mode::{
-    default_dry_run, parse_flag as parse_execution_mode_flag, validate_live_gate,
+    authorize_execution, default_dry_run, parse_flag as parse_execution_mode_flag,
 };
 use zero_model_trainer::npu_ipc::NpuWorkerClient;
 
@@ -25,6 +26,9 @@ struct Args {
     normalization: PathBuf,
     entry_point: String,
     dry_run: bool,
+    /// Present only in live mode: proof that this process verified the
+    /// acceptance evidence itself.
+    live_evidence: Option<VerifiedEvidence>,
 }
 
 fn main() -> ExitCode {
@@ -43,13 +47,23 @@ fn run() -> Result<(), String> {
     let worker_executable = env::current_exe()
         .map_err(|error| format!("cannot locate ZERO assistant executable: {error}"))?
         .with_file_name("zero-npu-worker");
+    // In live mode, pass the exact already-verified open inodes to the worker
+    // through the assistant's procfs fd links. Do not resolve the original
+    // artifact path a second time after authorization.
+    let (worker_vmfb, worker_normalization) = match &args.live_evidence {
+        Some(evidence) => evidence.worker_artifact_paths(),
+        None => (args.vmfb.clone(), args.normalization.clone()),
+    };
     let mut backend = NpuWorkerClient::spawn(
         &worker_executable,
-        &args.vmfb,
-        &args.normalization,
+        &worker_vmfb,
+        &worker_normalization,
         &args.entry_point,
         INPUT_FEATURES,
         CLASS_COUNT,
+        args.live_evidence.as_ref().map(|evidence| {
+            (evidence.vmfb_sha256(), evidence.normalization_sha256())
+        }),
     )
     .map_err(|error| format!("Phoenix NPU worker initialization failed: {error}"))?;
 
@@ -72,6 +86,15 @@ fn run() -> Result<(), String> {
         "EXECUTION_MODE={}",
         if args.dry_run { "DRY_RUN" } else { "LIVE" }
     );
+    if let Some(evidence) = &args.live_evidence {
+        println!("LIVE_EVIDENCE=VERIFIED_IN_PROCESS");
+        println!("LIVE_EVIDENCE_VMFB_SHA256={}", evidence.vmfb_sha256());
+        println!(
+            "LIVE_EVIDENCE_NORMALIZATION_SHA256={}",
+            evidence.normalization_sha256()
+        );
+        println!("LIVE_EVIDENCE_SAMPLE_COUNT={}", evidence.sample_count());
+    }
     println!("Press Enter, then speak one command. Type q and Enter to stop.");
 
     loop {
@@ -339,6 +362,7 @@ fn parse_args() -> Result<Args, String> {
     let mut values = env::args().skip(1);
     let mut vmfb = None;
     let mut normalization = None;
+    let mut evaluation_result = None;
     let mut entry_point = "module.zero_command_classifier".to_owned();
     // Safe by default: direct binary invocation never executes Linux skills.
     let mut dry_run = default_dry_run();
@@ -355,6 +379,7 @@ fn parse_args() -> Result<Args, String> {
         match flag.as_str() {
             "--vmfb" => vmfb = Some(PathBuf::from(value)),
             "--normalization" => normalization = Some(PathBuf::from(value)),
+            "--evaluation-result" => evaluation_result = Some(PathBuf::from(value)),
             "--entry-point" => entry_point = value,
             _ => return Err(format!("unknown argument: {flag}")),
         }
@@ -368,12 +393,23 @@ fn parse_args() -> Result<Args, String> {
     if entry_point.trim().is_empty() || !entry_point.contains('.') {
         return Err("entry point must be fully qualified".into());
     }
-    let gate_verified = matches!(env::var("ZERO_LIVE_GATE_VERIFIED").as_deref(), Ok("1"));
-    validate_live_gate(dry_run, gate_verified).map_err(str::to_owned)?;
+    // Live mode is authorized only by evidence this process verifies and
+    // re-derives itself; no environment variable or flag can substitute for it.
+    let live_evidence = authorize_execution(
+        dry_run,
+        evaluation_result
+            .as_deref()
+            .map(|evaluation_result| EvidencePaths {
+                vmfb: &vmfb,
+                normalization: &normalization,
+                evaluation_result,
+            }),
+    )?;
     Ok(Args {
         vmfb,
         normalization,
         entry_point,
         dry_run,
+        live_evidence,
     })
 }

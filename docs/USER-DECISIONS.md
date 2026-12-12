@@ -117,4 +117,4 @@ The live assistant no longer invokes `spd-say` or `espeak-ng`. Until a prerecord
 
 ## Pre-acceptance integration testing
 
-ZERO may run in explicit `--dry-run` mode after a completed, hash-verified Phoenix batch evaluation. This mode may capture microphone audio and run NPU inference but must not execute Linux actions. Live OS actions require a separately established `MODEL_ACCEPTANCE=PASS`.
+ZERO may run in explicit `--dry-run` mode after a completed, hash-verified Phoenix batch evaluation. This mode may capture microphone audio and run NPU inference but must not execute Linux actions. Live OS actions require the executable to verify the complete evidence bundle and independently recompute a passing, owner-approved acceptance policy; a text marker cannot authorize execution.

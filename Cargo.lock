@@ -3,18 +3,6 @@
 version = 3
 
 [[package]]
-name = "zero-audio-capture"
-version = "0.1.0"
-
-[[package]]
-name = "zero-audio-features"
-version = "0.1.0"
-
-[[package]]
-name = "zero-aie2-encode"
-version = "0.1.0"
-
-[[package]]
 name = "zero-aie-elf"
 version = "0.1.0"
 dependencies = [
@@ -23,6 +11,10 @@ dependencies = [
 
 [[package]]
 name = "zero-aie-txn"
+version = "0.1.0"
+
+[[package]]
+name = "zero-aie2-encode"
 version = "0.1.0"
 
 [[package]]
@@ -37,15 +29,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "zero-audio-capture"
+version = "0.1.0"
+
+[[package]]
+name = "zero-audio-features"
+version = "0.1.0"
+
+[[package]]
 name = "zero-core"
 version = "0.1.0"
 dependencies = [
  "zero-npu-contract",
 ]
-
-[[package]]
-name = "zero-iree-sys"
-version = "0.1.0"
 
 [[package]]
 name = "zero-iree-runtime"
@@ -55,6 +51,10 @@ dependencies = [
  "zero-npu-contract",
  "zero-runtime-contract",
 ]
+
+[[package]]
+name = "zero-iree-sys"
+version = "0.1.0"
 
 [[package]]
 name = "zero-linux-skills"
@@ -98,5 +98,6 @@ dependencies = [
 name = "zero-runtime-contract"
 version = "0.1.0"
 dependencies = [
+ "zero-audio-features",
  "zero-npu-contract",
 ]

@@ -66,7 +66,7 @@ The owner acceptance run on 2026-12-08 completed with `ACCEPTANCE_EXIT=0`: forma
 
 ## Safety and product constraints
 
-- The compiled assistant and its shell launcher both default to dry-run; live execution requires explicit `--live`, a fully verified accepted evaluation record, and the process marker set by the verified launcher. Direct `--live` without that marker fails closed.
+- The compiled assistant and its shell launcher both default to dry-run. Live execution requires explicit `--live` plus `--evaluation-result <RESULT.txt>`: the **executable itself** re-hashes the VMFB, normalization, integrity manifest, dataset manifest, predictions, evaluation log and every `SHA256SUMS` entry, and then **recomputes acceptance from the hash-bound NPU predictions** against the compiled-in policy (`AcceptancePolicy::CURRENT`). No environment variable, flag or `MODEL_ACCEPTANCE=PASS` text can authorize live mode. The policy is currently provisional and unapproved, so live mode is refused for every model until the owner approves thresholds in a reviewed change. This verifies integrity and consistency, not authenticity (the evidence is unsigned). The assistant passes pinned descriptor paths to the worker; the worker re-hashes the opened artifacts and pins its own descriptors before IREE initialization. This prevents pathname replacement between verification and loading. It is still not cryptographic authenticity: a same-UID process able to modify the underlying inode in place remains outside this integrity guarantee.
 - Do not let the current low-accuracy personal model execute Linux skills.
 - Shutdown/restart require a fresh, exact-intent confirmation; unknown or mismatched commands fail closed.
 - No arbitrary shell text from recognition.

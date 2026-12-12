@@ -30,7 +30,7 @@ MANIFEST_SHA256_BEFORE="$(sha256sum "$MANIFEST" | awk '{print $1}')"
 printf 'feature_contract\thidden_size\tweight_decay\ttrain_samples\tvalidation_samples\tbest_validation_macro_accuracy\tbest_validation_macro_loss\tselected_validation_accuracy\tselected_validation_loss\treport_dir\n' > "$SUMMARY"
 
 echo "ZERO_MODEL_TEMPORAL_MOMENTS_SWEEP=START"
-echo "FEATURE_CONTRACT=zero-logmel-temporal-moments-v1"
+echo "FEATURE_CONTRACT=zero-logmel-temporal-moments-v2"
 echo "FEATURE_COUNT=640"
 echo "VALIDATION_SESSION_ID=$VALIDATION_SESSION_ID"
 echo "TEST_EVALUATION=SKIPPED"
@@ -57,7 +57,7 @@ for hidden_size in "${HIDDEN_SIZES[@]}"; do
   read_metric() { awk -F= -v key="$1" '$1 == key { value=$2 } END { print value }' "$TRAINING_LOG"; }
 
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-    "zero-logmel-temporal-moments-v1" "$hidden_size" "$WEIGHT_DECAY" \
+    "zero-logmel-temporal-moments-v2" "$hidden_size" "$WEIGHT_DECAY" \
     "$(read_metric TRAIN_SAMPLES)" "$(read_metric VALIDATION_SAMPLES)" \
     "$(read_metric BEST_VALIDATION_MACRO_ACCURACY)" "$(read_metric BEST_VALIDATION_MACRO_LOSS)" \
     "$(read_metric SELECTED_VALIDATION_ACCURACY)" "$(read_metric SELECTED_VALIDATION_LOSS)" "$REPORT_DIR" >> "$SUMMARY"

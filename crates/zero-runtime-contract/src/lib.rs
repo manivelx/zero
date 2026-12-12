@@ -185,6 +185,11 @@ impl Error for ModelContractError {}
 /// Training-derived per-feature normalization sidecar. Production inference
 /// embeds these constants in the NPU graph; this type validates the artifact
 /// and provides a CPU reference for parity tests only.
+/// Current normalization artifact magic. v2 embeds the feature-contract id.
+pub const NORMALIZATION_MAGIC: &[u8; 8] = b"ZERONRM2";
+/// Retired v1 magic (no contract id; produced under the v1 feature extractor).
+pub const NORMALIZATION_LEGACY_MAGIC: &[u8; 8] = b"ZERONRM1";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct FeatureNormalization {
     mean: Vec<f32>,
@@ -197,25 +202,68 @@ impl FeatureNormalization {
             code: "MODEL_NORMALIZATION_READ".into(),
             message: format!("cannot read normalization artifact: {error}"),
         })?;
-        if bytes.len() < 12 || &bytes[..8] != b"ZERONRM1" {
+        let format_error = |message: &str| BackendError {
+            code: "MODEL_NORMALIZATION_FORMAT".into(),
+            message: message.into(),
+        };
+        if bytes.len() >= 8 && &bytes[..8] == NORMALIZATION_LEGACY_MAGIC {
             return Err(BackendError {
-                code: "MODEL_NORMALIZATION_FORMAT".into(),
-                message: "normalization artifact has an invalid header".into(),
+                code: "MODEL_ARTIFACT_LEGACY_FEATURE_CONTRACT".into(),
+                message: format!(
+                    "normalization artifact is a retired v1 artifact (feature contract {}); it is incompatible with {} and must be retrained",
+                    zero_audio_features::LEGACY_FEATURE_CONTRACT_VERSIONS.join(", "),
+                    zero_audio_features::FEATURE_CONTRACT_VERSION
+                ),
             });
         }
-        let count = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| BackendError {
-            code: "MODEL_NORMALIZATION_FORMAT".into(),
-            message: "normalization artifact has an invalid feature count".into(),
-        })?) as usize;
-        let expected_length = 12usize
-            .checked_add(count.checked_mul(8).ok_or_else(|| BackendError {
-                code: "MODEL_NORMALIZATION_FORMAT".into(),
-                message: "normalization artifact size overflows".into(),
-            })?)
-            .ok_or_else(|| BackendError {
-                code: "MODEL_NORMALIZATION_FORMAT".into(),
-                message: "normalization artifact size overflows".into(),
-            })?;
+        if bytes.len() < 12 || &bytes[..8] != NORMALIZATION_MAGIC {
+            return Err(format_error("normalization artifact has an invalid header"));
+        }
+        let contract_length = u32::from_le_bytes(
+            bytes[8..12]
+                .try_into()
+                .map_err(|_| format_error("invalid feature-contract length"))?,
+        ) as usize;
+        if contract_length == 0 || contract_length > 256 {
+            return Err(format_error(
+                "feature-contract identifier has an invalid length",
+            ));
+        }
+        let contract_end = 12usize
+            .checked_add(contract_length)
+            .ok_or_else(|| format_error("normalization artifact size overflows"))?;
+        if bytes.len() < contract_end + 4 {
+            return Err(format_error("normalization artifact is truncated"));
+        }
+        let declared_contract = std::str::from_utf8(&bytes[12..contract_end])
+            .map_err(|_| format_error("feature-contract identifier is not UTF-8"))?;
+        zero_audio_features::check_feature_contract(declared_contract).map_err(|error| {
+            let code = match error {
+                zero_audio_features::FeatureContractError::Legacy(_) => {
+                    "MODEL_ARTIFACT_LEGACY_FEATURE_CONTRACT"
+                }
+                zero_audio_features::FeatureContractError::Mismatch { .. } => {
+                    "MODEL_FEATURE_CONTRACT_MISMATCH"
+                }
+            };
+            BackendError {
+                code: code.into(),
+                message: format!("normalization artifact rejected: {error}"),
+            }
+        })?;
+        let count = u32::from_le_bytes(
+            bytes[contract_end..contract_end + 4]
+                .try_into()
+                .map_err(|_| format_error("normalization artifact has an invalid feature count"))?,
+        ) as usize;
+        let data_start = contract_end + 4;
+        let expected_length = data_start
+            .checked_add(
+                count
+                    .checked_mul(8)
+                    .ok_or_else(|| format_error("normalization artifact size overflows"))?,
+            )
+            .ok_or_else(|| format_error("normalization artifact size overflows"))?;
         if count != expected_count || bytes.len() != expected_length {
             return Err(BackendError {
                 code: "MODEL_NORMALIZATION_SHAPE".into(),
@@ -227,7 +275,7 @@ impl FeatureNormalization {
         }
         let mut mean = Vec::with_capacity(count);
         let mut inverse_std = Vec::with_capacity(count);
-        let mut cursor = 12usize;
+        let mut cursor = data_start;
         for _ in 0..count {
             mean.push(f32::from_le_bytes(
                 bytes[cursor..cursor + 4]
@@ -597,14 +645,88 @@ mod adapter_tests {
         }
     }
 
+    fn normalization_header(contract: &str, count: u32) -> Vec<u8> {
+        let mut bytes = NORMALIZATION_MAGIC.to_vec();
+        bytes.extend_from_slice(&(contract.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(contract.as_bytes());
+        bytes.extend_from_slice(&count.to_le_bytes());
+        bytes
+    }
+
+    fn load_bytes(name: &str, bytes: Vec<u8>) -> Result<FeatureNormalization, BackendError> {
+        let path = std::env::temp_dir().join(format!(
+            "zero-normalization-{name}-{}.f32le",
+            std::process::id()
+        ));
+        std::fs::write(&path, bytes).unwrap();
+        let result = FeatureNormalization::load(&path, 2);
+        std::fs::remove_file(path).unwrap();
+        result
+    }
+
+    fn two_feature_payload() -> Vec<u8> {
+        [1.0_f32, 2.0, 0.5, 0.25]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect()
+    }
+
+    #[test]
+    fn legacy_v1_normalization_artifact_is_rejected_as_incompatible() {
+        let mut bytes = b"ZERONRM1".to_vec();
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        bytes.extend_from_slice(&two_feature_payload());
+        let error = load_bytes("legacy-magic", bytes).unwrap_err();
+        assert_eq!(error.code, "MODEL_ARTIFACT_LEGACY_FEATURE_CONTRACT");
+        assert!(error.message.contains("must be retrained"));
+    }
+
+    #[test]
+    fn v2_artifact_declaring_the_retired_contract_is_rejected() {
+        let mut bytes = normalization_header("zero-logmel-temporal-moments-v1", 2);
+        bytes.extend_from_slice(&two_feature_payload());
+        let error = load_bytes("legacy-contract", bytes).unwrap_err();
+        assert_eq!(error.code, "MODEL_ARTIFACT_LEGACY_FEATURE_CONTRACT");
+    }
+
+    #[test]
+    fn artifact_declaring_an_unknown_contract_is_rejected() {
+        let mut bytes = normalization_header("some-other-extractor", 2);
+        bytes.extend_from_slice(&two_feature_payload());
+        let error = load_bytes("unknown-contract", bytes).unwrap_err();
+        assert_eq!(error.code, "MODEL_FEATURE_CONTRACT_MISMATCH");
+    }
+
+    #[test]
+    fn truncated_or_malformed_normalization_headers_fail_closed() {
+        assert_eq!(
+            load_bytes("empty", Vec::new()).unwrap_err().code,
+            "MODEL_NORMALIZATION_FORMAT"
+        );
+        let mut zero_length = NORMALIZATION_MAGIC.to_vec();
+        zero_length.extend_from_slice(&0_u32.to_le_bytes());
+        assert_eq!(
+            load_bytes("zero-length", zero_length).unwrap_err().code,
+            "MODEL_NORMALIZATION_FORMAT"
+        );
+        let mut oversized = NORMALIZATION_MAGIC.to_vec();
+        oversized.extend_from_slice(&1_000_000_u32.to_le_bytes());
+        assert_eq!(
+            load_bytes("oversized", oversized).unwrap_err().code,
+            "MODEL_NORMALIZATION_FORMAT"
+        );
+        let truncated = normalization_header(zero_audio_features::FEATURE_CONTRACT_VERSION, 2);
+        let error = load_bytes("truncated", truncated).unwrap_err();
+        assert_eq!(error.code, "MODEL_NORMALIZATION_SHAPE");
+    }
+
     #[test]
     fn production_runtime_passes_raw_features_for_npu_side_normalization() {
         let path = std::env::temp_dir().join(format!(
             "zero-normalization-runtime-{}.f32le",
             std::process::id()
         ));
-        let mut bytes = b"ZERONRM1".to_vec();
-        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        let mut bytes = normalization_header(zero_audio_features::FEATURE_CONTRACT_VERSION, 2);
         for value in [1.0_f32, 2.0, 0.5, 0.25] {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
@@ -630,8 +752,7 @@ mod adapter_tests {
     fn normalization_reference_matches_training_formula() {
         let path =
             std::env::temp_dir().join(format!("zero-normalization-{}.f32le", std::process::id()));
-        let mut bytes = b"ZERONRM1".to_vec();
-        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        let mut bytes = normalization_header(zero_audio_features::FEATURE_CONTRACT_VERSION, 2);
         for value in [1.0_f32, 2.0, 0.5, 0.25] {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
@@ -650,8 +771,7 @@ mod adapter_tests {
             "zero-normalization-invalid-{}.f32le",
             std::process::id()
         ));
-        let mut bytes = b"ZERONRM1".to_vec();
-        bytes.extend_from_slice(&1_u32.to_le_bytes());
+        let mut bytes = normalization_header(zero_audio_features::FEATURE_CONTRACT_VERSION, 1);
         bytes.extend_from_slice(&0.0_f32.to_le_bytes());
         bytes.extend_from_slice(&1.0_f32.to_le_bytes());
         std::fs::write(&path, bytes).unwrap();
