@@ -33,12 +33,6 @@ grep -Fq "ZERO_PHOENIX_BATCH_EVAL=COMPLETE" "$EVAL_RESULT" || {
   echo "Held-out Phoenix NPU evaluation has not completed" >&2
   exit 2
 }
-if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
-  grep -Fq "MODEL_ACCEPTANCE=PASS" "$EVAL_RESULT" || {
-    echo "Model quality acceptance has not been established; live OS actions remain disabled (use --dry-run for no-side-effect testing)" >&2
-    exit 2
-  }
-fi
 EXPECTED_INTEGRITY_SHA256="$(awk -F= '/^INTEGRITY_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
 INTEGRITY_FILE="$(awk -F= '/^INTEGRITY_FILE=/{value=$2} END{print value}' "$EVAL_RESULT")"
 EXPECTED_VMFB_SHA256="$(awk -F= '/^VMFB_SHA256=/{value=$2} END{print value}' "$EVAL_RESULT")"
@@ -103,12 +97,6 @@ grep -Fq "ZERO_PHOENIX_BATCH_EVAL=COMPLETE" "$REPORT_DIR/evaluation.log" || {
   echo "Evaluation log does not contain the completed NPU batch marker" >&2
   exit 2
 }
-if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
-  grep -Fq "MODEL_ACCEPTANCE=PASS" "$REPORT_DIR/evaluation.log" || {
-    echo "Evaluation log does not establish model quality acceptance" >&2
-    exit 2
-  }
-fi
 [[ "$(sha256sum "$REPORT_DIR/npu-test-predictions.tsv" | awk '{print $1}')" == "$EXPECTED_PREDICTIONS_SHA256" ]] || {
   echo "Evaluation predictions do not match the result record" >&2
   exit 2
@@ -133,12 +121,12 @@ echo "NPU_EVALUATION_RESULT=$EVAL_RESULT"
 echo "NPU_TARGET=Phoenix_XDNA1"
 echo "EXECUTION_MODE=$EXECUTION_MODE"
 echo "MODEL_ACCEPTANCE=REQUIRES_REAL_TRAINED_MODEL_AND_HARDWARE_TEST"
-if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
-  export ZERO_LIVE_GATE_VERIFIED=1
-fi
+# No textual PASS marker or environment variable authorizes live mode. The
+# assistant verifies the evidence itself and recomputes acceptance from the
+# hash-bound predictions before any live skill can execute.
 ASSISTANT_MODE_ARGS=(--dry-run)
 if [[ "$EXECUTION_MODE" == "LIVE" ]]; then
-  ASSISTANT_MODE_ARGS=(--live)
+  ASSISTANT_MODE_ARGS=(--live --evaluation-result "$EVAL_RESULT")
 fi
 
 cargo build --release --manifest-path tools/zero-model-trainer/Cargo.toml \

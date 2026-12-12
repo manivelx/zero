@@ -12,6 +12,14 @@ use zero_model_trainer::audio::{
     extract_fixed_features, FEATURE_CHANNELS, FEATURE_FRAMES, INPUTS, MEL_BANDS, TEMPORAL_BINS,
 };
 use zero_model_trainer::integrity::sha256_hex;
+use zero_model_trainer::stats::{self, SelectionSummary};
+
+/// Model artifact magic. v2 is written under the v2 feature contract; `ZEROZML1`
+/// artifacts (v1 extractor) are incompatible and must be retrained.
+const MODEL_ARTIFACT_MAGIC: &[u8; 8] = b"ZEROZML2";
+/// Normalization artifact magic. v2 embeds the feature-contract identifier;
+/// `ZERONRM1` artifacts (v1 extractor) are incompatible and must be retrained.
+const NORMALIZATION_ARTIFACT_MAGIC: &[u8; 8] = b"ZERONRM2";
 
 const LABELS: [&str; 9] = [
     "unknown",
@@ -225,6 +233,12 @@ fn run() -> Result<(), Box<dyn Error>> {
     let learning_curve_path =
         PathBuf::from(format!("{}.learning-curve.tsv", args.output.display()));
     write_learning_curve(&learning_curve_path, &learning_curve)?;
+    let selection = stats::selection_summary(
+        &learning_curve
+            .iter()
+            .map(|epoch| epoch.validation_macro_accuracy)
+            .collect::<Vec<_>>(),
+    );
     if args.validation_only {
         let validation = evaluate(
             &best_model,
@@ -242,6 +256,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         println!("TEST_EVALUATION=SKIPPED");
         println!("BEST_VALIDATION_MACRO_ACCURACY={best_accuracy:.6}");
         println!("BEST_VALIDATION_MACRO_LOSS={best_loss:.6}");
+        print_selection_bias(selection.as_ref(), validation_indices.len());
         println!("SELECTED_VALIDATION_ACCURACY={:.6}", validation.accuracy);
         println!("SELECTED_VALIDATION_LOSS={:.6}", validation.loss);
         println!("VALIDATION_CONFUSION_MATRIX=rows_actual_columns_predicted");
@@ -264,13 +279,15 @@ fn run() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    best_model.reject_margin_threshold = calibrate_rejection_threshold(
+    let calibration = calibrate_rejection_thresholds(
         &best_model,
         &samples,
         &validation_indices,
         &mean,
         &inverse_std,
     )?;
+    best_model.reject_margin_threshold = calibration.standard;
+    best_model.destructive_reject_margin_threshold = calibration.destructive;
     let report = evaluate_detailed(&best_model, &samples, &test_indices, &mean, &inverse_std)?;
     write_model(&args.output, &best_model, &mean, &inverse_std)?;
     let normalization_path = PathBuf::from(format!("{}.norm.f32le", args.output.display()));
@@ -278,7 +295,12 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mlir_path = args.output.with_extension("mlir");
     write_mlir(&mlir_path, &best_model, &mean, &inverse_std)?;
     let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
-    write_metrics(&metrics_path, &report)?;
+    write_metrics(
+        &metrics_path,
+        &report,
+        selection.as_ref(),
+        validation_indices.len(),
+    )?;
     let release_manifest_path = args.output.with_extension("manifest.md");
     let manifest_sha256_after = sha256_hex(&fs::read(&args.manifest)?);
     if manifest_sha256_after != manifest_sha256_before {
@@ -311,6 +333,8 @@ fn run() -> Result<(), Box<dyn Error>> {
         augment_training: args.augment_training,
         integrity_path: &integrity_path,
         integrity_sha256: &integrity_sha256,
+        selection: selection.as_ref(),
+        validation_samples: validation_indices.len(),
     })?;
 
     println!("TRAIN_SAMPLES={}", train_indices.len());
@@ -318,12 +342,45 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("TEST_SAMPLES={}", test_indices.len());
     println!("BEST_VALIDATION_MACRO_ACCURACY={best_accuracy:.6}");
     println!("TEST_ACCURACY={:.6}", report.accuracy);
+    print_interval(
+        "TEST_ACCURACY_CI95",
+        report.correct_count,
+        report.sample_count,
+    );
+    print_selection_bias(selection.as_ref(), validation_indices.len());
     println!(
         "REJECT_MARGIN_THRESHOLD={:.8}",
         best_model.reject_margin_threshold
     );
+    println!(
+        "DESTRUCTIVE_REJECT_MARGIN_THRESHOLD={:.8}",
+        best_model.destructive_reject_margin_threshold
+    );
+    println!(
+        "VALIDATION_LARGEST_WRONG_DESTRUCTIVE_MARGIN={:.8}",
+        calibration.largest_wrong_destructive_margin
+    );
+    println!(
+        "TEST_UNINTENDED_DESTRUCTIVE_ACTIVATIONS={}",
+        unintended_destructive_activations(&report.confusion)
+    );
     println!("TEST_FALSE_ACCEPT_RATE={:.6}", report.false_accept_rate);
+    print_interval(
+        "TEST_FALSE_ACCEPT_CI95",
+        report.false_accept_count,
+        report.unknown_total,
+    );
     println!("TEST_FALSE_REJECT_RATE={:.6}", report.false_reject_rate);
+    print_interval(
+        "TEST_FALSE_REJECT_CI95",
+        report.false_reject_count,
+        report.known_total,
+    );
+    print_interval(
+        "TEST_UNINTENDED_DESTRUCTIVE_ACTIVATION_CI95",
+        unintended_destructive_activations(&report.confusion),
+        report.sample_count,
+    );
     println!("MODEL_FILE={}", args.output.display());
     println!("NORMALIZATION_FILE={}", normalization_path.display());
     println!("MLIR_FILE={}", mlir_path.display());
@@ -726,11 +783,63 @@ struct ForwardPass {
 
 #[derive(Clone)]
 struct Model {
+    /// Minimum top-two logit margin for an ordinary command to be accepted.
     reject_margin_threshold: f32,
+    /// Stricter minimum margin when the winning class is destructive
+    /// (`shutdown`, `restart`). Never below `reject_margin_threshold`.
+    destructive_reject_margin_threshold: f32,
     w1: Vec<f32>,
     b1: Vec<f32>,
     w2: Vec<f32>,
     b2: Vec<f32>,
+}
+
+/// Destructive commands: an unintended activation is the worst failure mode,
+/// so these classes get a stricter rejection margin than ordinary commands.
+fn is_destructive_class(class_id: usize) -> bool {
+    matches!(LABELS.get(class_id), Some(&"shutdown") | Some(&"restart"))
+}
+
+/// Calibration constants for the destructive-class margin (logit units). They
+/// are deliberately conservative provisional values, not owner-approved
+/// thresholds: with a small validation split, "zero observed wrong activations"
+/// is weak evidence, so headroom and a floor are applied on top of it.
+const DESTRUCTIVE_MARGIN_HEADROOM: f32 = 1.25;
+const DESTRUCTIVE_MARGIN_FLOOR: f32 = 1.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Decision {
+    /// Raw arg-max class before rejection.
+    top_class: usize,
+    margin: f32,
+    rejected: bool,
+    /// Final class after rejection (0 = unknown).
+    predicted: usize,
+}
+
+impl Model {
+    fn margin_threshold_for(&self, class_id: usize) -> f32 {
+        if is_destructive_class(class_id) {
+            self.destructive_reject_margin_threshold
+                .max(self.reject_margin_threshold)
+        } else {
+            self.reject_margin_threshold
+        }
+    }
+
+    /// Single source of truth for rejection and class selection. The exported
+    /// MLIR graph implements exactly this rule.
+    fn decide(&self, logits: &[f32]) -> Decision {
+        let (top_class, top, second) = top_two(logits);
+        let margin = top - second;
+        let rejected = top_class == 0 || margin < self.margin_threshold_for(top_class);
+        Decision {
+            top_class,
+            margin,
+            rejected,
+            predicted: if rejected { 0 } else { top_class },
+        }
+    }
 }
 
 impl Model {
@@ -740,6 +849,7 @@ impl Model {
         let limit2 = (6.0_f32 / (hidden_size + CLASSES) as f32).sqrt();
         Self {
             reject_margin_threshold: 0.0,
+            destructive_reject_margin_threshold: 0.0,
             w1: (0..INPUTS * hidden_size)
                 .map(|_| rng.range(-limit1, limit1))
                 .collect(),
@@ -1113,6 +1223,14 @@ struct DetailedReport {
     raw_false_reject_rate: f32,
     confusion: Vec<Vec<usize>>,
     raw_confusion: Vec<Vec<usize>>,
+    // Raw counts behind the rates above, kept so confidence intervals can be
+    // computed exactly instead of back-derived from rounded fractions.
+    sample_count: usize,
+    correct_count: usize,
+    unknown_total: usize,
+    false_accept_count: usize,
+    known_total: usize,
+    false_reject_count: usize,
 }
 
 fn top_two(logits: &[f32]) -> (usize, f32, f32) {
@@ -1131,65 +1249,145 @@ fn top_two(logits: &[f32]) -> (usize, f32, f32) {
     (best_index, best, second)
 }
 
-fn calibrate_rejection_threshold(
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct CalibrationSample {
+    label: usize,
+    top_class: usize,
+    margin: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RejectionCalibration {
+    standard: f32,
+    destructive: f32,
+    /// Class-aware balanced accuracy of the chosen standard threshold on the
+    /// calibration split (an in-sample, optimistic number).
+    balanced_accuracy: f32,
+    /// Largest margin among validation samples wrongly predicted as a
+    /// destructive class (0.0 if there were none).
+    largest_wrong_destructive_margin: f32,
+}
+
+fn next_up(value: f32) -> f32 {
+    if value.is_nan() || value == f32::INFINITY {
+        return value;
+    }
+    if value == 0.0 {
+        return f32::from_bits(1);
+    }
+    let bits = value.to_bits();
+    f32::from_bits(if value > 0.0 { bits + 1 } else { bits - 1 })
+}
+
+/// Class-aware balanced accuracy for a single rejection threshold.
+///
+/// An unknown sample is correct only if it is rejected. A known sample is
+/// correct only if it is accepted **and** assigned its own class: a confident
+/// wrong-class acceptance is an error, never a success.
+fn calibration_objective(samples: &[CalibrationSample], threshold: f32) -> Option<f32> {
+    let mut unknown_total = 0usize;
+    let mut known_total = 0usize;
+    let mut unknown_rejected = 0usize;
+    let mut known_correct = 0usize;
+    for sample in samples {
+        let rejected = sample.top_class == 0 || sample.margin < threshold;
+        if sample.label == 0 {
+            unknown_total += 1;
+            if rejected {
+                unknown_rejected += 1;
+            }
+        } else {
+            known_total += 1;
+            if !rejected && sample.top_class == sample.label {
+                known_correct += 1;
+            }
+        }
+    }
+    if unknown_total == 0 || known_total == 0 {
+        return None;
+    }
+    Some(
+        0.5 * (unknown_rejected as f32 / unknown_total as f32
+            + known_correct as f32 / known_total as f32),
+    )
+}
+
+fn derive_rejection_calibration(
+    samples: &[CalibrationSample],
+) -> Result<RejectionCalibration, Box<dyn Error>> {
+    if samples.is_empty() {
+        return Err("validation split is empty".into());
+    }
+    // Rejection is `margin < threshold`, so the distinct partitions are the
+    // observed margins plus one value just above the largest margin (reject all).
+    let mut candidates = vec![0.0_f32];
+    for sample in samples.iter().filter(|sample| sample.top_class != 0) {
+        candidates.push(sample.margin.max(0.0));
+    }
+    if let Some(maximum) = candidates.iter().copied().max_by(f32::total_cmp) {
+        candidates.push(next_up(maximum));
+    }
+    candidates.sort_by(f32::total_cmp);
+    candidates.dedup_by(|left, right| left.to_bits() == right.to_bits());
+
+    let mut standard = 0.0_f32;
+    let mut best = -1.0_f32;
+    for threshold in candidates {
+        let score = calibration_objective(samples, threshold)
+            .ok_or("validation split must contain both unknown and known examples")?;
+        if score > best || (score == best && threshold > standard) {
+            best = score;
+            standard = threshold;
+        }
+    }
+
+    // Destructive classes: no validation sample that is *not* of the predicted
+    // destructive class may be accepted, plus headroom and a floor.
+    let largest_wrong_destructive_margin = samples
+        .iter()
+        .filter(|sample| is_destructive_class(sample.top_class) && sample.label != sample.top_class)
+        .map(|sample| sample.margin.max(0.0))
+        .fold(0.0_f32, f32::max);
+    let zero_observed_wrong = if largest_wrong_destructive_margin > 0.0 {
+        next_up(largest_wrong_destructive_margin) * DESTRUCTIVE_MARGIN_HEADROOM
+    } else {
+        0.0
+    };
+    let destructive = standard
+        .max(zero_observed_wrong)
+        .max(DESTRUCTIVE_MARGIN_FLOOR);
+    if !standard.is_finite() || !destructive.is_finite() {
+        return Err("rejection calibration produced a non-finite threshold".into());
+    }
+    Ok(RejectionCalibration {
+        standard,
+        destructive,
+        balanced_accuracy: best,
+        largest_wrong_destructive_margin,
+    })
+}
+
+fn calibrate_rejection_thresholds(
     model: &Model,
     samples: &[Sample],
     indices: &[usize],
     mean: &[f32],
     inverse_std: &[f32],
-) -> Result<f32, Box<dyn Error>> {
+) -> Result<RejectionCalibration, Box<dyn Error>> {
     if indices.is_empty() {
         return Err("validation split is empty".into());
     }
-    let mut candidates = vec![0.0_f32];
+    let mut calibration_samples = Vec::with_capacity(indices.len());
     for &index in indices {
         let pass = model.forward(&samples[index].features, mean, inverse_std)?;
-        let logits = pass.logits;
-        let (class_id, top, second) = top_two(&logits);
-        if class_id != 0 {
-            candidates.push((top - second).max(0.0));
-        }
+        let (top_class, top, second) = top_two(&pass.logits);
+        calibration_samples.push(CalibrationSample {
+            label: samples[index].label,
+            top_class,
+            margin: top - second,
+        });
     }
-    candidates.sort_by(f32::total_cmp);
-    candidates.dedup_by(|left, right| left.to_bits() == right.to_bits());
-
-    let unknown_total = indices
-        .iter()
-        .filter(|&&index| samples[index].label == 0)
-        .count();
-    let known_total = indices.len() - unknown_total;
-    if unknown_total == 0 || known_total == 0 {
-        return Err("validation split must contain both unknown and known examples".into());
-    }
-
-    let mut best_threshold = 0.0_f32;
-    let mut best_balanced_accuracy = -1.0_f32;
-    for threshold in candidates {
-        let mut correctly_rejected_unknown = 0usize;
-        let mut correctly_accepted_known = 0usize;
-        for &index in indices {
-            let sample = &samples[index];
-            let pass = model.forward(&sample.features, mean, inverse_std)?;
-            let logits = pass.logits;
-            let (class_id, top, second) = top_two(&logits);
-            let rejected = class_id == 0 || (top - second) < threshold;
-            if sample.label == 0 && rejected {
-                correctly_rejected_unknown += 1;
-            } else if sample.label != 0 && !rejected {
-                correctly_accepted_known += 1;
-            }
-        }
-        let balanced_accuracy = 0.5
-            * (correctly_rejected_unknown as f32 / unknown_total as f32
-                + correctly_accepted_known as f32 / known_total as f32);
-        if balanced_accuracy > best_balanced_accuracy
-            || (balanced_accuracy == best_balanced_accuracy && threshold > best_threshold)
-        {
-            best_balanced_accuracy = balanced_accuracy;
-            best_threshold = threshold;
-        }
-    }
-    Ok(best_threshold)
+    derive_rejection_calibration(&calibration_samples)
 }
 
 fn evaluate_detailed(
@@ -1215,7 +1413,7 @@ fn evaluate_detailed(
     for &index in indices {
         let sample = &samples[index];
         let pass = model.forward(&sample.features, mean, inverse_std)?;
-        let (top_class, top, second) = top_two(&pass.logits);
+        let (top_class, _, _) = top_two(&pass.logits);
         raw_confusion[sample.label][top_class] += 1;
         if top_class == sample.label {
             raw_correct += 1;
@@ -1232,8 +1430,9 @@ fn evaluate_detailed(
             }
         }
 
-        let rejected = top_class == 0 || (top - second) < model.reject_margin_threshold;
-        let predicted = if rejected { 0 } else { top_class };
+        let decision = model.decide(&pass.logits);
+        let rejected = decision.rejected;
+        let predicted = decision.predicted;
         confusion[sample.label][predicted] += 1;
         if predicted == sample.label {
             correct += 1;
@@ -1253,6 +1452,12 @@ fn evaluate_detailed(
         raw_false_reject_rate: ratio(raw_false_rejects, known_total),
         confusion,
         raw_confusion,
+        sample_count: indices.len(),
+        correct_count: correct,
+        unknown_total,
+        false_accept_count: false_accepts,
+        known_total,
+        false_reject_count: false_rejects,
     })
 }
 
@@ -1276,7 +1481,7 @@ fn write_model(
         fs::create_dir_all(parent)?;
     }
     let mut file = fs::File::create(path)?;
-    file.write_all(b"ZEROZML1")?;
+    file.write_all(MODEL_ARTIFACT_MAGIC)?;
     write_u32(&mut file, INPUTS as u32)?;
     write_u32(&mut file, model.b1.len() as u32)?;
     write_u32(&mut file, CLASSES as u32)?;
@@ -1290,6 +1495,7 @@ fn write_model(
         file.write_all(label.as_bytes())?;
     }
     file.write_all(&model.reject_margin_threshold.to_le_bytes())?;
+    file.write_all(&model.destructive_reject_margin_threshold.to_le_bytes())?;
     for values in [
         mean,
         inverse_std,
@@ -1318,7 +1524,9 @@ fn write_normalization(
         fs::create_dir_all(parent)?;
     }
     let mut file = fs::File::create(path)?;
-    file.write_all(b"ZERONRM1")?;
+    file.write_all(NORMALIZATION_ARTIFACT_MAGIC)?;
+    write_u32(&mut file, FEATURE_CONTRACT_VERSION.len() as u32)?;
+    file.write_all(FEATURE_CONTRACT_VERSION.as_bytes())?;
     write_u32(&mut file, INPUTS as u32)?;
     for value in mean.iter().chain(inverse_std.iter()) {
         file.write_all(&value.to_le_bytes())?;
@@ -1353,6 +1561,7 @@ fn write_mlir(
         mlir,
         "// Learned layers, margin rejection and final class selection execute on Phoenix NPU."
     )?;
+    writeln!(mlir, "// zero-feature-contract: {FEATURE_CONTRACT_VERSION}")?;
     writeln!(mlir, "module {{")?;
     writeln!(
         mlir,
@@ -1510,7 +1719,40 @@ fn write_mlir(
     )?;
     writeln!(
         mlir,
-        "    %low_confidence = arith.cmpf olt, %margin, %reject_threshold : f32"
+        "    %destructive_reject_threshold = arith.constant {:.8} : f32",
+        model
+            .destructive_reject_margin_threshold
+            .max(model.reject_margin_threshold)
+    )?;
+    // The winning class is destructive when it equals any destructive label id.
+    let destructive_ids: Vec<usize> = (0..CLASSES)
+        .filter(|id| is_destructive_class(*id))
+        .collect();
+    if destructive_ids.is_empty() {
+        return Err("no destructive classes are defined for the margin policy".into());
+    }
+    for (position, id) in destructive_ids.iter().enumerate() {
+        writeln!(
+            mlir,
+            "    %is_destructive_id{position} = arith.cmpi eq, %class{}, %id{id} : i32",
+            CLASSES - 1
+        )?;
+    }
+    let mut destructive_any = String::from("%is_destructive_id0");
+    for position in 1..destructive_ids.len() {
+        writeln!(
+            mlir,
+            "    %is_destructive_acc{position} = arith.ori {destructive_any}, %is_destructive_id{position} : i1"
+        )?;
+        destructive_any = format!("%is_destructive_acc{position}");
+    }
+    writeln!(
+        mlir,
+        "    %class_reject_threshold = arith.select {destructive_any}, %destructive_reject_threshold, %reject_threshold : f32"
+    )?;
+    writeln!(
+        mlir,
+        "    %low_confidence = arith.cmpf olt, %margin, %class_reject_threshold : f32"
     )?;
     writeln!(
         mlir,
@@ -1575,6 +1817,8 @@ struct ReleaseManifestInput<'a> {
     augment_training: bool,
     integrity_path: &'a Path,
     integrity_sha256: &'a str,
+    selection: Option<&'a SelectionSummary>,
+    validation_samples: usize,
 }
 
 fn distribution_scope(split_mode: SplitMode) -> &'static str {
@@ -1597,6 +1841,8 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         augment_training,
         integrity_path,
         integrity_sha256,
+        selection,
+        validation_samples,
     } = input;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -1691,7 +1937,40 @@ fn write_release_manifest(input: ReleaseManifestInput<'_>) -> Result<(), Box<dyn
         "- Validation-calibrated rejection margin: {:.8}",
         model.reject_margin_threshold
     )?;
+    writeln!(
+        file,
+        "- Destructive-class (shutdown/restart) rejection margin: {:.8} (provisional conservative policy: wrong-destructive validation margin x {DESTRUCTIVE_MARGIN_HEADROOM}, floor {DESTRUCTIVE_MARGIN_FLOOR}; not an owner-approved threshold)",
+        model.destructive_reject_margin_threshold
+    )?;
     writeln!(file, "- Distinct recording sessions: {session_count}")?;
+    let smallest_class_support = report
+        .confusion
+        .iter()
+        .map(|row| row.iter().sum::<usize>())
+        .min()
+        .unwrap_or(0);
+    writeln!(file, "\n## Statistical limitations\n")?;
+    if let Some(interval) = stats::wilson_interval(report.correct_count, report.sample_count) {
+        writeln!(
+            file,
+            "- Held-out accuracy {:.1}% ({}/{}), 95% Wilson interval {:.1}%..{:.1}%.",
+            report.accuracy * 100.0,
+            report.correct_count,
+            report.sample_count,
+            interval.low * 100.0,
+            interval.high * 100.0
+        )?;
+    }
+    for line in stats::sample_size_limitations(
+        report.sample_count,
+        validation_samples,
+        smallest_class_support,
+        session_count,
+        selection,
+    ) {
+        writeln!(file, "- {line}")?;
+    }
+    writeln!(file)?;
     writeln!(
         file,
         "- Minimum examples per class per split: {MIN_SAMPLES_PER_CLASS_PER_SPLIT}"
@@ -1815,7 +2094,73 @@ fn write_learning_curve(path: &Path, epochs: &[EpochMetrics]) -> Result<(), Box<
     Ok(())
 }
 
-fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Error>> {
+fn print_interval(name: &str, successes: usize, total: usize) {
+    match stats::wilson_interval(successes, total) {
+        Some(interval) => println!(
+            "{name}={:.6}..{:.6} ({successes}/{total}, 95% Wilson)",
+            interval.low, interval.high
+        ),
+        None => println!("{name}=undefined (no samples)"),
+    }
+}
+
+fn print_selection_bias(selection: Option<&SelectionSummary>, validation_samples: usize) {
+    let Some(selection) = selection else {
+        return;
+    };
+    println!("VALIDATION_EPOCHS_EXAMINED={}", selection.epochs_examined);
+    println!(
+        "VALIDATION_SELECTION_BIAS=best_of_{}_epochs_on_{}_validation_samples (median {:.6}, mean {:.6}, optimism_vs_median {:.6})",
+        selection.epochs_examined,
+        validation_samples,
+        selection.median_over_epochs,
+        selection.mean_over_epochs,
+        selection.optimism_vs_median
+    );
+    let approximate_successes =
+        (selection.selected as f64 * validation_samples as f64).round() as usize;
+    print_interval(
+        "VALIDATION_SELECTED_ACCURACY_CI95_APPROX",
+        approximate_successes.min(validation_samples),
+        validation_samples,
+    );
+    println!("VALIDATION_SCORE_IS_OPTIMISTIC=YES (selected as the maximum on the same split; not an estimate of held-out performance)");
+}
+
+/// Writes `<metric>_ci95_low` and `<metric>_ci95_high` (Wilson) rows, or a
+/// single `<metric>_ci95` row marked `undefined` when there is no denominator.
+fn write_interval_rows(
+    file: &mut fs::File,
+    metric: &str,
+    class_id: &str,
+    label: &str,
+    successes: usize,
+    total: usize,
+) -> Result<(), Box<dyn Error>> {
+    match stats::wilson_interval(successes, total) {
+        Some(interval) => {
+            writeln!(
+                file,
+                "{metric}_ci95_low\t{class_id}\t{label}\t{:.8}",
+                interval.low
+            )?;
+            writeln!(
+                file,
+                "{metric}_ci95_high\t{class_id}\t{label}\t{:.8}",
+                interval.high
+            )?;
+        }
+        None => writeln!(file, "{metric}_ci95\t{class_id}\t{label}\tundefined")?,
+    }
+    Ok(())
+}
+
+fn write_metrics(
+    path: &Path,
+    report: &DetailedReport,
+    selection: Option<&SelectionSummary>,
+    validation_samples: usize,
+) -> Result<(), Box<dyn Error>> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -1832,6 +2177,96 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
         "false_reject_rate\tknown\tknown\t{:.8}",
         report.false_reject_rate
     )?;
+    writeln!(
+        file,
+        "unintended_destructive_activations\tdestructive\tdestructive\t{}",
+        unintended_destructive_activations(&report.confusion)
+    )?;
+    write_interval_rows(
+        &mut file,
+        "accuracy",
+        "all",
+        "all",
+        report.correct_count,
+        report.sample_count,
+    )?;
+    writeln!(file, "sample_count\tall\tall\t{}", report.sample_count)?;
+    writeln!(
+        file,
+        "false_accept_sample_count\tunknown\tunknown\t{}",
+        report.unknown_total
+    )?;
+    write_interval_rows(
+        &mut file,
+        "false_accept_rate",
+        "unknown",
+        "unknown",
+        report.false_accept_count,
+        report.unknown_total,
+    )?;
+    writeln!(
+        file,
+        "false_reject_sample_count\tknown\tknown\t{}",
+        report.known_total
+    )?;
+    write_interval_rows(
+        &mut file,
+        "false_reject_rate",
+        "known",
+        "known",
+        report.false_reject_count,
+        report.known_total,
+    )?;
+    let unintended = unintended_destructive_activations(&report.confusion);
+    write_interval_rows(
+        &mut file,
+        "unintended_destructive_activation_rate",
+        "destructive",
+        "destructive",
+        unintended,
+        report.sample_count,
+    )?;
+    if let Some(selection) = selection {
+        writeln!(
+            file,
+            "validation_sample_count\tall\tall\t{validation_samples}"
+        )?;
+        writeln!(
+            file,
+            "validation_epochs_examined\tall\tall\t{}",
+            selection.epochs_examined
+        )?;
+        writeln!(
+            file,
+            "validation_selected_macro_accuracy\tall\tall\t{:.8}",
+            selection.selected
+        )?;
+        writeln!(
+            file,
+            "validation_mean_macro_accuracy_over_epochs\tall\tall\t{:.8}",
+            selection.mean_over_epochs
+        )?;
+        writeln!(
+            file,
+            "validation_median_macro_accuracy_over_epochs\tall\tall\t{:.8}",
+            selection.median_over_epochs
+        )?;
+        writeln!(
+            file,
+            "validation_selection_optimism_vs_median\tall\tall\t{:.8}",
+            selection.optimism_vs_median
+        )?;
+        let approximate_successes =
+            (selection.selected as f64 * validation_samples as f64).round() as usize;
+        write_interval_rows(
+            &mut file,
+            "validation_selected_accuracy_approx",
+            "all",
+            "all",
+            approximate_successes.min(validation_samples),
+            validation_samples,
+        )?;
+    }
     writeln!(file, "raw_accuracy\tall\tall\t{:.8}", report.raw_accuracy)?;
     writeln!(
         file,
@@ -1857,6 +2292,23 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
             LABELS[class]
         )?;
         writeln!(file, "recall\t{class}\t{}\t{recall:.8}", LABELS[class])?;
+        writeln!(file, "support\t{class}\t{}\t{actual_count}", LABELS[class])?;
+        write_interval_rows(
+            &mut file,
+            "recall",
+            &class.to_string(),
+            LABELS[class],
+            true_positive,
+            actual_count,
+        )?;
+        write_interval_rows(
+            &mut file,
+            "precision",
+            &class.to_string(),
+            LABELS[class],
+            true_positive,
+            predicted_count,
+        )?;
     }
     writeln!(file, "\nconfusion_matrix\tactual\\predicted")?;
     write!(file, "actual")?;
@@ -1886,6 +2338,20 @@ fn write_metrics(path: &Path, report: &DetailedReport) -> Result<(), Box<dyn Err
     }
     file.sync_all()?;
     Ok(())
+}
+
+/// Samples whose final prediction was a destructive class that was not their
+/// true label (including unknown speech accepted as `shutdown`/`restart`).
+fn unintended_destructive_activations(confusion: &[Vec<usize>]) -> usize {
+    (0..CLASSES)
+        .filter(|class| is_destructive_class(*class))
+        .map(|class| {
+            (0..CLASSES)
+                .filter(|actual| *actual != class)
+                .map(|actual| confusion[actual][class])
+                .sum::<usize>()
+        })
+        .sum()
 }
 
 fn ratio(numerator: usize, denominator: usize) -> f32 {
@@ -2156,7 +2622,7 @@ mod tests {
 
         let path =
             std::env::temp_dir().join(format!("zero-raw-metrics-{}.tsv", std::process::id()));
-        write_metrics(&path, &report).unwrap();
+        write_metrics(&path, &report, None, 0).unwrap();
         let metrics = fs::read_to_string(&path).unwrap();
         assert!(metrics.contains("raw_accuracy\tall\tall\t0.50000000"));
         assert!(metrics.contains("raw_false_accept_rate\tunknown\tunknown\t1.00000000"));
@@ -2249,7 +2715,7 @@ mod tests {
         let inverse_std = vec![1.0_f32; INPUTS];
         write_model(&path, &model, &mean, &inverse_std).unwrap();
         let bytes = fs::read(&path).unwrap();
-        assert_eq!(&bytes[..8], b"ZEROZML1");
+        assert_eq!(&bytes[..8], b"ZEROZML2");
         assert_eq!(
             u32::from_le_bytes(bytes[8..12].try_into().unwrap()),
             INPUTS as u32
@@ -2275,13 +2741,77 @@ mod tests {
         let inverse_std = vec![1.0_f32; INPUTS];
         write_normalization(&path, &mean, &inverse_std).unwrap();
         let bytes = fs::read(&path).unwrap();
-        assert_eq!(&bytes[..8], b"ZERONRM1");
+        assert_eq!(&bytes[..8], b"ZERONRM2");
+        let contract_len = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
         assert_eq!(
-            u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize,
+            std::str::from_utf8(&bytes[12..12 + contract_len]).unwrap(),
+            FEATURE_CONTRACT_VERSION
+        );
+        let count_at = 12 + contract_len;
+        assert_eq!(
+            u32::from_le_bytes(bytes[count_at..count_at + 4].try_into().unwrap()) as usize,
             INPUTS
         );
-        assert_eq!(bytes.len(), 12 + INPUTS * 2 * 4);
+        assert_eq!(bytes.len(), count_at + 4 + INPUTS * 2 * 4);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn model_artifact_embeds_the_current_feature_contract() {
+        let model = Model::new(1, 4);
+        let path = std::env::temp_dir().join(format!(
+            "zero-command-model-contract-{}.zmodel",
+            std::process::id()
+        ));
+        let mean = vec![0.0_f32; INPUTS];
+        let inverse_std = vec![1.0_f32; INPUTS];
+        write_model(&path, &model, &mean, &inverse_std).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        // magic(8) + 6 x u32 dimensions, then the length-prefixed contract id.
+        let length = u32::from_le_bytes(bytes[32..36].try_into().unwrap()) as usize;
+        assert_eq!(
+            std::str::from_utf8(&bytes[36..36 + length]).unwrap(),
+            FEATURE_CONTRACT_VERSION
+        );
+        let retired = b"zero-logmel-temporal-moments-v1";
+        assert!(!bytes.windows(retired.len()).any(|window| window == retired));
+    }
+
+    #[test]
+    fn mlir_declares_the_feature_contract_it_was_exported_under() {
+        let model = Model::new(1, 4);
+        let path =
+            std::env::temp_dir().join(format!("zero-command-contract-{}.mlir", std::process::id()));
+        let mean = vec![0.0_f32; INPUTS];
+        let inverse_std = vec![1.0_f32; INPUTS];
+        write_mlir(&path, &model, &mean, &inverse_std).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        let header = format!("// zero-feature-contract: {FEATURE_CONTRACT_VERSION}");
+        let header_at = text.lines().position(|line| line == header).unwrap();
+        let module_at = text.lines().position(|line| line == "module {").unwrap();
+        assert!(header_at < module_at);
+        assert_eq!(
+            text.lines()
+                .filter(|line| line.starts_with("// zero-feature-contract:"))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn written_normalization_round_trips_through_the_runtime_loader() {
+        let path = std::env::temp_dir().join(format!(
+            "zero-command-normalization-roundtrip-{}.f32le",
+            std::process::id()
+        ));
+        let mean = vec![0.5_f32; INPUTS];
+        let inverse_std = vec![2.0_f32; INPUTS];
+        write_normalization(&path, &mean, &inverse_std).unwrap();
+        let loaded = zero_runtime_contract::FeatureNormalization::load(&path, INPUTS);
+        fs::remove_file(path).unwrap();
+        assert!(loaded.is_ok(), "{:?}", loaded.err());
     }
 
     #[test]
@@ -2295,5 +2825,360 @@ mod tests {
     #[test]
     fn rejects_non_wav_input() {
         assert!(zero_model_trainer::audio::decode_wav(b"not a wav").is_err());
+    }
+
+    // ---- Patch B: class-aware, destructive-conservative rejection calibration ----
+
+    const OPEN_TERMINAL: usize = 5;
+    const SHUTDOWN: usize = 7;
+    const RESTART: usize = 8;
+
+    fn cal(label: usize, top_class: usize, margin: f32) -> CalibrationSample {
+        CalibrationSample {
+            label,
+            top_class,
+            margin,
+        }
+    }
+
+    #[test]
+    fn destructive_classes_are_exactly_shutdown_and_restart() {
+        let destructive: Vec<&str> = (0..CLASSES)
+            .filter(|id| is_destructive_class(*id))
+            .map(|id| LABELS[id])
+            .collect();
+        assert_eq!(destructive, vec!["shutdown", "restart"]);
+        assert_eq!(LABELS[SHUTDOWN], "shutdown");
+        assert_eq!(LABELS[RESTART], "restart");
+        assert!(!is_destructive_class(CLASSES));
+    }
+
+    #[test]
+    fn objective_never_counts_a_confident_wrong_class_as_a_correct_accept() {
+        // One unknown (rejected) and one known sample whose true class is
+        // `shutdown` but which is confidently accepted as `open_terminal`.
+        let samples = [
+            cal(0, OPEN_TERMINAL, 1.0),
+            cal(SHUTDOWN, OPEN_TERMINAL, 9.0),
+        ];
+        // Old behaviour scored this 1.0 (unknown rejected + known "accepted").
+        assert_eq!(calibration_objective(&samples, 5.0), Some(0.5));
+    }
+
+    #[test]
+    fn objective_rewards_correct_class_accepts_and_unknown_rejections() {
+        let samples = [cal(0, 0, 0.0), cal(OPEN_TERMINAL, OPEN_TERMINAL, 4.0)];
+        assert_eq!(calibration_objective(&samples, 2.0), Some(1.0));
+        // Raising the threshold rejects the correct known sample.
+        assert_eq!(calibration_objective(&samples, 5.0), Some(0.5));
+    }
+
+    #[test]
+    fn objective_requires_both_unknown_and_known_samples() {
+        assert_eq!(calibration_objective(&[cal(0, 0, 0.0)], 1.0), None);
+        assert_eq!(calibration_objective(&[cal(1, 1, 3.0)], 1.0), None);
+    }
+
+    #[test]
+    fn calibration_can_reject_samples_at_the_largest_observed_margin() {
+        // The only way to reject the unknown sample (margin 12) is a threshold
+        // just above the largest observed margin; the known sample is wrong-class.
+        let samples = [cal(0, OPEN_TERMINAL, 12.0), cal(3, OPEN_TERMINAL, 10.0)];
+        let calibration = derive_rejection_calibration(&samples).unwrap();
+        assert!(calibration.standard > 12.0, "{calibration:?}");
+        assert!(samples
+            .iter()
+            .all(|sample| sample.margin < calibration.standard));
+    }
+
+    #[test]
+    fn destructive_margin_exceeds_every_wrong_destructive_validation_margin() {
+        let samples = [
+            cal(0, SHUTDOWN, 2.0),             // unknown speech heard as shutdown
+            cal(OPEN_TERMINAL, SHUTDOWN, 3.5), // wrong known command heard as shutdown
+            cal(SHUTDOWN, SHUTDOWN, 6.0),      // genuine shutdown
+            cal(OPEN_TERMINAL, OPEN_TERMINAL, 1.0),
+            cal(0, 0, 0.0),
+        ];
+        let calibration = derive_rejection_calibration(&samples).unwrap();
+        assert_eq!(calibration.largest_wrong_destructive_margin, 3.5);
+        assert!(calibration.destructive > 3.5 * DESTRUCTIVE_MARGIN_HEADROOM - 1.0e-3);
+        assert!(calibration.destructive >= calibration.standard);
+        // Applying the thresholds, no wrong sample is activated as destructive.
+        for sample in samples
+            .iter()
+            .filter(|s| is_destructive_class(s.top_class) && s.label != s.top_class)
+        {
+            assert!(sample.margin < calibration.destructive);
+        }
+    }
+
+    #[test]
+    fn destructive_floor_applies_even_when_no_wrong_destructive_was_observed() {
+        let samples = [cal(0, 0, 0.0), cal(OPEN_TERMINAL, OPEN_TERMINAL, 0.2)];
+        let calibration = derive_rejection_calibration(&samples).unwrap();
+        assert_eq!(calibration.largest_wrong_destructive_margin, 0.0);
+        assert!(calibration.destructive >= DESTRUCTIVE_MARGIN_FLOOR);
+    }
+
+    #[test]
+    fn destructive_margin_is_never_below_the_standard_margin() {
+        let samples = [
+            cal(0, OPEN_TERMINAL, 20.0),
+            cal(OPEN_TERMINAL, OPEN_TERMINAL, 25.0),
+        ];
+        let calibration = derive_rejection_calibration(&samples).unwrap();
+        assert!(calibration.destructive >= calibration.standard);
+    }
+
+    #[test]
+    fn empty_or_one_sided_validation_is_refused() {
+        assert!(derive_rejection_calibration(&[]).is_err());
+        assert!(derive_rejection_calibration(&[cal(1, 1, 3.0)]).is_err());
+    }
+
+    fn logits_with_winner(class: usize, top: f32, second_class: usize, second: f32) -> Vec<f32> {
+        let mut logits = vec![-10.0_f32; CLASSES];
+        logits[class] = top;
+        logits[second_class] = second;
+        logits
+    }
+
+    #[test]
+    fn decision_uses_the_stricter_margin_only_for_destructive_winners() {
+        let mut model = Model::new(1, 4);
+        model.reject_margin_threshold = 0.5;
+        model.destructive_reject_margin_threshold = 2.0;
+        // Margin 1.0 passes for an ordinary command ...
+        let ordinary = model.decide(&logits_with_winner(OPEN_TERMINAL, 3.0, 2, 2.0));
+        assert!(!ordinary.rejected);
+        assert_eq!(ordinary.predicted, OPEN_TERMINAL);
+        // ... but is rejected for shutdown and restart.
+        for class in [SHUTDOWN, RESTART] {
+            let decision = model.decide(&logits_with_winner(class, 3.0, 2, 2.0));
+            assert!(
+                decision.rejected,
+                "class {class} should need the larger margin"
+            );
+            assert_eq!(decision.predicted, 0);
+        }
+        // A wide margin still activates a genuine destructive command.
+        assert_eq!(
+            model
+                .decide(&logits_with_winner(SHUTDOWN, 5.0, 2, 2.0))
+                .predicted,
+            SHUTDOWN
+        );
+    }
+
+    #[test]
+    fn a_destructive_threshold_below_the_standard_one_cannot_weaken_it() {
+        let mut model = Model::new(1, 4);
+        model.reject_margin_threshold = 2.0;
+        model.destructive_reject_margin_threshold = 0.1;
+        assert_eq!(model.margin_threshold_for(SHUTDOWN), 2.0);
+    }
+
+    #[test]
+    fn unknown_top_class_is_always_rejected() {
+        let model = Model::new(1, 4);
+        let decision = model.decide(&logits_with_winner(0, 9.0, 3, 0.0));
+        assert!(decision.rejected);
+        assert_eq!(decision.predicted, 0);
+    }
+
+    #[test]
+    fn unintended_destructive_activations_count_only_wrong_destructive_predictions() {
+        let mut confusion = vec![vec![0usize; CLASSES]; CLASSES];
+        confusion[SHUTDOWN][SHUTDOWN] = 5; // intended
+        confusion[RESTART][RESTART] = 4; // intended
+        confusion[0][SHUTDOWN] = 2; // unknown heard as shutdown
+        confusion[OPEN_TERMINAL][RESTART] = 1; // wrong command heard as restart
+        confusion[SHUTDOWN][RESTART] = 1; // shutdown heard as restart: also unintended
+        confusion[SHUTDOWN][0] = 3; // missed shutdown: not an activation
+        assert_eq!(unintended_destructive_activations(&confusion), 4);
+    }
+
+    #[test]
+    fn model_artifact_records_both_rejection_thresholds() {
+        let mut model = Model::new(1, 4);
+        model.reject_margin_threshold = 0.25;
+        model.destructive_reject_margin_threshold = 1.5;
+        let path = std::env::temp_dir().join(format!(
+            "zero-command-model-thresholds-{}.zmodel",
+            std::process::id()
+        ));
+        let mean = vec![0.0_f32; INPUTS];
+        let inverse_std = vec![1.0_f32; INPUTS];
+        write_model(&path, &model, &mean, &inverse_std).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        let mut cursor = 32;
+        let contract_length =
+            u32::from_le_bytes(bytes[cursor..cursor + 4].try_into().unwrap()) as usize;
+        cursor += 4 + contract_length;
+        for label in LABELS {
+            let length = u32::from_le_bytes(bytes[cursor..cursor + 4].try_into().unwrap()) as usize;
+            assert_eq!(&bytes[cursor + 4..cursor + 4 + length], label.as_bytes());
+            cursor += 4 + length;
+        }
+        let standard = f32::from_le_bytes(bytes[cursor..cursor + 4].try_into().unwrap());
+        let destructive = f32::from_le_bytes(bytes[cursor + 4..cursor + 8].try_into().unwrap());
+        assert_eq!((standard, destructive), (0.25, 1.5));
+    }
+
+    #[test]
+    fn mlir_applies_the_stricter_margin_to_destructive_winners() {
+        let mut model = Model::new(7, DEFAULT_HIDDEN);
+        model.reject_margin_threshold = 0.125;
+        model.destructive_reject_margin_threshold = 2.5;
+        let path = std::env::temp_dir().join(format!(
+            "zero-command-destructive-{}.mlir",
+            std::process::id()
+        ));
+        let mean = vec![0.0_f32; INPUTS];
+        let inverse_std = vec![1.0_f32; INPUTS];
+        write_mlir(&path, &model, &mean, &inverse_std).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        assert!(text.contains("%reject_threshold = arith.constant 0.12500000 : f32"));
+        assert!(text.contains("%destructive_reject_threshold = arith.constant 2.50000000 : f32"));
+        assert!(text.contains("arith.cmpi eq, %class8, %id7 : i32"));
+        assert!(text.contains("arith.cmpi eq, %class8, %id8 : i32"));
+        assert!(text.contains("%class_reject_threshold = arith.select %is_destructive_acc1, %destructive_reject_threshold, %reject_threshold : f32"));
+        assert!(text.contains("arith.cmpf olt, %margin, %class_reject_threshold : f32"));
+        assert!(!text.contains("arith.cmpf olt, %margin, %reject_threshold"));
+    }
+
+    // ---- Patch C: confidence intervals and selection-bias reporting ----
+
+    fn sample_report() -> DetailedReport {
+        let mut confusion = vec![vec![0usize; CLASSES]; CLASSES];
+        confusion[0][0] = 8;
+        confusion[0][SHUTDOWN] = 2; // unknown accepted as shutdown
+        confusion[OPEN_TERMINAL][OPEN_TERMINAL] = 6;
+        confusion[OPEN_TERMINAL][0] = 4;
+        DetailedReport {
+            accuracy: 14.0 / 20.0,
+            false_accept_rate: 0.2,
+            false_reject_rate: 0.4,
+            raw_accuracy: 0.0,
+            raw_false_accept_rate: 0.0,
+            raw_false_reject_rate: 0.0,
+            raw_confusion: confusion.clone(),
+            confusion,
+            sample_count: 20,
+            correct_count: 14,
+            unknown_total: 10,
+            false_accept_count: 2,
+            known_total: 10,
+            false_reject_count: 4,
+        }
+    }
+
+    fn metric_value(metrics: &str, name: &str, class_id: &str) -> f64 {
+        metrics
+            .lines()
+            .find_map(|line| {
+                let parts: Vec<&str> = line.split('\t').collect();
+                (parts.len() == 4 && parts[0] == name && parts[1] == class_id)
+                    .then(|| parts[3].parse::<f64>().unwrap())
+            })
+            .unwrap_or_else(|| panic!("metric {name}/{class_id} missing"))
+    }
+
+    #[test]
+    fn metrics_report_wilson_intervals_with_their_sample_counts() {
+        let report = sample_report();
+        let path = std::env::temp_dir().join(format!("zero-ci-metrics-{}.tsv", std::process::id()));
+        write_metrics(&path, &report, None, 0).unwrap();
+        let metrics = fs::read_to_string(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        let expected = stats::wilson_interval(14, 20).unwrap();
+        assert!((metric_value(&metrics, "accuracy_ci95_low", "all") - expected.low).abs() < 1.0e-6);
+        assert!(
+            (metric_value(&metrics, "accuracy_ci95_high", "all") - expected.high).abs() < 1.0e-6
+        );
+        assert_eq!(metric_value(&metrics, "sample_count", "all"), 20.0);
+        assert_eq!(
+            metric_value(&metrics, "false_accept_sample_count", "unknown"),
+            10.0
+        );
+        assert_eq!(
+            metric_value(&metrics, "false_reject_sample_count", "known"),
+            10.0
+        );
+        assert!(metrics.contains("false_accept_rate_ci95_high\tunknown\tunknown\t"));
+        assert!(metrics.contains("false_reject_rate_ci95_low\tknown\tknown\t"));
+        // Two unknown utterances were accepted as shutdown.
+        assert_eq!(
+            metric_value(
+                &metrics,
+                "unintended_destructive_activations",
+                "destructive"
+            ),
+            2.0
+        );
+        assert!(
+            metric_value(
+                &metrics,
+                "unintended_destructive_activation_rate_ci95_high",
+                "destructive"
+            ) > 0.1
+        );
+    }
+
+    #[test]
+    fn metrics_report_per_class_support_and_recall_intervals() {
+        let report = sample_report();
+        let path =
+            std::env::temp_dir().join(format!("zero-support-metrics-{}.tsv", std::process::id()));
+        write_metrics(&path, &report, None, 0).unwrap();
+        let metrics = fs::read_to_string(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(
+            metric_value(&metrics, "support", &OPEN_TERMINAL.to_string()),
+            10.0
+        );
+        let recall = stats::wilson_interval(6, 10).unwrap();
+        assert!(
+            (metric_value(&metrics, "recall_ci95_low", &OPEN_TERMINAL.to_string()) - recall.low)
+                .abs()
+                < 1.0e-6
+        );
+        // A class with no samples has an undefined, not a fabricated, interval.
+        assert!(metrics.contains(&format!("recall_ci95\t{SHUTDOWN}\tshutdown\tundefined")));
+    }
+
+    #[test]
+    fn metrics_report_validation_selection_bias_when_available() {
+        let selection = stats::selection_summary(&[0.1, 0.4, 0.2, 0.3, 0.1]).unwrap();
+        let path =
+            std::env::temp_dir().join(format!("zero-selection-metrics-{}.tsv", std::process::id()));
+        write_metrics(&path, &sample_report(), Some(&selection), 90).unwrap();
+        let metrics = fs::read_to_string(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(
+            metric_value(&metrics, "validation_epochs_examined", "all"),
+            5.0
+        );
+        assert_eq!(
+            metric_value(&metrics, "validation_sample_count", "all"),
+            90.0
+        );
+        assert!(
+            (metric_value(&metrics, "validation_selection_optimism_vs_median", "all") - 0.2).abs()
+                < 1.0e-6
+        );
+        assert!(metrics.contains("validation_selected_accuracy_approx_ci95_low"));
+    }
+
+    #[test]
+    fn selection_summary_comes_from_the_learning_curve_maximum() {
+        // Mirrors how training derives it: the headline is the per-epoch maximum.
+        let per_epoch = [0.31_f32, 0.38, 0.40, 0.36, 0.33];
+        let summary = stats::selection_summary(&per_epoch).unwrap();
+        assert_eq!(summary.selected, 0.40);
+        assert!(summary.optimism_vs_median > 0.0);
     }
 }
