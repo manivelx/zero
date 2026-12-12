@@ -205,9 +205,13 @@ fn verify_checksum_manifest(report_dir: &Path) -> Result<(), EvidenceError> {
         if line.len() < 67 || line.starts_with('\\') {
             return reject("report checksum manifest has a malformed line");
         }
-        let digest = &line[..64];
-        let separator = &line[64..66];
-        let relative = &line[66..];
+        // `get` returns None off a UTF-8 boundary, so a non-ASCII line is rejected
+        // as malformed instead of panicking on a byte-index slice.
+        let (Some(digest), Some(separator), Some(relative)) =
+            (line.get(..64), line.get(64..66), line.get(66..))
+        else {
+            return reject("report checksum manifest has a malformed line");
+        };
         if !is_hex_digest(digest) || (separator != "  " && separator != " *") {
             return reject("report checksum manifest has a malformed line");
         }
@@ -249,6 +253,108 @@ fn verify_checksum_manifest(report_dir: &Path) -> Result<(), EvidenceError> {
 }
 
 /// The single tab-separated `<key>\t<digest>` entry for `key`.
+/// Parses the trainer's canonical ten-column dataset manifest and returns the
+/// exact test-split sample IDs with their expected class IDs. Acceptance must be
+/// tied to this set, not to labels supplied by the predictions file itself.
+fn test_split_membership(manifest: &str) -> Result<BTreeMap<String, usize>, EvidenceError> {
+    const HEADER: &str = "sample_id\tspeaker_id\tsession_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope";
+    if manifest.lines().next() != Some(HEADER) {
+        return reject("dataset manifest has a missing or unexpected ten-column header");
+    }
+
+    let mut seen = std::collections::BTreeSet::new();
+    let mut test_samples = BTreeMap::new();
+    for (index, line) in manifest.lines().skip(1).enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 10 {
+            return reject(format!(
+                "dataset manifest row {} does not have ten columns",
+                index + 2
+            ));
+        }
+        let sample_id = fields[0];
+        let split = fields[3];
+        let label = fields[4];
+        if [fields[0], fields[1], fields[2], fields[3], fields[4], fields[6], fields[7], fields[8], fields[9]]
+            .iter()
+            .any(|value| value.trim().is_empty())
+        {
+            return reject(format!("dataset manifest row {} has an empty required field", index + 2));
+        }
+        if sample_id.chars().any(char::is_whitespace) {
+            return reject(format!("dataset manifest row {} has an invalid sample ID", index + 2));
+        }
+        if !seen.insert(sample_id.to_owned()) {
+            return reject(format!("dataset manifest repeats sample ID {sample_id}"));
+        }
+        let class_id = evaluation::COMMAND_LABELS
+            .iter()
+            .position(|candidate| *candidate == label)
+            .ok_or_else(|| EvidenceError(format!(
+                "dataset manifest row {} has an unknown command label {label:?}",
+                index + 2
+            )))?;
+        match split {
+            "train" | "validation" => {}
+            "test" => {
+                test_samples.insert(sample_id.to_owned(), class_id);
+            }
+            other => {
+                return reject(format!(
+                    "dataset manifest row {} has an unknown split {other:?}",
+                    index + 2
+                ));
+            }
+        }
+    }
+    if test_samples.is_empty() {
+        return reject("dataset manifest has no test-split samples");
+    }
+    Ok(test_samples)
+}
+
+/// Requires predictions to cover exactly the manifest's held-out test split,
+/// with the expected class derived from the manifest rather than the prediction
+/// file. This prevents a self-consistent bundle for an easier subset or another
+/// split from satisfying the acceptance policy.
+fn verify_prediction_test_split(
+    rows: &[evaluation::PredictionRow],
+    manifest: &str,
+) -> Result<(), EvidenceError> {
+    let expected = test_split_membership(manifest)?;
+    let mut observed = std::collections::BTreeSet::new();
+    for row in rows {
+        let Some(&expected_class) = expected.get(&row.sample_id) else {
+            return reject(format!(
+                "prediction sample {} is not in the dataset manifest test split",
+                row.sample_id
+            ));
+        };
+        if row.expected != expected_class {
+            return reject(format!(
+                "prediction sample {} expected class does not match the dataset manifest",
+                row.sample_id
+            ));
+        }
+        observed.insert(row.sample_id.as_str());
+    }
+    if observed.len() != expected.len() {
+        if let Some(missing) = expected
+            .keys()
+            .find(|sample_id| !observed.contains(sample_id.as_str()))
+        {
+            return reject(format!(
+                "predictions are missing dataset manifest test sample {missing}"
+            ));
+        }
+        return reject("predictions do not cover the exact dataset manifest test split");
+    }
+    Ok(())
+}
+
 fn integrity_entry<'a>(manifest: &'a str, key: &str) -> Result<&'a str, EvidenceError> {
     let mut matches = manifest
         .lines()
@@ -306,6 +412,13 @@ pub(crate) fn verify_with_policy(
         &sha256_hex(&normalization),
         normalization_sha256,
     )?;
+    // The normalization must also be the one recorded when the model was trained,
+    // not merely one that agrees with the (self-consistent) evaluation result.
+    expect_digest(
+        "normalization",
+        &sha256_hex(&normalization),
+        integrity_entry(&integrity_text, "normalization")?,
+    )?;
 
     verify_checksum_manifest(&report_dir)?;
 
@@ -342,6 +455,8 @@ pub(crate) fn verify_with_policy(
     let dataset_manifest = PathBuf::from(&manifest_lines[0]["MANIFEST=".len()..]);
     let dataset_bytes = read_regular_file(&dataset_manifest, MAX_TEXT_BYTES, "dataset manifest")?;
     let dataset_digest = sha256_hex(&dataset_bytes);
+    let dataset_text = String::from_utf8(dataset_bytes)
+        .map_err(|_| EvidenceError("dataset manifest is not valid UTF-8".into()))?;
     expect_digest(
         "dataset manifest",
         &dataset_digest,
@@ -373,6 +488,7 @@ pub(crate) fn verify_with_policy(
         .map_err(|_| EvidenceError("predictions file is not valid UTF-8".into()))?;
     let rows = evaluation::parse_predictions(&predictions_text)
         .map_err(|error| EvidenceError(format!("predictions are invalid: {error}")))?;
+    verify_prediction_test_split(&rows, &dataset_text)?;
     let report = evaluation::evaluate_acceptance(&rows, policy)
         .map_err(|error| EvidenceError(format!("acceptance could not be evaluated: {error}")))?;
     report.live_authorization().map_err(|reason| {
@@ -464,8 +580,58 @@ mod tests {
         }
     }
 
+    fn manifest_for_predictions(predictions: &str) -> String {
+        let rows = crate::evaluation::parse_predictions(predictions).unwrap();
+        let mut manifest = String::from(
+            "sample_id\tspeaker_id\tsession_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope\n",
+        );
+        for row in rows {
+            manifest.push_str(&format!(
+                "{}\tspeaker-{}\tsession-{}\ttest\t{}\tcommand\taudio/{}.wav\tsource\tlicense\ttraining\n",
+                row.sample_id,
+                row.sample_id,
+                row.sample_id,
+                crate::evaluation::COMMAND_LABELS[row.expected],
+                row.sample_id,
+            ));
+        }
+        manifest
+    }
+
     /// Builds a complete, internally consistent evidence bundle.
     fn bundle(name: &str, predictions: &str) -> Bundle {
+        bundle_with_integrity_normalization(name, predictions, &sha256_hex(b"normalization bytes"))
+    }
+
+    fn bundle_with_integrity_normalization(
+        name: &str,
+        predictions: &str,
+        integrity_normalization: &str,
+    ) -> Bundle {
+        let manifest = manifest_for_predictions(predictions);
+        bundle_with_manifest_and_integrity_normalization(
+            name,
+            predictions,
+            &manifest,
+            integrity_normalization,
+        )
+    }
+
+    fn bundle_with_manifest(name: &str, predictions: &str, manifest: &str) -> Bundle {
+        bundle_with_manifest_and_integrity_normalization(
+            name,
+            predictions,
+            manifest,
+            &sha256_hex(b"normalization bytes"),
+        )
+    }
+
+    fn bundle_with_manifest_and_integrity_normalization(
+        name: &str,
+        predictions: &str,
+        manifest: &str,
+        integrity_normalization: &str,
+    ) -> Bundle {
         let root =
             std::env::temp_dir().join(format!("zero-evidence-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -476,13 +642,13 @@ mod tests {
         fs::write(&vmfb, b"vmfb bytes").unwrap();
         fs::write(&normalization, b"normalization bytes").unwrap();
         let dataset_manifest = root.join("manifest.tsv");
-        fs::write(&dataset_manifest, b"dataset manifest bytes").unwrap();
+        fs::write(&dataset_manifest, manifest).unwrap();
+        let dataset_digest = sha256_hex(manifest.as_bytes());
         let integrity = root.join("integrity.tsv");
         fs::write(
             &integrity,
             format!(
-                "dataset_manifest\t{}\n",
-                sha256_hex(b"dataset manifest bytes")
+                "dataset_manifest\t{dataset_digest}\nnormalization\t{integrity_normalization}\n",
             ),
         )
         .unwrap();
@@ -493,7 +659,7 @@ mod tests {
                 sha256_hex(&fs::read(&integrity).unwrap()),
             ),
             ("VMFB_SHA256", sha256_hex(b"vmfb bytes")),
-            ("MANIFEST_SHA256", sha256_hex(b"dataset manifest bytes")),
+            ("MANIFEST_SHA256", dataset_digest.clone()),
             ("NORMALIZATION_SHA256", sha256_hex(b"normalization bytes")),
         ];
         let mut log = format!("MANIFEST={}\n", dataset_manifest.display());
@@ -544,6 +710,66 @@ mod tests {
             evidence.normalization_sha256(),
             sha256_hex(b"normalization bytes")
         );
+    }
+
+    #[test]
+    fn predictions_must_cover_every_test_split_sample() {
+        let complete_predictions = predictions_text(100, |_| {});
+        let manifest = manifest_for_predictions(&complete_predictions);
+        let predictions = predictions_text(100, |rows| {
+            rows.pop();
+        });
+        let bundle = bundle_with_manifest("missing-test-sample", &predictions, &manifest);
+        let error = message(bundle.verify());
+        assert!(error.contains("predictions are missing dataset manifest test sample"), "{error}");
+    }
+
+    #[test]
+    fn validation_samples_cannot_appear_in_test_predictions() {
+        let predictions = predictions_text(100, |_| {});
+        let manifest = manifest_for_predictions(&predictions).replace(
+            "c0-0\tspeaker-c0-0\tsession-c0-0\ttest\tunknown",
+            "c0-0\tspeaker-c0-0\tsession-c0-0\tvalidation\tunknown",
+        );
+        let bundle = bundle_with_manifest("validation-in-predictions", &predictions, &manifest);
+        let error = message(bundle.verify());
+        assert!(error.contains("is not in the dataset manifest test split"), "{error}");
+    }
+
+    #[test]
+    fn prediction_expected_labels_must_match_the_dataset_manifest() {
+        let predictions = predictions_text(100, |_| {});
+        let manifest = manifest_for_predictions(&predictions).replacen(
+            "\ttest\tunknown\t",
+            "\ttest\tshow_time\t",
+            1,
+        );
+        let bundle = bundle_with_manifest("wrong-manifest-label", &predictions, &manifest);
+        let error = message(bundle.verify());
+        assert!(error.contains("expected class does not match the dataset manifest"), "{error}");
+    }
+
+    #[test]
+    fn predictions_with_an_unexpected_sample_id_are_refused() {
+        let complete_predictions = predictions_text(100, |_| {});
+        let manifest = manifest_for_predictions(&complete_predictions);
+        let predictions = complete_predictions
+            .replace("c0-0\t0\t0\ttrue", "not-in-manifest\t0\t0\ttrue");
+        let bundle = bundle_with_manifest("unexpected-sample", &predictions, &manifest);
+        let error = message(bundle.verify());
+        assert!(error.contains("is not in the dataset manifest test split"), "{error}");
+    }
+
+    #[test]
+    fn duplicate_sample_ids_in_the_dataset_manifest_are_refused() {
+        let predictions = predictions_text(100, |_| {});
+        let mut manifest = manifest_for_predictions(&predictions);
+        let first_row = manifest.lines().nth(1).unwrap().to_owned();
+        manifest.push_str(&first_row);
+        manifest.push('\n');
+        let bundle = bundle_with_manifest("duplicate-manifest-id", &predictions, &manifest);
+        let error = message(bundle.verify());
+        assert!(error.contains("dataset manifest repeats sample ID"), "{error}");
     }
 
     #[test]
@@ -757,6 +983,61 @@ mod tests {
         )
         .unwrap();
         assert!(message(bundle.verify()).contains("not a lowercase SHA-256 digest"));
+    }
+
+    #[test]
+    fn a_normalization_that_differs_from_the_trained_one_is_refused() {
+        // Every hash in the result and log is self-consistent with the supplied
+        // normalization, but the training integrity manifest recorded another one.
+        let bundle = bundle_with_integrity_normalization(
+            "norm-vs-training",
+            &predictions_text(100, |_| {}),
+            &"a".repeat(64),
+        );
+        assert!(message(bundle.verify()).contains("normalization SHA-256 does not match"));
+    }
+
+    #[test]
+    fn an_integrity_manifest_without_a_normalization_entry_is_refused() {
+        let bundle = good("no-norm-entry");
+        let text = fs::read_to_string(&bundle.result).unwrap();
+        let path = text
+            .lines()
+            .find(|l| l.starts_with("INTEGRITY_FILE="))
+            .unwrap()
+            .trim_start_matches("INTEGRITY_FILE=")
+            .to_owned();
+        let kept: String = fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .filter(|l| !l.starts_with("normalization\t"))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        fs::write(&path, &kept).unwrap();
+        // Re-bind the edited manifest in the result so only the missing entry is at fault.
+        let old_digest = text
+            .lines()
+            .find(|l| l.starts_with("INTEGRITY_SHA256="))
+            .unwrap()
+            .trim_start_matches("INTEGRITY_SHA256=")
+            .to_owned();
+        fs::write(
+            &bundle.result,
+            text.replace(&old_digest, &sha256_hex(kept.as_bytes())),
+        )
+        .unwrap();
+        assert!(message(bundle.verify()).contains("no normalization entry"));
+    }
+
+    #[test]
+    fn a_non_ascii_checksum_line_is_refused_without_panicking() {
+        let bundle = good("non-ascii-sums");
+        // 'é' is two bytes; placing it across byte offsets 64..66 used to be a
+        // char-boundary panic when the line was sliced by byte index.
+        let line = format!("{}é{}\n", "0".repeat(63), "x".repeat(10));
+        assert!(line.len() >= 67);
+        fs::write(bundle.report_dir.join("SHA256SUMS"), line).unwrap();
+        assert!(message(bundle.verify()).contains("malformed line"));
     }
 
     #[test]
