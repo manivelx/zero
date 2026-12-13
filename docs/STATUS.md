@@ -16,6 +16,8 @@ The pinned Phoenix compiler itself builds in an isolated worktree. Experimental 
 
 A static-shape ONNX experiment also failed to produce a VMFB: it exposed unsupported reduction/copy layouts and invalid dynamic slice metadata elsewhere in the imported Whisper graph. Public project `whisper-xdna` independently demonstrates Whisper Tiny's encoder on XDNA1 using MLIR-AIE/IRON and Peano, but its decoder runs on CPU, so it cannot be used as ZERO's inference path. This provides a possible source of Phoenix kernel and dataflow techniques only; adapting it still requires an NPU decoder and a Rust ZERO integration.
 
+The durable local resume notes now include all compiler paths, crash artifacts, toolchain setup and safety boundaries in [the local continuation checkpoint](development/LOCAL-CONTINUATION-CHECKPOINT-2026-12-13.md). The existing generic BF16 256×256 smoke did pass on the physical NPU on 2026-12-08, with all output elements checked; this is separate from the still-uncompiled ZERO command graph.
+
 For a general-purpose command recognizer, the selected next experiment is pretrained local Whisper Tiny.en followed by deterministic Rust intent parsing. This is based on its better result against the tested legacy Moonshine Tiny Q8 on validation; it remains far below acceptance and is not integrated. The full learned graph, including token decoding, must compile and execute on Phoenix. Moonshine v2 Tiny Streaming is a secondary compile-feasibility alternative, not an accepted model; upstream benchmark results do not establish Indian-English performance or ZERO/XDNA1 compatibility.
 
 ## Historical personal-model validation — 2026-12-08
