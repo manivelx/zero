@@ -95,3 +95,11 @@ Padding the final score matmul from 9 to 16 columns did not remove the original 
 ## Toolchain choice
 
 Continue with the authorized hybrid build: ZERO application, trainer, policy and integration stay Rust; the pinned IREE AMD-AIE/Peano toolchain supplies the Phoenix compiler backend and the Rust runtime adapter executes the generated VMFB. A full compiler rewrite in Rust is not justified by the current evidence and would not resolve this pinned backend defect by itself. Keep the separate Rust-only AIE research branch preserved.
+
+## Follow-up: ONNX encoder import and ObjectFifo DMA verifier crash
+
+The isolated IREE build was reconfigured to enable the exact pinned Torch-MLIR revision and rebuilt successfully with `iree-compile`. A public Xenova Whisper Tiny.en fp16 ONNX encoder was imported to Torch MLIR using the local importer. This used public model files only; no private audio or dataset material was involved.
+
+The first AMD-AIE compile using the ONNX input pipeline aborted in `setRootConfigForElementwiseCopyPipeline`, whose rank-one assertion was too narrow for the imported graph. In the separate compiler worktree only, an experimental change extended its tile vectors to the input rank and selected a non-unit dimension. Rebuilding `iree-compile` succeeded. The next compile advanced past that assertion but aborted during `AMDAIEConvertToDma` verification: MLIR's `getMixedValues` assertion found a mismatch between static strides and dynamic stride operands for generated `amdaie.dma_cpy_nd` metadata in `torch_jit$async_dispatch_25_batch_matmul_Dx1500x384x1536_f16xf16xf32`.
+
+The current compile log, crash reproducer, and per-pass IR dumps are in `~/Downloads/zero-npu-lab/whisper-npu-build/` (`encoder-compile.log`, `crash.mlir`, `ir-dumps/`). The higher-rank tile experiment remains uncommitted and isolated from the ZERO repository. No VMFB exists; the NPU was not opened and there was no inference or microphone test. This is still a compiler/toolchain blocker, not evidence that the Whisper candidate runs on XDNA1. The prior decision to keep all learned inference NPU-only remains unchanged.
