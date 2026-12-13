@@ -19,8 +19,8 @@ The previous fully Rust-only compiler/runtime research is preserved on branch `r
 - ZERO v1 is a direct command assistant, not a conversational AI.
 - Indian English first; Tamil is deferred.
 - AMD Phoenix XDNA1 / NPU1 is the only active inference device.
-- Every learned operation, including confidence/rejection and final class selection, must run on the NPU.
-- CPU is limited to deterministic audio capture/DSP/features, routing, policy, IPC and OS actions.
+- Every learned operation must run on the NPU: this includes speech recognition and token decoding, any command or wake-word model, and learned confidence/rejection or class selection.
+- CPU is limited to deterministic host work such as microphone capture, audio framing/DSP, typed Rust parsing, routing, policy, IPC and OS actions. It must not run learned inference.
 - No CPU, NVIDIA GT 740, CUDA, ROCm, Vulkan or software-inference fallback. Missing NPU/runtime/model or failed dispatch must fail closed.
 - Windows adapter and other NPU backends are future work.
 - Do not change the host kernel, driver, firmware, boot, permissions, udev or desktop configuration without separate owner approval.
