@@ -1,5 +1,9 @@
 # ZERO status update — 2026-12-13
 
+## Phoenix XDNA1 compiler checkpoint
+
+Compile-only MLIR-AIE/IRON work has now produced XCLBIN and instruction binaries for the reference GELU, layer norm and softmax kernels, plus BF16-input/FP32-output Whisper Tiny matmuls at 1536×384×1536, 1536×1536×384 and 1536×384×384. Artifacts and hashes are recorded in `docs/development/LOCAL-CONTINUATION-CHECKPOINT-2026-12-13.md`. This is kernel-level AOT evidence only: the full Whisper graph, NPU execution, NPU decoder, Rust integration and model acceptance are still incomplete. Physical dispatch is blocked before kernel loading by the current 8 MiB memlock ceiling versus XRT's 64 MiB locked mapping requirement. No host limit or system configuration was changed.
+
 The working branch `audit/reviewed-fixes` was validated locally from expected base `39ce42d038806f5e7748e1ac649aed240f8b9754`. Workspace tests (299), standalone trainer tests (122), strict Clippy, formatting, shell regressions and Rust-only policy passed. The installed shared IREE runtime linked successfully to the Rust Phoenix inference example; this did not open the NPU.
 
 **Architecture decision confirmed:** every learned stage in ZERO, including an ASR encoder and autoregressive token decoder, command/wake model, and learned rejection/class selection, must execute on Phoenix XDNA1. CPU code is limited to deterministic host I/O, DSP, Rust intent parsing, safety policy and OS actions. GPU/CPU speech runs are development diagnostics only and cannot become application fallback paths.
