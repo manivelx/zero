@@ -83,6 +83,7 @@ struct Args {
     validation_session_id: Option<String>,
     weight_decay: f32,
     validation_only: bool,
+    validation_candidate_export: bool,
     hidden_size: usize,
     augment_training: bool,
 }
@@ -108,8 +109,9 @@ fn run() -> Result<(), Box<dyn Error>> {
         &args.manifest,
         args.split_mode,
         args.validation_session_id.as_deref(),
+        args.validation_only,
     )?;
-    validate_splits(&rows, args.split_mode)?;
+    validate_splits(&rows, args.split_mode, args.validation_only)?;
 
     println!("ZERO_MODEL_TRAINING=START");
     println!(
@@ -119,6 +121,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     println!("OPTIMIZER=AdamW");
     println!("WEIGHT_DECAY={:.8}", args.weight_decay);
     println!("VALIDATION_ONLY={}", args.validation_only);
+    println!(
+        "VALIDATION_CANDIDATE_EXPORT={}",
+        args.validation_candidate_export
+    );
     println!("TRAIN_AUGMENTATION={}", args.augment_training);
     println!("RAW_MEL_FEATURE_SHAPE=[{FEATURE_FRAMES},{MEL_BANDS}]");
     println!("POOLED_FEATURE_SHAPE=[{TEMPORAL_BINS},{FEATURE_CHANNELS}]");
@@ -247,6 +253,13 @@ fn run() -> Result<(), Box<dyn Error>> {
             &mean,
             &inverse_std,
         )?;
+        let prototype = evaluate_nearest_centroid(
+            &samples,
+            &train_indices,
+            &validation_indices,
+            &mean,
+            &inverse_std,
+        )?;
         let manifest_sha256_after = sha256_hex(&fs::read(&args.manifest)?);
         if manifest_sha256_after != manifest_sha256_before {
             return Err("dataset manifest changed during validation-only training".into());
@@ -259,6 +272,19 @@ fn run() -> Result<(), Box<dyn Error>> {
         print_selection_bias(selection.as_ref(), validation_indices.len());
         println!("SELECTED_VALIDATION_ACCURACY={:.6}", validation.accuracy);
         println!("SELECTED_VALIDATION_LOSS={:.6}", validation.loss);
+        println!(
+            "NEAREST_CENTROID_VALIDATION_ACCURACY={:.6}",
+            prototype.accuracy
+        );
+        println!(
+            "NEAREST_CENTROID_VALIDATION_MACRO_ACCURACY={:.6}",
+            prototype.macro_accuracy
+        );
+        print_interval(
+            "VALIDATION_SELECTED_ACCURACY_CI95_NOMINAL",
+            validation.correct_count,
+            validation_indices.len(),
+        );
         println!("VALIDATION_CONFUSION_MATRIX=rows_actual_columns_predicted");
         println!("ACTUAL\\PREDICTED\t{}", LABELS.join("\t"));
         for (class_id, row) in validation.confusion.iter().enumerate() {
@@ -272,8 +298,95 @@ fn run() -> Result<(), Box<dyn Error>> {
             println!();
         }
         println!("LEARNING_CURVE_FILE={}", learning_curve_path.display());
+        if args.validation_candidate_export {
+            let calibration = calibrate_rejection_thresholds(
+                &best_model,
+                &samples,
+                &validation_indices,
+                &mean,
+                &inverse_std,
+            )?;
+            best_model.reject_margin_threshold = calibration.standard;
+            best_model.destructive_reject_margin_threshold = calibration.destructive;
+            let calibrated_validation = evaluate_detailed(
+                &best_model,
+                &samples,
+                &validation_indices,
+                &mean,
+                &inverse_std,
+            )?;
+            let manifest_sha256_after = sha256_hex(&fs::read(&args.manifest)?);
+            if manifest_sha256_after != manifest_sha256_before {
+                return Err(
+                    "dataset manifest changed during validation-only candidate export".into(),
+                );
+            }
+            write_model(&args.output, &best_model, &mean, &inverse_std)?;
+            let normalization_path = PathBuf::from(format!("{}.norm.f32le", args.output.display()));
+            write_normalization(&normalization_path, &mean, &inverse_std)?;
+            let mlir_path = args.output.with_extension("mlir");
+            write_mlir(&mlir_path, &best_model, &mean, &inverse_std)?;
+            let metrics_path = PathBuf::from(format!("{}.metrics.tsv", args.output.display()));
+            write_metrics(
+                &metrics_path,
+                &calibrated_validation,
+                selection.as_ref(),
+                validation_indices.len(),
+            )?;
+            let integrity_path = PathBuf::from(format!("{}.integrity.tsv", args.output.display()));
+            let integrity_sha256 = write_artifact_integrity(
+                &integrity_path,
+                &[
+                    ("model", args.output.as_path()),
+                    ("normalization", normalization_path.as_path()),
+                    ("mlir", mlir_path.as_path()),
+                    ("metrics", metrics_path.as_path()),
+                    ("learning_curve", learning_curve_path.as_path()),
+                    ("dataset_manifest", args.manifest.as_path()),
+                ],
+                &samples,
+            )?;
+            let candidate_path = PathBuf::from(format!(
+                "{}.validation-candidate.txt",
+                args.output.display()
+            ));
+            fs::write(
+                &candidate_path,
+                format!(
+                    "candidate_type=validation_only\nfeature_contract={FEATURE_CONTRACT_VERSION}\nselection_metric=validation_macro_accuracy_then_loss\nrejection_calibration=validation_only\ntest_audio=not_read\ntest_evaluation=skipped\nmodel_acceptance=not_claimed\nseed={}\nepoch_limit={}\nhidden_size={}\nweight_decay={:.8}\ntraining_augmentation={}\nmanifest_sha256={}\nintegrity_sha256={}\nvalidation_calibrated_accuracy={:.8}\nvalidation_calibrated_false_accept_rate={:.8}\nvalidation_calibrated_false_reject_rate={:.8}\nvalidation_unintended_destructive_activations={}\n",
+                    args.seed,
+                    args.epochs,
+                    args.hidden_size,
+                    args.weight_decay,
+                    args.augment_training,
+                    manifest_sha256_after,
+                    integrity_sha256,
+                    calibrated_validation.accuracy,
+                    calibrated_validation.false_accept_rate,
+                    calibrated_validation.false_reject_rate,
+                    unintended_destructive_activations(&calibrated_validation.confusion),
+                ),
+            )?;
+            println!(
+                "VALIDATION_REJECT_MARGIN_THRESHOLD={:.8}",
+                best_model.reject_margin_threshold
+            );
+            println!(
+                "VALIDATION_DESTRUCTIVE_REJECT_MARGIN_THRESHOLD={:.8}",
+                best_model.destructive_reject_margin_threshold
+            );
+            println!("MODEL_FILE={}", args.output.display());
+            println!("NORMALIZATION_FILE={}", normalization_path.display());
+            println!("MLIR_FILE={}", mlir_path.display());
+            println!("METRICS_FILE={}", metrics_path.display());
+            println!("INTEGRITY_FILE={}", integrity_path.display());
+            println!("INTEGRITY_SHA256={integrity_sha256}");
+            println!("VALIDATION_CANDIDATE_FILE={}", candidate_path.display());
+            println!("MODEL_EXPORT=VALIDATION_ONLY_CANDIDATE");
+        } else {
+            println!("MODEL_EXPORT=SKIPPED");
+        }
         println!("NPU_INFERENCE=NOT_RUN");
-        println!("MODEL_EXPORT=SKIPPED");
         println!("MODEL_ACCEPTANCE=NOT_CLAIMED");
         println!("ZERO_MODEL_VALIDATION_EXPERIMENT=PASS");
         return Ok(());
@@ -408,6 +521,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut validation_session_id = None;
     let mut weight_decay = 0.0_f32;
     let mut validation_only = false;
+    let mut validation_candidate_export = false;
     let mut hidden_size = DEFAULT_HIDDEN;
     let mut augment_training = false;
 
@@ -436,6 +550,13 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
                     "true" => true,
                     "false" => false,
                     _ => return Err("--validation-only must be true or false".into()),
+                }
+            }
+            "--validation-candidate-export" => {
+                validation_candidate_export = match value.as_str() {
+                    "true" => true,
+                    "false" => false,
+                    _ => return Err("--validation-candidate-export must be true or false".into()),
                 }
             }
             "--validation-session-id" => {
@@ -471,6 +592,9 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     if !(4..=128).contains(&hidden_size) {
         return Err("--hidden-size must be in 4..=128".into());
     }
+    if validation_candidate_export && !validation_only {
+        return Err("--validation-candidate-export requires --validation-only true".into());
+    }
     if !weight_decay.is_finite() || !(0.0..=1.0).contains(&weight_decay) {
         return Err("--weight-decay must be finite and in 0..=1".into());
     }
@@ -485,6 +609,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         validation_session_id,
         weight_decay,
         validation_only,
+        validation_candidate_export,
         hidden_size,
         augment_training,
     })
@@ -518,6 +643,7 @@ fn read_manifest(
     path: &Path,
     split_mode: SplitMode,
     validation_session_id: Option<&str>,
+    validation_only: bool,
 ) -> Result<Vec<Row>, Box<dyn Error>> {
     let text = fs::read_to_string(path)?;
     let mut lines = text.lines();
@@ -547,6 +673,13 @@ fn read_manifest(
         }
         let [sample_id, speaker_id, session_id, split_text, label_text, transcript, audio_path, source_id, license_id, consent_scope] =
             <[&str; 10]>::try_from(fields).map_err(|_| "invalid manifest row")?;
+
+        // A validation-only run must not inspect held-out test metadata or
+        // touch its audio path. The manifest row is skipped as soon as its
+        // split field is identified.
+        if validation_only && split_text == "test" {
+            continue;
+        }
 
         if [
             sample_id,
@@ -698,7 +831,11 @@ fn include_manifest_row(
     }
 }
 
-fn validate_splits(rows: &[Row], split_mode: SplitMode) -> Result<(), Box<dyn Error>> {
+fn validate_splits(
+    rows: &[Row],
+    split_mode: SplitMode,
+    validation_only: bool,
+) -> Result<(), Box<dyn Error>> {
     if split_mode == SplitMode::SessionIndependent {
         let mut speaker_split_counts: HashMap<&str, HashSet<Split>> = HashMap::new();
         for row in rows {
@@ -707,14 +844,24 @@ fn validate_splits(rows: &[Row], split_mode: SplitMode) -> Result<(), Box<dyn Er
                 .or_default()
                 .insert(row.split);
         }
-        if !speaker_split_counts
-            .values()
-            .any(|splits| splits.len() == 3)
-        {
-            return Err("session-independent mode requires at least one speaker represented in all three splits".into());
+        if !speaker_split_counts.values().any(|splits| {
+            splits.contains(&Split::Train)
+                && splits.contains(&Split::Validation)
+                && (validation_only || splits.contains(&Split::Test))
+        }) {
+            return Err(if validation_only {
+                "session-independent validation requires a speaker represented in train and validation splits".into()
+            } else {
+                "session-independent mode requires at least one speaker represented in all three splits".into()
+            });
         }
     }
-    for split in [Split::Train, Split::Validation, Split::Test] {
+    let splits = if validation_only {
+        &[Split::Train, Split::Validation][..]
+    } else {
+        &[Split::Train, Split::Validation, Split::Test][..]
+    };
+    for &split in splits {
         for (label_id, label) in LABELS.iter().enumerate() {
             let sample_count = rows
                 .iter()
@@ -1133,11 +1280,17 @@ fn model_parameters_finite(model: &Model) -> bool {
 
 struct ValidationReport {
     accuracy: f32,
+    correct_count: usize,
     loss: f32,
     macro_accuracy: f32,
     macro_loss: f32,
     /// Rows are actual classes; columns are predicted classes.
     confusion: Vec<Vec<usize>>,
+}
+
+struct PrototypeValidationReport {
+    accuracy: f32,
+    macro_accuracy: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -1200,10 +1353,85 @@ fn evaluate(
     }
     Ok(ValidationReport {
         accuracy: correct as f32 / indices.len() as f32,
+        correct_count: correct,
         loss: (loss / indices.len() as f64) as f32,
         macro_accuracy: macro_average(&class_accuracies),
         macro_loss: macro_average(&class_losses),
         confusion,
+    })
+}
+
+fn evaluate_nearest_centroid(
+    samples: &[Sample],
+    train_indices: &[usize],
+    validation_indices: &[usize],
+    mean: &[f32],
+    inverse_std: &[f32],
+) -> Result<PrototypeValidationReport, Box<dyn Error>> {
+    if train_indices.is_empty() || validation_indices.is_empty() {
+        return Err("nearest-centroid evaluation requires train and validation samples".into());
+    }
+    let mut centroids = vec![0.0_f64; CLASSES * INPUTS];
+    let mut train_counts = [0usize; CLASSES];
+    for &index in train_indices {
+        let sample = &samples[index];
+        train_counts[sample.label] += 1;
+        for feature in 0..INPUTS {
+            let normalized = (sample.features[feature] - mean[feature]) * inverse_std[feature];
+            centroids[sample.label * INPUTS + feature] += normalized as f64;
+        }
+    }
+    for class in 0..CLASSES {
+        if train_counts[class] == 0 {
+            return Err(format!(
+                "nearest-centroid training split has no examples for {}",
+                LABELS[class]
+            )
+            .into());
+        }
+        for feature in 0..INPUTS {
+            centroids[class * INPUTS + feature] /= train_counts[class] as f64;
+        }
+    }
+
+    let mut correct_by_class = [0usize; CLASSES];
+    let mut validation_counts = [0usize; CLASSES];
+    let mut correct = 0usize;
+    for &index in validation_indices {
+        let sample = &samples[index];
+        let mut best_class = 0usize;
+        let mut best_distance = f64::INFINITY;
+        for class in 0..CLASSES {
+            let mut distance = 0.0_f64;
+            for feature in 0..INPUTS {
+                let normalized = (sample.features[feature] - mean[feature]) * inverse_std[feature];
+                let delta = normalized as f64 - centroids[class * INPUTS + feature];
+                distance += delta * delta;
+            }
+            if distance < best_distance {
+                best_distance = distance;
+                best_class = class;
+            }
+        }
+        validation_counts[sample.label] += 1;
+        if best_class == sample.label {
+            correct += 1;
+            correct_by_class[sample.label] += 1;
+        }
+    }
+    let class_accuracies = validation_counts
+        .iter()
+        .enumerate()
+        .filter_map(|(class, &count)| {
+            (count > 0).then_some(correct_by_class[class] as f32 / count as f32)
+        })
+        .collect::<Vec<_>>();
+    if class_accuracies.is_empty() {
+        return Err("nearest-centroid validation split has no labeled samples".into());
+    }
+    Ok(PrototypeValidationReport {
+        accuracy: correct as f32 / validation_indices.len() as f32,
+        macro_accuracy: macro_average(&class_accuracies),
     })
 }
 
@@ -2117,13 +2345,6 @@ fn print_selection_bias(selection: Option<&SelectionSummary>, validation_samples
         selection.mean_over_epochs,
         selection.optimism_vs_median
     );
-    let approximate_successes =
-        (selection.selected as f64 * validation_samples as f64).round() as usize;
-    print_interval(
-        "VALIDATION_SELECTED_ACCURACY_CI95_APPROX",
-        approximate_successes.min(validation_samples),
-        validation_samples,
-    );
     println!("VALIDATION_SCORE_IS_OPTIMISTIC=YES (selected as the maximum on the same split; not an estimate of held-out performance)");
 }
 
@@ -2255,16 +2476,6 @@ fn write_metrics(
             file,
             "validation_selection_optimism_vs_median\tall\tall\t{:.8}",
             selection.optimism_vs_median
-        )?;
-        let approximate_successes =
-            (selection.selected as f64 * validation_samples as f64).round() as usize;
-        write_interval_rows(
-            &mut file,
-            "validation_selected_accuracy_approx",
-            "all",
-            "all",
-            approximate_successes.min(validation_samples),
-            validation_samples,
         )?;
     }
     writeln!(file, "raw_accuracy\tall\tall\t{:.8}", report.raw_accuracy)?;
@@ -2548,6 +2759,73 @@ mod tests {
     }
 
     #[test]
+    fn nearest_centroid_baseline_uses_training_prototypes_only() {
+        let mut samples = Vec::new();
+        let mut train_indices = Vec::new();
+        let mut validation_indices = Vec::new();
+        for label in 0..CLASSES {
+            for split in [Split::Train, Split::Validation] {
+                let mut features = vec![0.0_f32; INPUTS];
+                features[label] = 1.0;
+                let index = samples.len();
+                samples.push(Sample {
+                    sample_id: format!("sample-{label}-{split:?}"),
+                    audio_sha256: String::new(),
+                    features,
+                    label,
+                    split,
+                });
+                match split {
+                    Split::Train => train_indices.push(index),
+                    Split::Validation => validation_indices.push(index),
+                    Split::Test => unreachable!(),
+                }
+            }
+        }
+        let mean = vec![0.0_f32; INPUTS];
+        let inverse_std = vec![1.0_f32; INPUTS];
+
+        let report = evaluate_nearest_centroid(
+            &samples,
+            &train_indices,
+            &validation_indices,
+            &mean,
+            &inverse_std,
+        )
+        .unwrap();
+
+        assert_eq!(report.accuracy, 1.0);
+        assert_eq!(report.macro_accuracy, 1.0);
+    }
+
+    #[test]
+    fn validation_only_manifest_loading_skips_test_metadata_and_paths() {
+        let root =
+            std::env::temp_dir().join(format!("zero-validation-seal-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("train.wav"), b"").unwrap();
+        fs::write(root.join("validation.wav"), b"").unwrap();
+        let manifest = root.join("manifest.tsv");
+        fs::write(
+            &manifest,
+            concat!(
+                "sample_id\tspeaker_id\tsession_id\tsplit\tlabel\ttranscript\taudio_path\tsource_id\tlicense_id\tconsent_scope\n",
+                "train-1\tspeaker-1\ttrain-1\ttrain\tunknown\ttrain phrase\ttrain.wav\tsource\tlicense\tpersonal\n",
+                "validation-1\tspeaker-1\tvalidation-1\tvalidation\tunknown\tvalidation phrase\tvalidation.wav\tsource\tlicense\tpersonal\n",
+                "ignored-test\t\ttest-session\ttest\tNOT_A_LABEL\t\t/missing/test.wav\t\t\tplaceholder\n"
+            ),
+        )
+        .unwrap();
+
+        let rows =
+            read_manifest(&root, &manifest, SplitMode::SessionIndependent, None, true).unwrap();
+
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|row| row.split != Split::Test));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn validation_session_filter_keeps_train_test_and_only_selected_validation() {
         assert!(include_manifest_row(
             Split::Train,
@@ -2659,6 +2937,9 @@ mod tests {
         assert!(text.contains("arith.subf %value, %mean_value"));
         assert!(text.contains("arith.mulf %centered, %scale"));
         assert!(text.contains("linalg.matmul ins(%normalized_input, %w1"));
+        assert!(text.contains("tensor<32x9xf32>"));
+        assert!(text.contains("tensor.extract %scores[%idx0, %idx8] : tensor<1x9xf32>"));
+        assert!(!text.contains("tensor<32x16xf32>"));
         assert!(text.contains("arith.cmpf olt"));
         assert!(text.contains("arith.ori"));
         assert!(text.contains("tensor.from_elements %selected_class : tensor<1xi32>"));
@@ -3170,7 +3451,8 @@ mod tests {
             (metric_value(&metrics, "validation_selection_optimism_vs_median", "all") - 0.2).abs()
                 < 1.0e-6
         );
-        assert!(metrics.contains("validation_selected_accuracy_approx_ci95_low"));
+        assert!(metrics.contains("validation_selected_macro_accuracy"));
+        assert!(!metrics.contains("validation_selected_accuracy_approx_ci95"));
     }
 
     #[test]

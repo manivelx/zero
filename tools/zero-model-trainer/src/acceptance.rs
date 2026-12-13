@@ -278,14 +278,23 @@ fn test_split_membership(manifest: &str) -> Result<BTreeMap<String, usize>, Evid
         let sample_id = fields[0];
         let split = fields[3];
         let label = fields[4];
-        if [fields[0], fields[1], fields[2], fields[3], fields[4], fields[6], fields[7], fields[8], fields[9]]
-            .iter()
-            .any(|value| value.trim().is_empty())
+        if [
+            fields[0], fields[1], fields[2], fields[3], fields[4], fields[6], fields[7], fields[8],
+            fields[9],
+        ]
+        .iter()
+        .any(|value| value.trim().is_empty())
         {
-            return reject(format!("dataset manifest row {} has an empty required field", index + 2));
+            return reject(format!(
+                "dataset manifest row {} has an empty required field",
+                index + 2
+            ));
         }
         if sample_id.chars().any(char::is_whitespace) {
-            return reject(format!("dataset manifest row {} has an invalid sample ID", index + 2));
+            return reject(format!(
+                "dataset manifest row {} has an invalid sample ID",
+                index + 2
+            ));
         }
         if !seen.insert(sample_id.to_owned()) {
             return reject(format!("dataset manifest repeats sample ID {sample_id}"));
@@ -293,10 +302,12 @@ fn test_split_membership(manifest: &str) -> Result<BTreeMap<String, usize>, Evid
         let class_id = evaluation::COMMAND_LABELS
             .iter()
             .position(|candidate| *candidate == label)
-            .ok_or_else(|| EvidenceError(format!(
-                "dataset manifest row {} has an unknown command label {label:?}",
-                index + 2
-            )))?;
+            .ok_or_else(|| {
+                EvidenceError(format!(
+                    "dataset manifest row {} has an unknown command label {label:?}",
+                    index + 2
+                ))
+            })?;
         match split {
             "train" | "validation" => {}
             "test" => {
@@ -721,7 +732,10 @@ mod tests {
         });
         let bundle = bundle_with_manifest("missing-test-sample", &predictions, &manifest);
         let error = message(bundle.verify());
-        assert!(error.contains("predictions are missing dataset manifest test sample"), "{error}");
+        assert!(
+            error.contains("predictions are missing dataset manifest test sample"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -733,7 +747,10 @@ mod tests {
         );
         let bundle = bundle_with_manifest("validation-in-predictions", &predictions, &manifest);
         let error = message(bundle.verify());
-        assert!(error.contains("is not in the dataset manifest test split"), "{error}");
+        assert!(
+            error.contains("is not in the dataset manifest test split"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -746,18 +763,24 @@ mod tests {
         );
         let bundle = bundle_with_manifest("wrong-manifest-label", &predictions, &manifest);
         let error = message(bundle.verify());
-        assert!(error.contains("expected class does not match the dataset manifest"), "{error}");
+        assert!(
+            error.contains("expected class does not match the dataset manifest"),
+            "{error}"
+        );
     }
 
     #[test]
     fn predictions_with_an_unexpected_sample_id_are_refused() {
         let complete_predictions = predictions_text(100, |_| {});
         let manifest = manifest_for_predictions(&complete_predictions);
-        let predictions = complete_predictions
-            .replace("c0-0\t0\t0\ttrue", "not-in-manifest\t0\t0\ttrue");
+        let predictions =
+            complete_predictions.replace("c0-0\t0\t0\ttrue", "not-in-manifest\t0\t0\ttrue");
         let bundle = bundle_with_manifest("unexpected-sample", &predictions, &manifest);
         let error = message(bundle.verify());
-        assert!(error.contains("is not in the dataset manifest test split"), "{error}");
+        assert!(
+            error.contains("is not in the dataset manifest test split"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -769,7 +792,10 @@ mod tests {
         manifest.push('\n');
         let bundle = bundle_with_manifest("duplicate-manifest-id", &predictions, &manifest);
         let error = message(bundle.verify());
-        assert!(error.contains("dataset manifest repeats sample ID"), "{error}");
+        assert!(
+            error.contains("dataset manifest repeats sample ID"),
+            "{error}"
+        );
     }
 
     #[test]

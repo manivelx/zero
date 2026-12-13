@@ -61,9 +61,9 @@ fn run() -> Result<(), String> {
         &args.entry_point,
         INPUT_FEATURES,
         CLASS_COUNT,
-        args.live_evidence.as_ref().map(|evidence| {
-            (evidence.vmfb_sha256(), evidence.normalization_sha256())
-        }),
+        args.live_evidence
+            .as_ref()
+            .map(|evidence| (evidence.vmfb_sha256(), evidence.normalization_sha256())),
     )
     .map_err(|error| format!("Phoenix NPU worker initialization failed: {error}"))?;
 

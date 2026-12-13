@@ -18,6 +18,7 @@ WEIGHT_DECAY="${ZERO_WEIGHT_DECAY:-0.0}"
 HIDDEN_SIZE="${ZERO_HIDDEN_SIZE:-32}"
 VALIDATION_ONLY="${ZERO_VALIDATION_ONLY:-0}"
 AUGMENT_TRAINING="${ZERO_TRAIN_AUGMENTATION:-0}"
+VALIDATION_CANDIDATE_EXPORT="${ZERO_VALIDATION_CANDIDATE_EXPORT:-0}"
 OUT="$HOME/Downloads/zero-command-model-$(date -u +%Y%m%d-%H%M%S)"
 MODEL="$OUT/zero-command-v1.zmodel"
 
@@ -48,6 +49,14 @@ MODEL="$OUT/zero-command-v1.zmodel"
   echo "ZERO_TRAIN_AUGMENTATION must be 0 or 1" >&2
   exit 2
 }
+[[ "$VALIDATION_CANDIDATE_EXPORT" == "0" || "$VALIDATION_CANDIDATE_EXPORT" == "1" ]] || {
+  echo "ZERO_VALIDATION_CANDIDATE_EXPORT must be 0 or 1" >&2
+  exit 2
+}
+[[ "$VALIDATION_CANDIDATE_EXPORT" == "0" || "$VALIDATION_ONLY" == "1" ]] || {
+  echo "Validation candidate export requires ZERO_VALIDATION_ONLY=1" >&2
+  exit 2
+}
 command -v cargo >/dev/null 2>&1 || { echo "Cargo is required" >&2; exit 2; }
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 2; }
 
@@ -66,6 +75,7 @@ LOG="$OUT/training.log"
   echo "HIDDEN_SIZE=$HIDDEN_SIZE"
   echo "VALIDATION_ONLY=$VALIDATION_ONLY"
   echo "TRAIN_AUGMENTATION=$AUGMENT_TRAINING"
+  echo "VALIDATION_CANDIDATE_EXPORT=$VALIDATION_CANDIDATE_EXPORT"
 } | tee "$LOG"
 
 TRAINER_EXTRA_ARGS=()
@@ -77,6 +87,7 @@ TRAINER_EXTRA_ARGS+=(--weight-decay "$WEIGHT_DECAY")
 TRAINER_EXTRA_ARGS+=(--hidden-size "$HIDDEN_SIZE")
 TRAINER_EXTRA_ARGS+=(--validation-only "$([[ "$VALIDATION_ONLY" == "1" ]] && echo true || echo false)")
 TRAINER_EXTRA_ARGS+=(--augment-training "$([[ "$AUGMENT_TRAINING" == "1" ]] && echo true || echo false)")
+TRAINER_EXTRA_ARGS+=(--validation-candidate-export "$([[ "$VALIDATION_CANDIDATE_EXPORT" == "1" ]] && echo true || echo false)")
 
 CARGO_TARGET_DIR="$ROOT/target/zero-model-trainer" cargo run --release \
   --manifest-path "$ROOT/tools/zero-model-trainer/Cargo.toml" --bin zero-model-trainer -- \
@@ -94,6 +105,7 @@ if [[ "$VALIDATION_ONLY" == "1" ]]; then
   [[ -s "$CURVE" ]] || { echo "Missing validation learning curve: $CURVE" | tee -a "$LOG"; exit 20; }
   echo "ZERO_VALIDATION_EXPERIMENT=PASS" | tee -a "$LOG"
   echo "TEST_EVALUATION=SKIPPED" | tee -a "$LOG"
+  echo "MODEL_EXPORT=$([[ "$VALIDATION_CANDIDATE_EXPORT" == "1" ]] && echo VALIDATION_ONLY_CANDIDATE || echo SKIPPED)" | tee -a "$LOG"
   echo "NPU_INFERENCE=NOT_RUN" | tee -a "$LOG"
   echo "MODEL_ACCEPTANCE=NOT_CLAIMED" | tee -a "$LOG"
   echo "REPORT_DIR=$OUT" | tee -a "$LOG"

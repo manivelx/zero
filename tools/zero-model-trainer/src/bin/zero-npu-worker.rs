@@ -83,14 +83,17 @@ fn pin_verified_artifact(
     expected_sha256: &str,
     what: &str,
 ) -> Result<(File, PathBuf), String> {
-    let mut file = OpenOptions::new().read(true).open(path).map_err(|error| {
-        format!("cannot open verified {what} descriptor: {error}")
-    })?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .open(path)
+        .map_err(|error| format!("cannot open verified {what} descriptor: {error}"))?;
     let metadata = file
         .metadata()
         .map_err(|error| format!("cannot inspect verified {what}: {error}"))?;
     if !metadata.is_file() || metadata.len() == 0 || metadata.len() > 512 * 1024 * 1024 {
-        return Err(format!("verified {what} descriptor is not a regular bounded file"));
+        return Err(format!(
+            "verified {what} descriptor is not a regular bounded file"
+        ));
     }
     let mut reader = file
         .try_clone()
@@ -100,11 +103,17 @@ fn pin_verified_artifact(
         .read_to_end(&mut bytes)
         .map_err(|error| format!("cannot read verified {what}: {error}"))?;
     if bytes.len() as u64 != metadata.len() || sha256_hex(&bytes) != expected_sha256 {
-        return Err(format!("{what} changed after assistant evidence verification"));
+        return Err(format!(
+            "{what} changed after assistant evidence verification"
+        ));
     }
     file.seek(SeekFrom::Start(0))
         .map_err(|error| format!("cannot rewind verified {what}: {error}"))?;
-    let worker_path = PathBuf::from(format!("/proc/{}/fd/{}", std::process::id(), file.as_raw_fd()));
+    let worker_path = PathBuf::from(format!(
+        "/proc/{}/fd/{}",
+        std::process::id(),
+        file.as_raw_fd()
+    ));
     Ok((file, worker_path))
 }
 
@@ -142,9 +151,7 @@ fn parse_args() -> Result<Args, String> {
             "--input-features" => {
                 input_features = Some(value.parse::<u32>().map_err(|e| e.to_string())?)
             }
-            "--class-count" => {
-                class_count = Some(value.parse::<u16>().map_err(|e| e.to_string())?)
-            }
+            "--class-count" => class_count = Some(value.parse::<u16>().map_err(|e| e.to_string())?),
             "--vmfb-sha256" => vmfb_sha256 = Some(value),
             "--normalization-sha256" => normalization_sha256 = Some(value),
             _ => return Err(format!("unknown worker argument: {flag}")),
