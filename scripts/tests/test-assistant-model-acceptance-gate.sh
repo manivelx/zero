@@ -57,15 +57,7 @@ EVALUATION_LOG_SHA256=$EVALUATION_LOG_SHA256
 REPORT_DIR=$REPORT
 EOF
 
-set +e
-LIVE_OUTPUT="$(ZERO_PHOENIX_LAB="$LAB" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --live 2>&1)"
-LIVE_STATUS=$?
-set -e
-if [[ "$LIVE_STATUS" -eq 0 ]] || ! grep -Fq "Model quality acceptance has not been established" <<< "$LIVE_OUTPUT"; then
-  printf '%s\n' "$LIVE_OUTPUT" >&2
-  echo "live assistant launch did not fail closed for an unaccepted model" >&2
-  exit 1
-fi
+# Live-mode acceptance is recomputed inside the assistant, not by this launcher.
 
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/cargo" <<'EOF'
@@ -76,6 +68,10 @@ cat > "$CARGO_TARGET_DIR/release/zero-assistant" <<'ASSISTANT'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$ZERO_TEST_ASSISTANT_ARGS"
 printf '%s' "${ZERO_LIVE_GATE_VERIFIED:-}" > "$ZERO_TEST_LIVE_GATE"
+if [[ " $* " == *" --live "* ]]; then
+  echo "LIVE_REJECTED_BY_ASSISTANT_EVIDENCE_CHECK"
+  exit 23
+fi
 exit 0
 ASSISTANT
 chmod +x "$CARGO_TARGET_DIR/release/zero-assistant"
@@ -102,19 +98,18 @@ DEFAULT_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR
 grep -Fq "EXECUTION_MODE=DRY_RUN" <<< "$DEFAULT_OUTPUT"
 grep -Fxq -- "--dry-run" "$ZERO_TEST_ASSISTANT_ARGS"
 
-# A model accepted in both the result record and evidence log may enter live mode.
-sed -i 's/^MODEL_ACCEPTANCE=NOT_CLAIMED$/MODEL_ACCEPTANCE=PASS/' "$REPORT/evaluation.log"
-(
-  cd "$REPORT"
-  sha256sum npu-test-predictions.tsv evaluation.log > SHA256SUMS
-)
-EVALUATION_LOG_SHA256="$(sha256sum "$REPORT/evaluation.log" | awk '{print $1}')"
-sed -i 's/^MODEL_ACCEPTANCE=NOT_CLAIMED$/MODEL_ACCEPTANCE=PASS/' "$RESULT"
-sed -i "s/^EVALUATION_LOG_SHA256=.*/EVALUATION_LOG_SHA256=$EVALUATION_LOG_SHA256/" "$RESULT"
-LIVE_ACCEPTED_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$TMP/cargo-target" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --live 2>&1)"
-grep -Fq "EXECUTION_MODE=LIVE" <<< "$LIVE_ACCEPTED_OUTPUT"
+# A live invocation with no PASS marker must reach the assistant, which rejects
+# the unapproved policy itself. The shell launcher must not make the decision.
+set +e
+LIVE_OUTPUT="$(PATH="$TMP/bin:$PATH" ZERO_PHOENIX_LAB="$LAB" CARGO_TARGET_DIR="$TMP/cargo-target" bash "$ROOT/scripts/model/run-zero-assistant.sh" "$VMFB" "$NORMALIZATION" "$RESULT" --live 2>&1)"
+LIVE_STATUS=$?
+set -e
+[[ "$LIVE_STATUS" -eq 23 ]] || { printf '%s\n' "$LIVE_OUTPUT" >&2; echo "live invocation did not reach the assistant evidence gate" >&2; exit 1; }
+grep -Fq "LIVE_REJECTED_BY_ASSISTANT_EVIDENCE_CHECK" <<< "$LIVE_OUTPUT"
 grep -Fxq -- "--live" "$ZERO_TEST_ASSISTANT_ARGS"
-grep -Fxq "1" "$ZERO_TEST_LIVE_GATE"
+[[ ! -s "$ZERO_TEST_LIVE_GATE" ]]
+grep -Fxq -- "--evaluation-result" "$ZERO_TEST_ASSISTANT_ARGS"
+grep -Fxq -- "$(realpath "$RESULT")" "$ZERO_TEST_ASSISTANT_ARGS"
 
 printf 'tampered-dataset-manifest\n' >> "$DATASET_MANIFEST"
 set +e

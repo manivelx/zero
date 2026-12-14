@@ -30,7 +30,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [x] Add Rust trainer, validation-calibrated rejection, MLIR exporter with NPU-side normalization, Phoenix evaluator and SHA-256 integrity manifest covering model/normalization/MLIR/metrics/dataset manifest/source recordings.
 - [x] Add real-microphone PipeWire/VAD collector with playback and explicit human approval before labelled manifest insertion.
 - [x] Add terminal push-to-talk assistant loop, isolated Rust NPU worker over versioned bounded Unix IPC, peer-credential validation and 5-second request timeout; NPU-selected typed intents, 15-second spoken same-intent confirmation, local beep feedback and dry-run mode that cannot execute Linux skills.
-- [x] Add exact evaluated-artifact and training-integrity checks; live OS actions require separate `MODEL_ACCEPTANCE=PASS`.
+- [x] Add in-process evidence verification and acceptance recomputation; textual markers and environment variables cannot authorize live OS actions.
 - [x] Add allowlisted Rust Linux skill executor with exact power-action confirmation, media-state postcondition verification and unit tests.
 - [x] Verify time formatting and before/after media/volume postconditions; lock-screen, terminal-window and power-transition outcomes remain host-validation gates.
 - [x] Add bounded NPU worker peer read/write timeouts, private socket-directory creation and pre-device input-dimension bounds.
@@ -53,7 +53,7 @@ Build ZERO as a local-first, direct voice-command assistant, not conversational 
 - [ ] Compile the generated 1,280→32→9 graph with the pinned Phoenix toolchain and inspect lowered IR to confirm normalization, all learned operations, rejection, argmax and final class selection remain on NPU.
 - [x] Collect and approve a real personal command corpus. The original four sessions contain 360 samples (180 train / 90 validation / 90 test); the local manifest subsequently grew to 392 rows after a fifth partial validation session added 32 samples. Provenance is personal-use-only. The first model trained successfully but is a poor baseline: 32.22% held-out test accuracy, 70.00% false-accept rate and 26.25% false-reject rate. It is not accepted.
 - [ ] Improve corpus quality/quantity and retrain; validation checkpoint selection now uses nine-class macro accuracy/loss to avoid overweighting classes with more validation rows.
-- [ ] Run the held-out evaluator on the physical NPU only after software quality is adequate; set/approve quality thresholds, and only then establish `MODEL_ACCEPTANCE=PASS`. The first model has not been compiled or dispatched.
+- [ ] Run the held-out evaluator on the physical NPU only after software quality is adequate; approve the policy in a reviewed change only after statistical evidence supports it. The first model has not been compiled or dispatched.
 - [ ] Run the microphone-to-NPU dry-run on the owner PC, then complete live voice-to-skill acceptance after the model gate passes.
 
 

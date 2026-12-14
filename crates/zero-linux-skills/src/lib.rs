@@ -5,8 +5,13 @@
 //! Commands are fixed by typed Intent values. No recognized audio, model output
 //! or caller-provided text is ever interpreted as a shell command.
 
+use std::io::Read;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use zero_core::{AuthorizedIntent, Intent, SkillError, SkillExecutor};
 
@@ -16,64 +21,343 @@ pub trait ProcessRunner {
     fn program_exists(&self, program: &str) -> bool;
 }
 
+/// Wall-clock limit for one subprocess. A hung `playerctl` or `wpctl` must not
+/// freeze the assistant.
+pub const DEFAULT_PROCESS_TIMEOUT: Duration = Duration::from_secs(10);
+/// Captured stdout/stderr is truncated here; the pipe is still drained so the
+/// child can never block on a full pipe.
+pub const MAX_CAPTURED_BYTES: usize = 64 * 1024;
+const TIMEOUT_POLL_INTERVAL: Duration = Duration::from_millis(10);
+const READER_GRACE: Duration = Duration::from_millis(250);
+const MAX_ERROR_DETAIL_CHARS: usize = 512;
+
+/// Programs that control the machine. They are resolved only from fixed system
+/// directories, never from the inherited `PATH`, so a poisoned `PATH` cannot
+/// substitute them.
+const TRUSTED_SYSTEM_PROGRAMS: &[&str] = &["systemctl", "loginctl"];
+const TRUSTED_SYSTEM_DIRECTORIES: &[&str] = &["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+/// Dynamic-loader injection variables removed from trusted system programs.
+const LOADER_ENVIRONMENT: &[&str] = &["LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessLimits {
+    pub timeout: Duration,
+    pub max_output_bytes: usize,
+}
+
+impl Default for ProcessLimits {
+    fn default() -> Self {
+        Self {
+            timeout: DEFAULT_PROCESS_TIMEOUT,
+            max_output_bytes: MAX_CAPTURED_BYTES,
+        }
+    }
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn is_trusted_system_program(program: &str) -> bool {
+    TRUSTED_SYSTEM_PROGRAMS.contains(&program)
+}
+
+/// Resolves a bare program name to an executable file.
+///
+/// System-control programs are looked up only in `trusted_directories`; every
+/// other program is looked up in `path_directories`. Relative `PATH` entries
+/// (including the empty "current directory" entry) are ignored.
+pub fn resolve_program(
+    program: &str,
+    path_directories: &[PathBuf],
+    trusted_directories: &[PathBuf],
+) -> Result<PathBuf, SkillError> {
+    if program.is_empty() || program.contains('/') {
+        return Err(SkillError {
+            message: format!("refusing to run non-bare program name {program:?}"),
+        });
+    }
+    let trusted = is_trusted_system_program(program);
+    let directories = if trusted {
+        trusted_directories
+    } else {
+        path_directories
+    };
+    directories
+        .iter()
+        .filter(|directory| directory.is_absolute())
+        .map(|directory| directory.join(program))
+        .find(|candidate| is_executable_file(candidate))
+        .ok_or_else(|| SkillError {
+            message: if trusted {
+                format!(
+                    "{program} was not found in the trusted system directories (PATH is never consulted for system-control programs)"
+                )
+            } else {
+                format!("{program} was not found in PATH")
+            },
+        })
+}
+
+/// Output captured on a background thread. The buffer is shared so that whatever
+/// was read is still available if a grandchild keeps the pipe open past the
+/// child's exit.
+struct Capture {
+    buffer: Arc<Mutex<Vec<u8>>>,
+    finished: mpsc::Receiver<()>,
+    reader: Option<thread::JoinHandle<()>>,
+}
+
+impl Capture {
+    fn start<R: Read + Send + 'static>(pipe: Option<R>, max_bytes: usize) -> Self {
+        let buffer = Arc::new(Mutex::new(Vec::new()));
+        let (sender, finished) = mpsc::channel();
+        let reader = match pipe {
+            Some(mut pipe) => {
+                let shared = Arc::clone(&buffer);
+                Some(thread::spawn(move || {
+                    let mut chunk = [0_u8; 4096];
+                    loop {
+                        match pipe.read(&mut chunk) {
+                            Ok(0) | Err(_) => break,
+                            Ok(count) => {
+                                if let Ok(mut kept) = shared.lock() {
+                                    let room = max_bytes.saturating_sub(kept.len());
+                                    kept.extend_from_slice(&chunk[..count.min(room)]);
+                                }
+                            }
+                        }
+                    }
+                    let _ = sender.send(());
+                }))
+            }
+            None => {
+                let _ = sender.send(());
+                None
+            }
+        };
+        Self {
+            buffer,
+            finished,
+            reader,
+        }
+    }
+
+    /// Waits briefly for end-of-stream, then returns what has been read.
+    fn finish(self, process_group: u32) -> Vec<u8> {
+        let reader_finished = if self.finished.recv_timeout(READER_GRACE).is_ok() {
+            true
+        } else {
+            // A grandchild may have inherited a pipe. Kill the remaining group
+            // before returning so the reader can observe EOF and exit.
+            signal_process_group(process_group, "-KILL");
+            self.finished.recv_timeout(READER_GRACE).is_ok()
+        };
+        if reader_finished {
+            if let Some(reader) = self.reader {
+                let _ = reader.join();
+            }
+        }
+        self.buffer
+            .lock()
+            .map(|kept| kept.clone())
+            .unwrap_or_default()
+    }
+}
+
+fn truncate_detail(text: &str) -> String {
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= MAX_ERROR_DETAIL_CHARS {
+        trimmed.to_owned()
+    } else {
+        let mut shortened: String = trimmed.chars().take(MAX_ERROR_DETAIL_CHARS).collect();
+        shortened.push('…');
+        shortened
+    }
+}
+
+/// Signal a dedicated child process group using the system `kill` utility.
+/// The helper is resolved only from fixed system locations, never PATH.
+fn signal_process_group(process_group: u32, signal: &str) {
+    let group = format!("-{process_group}");
+    for executable in ["/usr/bin/kill", "/bin/kill"] {
+        if Path::new(executable).is_file() {
+            let result = Command::new(executable)
+                .arg(signal)
+                .arg("--")
+                .arg(&group)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            if result.is_ok() {
+                return;
+            }
+        }
+    }
+}
+
+/// Runs one program with stdin closed, bounded output and a hard deadline. On
+/// timeout the child is killed **and reaped**, so no process or zombie is left.
+fn run_bounded(
+    executable: &Path,
+    name: &str,
+    args: &[&str],
+    limits: ProcessLimits,
+    scrub_environment: &[&str],
+) -> Result<String, SkillError> {
+    let mut command = Command::new(executable);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // Every descendant inherits this group unless it deliberately detaches.
+        .process_group(0);
+    for variable in scrub_environment {
+        command.env_remove(variable);
+    }
+    let mut child = command.spawn().map_err(|error| SkillError {
+        message: format!("failed to start {name}: {error}"),
+    })?;
+    let stdout = Capture::start(child.stdout.take(), limits.max_output_bytes);
+    let stderr = Capture::start(child.stderr.take(), limits.max_output_bytes);
+
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() >= limits.timeout => {
+                let process_group = child.id();
+                signal_process_group(process_group, "-KILL");
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout.finish(process_group);
+                let _ = stderr.finish(process_group);
+                return Err(SkillError {
+                    message: format!(
+                        "{name} did not finish within {} ms and was terminated; its outcome is unknown",
+                        limits.timeout.as_millis()
+                    ),
+                });
+            }
+            Ok(None) => thread::sleep(TIMEOUT_POLL_INTERVAL),
+            Err(error) => {
+                signal_process_group(child.id(), "-KILL");
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout.finish(child.id());
+                let _ = stderr.finish(child.id());
+                return Err(SkillError {
+                    message: format!("failed to wait for {name}: {error}"),
+                });
+            }
+        }
+    };
+    // A descendant that retained stdout/stderr must not leak a reader thread.
+    // If the pipe does not close promptly, terminate the command's process group.
+    let process_group = child.id();
+    let stdout = stdout.finish(process_group);
+    let stderr = stderr.finish(process_group);
+    if !status.success() {
+        return Err(SkillError {
+            message: format!(
+                "{name} exited with {status}: {}",
+                truncate_detail(&String::from_utf8_lossy(&stderr))
+            ),
+        });
+    }
+    Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
+}
+
+/// Launches a long-lived program (a terminal) detached from the assistant's
+/// stdio and reaps it in the background, so it never becomes a zombie.
+fn spawn_reaped(executable: &Path, name: &str, args: &[&str]) -> Result<u32, SkillError> {
+    let mut child = Command::new(executable)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| SkillError {
+            message: format!("failed to launch {name}: {error}"),
+        })?;
+    let pid = child.id();
+    thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(pid)
+}
+
 #[derive(Debug, Default)]
 pub struct SystemProcessRunner;
 
+impl SystemProcessRunner {
+    fn path_directories() -> Vec<PathBuf> {
+        std::env::var_os("PATH")
+            .map(|paths| std::env::split_paths(&paths).collect())
+            .unwrap_or_default()
+    }
+
+    fn trusted_directories() -> Vec<PathBuf> {
+        TRUSTED_SYSTEM_DIRECTORIES
+            .iter()
+            .map(PathBuf::from)
+            .collect()
+    }
+
+    fn resolve(program: &str) -> Result<PathBuf, SkillError> {
+        resolve_program(
+            program,
+            &Self::path_directories(),
+            &Self::trusted_directories(),
+        )
+    }
+}
+
 impl ProcessRunner for SystemProcessRunner {
     fn run(&mut self, program: &str, args: &[&str]) -> Result<String, SkillError> {
-        let output = std::process::Command::new(program)
-            .args(args)
-            .output()
-            .map_err(|error| SkillError {
-                message: format!("failed to start {program}: {error}"),
-            })?;
-        if !output.status.success() {
-            return Err(SkillError {
-                message: format!(
-                    "{program} exited with {}: {}",
-                    output.status,
-                    String::from_utf8_lossy(&output.stderr).trim()
-                ),
-            });
-        }
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        let executable = Self::resolve(program)?;
+        run_bounded(
+            &executable,
+            program,
+            args,
+            ProcessLimits::default(),
+            if is_trusted_system_program(program) {
+                LOADER_ENVIRONMENT
+            } else {
+                &[]
+            },
+        )
     }
 
     fn spawn(&mut self, program: &str, args: &[&str]) -> Result<(), SkillError> {
-        std::process::Command::new(program)
-            .args(args)
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| SkillError {
-                message: format!("failed to launch {program}: {error}"),
-            })
+        let executable = Self::resolve(program)?;
+        spawn_reaped(&executable, program, args).map(|_| ())
     }
 
     fn program_exists(&self, program: &str) -> bool {
         if program.contains('/') {
             return false;
         }
-        std::env::var_os("PATH")
-            .into_iter()
-            .flat_map(|paths| std::env::split_paths(&paths).collect::<Vec<_>>())
+        Self::path_directories()
+            .iter()
             .map(|directory| directory.join(program))
-            .any(|path| {
-                let Ok(metadata) = std::fs::metadata(path) else {
-                    return false;
-                };
-                if !metadata.is_file() {
-                    return false;
-                }
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    metadata.permissions().mode() & 0o111 != 0
-                }
-                #[cfg(not(unix))]
-                {
-                    true
-                }
-            })
+            .any(|path| is_executable_file(&path))
     }
 }
 
@@ -291,8 +575,14 @@ impl<R: ProcessRunner> LinuxSkillExecutor<R> {
                 Ok(None)
             }
             LinuxSkill::LockScreen => verify_session_lock(&mut self.runner).map(|_| None),
-            LinuxSkill::Shutdown => self.runner.run("systemctl", &["poweroff"]).map(|_| None),
-            LinuxSkill::Restart => self.runner.run("systemctl", &["reboot"]).map(|_| None),
+            LinuxSkill::Shutdown => self
+                .runner
+                .run("systemctl", &["--no-ask-password", "poweroff"])
+                .map(|_| None),
+            LinuxSkill::Restart => self
+                .runner
+                .run("systemctl", &["--no-ask-password", "reboot"])
+                .map(|_| None),
         }
     }
 }
@@ -615,7 +905,11 @@ mod tests {
         execute_decision(authorized, &mut executor).unwrap();
         assert_eq!(
             calls.borrow().as_slice(),
-            &[("systemctl".into(), vec!["poweroff".into()], false)]
+            &[(
+                "systemctl".into(),
+                vec!["--no-ask-password".into(), "poweroff".into()],
+                false
+            )]
         );
     }
 
@@ -634,7 +928,315 @@ mod tests {
         execute_decision(authorized, &mut executor).unwrap();
         assert_eq!(
             calls.borrow().as_slice(),
-            &[("systemctl".into(), vec!["reboot".into()], false)]
+            &[(
+                "systemctl".into(),
+                vec!["--no-ask-password".into(), "reboot".into()],
+                false
+            )]
         );
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod process_hardening_tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    const SH: &str = "/bin/sh";
+
+    fn limits(timeout_ms: u64, max_output_bytes: usize) -> ProcessLimits {
+        ProcessLimits {
+            timeout: Duration::from_millis(timeout_ms),
+            max_output_bytes,
+        }
+    }
+
+    fn sh(script: &str, limits: ProcessLimits) -> Result<String, SkillError> {
+        run_bounded(Path::new(SH), "sh", &["-c", script], limits, &[])
+    }
+
+    fn scratch_directory(name: &str) -> PathBuf {
+        let directory = std::env::temp_dir().join(format!(
+            "zero-skills-{name}-{}-{:?}",
+            std::process::id(),
+            thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        directory
+    }
+
+    fn write_program(directory: &Path, name: &str, mode: u32) -> PathBuf {
+        let path = directory.join(name);
+        fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        path
+    }
+
+    fn process_exists(pid: u32) -> bool {
+        Path::new(&format!("/proc/{pid}")).exists()
+    }
+
+    #[test]
+    fn successful_command_returns_trimmed_stdout() {
+        assert_eq!(
+            sh("echo '  hello  '", limits(2_000, 4096)).unwrap(),
+            "hello"
+        );
+    }
+
+    #[test]
+    fn failing_command_reports_status_and_stderr() {
+        let error = sh("echo boom >&2; exit 3", limits(2_000, 4096)).unwrap_err();
+        assert!(
+            error.message.contains("exit status: 3"),
+            "{}",
+            error.message
+        );
+        assert!(error.message.contains("boom"), "{}", error.message);
+    }
+
+    #[test]
+    fn hung_command_is_killed_reaped_and_reported() {
+        let directory = scratch_directory("hung");
+        let pid_file = directory.join("pid");
+        let script = format!("echo $$ > '{}'; exec sleep 30", pid_file.display());
+        let started = Instant::now();
+        let error = sh(&script, limits(300, 4096)).unwrap_err();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(
+            error.message.contains("was terminated"),
+            "{}",
+            error.message
+        );
+        assert!(error.message.contains("outcome is unknown"));
+        let pid: u32 = fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(!process_exists(pid), "child {pid} survived the timeout");
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn captured_output_is_capped_without_blocking_the_child() {
+        let output = sh(
+            "head -c 1000000 /dev/zero | tr '\\0' a",
+            limits(5_000, 1000),
+        )
+        .unwrap();
+        assert_eq!(output.len(), 1000);
+    }
+
+    #[test]
+    fn stdin_is_closed_so_prompts_cannot_hang_the_assistant() {
+        // `cat` would block forever if it inherited an open terminal or pipe.
+        let started = Instant::now();
+        let output = run_bounded(Path::new("/bin/cat"), "cat", &[], limits(2_000, 4096), &[]);
+        assert_eq!(output.unwrap(), "");
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_grandchild_holding_the_pipe_open_does_not_hang_and_partial_output_is_kept() {
+        let started = Instant::now();
+        let output = sh("sleep 3 & echo done", limits(5_000, 4096)).unwrap();
+        assert_eq!(output, "done");
+        assert!(started.elapsed() < Duration::from_millis(2_500));
+    }
+
+    #[test]
+    fn loader_injection_variables_can_be_scrubbed_from_the_child() {
+        let variable = format!("ZERO_TEST_SCRUB_{}", std::process::id());
+        std::env::set_var(&variable, "present");
+        let script = format!("echo \"${{{variable}-unset}}\"");
+        let kept = sh(&script, limits(2_000, 4096)).unwrap();
+        let scrubbed = run_bounded(
+            Path::new(SH),
+            "sh",
+            &["-c", &script],
+            limits(2_000, 4096),
+            &[variable.as_str()],
+        )
+        .unwrap();
+        std::env::remove_var(&variable);
+        assert_eq!(kept, "present");
+        assert_eq!(scrubbed, "unset");
+        assert!(LOADER_ENVIRONMENT.contains(&"LD_PRELOAD"));
+    }
+
+    #[test]
+    fn missing_executable_is_a_start_failure() {
+        let error = run_bounded(
+            Path::new("/nonexistent/zero-test-binary"),
+            "zero-test-binary",
+            &[],
+            limits(1_000, 4096),
+            &[],
+        )
+        .unwrap_err();
+        assert!(error.message.contains("failed to start zero-test-binary"));
+    }
+
+    #[test]
+    fn spawned_programs_are_reaped_and_leave_no_zombie() {
+        let pid = spawn_reaped(Path::new("/bin/true"), "true", &[]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while process_exists(pid) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            !process_exists(pid),
+            "child {pid} was never reaped (zombie)"
+        );
+    }
+
+    #[test]
+    fn system_control_programs_ignore_a_poisoned_path() {
+        let attacker = scratch_directory("attacker");
+        let system = scratch_directory("system");
+        write_program(&attacker, "systemctl", 0o755);
+        write_program(&attacker, "loginctl", 0o755);
+        // Only the attacker's directory has the program: refuse, never fall back to PATH.
+        let error = resolve_program(
+            "systemctl",
+            std::slice::from_ref(&attacker),
+            std::slice::from_ref(&system),
+        )
+        .unwrap_err();
+        assert!(error.message.contains("trusted system directories"));
+        // With a genuine system copy present, it wins even if PATH lists the attacker first.
+        let genuine = write_program(&system, "systemctl", 0o755);
+        assert_eq!(
+            resolve_program(
+                "systemctl",
+                &[attacker.clone(), system.clone()],
+                std::slice::from_ref(&system)
+            )
+            .unwrap(),
+            genuine
+        );
+        assert!(resolve_program(
+            "loginctl",
+            std::slice::from_ref(&attacker),
+            std::slice::from_ref(&system),
+        )
+        .is_err());
+        let _ = fs::remove_dir_all(attacker);
+        let _ = fs::remove_dir_all(system);
+    }
+
+    #[test]
+    fn desktop_programs_are_still_found_through_path() {
+        let user_bin = scratch_directory("user-bin");
+        let terminal = write_program(&user_bin, "kitty", 0o755);
+        let player = write_program(&user_bin, "playerctl", 0o755);
+        assert_eq!(
+            resolve_program("kitty", std::slice::from_ref(&user_bin), &[]).unwrap(),
+            terminal
+        );
+        assert_eq!(
+            resolve_program("playerctl", std::slice::from_ref(&user_bin), &[]).unwrap(),
+            player
+        );
+        let _ = fs::remove_dir_all(user_bin);
+    }
+
+    #[test]
+    fn relative_and_empty_path_entries_and_non_executables_are_ignored() {
+        let relative = format!("zero-skills-relative-{}", std::process::id());
+        fs::create_dir_all(&relative).unwrap();
+        write_program(Path::new(&relative), "playerctl", 0o755);
+        let error = resolve_program(
+            "playerctl",
+            &[PathBuf::from(&relative), PathBuf::new()],
+            &[],
+        );
+        assert!(error.is_err(), "relative PATH entry was honoured");
+        fs::remove_dir_all(&relative).unwrap();
+
+        let directory = scratch_directory("not-executable");
+        write_program(&directory, "wpctl", 0o644);
+        assert!(resolve_program("wpctl", std::slice::from_ref(&directory), &[]).is_err());
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn program_names_with_separators_or_empty_names_are_refused() {
+        for name in ["", "../systemctl", "/usr/bin/systemctl", "a/b"] {
+            assert!(
+                resolve_program(name, &[PathBuf::from("/usr/bin")], &[]).is_err(),
+                "{name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_system_control_programs_are_pinned_to_system_directories() {
+        assert!(is_trusted_system_program("systemctl"));
+        assert!(is_trusted_system_program("loginctl"));
+        for program in ["playerctl", "wpctl", "date", "konsole", "kitty", "pw-play"] {
+            assert!(!is_trusted_system_program(program), "{program}");
+        }
+    }
+
+    #[test]
+    fn timeout_kills_descendants_in_the_command_process_group() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory =
+            std::env::temp_dir().join(format!("zero-skill-timeout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let pid_file = directory.join("child.pid");
+        let script = directory.join("spawn-child.sh");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nsleep 30 &\necho $! > '{}'\nwait\n",
+                pid_file.display()
+            ),
+        )
+        .unwrap();
+        let mut permissions = std::fs::metadata(&script).unwrap().permissions();
+        permissions.set_mode(0o700);
+        std::fs::set_permissions(&script, permissions).unwrap();
+        let error = run_bounded(
+            &script,
+            "test-command",
+            &[],
+            ProcessLimits {
+                timeout: Duration::from_secs(1),
+                max_output_bytes: 1024,
+            },
+            &[],
+        )
+        .unwrap_err();
+        assert!(error.message.contains("did not finish"));
+        let child_pid: u32 = std::fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let state = std::fs::read_to_string(format!("/proc/{child_pid}/stat"))
+                .ok()
+                .and_then(|stat| {
+                    stat.rsplit_once(") ")
+                        .map(|(_, rest)| rest.chars().next().unwrap_or('Z'))
+                });
+            let running = state.is_some_and(|state| state != 'Z');
+            if !running || Instant::now() >= deadline {
+                assert!(
+                    !running,
+                    "descendant process {child_pid} survived the timeout"
+                );
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let _ = std::fs::remove_dir_all(directory);
     }
 }

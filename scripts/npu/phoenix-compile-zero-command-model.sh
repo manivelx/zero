@@ -30,6 +30,17 @@ grep -Fq 'func.func @zero_command_classifier(%input: tensor<640xf32>) -> tensor<
   || die "MLIR entry point or 640-input/one-class-ID contract mismatch"
 grep -Fq 'tensor<1xi32>' "$MLIR" || die "MLIR does not return one i32 class ID"
 
+# Feature-contract gate: artifacts produced under the retired v1 extractor
+# (linear-interpolation resampler without an anti-alias filter) are
+# incompatible and must be retrained, never compiled.
+FEATURE_CONTRACT_EXPECTED="zero-logmel-temporal-moments-v2"
+grep -Fxq "// zero-feature-contract: $FEATURE_CONTRACT_EXPECTED" "$MLIR" \
+  || die "MLIR was not exported under feature contract $FEATURE_CONTRACT_EXPECTED; legacy (v1) artifacts are incompatible and must be retrained"
+[[ "$(head -c 8 "$MODEL")" == "ZEROZML2" ]] \
+  || die "model artifact is not ZEROZML2 (legacy v1 model is incompatible with $FEATURE_CONTRACT_EXPECTED); retrain"
+[[ "$(head -c 8 "$NORMALIZATION")" == "ZERONRM2" ]] \
+  || die "normalization artifact is not ZERONRM2 (legacy v1 normalization is incompatible with $FEATURE_CONTRACT_EXPECTED); retrain"
+
 integrity_digest() {
   local key="$1"
   awk -F '\t' -v key="$key" '

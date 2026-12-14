@@ -11,7 +11,54 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::fmt;
 
-pub const FEATURE_CONTRACT_VERSION: &str = "zero-logmel-temporal-moments-v1";
+/// Current feature contract. v2 replaces the v1 linear-interpolation
+/// resampler (which had no anti-alias filter) with a band-limited resampler,
+/// so v2 feature values differ from v1 for any input that is not already at
+/// the target sample rate. Models and normalization artifacts produced under
+/// v1 are therefore **incompatible** and must be retrained.
+pub const FEATURE_CONTRACT_VERSION: &str = "zero-logmel-temporal-moments-v2";
+/// Feature contracts whose artifacts must never be loaded by this extractor.
+pub const LEGACY_FEATURE_CONTRACT_VERSIONS: &[&str] = &["zero-logmel-temporal-moments-v1"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FeatureContractError {
+    /// Artifact was produced by a retired, incompatible feature extractor.
+    Legacy(String),
+    /// Artifact declares a contract this extractor does not implement.
+    Mismatch { found: String, expected: String },
+}
+
+impl fmt::Display for FeatureContractError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Legacy(found) => write!(
+                f,
+                "artifact uses retired feature contract {found}; it is incompatible with {FEATURE_CONTRACT_VERSION} and must be retrained"
+            ),
+            Self::Mismatch { found, expected } => write!(
+                f,
+                "artifact feature contract {found} does not match required {expected}"
+            ),
+        }
+    }
+}
+
+impl Error for FeatureContractError {}
+
+/// Fail-closed check that an artifact's declared feature contract matches the
+/// extractor compiled into this binary.
+pub fn check_feature_contract(found: &str) -> Result<(), FeatureContractError> {
+    if found == FEATURE_CONTRACT_VERSION {
+        Ok(())
+    } else if LEGACY_FEATURE_CONTRACT_VERSIONS.contains(&found) {
+        Err(FeatureContractError::Legacy(found.to_string()))
+    } else {
+        Err(FeatureContractError::Mismatch {
+            found: found.to_string(),
+            expected: FEATURE_CONTRACT_VERSION.to_string(),
+        })
+    }
+}
 pub const TARGET_SAMPLE_RATE: u32 = 16_000;
 pub const DEFAULT_FRAME_SAMPLES: usize = 400;
 pub const DEFAULT_HOP_SAMPLES: usize = 160;
@@ -364,19 +411,110 @@ pub fn prepare_mono(
         return Ok(mono);
     }
 
-    let output_len = ((input_frames as u128 * config.target_sample_rate as u128
-        + input_sample_rate as u128 / 2)
-        / input_sample_rate as u128) as usize;
-    let mut output = Vec::with_capacity(output_len);
-    for output_index in 0..output_len {
-        let source_position =
-            output_index as f64 * input_sample_rate as f64 / config.target_sample_rate as f64;
-        let left = (source_position.floor() as usize).min(input_frames - 1);
-        let right = (left + 1).min(input_frames - 1);
-        let fraction = (source_position - left as f64) as f32;
-        output.push(mono[left] + (mono[right] - mono[left]) * fraction);
+    Ok(resample_band_limited(
+        &mono,
+        input_sample_rate,
+        config.target_sample_rate,
+    ))
+}
+
+/// Kaiser-window shape parameter (about 65 dB stop-band attenuation).
+const RESAMPLE_KAISER_BETA: f64 = 6.0;
+/// Sinc zero-crossings kept on each side of the kernel centre, measured at the
+/// cutoff frequency. With a 3:1 decimation this gives a transition band of
+/// roughly 0.9 kHz, so 7.6 kHz Mel content is preserved while energy above the
+/// 8 kHz output Nyquist (which would alias into the Mel range) is removed.
+const RESAMPLE_LOBES: f64 = 36.0;
+
+fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        (a, b) = (b, a % b);
     }
-    Ok(output)
+    a
+}
+
+fn bessel_i0(x: f64) -> f64 {
+    let mut sum = 1.0;
+    let mut term = 1.0;
+    let quarter = x * x / 4.0;
+    for k in 1..64 {
+        term *= quarter / (k as f64 * k as f64);
+        sum += term;
+        if term < sum * 1.0e-16 {
+            break;
+        }
+    }
+    sum
+}
+
+/// Band-limited (windowed-sinc) rational resampler. The kernel cutoff is the
+/// Nyquist frequency of the lower of the two rates, so decimation removes
+/// out-of-band energy before it can alias. Kernel weights are normalised to
+/// unity DC gain and cached per exact polyphase offset. Samples outside the
+/// signal are treated as zero.
+fn resample_band_limited(mono: &[f32], input_rate: u32, output_rate: u32) -> Vec<f32> {
+    let input = input_rate as u64;
+    let output = output_rate as u64;
+    let divisor = gcd(input, output);
+    let input_step = input / divisor;
+    let phases = (output / divisor) as usize;
+    let output_len =
+        ((mono.len() as u128 * output as u128 + input as u128 / 2) / input as u128) as usize;
+
+    // Cutoff in cycles per input sample: the lower rate's Nyquist.
+    let cutoff = 0.5 * (output as f64 / input as f64).min(1.0);
+    let half_width = RESAMPLE_LOBES / (2.0 * cutoff);
+    let half_taps = half_width.ceil() as i64;
+    let tap_count = (2 * half_taps) as usize;
+    let window_norm = bessel_i0(RESAMPLE_KAISER_BETA);
+
+    let build_taps = |phase: usize| -> Vec<f32> {
+        let fraction = phase as f64 / phases as f64;
+        let mut taps = Vec::with_capacity(tap_count);
+        let mut total = 0.0_f64;
+        for k in 0..tap_count as i64 {
+            // Input index offset from floor(position): -half_taps+1 ..= half_taps.
+            let distance = (k - half_taps + 1) as f64 - fraction;
+            let ratio = distance / half_width;
+            let window = if ratio.abs() >= 1.0 {
+                0.0
+            } else {
+                bessel_i0(RESAMPLE_KAISER_BETA * (1.0 - ratio * ratio).sqrt()) / window_norm
+            };
+            let x = 2.0 * cutoff * distance;
+            let sinc = if x.abs() < 1.0e-12 {
+                1.0
+            } else {
+                (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x)
+            };
+            let weight = 2.0 * cutoff * sinc * window;
+            total += weight;
+            taps.push(weight as f32);
+        }
+        for tap in &mut taps {
+            *tap = (*tap as f64 / total) as f32;
+        }
+        taps
+    };
+
+    let mut table: Vec<Option<Vec<f32>>> = vec![None; phases];
+    let mut result = Vec::with_capacity(output_len);
+    for output_index in 0..output_len as u64 {
+        let numerator = output_index * input_step;
+        let base = (numerator / phases as u64) as i64;
+        let phase = (numerator % phases as u64) as usize;
+        let taps = table[phase].get_or_insert_with(|| build_taps(phase));
+        let first = base - half_taps + 1;
+        let mut accumulator = 0.0_f64;
+        for (offset, tap) in taps.iter().enumerate() {
+            let index = first + offset as i64;
+            if index >= 0 && (index as usize) < mono.len() {
+                accumulator += *tap as f64 * mono[index as usize] as f64;
+            }
+        }
+        result.push(accumulator as f32);
+    }
+    result
 }
 
 /// Extract frame-major log-Mel energies using a Hann window and a direct
@@ -746,10 +884,14 @@ mod tests {
     #[test]
     fn downmixes_stereo_and_resamples_48khz_to_16khz() {
         let stereo = [1.0, -1.0, 0.5, 0.5, 0.0, 0.0, -0.5, 0.5, 1.0, 1.0, 0.0, 0.0];
-        let mono = prepare_mono(&stereo, 48_000, 2, &AudioConfig::default()).unwrap();
-        assert_eq!(mono.len(), 2);
-        assert!((mono[0] - 0.0).abs() < 1.0e-6);
-        assert!((mono[1] - 0.0).abs() < 1.0e-6);
+        // Exact downmix is checked at the target rate, where no filtering applies.
+        let downmixed = prepare_mono(&stereo, 16_000, 2, &AudioConfig::default()).unwrap();
+        assert_eq!(downmixed, vec![0.0, 0.5, 0.0, 0.0, 1.0, 0.0]);
+        // At 48 kHz the band-limited resampler keeps one third of the samples; its
+        // filtered values are covered by the resampler tests, not pinned here.
+        let resampled = prepare_mono(&stereo, 48_000, 2, &AudioConfig::default()).unwrap();
+        assert_eq!(resampled.len(), 2);
+        assert!(resampled.iter().all(|value| value.is_finite()));
     }
 
     #[test]
@@ -1023,5 +1165,123 @@ mod tests {
             config.validate(),
             Err(AudioError::InvalidConfig(_))
         ));
+    }
+}
+
+#[cfg(test)]
+mod resampler_and_contract_tests {
+    use super::*;
+
+    fn tone(frequency: f32, rate: u32, seconds: f32) -> Vec<f32> {
+        let count = (rate as f32 * seconds) as usize;
+        (0..count)
+            .map(|i| 0.5 * (2.0 * std::f32::consts::PI * frequency * i as f32 / rate as f32).sin())
+            .collect()
+    }
+
+    fn rms(values: &[f32]) -> f64 {
+        (values.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / values.len() as f64).sqrt()
+    }
+
+    /// RMS ignoring the filter's start/end transients.
+    fn steady_rms(values: &[f32]) -> f64 {
+        let guard = values.len() / 10;
+        rms(&values[guard..values.len() - guard])
+    }
+
+    fn resample(input: &[f32], rate: u32) -> Vec<f32> {
+        prepare_mono(input, rate, 1, &AudioConfig::default()).unwrap()
+    }
+
+    #[test]
+    fn out_of_band_tones_no_longer_alias_into_the_mel_range() {
+        for frequency in [8_700.0_f32, 10_000.0, 14_000.0, 20_000.0] {
+            let input = tone(frequency, 48_000, 1.0);
+            let output = resample(&input, 48_000);
+            let attenuation_db = 20.0 * (steady_rms(&output) / rms(&input)).log10();
+            assert!(
+                attenuation_db < -40.0,
+                "{frequency} Hz leaked at {attenuation_db:.1} dB"
+            );
+        }
+    }
+
+    #[test]
+    fn in_band_tones_are_preserved_when_decimating() {
+        for (frequency, tolerance_db) in [
+            (300.0_f32, 0.2),
+            (1_000.0, 0.2),
+            (4_000.0, 0.2),
+            (7_000.0, 1.0),
+        ] {
+            let input = tone(frequency, 48_000, 1.0);
+            let output = resample(&input, 48_000);
+            let gain_db = 20.0 * (steady_rms(&output) / rms(&input)).log10();
+            assert!(
+                gain_db.abs() < tolerance_db,
+                "{frequency} Hz gain {gain_db:.2} dB exceeds {tolerance_db} dB"
+            );
+        }
+    }
+
+    #[test]
+    fn non_integer_ratio_is_band_limited_and_correctly_sized() {
+        let input = tone(12_000.0, 44_100, 1.0);
+        let output = resample(&input, 44_100);
+        assert_eq!(output.len(), 16_000);
+        assert!(20.0 * (steady_rms(&output) / rms(&input)).log10() < -40.0);
+        let in_band = resample(&tone(1_000.0, 44_100, 1.0), 44_100);
+        let gain_db = 20.0 * (steady_rms(&in_band) / rms(&tone(1_000.0, 44_100, 1.0))).log10();
+        assert!(gain_db.abs() < 0.2, "gain {gain_db:.2} dB");
+    }
+
+    #[test]
+    fn upsampling_preserves_tone_amplitude_and_length() {
+        let input = tone(1_000.0, 8_000, 1.0);
+        let output = resample(&input, 8_000);
+        assert_eq!(output.len(), 16_000);
+        let gain_db = 20.0 * (steady_rms(&output) / rms(&input)).log10();
+        assert!(gain_db.abs() < 0.2, "gain {gain_db:.2} dB");
+    }
+
+    #[test]
+    fn constant_signal_keeps_unity_dc_gain_away_from_edges() {
+        let input = vec![0.25_f32; 48_000];
+        let output = resample(&input, 48_000);
+        for value in &output[400..output.len() - 400] {
+            assert!((value - 0.25).abs() < 1.0e-4, "dc value {value}");
+        }
+    }
+
+    #[test]
+    fn matching_rate_passes_samples_through_unchanged() {
+        let input = tone(1_000.0, 16_000, 0.1);
+        assert_eq!(resample(&input, 16_000), input);
+    }
+
+    #[test]
+    fn resampling_is_deterministic() {
+        let input = tone(2_000.0, 48_000, 0.25);
+        assert_eq!(resample(&input, 48_000), resample(&input, 48_000));
+    }
+
+    #[test]
+    fn current_contract_is_v2_and_accepted() {
+        assert_eq!(FEATURE_CONTRACT_VERSION, "zero-logmel-temporal-moments-v2");
+        assert!(check_feature_contract(FEATURE_CONTRACT_VERSION).is_ok());
+    }
+
+    #[test]
+    fn v1_artifacts_are_rejected_as_legacy() {
+        let error = check_feature_contract("zero-logmel-temporal-moments-v1").unwrap_err();
+        assert!(matches!(error, FeatureContractError::Legacy(_)));
+        assert!(error.to_string().contains("must be retrained"));
+    }
+
+    #[test]
+    fn unknown_contracts_are_rejected_as_mismatch() {
+        let error = check_feature_contract("something-else").unwrap_err();
+        assert!(matches!(error, FeatureContractError::Mismatch { .. }));
+        assert!(check_feature_contract("").is_err());
     }
 }

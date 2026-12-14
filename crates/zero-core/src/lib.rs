@@ -94,6 +94,16 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
                     "do you know what time it is",
                     "can you tell me the time",
                     "could you tell me the time",
+                    "check the time for me now",
+                    "read the clock",
+                    "exact current time",
+                    "how late is it now",
+                    "need the current time",
+                    "would like to see the time",
+                    "display the clock time",
+                    "show todays current time",
+                    "time at the moment",
+                    "what does the clock show",
                 ],
             ),
             Intent::ShowTime,
@@ -107,6 +117,16 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
                     "toggle music",
                     "play pause",
                     "play or pause",
+                    "continue the media",
+                    "pause the current song",
+                    "pause the player",
+                    "play the current music",
+                    "pause my audio",
+                    "play my audio",
+                    "resume my music",
+                    "start playback again",
+                    "stop the current track",
+                    "toggle the song playback",
                 ],
             ),
             Intent::MediaPlayPause,
@@ -123,6 +143,15 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
                     "raise volume",
                     "make it louder",
                     "louder",
+                    "bring the volume higher",
+                    "increase speaker output",
+                    "increase system volume",
+                    "make the music louder",
+                    "make the output sound louder",
+                    "raise the sound slightly",
+                    "set my audio louder",
+                    "turn the speakers up",
+                    "amplify the audio level",
                 ],
             ),
             Intent::VolumeUp,
@@ -139,6 +168,15 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
                     "lower volume",
                     "make it quieter",
                     "quieter",
+                    "bring the volume lower",
+                    "decrease system volume",
+                    "lower the sound slightly",
+                    "make my speakers quieter",
+                    "make the output sound softer",
+                    "reduce speaker output",
+                    "reduce the audio level",
+                    "set my audio quieter",
+                    "turn the speakers down",
                 ],
             ),
             Intent::VolumeDown,
@@ -153,6 +191,16 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
                     "launch terminal",
                     "launch the terminal",
                     "start terminal",
+                    "bring up my terminal",
+                    "display the command line",
+                    "want a shell window",
+                    "launch a shell for me",
+                    "open a command line session",
+                    "open the system terminal",
+                    "launch the console",
+                    "show a terminal window",
+                    "start the command console",
+                    "start the console application",
                 ],
             ),
             Intent::OpenTerminal,
@@ -168,6 +216,16 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
                     "lock my computer",
                     "lock session",
                     "lock my session",
+                    "enable screen locking",
+                    "lock the active desktop",
+                    "lock the workstation screen",
+                    "lock this machine",
+                    "lock the display",
+                    "protect my session by locking it",
+                    "secure the current session",
+                    "secure this computer",
+                    "start the desktop lock",
+                    "switch to the lock screen",
                 ],
             ),
             Intent::LockScreen,
@@ -185,6 +243,16 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
                         "power off the computer",
                         "turn off computer",
                         "turn off the computer",
+                        "end computer operation and power off",
+                        "shut the pc down",
+                        "want the computer switched off",
+                        "shut down the system now",
+                        "shut down this computer",
+                        "shut this machine off",
+                        "power down the workstation",
+                        "power off my workstation",
+                        "switch my pc off",
+                        "turn off the system now",
                     ],
                 ),
             Intent::Shutdown,
@@ -204,6 +272,14 @@ pub fn resolve_transcript(transcript: &str) -> Intent {
                         "reboot the computer",
                         "reboot system",
                         "reboot the system",
+                        "need a system reboot",
+                        "power cycle the computer",
+                        "power cycle my computer",
+                        "reboot my pc",
+                        "restart this system",
+                        "restart my machine",
+                        "restart the workstation",
+                        "start the computer again",
                     ],
                 ),
             Intent::Restart,
@@ -480,6 +556,38 @@ mod tests {
             Intent::Shutdown
         );
         assert_eq!(resolve_transcript("reboot"), Intent::Restart);
+        assert_eq!(
+            resolve_transcript("Please display the clock time"),
+            Intent::ShowTime
+        );
+        assert_eq!(
+            resolve_transcript("Pause the current song"),
+            Intent::MediaPlayPause
+        );
+        assert_eq!(
+            resolve_transcript("Make the output sound louder"),
+            Intent::VolumeUp
+        );
+        assert_eq!(
+            resolve_transcript("Reduce the audio level"),
+            Intent::VolumeDown
+        );
+        assert_eq!(
+            resolve_transcript("Display the command line"),
+            Intent::OpenTerminal
+        );
+        assert_eq!(
+            resolve_transcript("Secure the current session"),
+            Intent::LockScreen
+        );
+        assert_eq!(
+            resolve_transcript("Shut down this computer"),
+            Intent::Shutdown
+        );
+        assert_eq!(
+            resolve_transcript("Power cycle my computer"),
+            Intent::Restart
+        );
     }
 
     #[test]

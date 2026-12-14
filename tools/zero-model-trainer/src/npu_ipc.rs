@@ -260,6 +260,7 @@ impl NpuWorkerClient {
         entry_point: &str,
         input_features: usize,
         class_count: u16,
+        expected_artifact_hashes: Option<(&str, &str)>,
     ) -> Result<Self, String> {
         if input_features == 0 || input_features > MAX_FEATURES || class_count == 0 {
             return Err("invalid NPU worker model dimensions".into());
@@ -277,7 +278,8 @@ impl NpuWorkerClient {
             .map_err(|error| format!("cannot create private NPU socket directory: {error}"))?;
         let socket_path = socket_dir.join("worker.sock");
 
-        let mut child = match Command::new(worker_executable)
+        let mut command = Command::new(worker_executable);
+        command
             .arg("--socket")
             .arg(&socket_path)
             .arg("--vmfb")
@@ -289,7 +291,15 @@ impl NpuWorkerClient {
             .arg("--input-features")
             .arg(input_features.to_string())
             .arg("--class-count")
-            .arg(class_count.to_string())
+            .arg(class_count.to_string());
+        if let Some((vmfb_sha256, normalization_sha256)) = expected_artifact_hashes {
+            command
+                .arg("--vmfb-sha256")
+                .arg(vmfb_sha256)
+                .arg("--normalization-sha256")
+                .arg(normalization_sha256);
+        }
+        let mut child = match command
             .stdin(Stdio::null())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())

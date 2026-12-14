@@ -1,25 +1,43 @@
 #![forbid(unsafe_code)]
 
+pub mod acceptance;
 pub mod audio;
+pub mod evaluation;
 pub mod integrity;
+pub mod stats;
 
 #[cfg(all(feature = "native-api", target_os = "linux"))]
 pub mod npu_ipc;
 
 pub mod execution_mode {
+    use crate::acceptance::{verify_live_evidence, EvidencePaths, VerifiedEvidence};
+
     /// Safe default for direct binary invocation.
     pub const fn default_dry_run() -> bool {
         true
     }
 
-    /// Prevents the assistant binary from entering live mode unless its
-    /// verified launcher has explicitly authorized the current process.
-    pub fn validate_live_gate(dry_run: bool, gate_verified: bool) -> Result<(), &'static str> {
-        if dry_run || gate_verified {
-            Ok(())
-        } else {
-            Err("live mode requires the verified ZERO acceptance launcher")
+    /// Decides whether this process may execute live OS actions.
+    ///
+    /// Dry-run needs no evidence. Live mode requires the acceptance evidence
+    /// itself, which this process verifies and re-derives
+    /// ([`crate::acceptance::verify_live_evidence`]). There is deliberately no
+    /// boolean, environment variable or flag that can stand in for that
+    /// verification.
+    pub fn authorize_execution(
+        dry_run: bool,
+        evidence: Option<EvidencePaths<'_>>,
+    ) -> Result<Option<VerifiedEvidence>, String> {
+        if dry_run {
+            return Ok(None);
         }
+        let paths = evidence.ok_or_else(|| {
+            "live mode requires --evaluation-result so the executable can verify the acceptance evidence itself"
+                .to_owned()
+        })?;
+        verify_live_evidence(&paths)
+            .map(Some)
+            .map_err(|error| error.to_string())
     }
 
     /// Parses an explicit assistant execution-mode flag.
@@ -50,10 +68,48 @@ pub mod execution_mode {
         }
 
         #[test]
-        fn live_mode_requires_the_verified_launcher_gate() {
-            assert!(super::validate_live_gate(true, false).is_ok());
-            assert!(super::validate_live_gate(false, false).is_err());
-            assert!(super::validate_live_gate(false, true).is_ok());
+        fn dry_run_needs_no_evidence() {
+            assert_eq!(super::authorize_execution(true, None), Ok(None));
+            let bogus = super::EvidencePaths {
+                vmfb: std::path::Path::new("/nonexistent/a"),
+                normalization: std::path::Path::new("/nonexistent/b"),
+                evaluation_result: std::path::Path::new("/nonexistent/c"),
+            };
+            assert_eq!(super::authorize_execution(true, Some(bogus)), Ok(None));
+        }
+
+        #[test]
+        fn live_mode_without_evidence_is_refused() {
+            let error = super::authorize_execution(false, None).unwrap_err();
+            assert!(error.contains("--evaluation-result"), "{error}");
+        }
+
+        #[test]
+        fn live_mode_with_unverifiable_evidence_is_refused() {
+            let bogus = super::EvidencePaths {
+                vmfb: std::path::Path::new("/nonexistent/a"),
+                normalization: std::path::Path::new("/nonexistent/b"),
+                evaluation_result: std::path::Path::new("/nonexistent/c"),
+            };
+            let error = super::authorize_execution(false, Some(bogus)).unwrap_err();
+            assert!(error.contains("live evidence rejected"), "{error}");
+        }
+
+        #[test]
+        fn an_environment_variable_cannot_stand_in_for_evidence() {
+            std::env::set_var("ZERO_LIVE_GATE_VERIFIED", "1");
+            let refused = super::authorize_execution(false, None);
+            std::env::remove_var("ZERO_LIVE_GATE_VERIFIED");
+            assert!(refused.is_err());
+        }
+
+        #[test]
+        fn nothing_in_the_assistant_or_launcher_still_trusts_the_old_environment_gate() {
+            let assistant = include_str!("bin/zero-assistant.rs");
+            assert!(!assistant.contains("ZERO_LIVE_GATE_VERIFIED"));
+            assert!(!assistant.contains("validate_live_gate"));
+            let launcher = include_str!("../../../scripts/model/run-zero-assistant.sh");
+            assert!(!launcher.contains("export ZERO_LIVE_GATE_VERIFIED"));
         }
 
         #[test]
