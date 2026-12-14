@@ -311,3 +311,9 @@ Validation-only training now excludes held-out test rows before feature extracti
 
 
 The model frontend frame ceiling is now 320 frames (about 3.2 seconds at the 10 ms hop), covering the live assistant's configured three-second VAD segment limit. A regression test confirms a three-second PCM16 utterance is accepted and a four-second utterance is rejected. This does not change the 640-value feature shape.
+
+## Phoenix continuation update — 2026-12-14
+
+The owner raised the systemd user-manager memlock default to 64 MiB and restarted that manager. It now reports 67,108,864 bytes soft and hard. The already-open interactive shell remains at 8 MiB, so hardware diagnostics must continue through fresh transient user services explicitly limited to 64 MiB. Under that service limit, synthetic Phoenix GELU, Q/K/V-sized matmul, AOT matmul, vocabulary projection and max-reduction smoke tests passed; these are primitive tests, not ZERO inference.
+
+The hash-verified validation-only ZERO command candidate at `~/Downloads/zero-command-model-20261213-123359` was checked and passed all five integrity artifact hashes. Compile-only with the pinned IREE AMD-AIE/Peano toolchain still fails before producing a VMFB: the AIR + `pack-peel` path aborts in MLIR `commonPermutationOfPackAndUnPackOp` with an invalid inner permutation assertion (exit 134). A separate `objectFifo` + `pack-peel-4-level-tiling` experiment terminates with a floating-point exception. The trained candidate is therefore not compiled or dispatchable. The held-out test audio remains sealed; no dataset audio was opened in this continuation. No model acceptance, product inference or microphone test is claimed. Live system actions remain disabled.
