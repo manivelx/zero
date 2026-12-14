@@ -58,3 +58,13 @@ An earlier generic IREE BF16 256×256 matmul smoke did compile and dispatch on t
 3. Establish whether the low-level Phoenix path can support the complete Whisper graph, including NPU token decoding. Do not treat an encoder-only CPU-decoder path as satisfying ZERO.
 4. Update this checkpoint and `docs/STATUS.md`, commit, and push after meaningful state changes so interrupted work can resume.
 5. Preserve private-data, test-seal, and no-live-action rules throughout.
+
+## Resume update — 2026-12-14
+
+After the preceding checkpoint, two decoder-feasibility compile-only artifacts were produced with the same pinned MLIR-AIE v1.3.4 / Peano 21 environment:
+
+- `/home/mr/Downloads/zero-npu-lab/xrt-local/iron-aot/mm_512x384x4096_decoder-vocab-chunk.xclbin` plus `.bin`: BF16-input/FP32-output matmul, a 4096-column chunk of Whisper Tiny's 51,864-token vocabulary projection. SHA-256: XCLBIN `13a3fc196f9347f47bf2d0cc2b55c9c6f86b8a5f113f797ff402723bc3f609c9`; instruction binary `eff181fe055b77cc0bb4bed4129af80c019a7bd82c8e937ce8a7394ce599486a`.
+- `/home/mr/Downloads/zero-npu-lab/xrt-local/iron-aot/vocab_row_reduce_max_65536_bf16.xclbin` plus `.bin`: public multi-column BF16 row max reduction, configured for 65,536 values (131,072 input bytes) to cover the padded vocabulary row. SHA-256: XCLBIN `4383ade16bebcb982da4ef0e9bf51fdefc7df7fc307a3b89285d1a191767ec30`; instruction binary `fad048bc5150d9c59380df87546b99c86989b326838acc8be7aad2b2e3ce83ca`.
+- Explicit XRT 2.21.75 `xclbinutil --info` confirmed the `AIE_PARTITION` section for all 12 XCLBINs now in `iron-aot/`.
+
+This is not decoder completion. The available reduction returns a maximum value, not the vocabulary index. A separate NPU-resident indexed argmax (with defined tie handling), full autoregressive decoder graph, runtime memory/latency measurements, Rust integration and physical dispatch are still outstanding. Current session limits remain soft/hard 8192 KiB with `NoNewPrivs: 1`; no dispatch was attempted because XRT needs the 64 MiB locked mapping. No system or user-manager setting was changed.
