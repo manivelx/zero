@@ -8,6 +8,8 @@ On 2026-12-14, the public MLIR-AIE vocabulary row max-reduction example also com
 
 Read-only host inspection found `systemd --user` has an 8 MiB soft and hard memlock ceiling; PID 1 has a larger limit, but the user manager does not inherit it. The existing unlimited PAM limit applies only to the `realtime` group, which the current account is not in. No host configuration was changed. Physical XRT dispatch needs a future user session with at least 64 MiB memlock.
 
+After owner authorization, a per-user 64 MiB default is staged at `~/.config/systemd/user.conf.d/60-zero-xdna-memlock.conf`. The privileged `user@1000.service` hard-limit override and a full logout/login are still required before dispatch; see the continuation checkpoint for the exact file contents and verification commands. No user-manager restart or system restart was initiated.
+
 The working branch `audit/reviewed-fixes` was validated locally from expected base `39ce42d038806f5e7748e1ac649aed240f8b9754`. Workspace tests (299), standalone trainer tests (122), strict Clippy, formatting, shell regressions and Rust-only policy passed. The installed shared IREE runtime linked successfully to the Rust Phoenix inference example; this did not open the NPU.
 
 **Architecture decision confirmed:** every learned stage in ZERO, including an ASR encoder and autoregressive token decoder, command/wake model, and learned rejection/class selection, must execute on Phoenix XDNA1. CPU code is limited to deterministic host I/O, DSP, Rust intent parsing, safety policy and OS actions. GPU/CPU speech runs are development diagnostics only and cannot become application fallback paths.
