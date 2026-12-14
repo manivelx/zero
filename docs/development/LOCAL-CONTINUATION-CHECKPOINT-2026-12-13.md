@@ -45,7 +45,7 @@ An earlier generic IREE BF16 256×256 matmul smoke did compile and dispatch on t
 
 ## Data and safety boundary
 
-- The private dataset has not been accessed during this compiler phase; no private audio was uploaded.
+- No private audio contents were opened or processed during this compiler phase; no private audio was uploaded. The held-out test audio remains untouched.
 - The test split remains sealed.
 - ZERO requires every learned stage, including ASR decoding/token choice, to run on XDNA1. CPU may handle deterministic host I/O, DSP, Rust parsing, safety, and OS actions only.
 - No live action is enabled. No shutdown/restart behavior is enabled.
@@ -53,8 +53,8 @@ An earlier generic IREE BF16 256×256 matmul smoke did compile and dispatch on t
 
 ## Next steps
 
-1. Continue compile-only IRON work for the remaining Whisper encoder operations and map the shapes to a complete static graph; preserve all XCLBINs and logs under `xrt-local/`.
-2. Do not repeat physical dispatch until the owner session's memlock limit allows the 64 MiB XRT mapping. This tool session has `NoNewPrivs` set and cannot elevate or adjust the host/user-manager limit. Do not modify system configuration or restart the user's session from here.
+1. Continue compile-only IRON work for the remaining Whisper encoder and decoder operations; preserve all XCLBINs and logs under `xrt-local/`.
+2. Launch authorized physical kernel diagnostics through transient user services with `LimitMEMLOCK=64M`; the long-running interactive shell still has its old 8 MiB ceiling.
 3. Establish whether the low-level Phoenix path can support the complete Whisper graph, including NPU token decoding. Do not treat an encoder-only CPU-decoder path as satisfying ZERO.
 4. Update this checkpoint and `docs/STATUS.md`, commit, and push after meaningful state changes so interrupted work can resume.
 5. Preserve private-data, test-seal, and no-live-action rules throughout.
@@ -71,4 +71,17 @@ This is not decoder completion. The available reduction returns a maximum value,
 
 Read-only host configuration inspection on 2026-12-14 confirmed the cause: `systemctl --user show` reports `DefaultLimitMEMLOCK=8388608` and `DefaultLimitMEMLOCKSoft=8388608`; the active `systemd --user` process also has 8192 KiB hard/soft limits. PID 1 has a larger limit, but that does not propagate to the existing user manager. `/etc/security/limits.d/99-realtime-privileges.conf` grants unlimited memlock only to `@realtime`, and account `mr` is not in that group. The systemd user.conf has no explicit memlock override. No configuration was written. Raising the limit for a future owner session needs an administrator-controlled host/user-session configuration change and a new user-manager/login session; this agent session is constrained by `NoNewPrivs: 1` and cannot raise the inherited hard limit.
 
-The owner authorized the change. The personal user-manager default is staged at `/home/mr/.config/systemd/user.conf.d/60-zero-xdna-memlock.conf` with `DefaultLimitMEMLOCK=64M`. The privileged override `/etc/systemd/system/user@1000.service.d/60-zero-xdna-memlock.conf` now exists, and PID 1 reports `LimitMEMLOCK=67108864` for `user@1000.service`. However, the active manager PID 870 still has 8192 KiB hard/soft limits, and `systemctl --user show` still reports the previous 8 MiB default. The pasted shell output likewise shows 8192 KiB. Therefore the override is configured but not active in the current session. Save work and fully log out of the desktop, then log back in (not a machine reboot) to start a fresh user manager. Do not call `systemctl restart user@1000.service` from this session because that would abruptly terminate the owner's user services. After logging back in, verify `ulimit -Sl` and `ulimit -Hl` are at least `65536`, and `systemctl --user show -p DefaultLimitMEMLOCK -p DefaultLimitMEMLOCKSoft` reports `67108864`; then retry one synthetic XRT dispatch and proceed only if it works.
+The owner applied the per-user default at `/home/mr/.config/systemd/user.conf.d/60-zero-xdna-memlock.conf` and privileged override `/etc/systemd/system/user@1000.service.d/60-zero-xdna-memlock.conf`, then restarted the user manager. The new manager PID 133388 has 65536 KiB hard/soft memlock; `systemctl --user show` reports 67108864 bytes. The old interactive shell still reports 8192 KiB, so hardware commands were run through transient user services with `LimitMEMLOCK=64M`.
+
+### Synthetic Phoenix dispatch results — 2026-12-14
+
+All input data below is seeded synthetic numeric data. No private audio was opened; no product model or full speech graph was executed.
+
+- GELU row kernel: `test_gelu_kernel.py` dispatched a 1536×1536 F32-input/BF16-output kernel. All values were finite; RMSE versus tanh-GELU was `0.00173514`; `RESULT=PASS`. Log: `/home/mr/Downloads/zero-npu-lab/xrt-local/gelu-npu-smoke-20261214.log`; transient service peak memory reported 213 MiB.
+- Whisper Tiny Q/K/V-sized BF16-input/FP32-output matrix multiplication (1536×384×384): XRT reported average NPU time `474.0 µs`, end-to-end `640.2 µs`, `955.72 GFLOPS`, and `PASS!`. Log: `/home/mr/Downloads/zero-npu-lab/xrt-local/whisper-qkv-matmul-npu-smoke-20261214.log`; service peak memory 357.5 MiB.
+- Precompiled AOT encoder projection XCLBIN: the raw-XRT path loaded `mm_1536x384x1536.xclbin` and dispatched the 1500×384 by 384×1536 workload. Against the BF16-rounded-input/FP32 NumPy primitive reference, relative L2 error was `1.5e-7`, max absolute error `2.15e-6`; `RESULT=PASS`. Log: `/home/mr/Downloads/zero-npu-lab/xrt-local/aot-matmul-npu-smoke-20261214.log`; service peak memory 183.4 MiB.
+- Precompiled vocabulary-projection chunk XCLBIN: the raw-XRT path loaded the `512×384×4096` overlay for a 1×384 by 384×4096 synthetic input. Relative L2 error was `1.5e-7`, max absolute error `9.5e-7`; `RESULT=PASS`. Log: `/home/mr/Downloads/zero-npu-lab/xrt-local/aot-vocab-npu-smoke-20261214.log`; service peak memory 119 MiB.
+- Vocabulary-width row max reduction: the public IRON multi-column BF16 reduction ran on 65,536 values (128 KiB input) and returned `PASS!`. Log: `/home/mr/Downloads/zero-npu-lab/xrt-local/vocab-reduce-max-npu-smoke-20261214.log`; service peak memory 259.6 MiB. This returns a maximum value, not its index.
+- The Q/K/V and feed-forward contraction AOT shapes were compiled for raw-XRT's padded geometry; their XCLBINs are `mm_1536x384x512.xclbin` and `mm_1536x1536x512.xclbin`. Their hashes are: Q/K/V XCLBIN `45f1ecc13c5c8190886005a576ebeb2ce9ebd7c51c3dfdd461a16b9bc107ce98`, instruction binary `a77f125bc41e75c1fa389f834e522b5f1f53e4ea0554e046389de275176463f2`; contraction XCLBIN `1cb1fd7b18ab79d72626ec006e037b2493293ac161f165f9ae12e3d903e5d152`, instruction binary `89fdfffe3b1a3fb33d23abf83fe1cc6dacfff55b8e6e6d636c09e5d5f9dcf781`. All 14 XCLBINs in `iron-aot/` passed XRT 2.21.75 `xclbinutil --info` inspection for an `AIE_PARTITION` section.
+
+These results prove that the individual AOT/runtime paths can execute numeric primitive kernels on this Phoenix device under the fresh 64 MiB user service. They do not prove the complete Whisper encoder, token decoder/indexed argmax, Rust application path, ZERO command-model inference, model acceptance, or microphone-to-command pipeline. The IREE full-graph compile failure remains unresolved, and the `whisper-xdna` reference still runs its decoder on CPU, so that project is not an acceptable ZERO runtime.
