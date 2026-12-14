@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 13333)
-Total output lines: 313
-
 # ZERO status update — 2026-12-14
 
 ## Phoenix XDNA1 compiler checkpoint
@@ -103,7 +100,39 @@ The owner completed both the validation-only AdamW regularization sweep and the 
 
 The trainer now supports configurable decoupled AdamW weight decay (`--weight-decay`, bounded to 0..=1; default 0.0 preserves the prior optimizer behavior) and a strict validation-only mode (`--validation-only true`). Validation-only runs select checkpoints using the selected validation session and persist the learning curve, but explicitly skip test evaluation, rejection calibration and model export. The wrapper exposes these controls through `ZERO_WEIGHT_DECAY` and `ZERO_VALIDATION_ONLY=1`. Weight decay applies only to the two weight matrices, not biases. Unit tests cover the AdamW decay operation and zero-decay compatibility. CI #1503 (run `47636642587`, commit `2558b3a8f03b39e89d55f8a8982430a5cdc58026`) passed both `rust-policy` and `native-iree-api`. A consolidated owner-side sweep script, `scripts/model/run-validation-capacity-sweep.sh`, runs validation-only experiments at weight decay 0.01, 0.1 and 0.5, saves separate reports under Downloads and verifies the dataset manifest hash is unchanged. CI #1505 (run `47636767156`, commit `349b014a7914558e60b8bb01187998c5cbbf9566`) passed both `rust-policy` and `native-iree-api`. This is experiment infrastructure, not evidence of improved accuracy; no candidate has yet been retrained with regularization. Test split remains reserved for a single final evaluation after validation-based selection.
 
-The trainer now supports configurable decoupled AdamW weight decay (`--weight-decay`, bounded to 0..=1; default 0.0 preserves the prior optimizer behavior) and a strict validation-only mode (`--validation-only true`). Validation-only runs select checkpoints using the selected validation session and persist the learning curve, but explicitly skip test evaluation, rejection calibration and model export. The wrapper exposes these controls through `ZERO_WEIGHT_DECAY` and `ZERO_VALIDATION_ONLY=1`. Weight decay applies only to the two weight matrices, not biases. Unit tests cover the AdamW decay operation and the zero-decay compatibility path. This is experiment infrastructure, not evidence of improved accuracy; no candidate has yet been retrained with regularization. Test split remains reserved for a single final evaluation after validation-base…1333 tokens truncated…orkload's NPU execution and numerical correctness. It is not ZERO command-model inference.
+The trainer now supports configurable decoupled AdamW weight decay (`--weight-decay`, bounded to 0..=1; default 0.0 preserves the prior optimizer behavior) and a strict validation-only mode (`--validation-only true`). Validation-only runs select checkpoints using the selected validation session and persist the learning curve, but explicitly skip test evaluation, rejection calibration and model export. The wrapper exposes these controls through `ZERO_WEIGHT_DECAY` and `ZERO_VALIDATION_ONLY=1`. Weight decay applies only to the two weight matrices, not biases. Unit tests cover the AdamW decay operation and the zero-decay compatibility path. This is experiment infrastructure, not evidence of improved accuracy; no candidate has yet been retrained with regularization. Test split remains reserved for a single final evaluation after validation-based selection. CI for these commits is pending.
+
+## Current command-model candidate — 2026-12-06
+
+The owner trained the candidate from 180 training, 90 selected validation and 90 held-out test recordings. It remains **not accepted**: post-rejection test accuracy is 32.22%, raw classifier accuracy is 33.33%, unknown false-accept rate is 70.00%, raw known false-reject rate is 25.00%, and post-rejection known false-reject rate is 26.25%. The original validation session `validation-20261206-0739` was selected explicitly; the additional 32-row validation session remains preserved and excluded.
+
+The raw confusion matrix shows that the rejection gate changes only one of 90 test predictions; the main problem is classifier discrimination, not margin calibration. The model, normalization and MLIR SHA-256 values are byte-identical to the preceding candidate, so the macro-checkpoint change and diagnostic instrumentation did not produce new learned weights. Commit `91da8d23362a68df7705193e7bd0522400ec1f65` adds per-epoch training micro/macro accuracy and loss alongside validation metrics; commit `1bf15b5500765b90692bf43c9303ca2fdaa391a4` records raw metrics in the release manifest. CI #1480–#1484 (runs `47629482131`, `47629495444`, `47629501094`, `47629551300`, `47629577607`) passed both `rust-policy` and `native-iree-api` on the respective revisions. The trainer now persists the eight per-epoch train/validation micro/macro metrics in a machine-readable `.learning-curve.tsv`, covered by the artifact-integrity manifest and wrapper SHA-256 list. The owner's 2026-12-06 09:26 UTC run produced a verified curve: training accuracy reached 100% at epoch 9 and training loss fell to 0.0177 by epoch 20, while validation accuracy peaked at 37.78% and validation loss rose from 2.31 to 3.04. This is strong evidence of severe session-generalization overfitting. The selected model still has 32.22% post-rejection test accuracy, 33.33% raw accuracy and 70% unknown false-accept rate. All six SHA256SUMS entries match the uploaded model, normalization, MLIR, metrics, learning-curve and release-manifest artifacts; model/normalization/MLIR hashes remain identical to the prior run. CI #1493 (run `47629934982`, commit `06c2ea08a38a13da5390fe0a033498ea7d38a6eb`) passed both `rust-policy` and `native-iree-api`. Do not run command-model inference or live skill execution. Next engineering work is to reduce model capacity / improve generalization using validation only, while preserving the held-out test split for final evaluation.
+
+## Software and CI baseline — 2026-12-06
+
+CI #1410, #1411 and #1415 passed both `rust-policy` and `native-iree-api`. CI #1420 also passed both jobs for `8c22ed7f22104c88bd7cca44aa3917c08b3acdfd`. CI #1423 passed the Rust-policy job, CI #1426 passed both jobs for `dca949b6a4cc5344d798c3bf4beb271f6a697c55`, CI #1430 passed both jobs for `26160bd1a78265c555a3b1a98c42b0895f20878c`, CI #1432 passed both jobs for commit `c1045c2aff3222025d04eaff4a31ebd133dc599f`; CI #1436 passed both jobs for commit `93dfcb9fee5cb4634fc9146b88b1f86dda2c8503`.
+
+The native job compiles the Rust IREE adapter and Phoenix inference harness against the pinned IREE headers, type-checks the assistant/evaluator and isolated worker, and tests the bounded worker IPC protocol. The Rust-policy job runs formatting, workspace tests, Clippy, separate trainer formatting/tests/strict Clippy, shell syntax and integrity regressions. The current adapter explicitly includes the pinned buffer-transfer, buffer-view, device and status headers; the prerequisite audit checks every IREE C function called by the adapter. The persistent input view's byte length is checked before retaining its backing buffer.
+
+Worker inference IPC now uses an absolute five-second wall-clock deadline across request writes and response reads. The remaining budget is reset before each partial read/write and frame flush, so a slow partial frame cannot extend the request indefinitely. Timeout terminates the worker and fails closed. The worker now tolerates idle periods between push-to-talk commands: a socket timeout before the first frame byte is retried, while an incomplete frame remains bounded by the peer timeout. CI #1426 covers the absolute-deadline regression and CI #1436 covers the idle-worker regression.
+
+These are CI compile/type-check and software-test results. They do not prove shared-runtime linking for the current source, VMFB loading, generated command-model compilation, NPU dispatch or hardware inference. The earlier owner-provided IREE matmul and Rust device-init results remain separate hardware milestones; neither is ZERO command-model inference.
+
+## Verified hardware milestones
+
+### Phoenix IREE matmul — 2026-12-04
+
+The owner ran a deterministic BF16 256×256×256 matmul through IREE's explicit `amdxdna` HAL on the actual Phoenix NPU.
+
+- Device: AMD Phoenix XDNA1, PCI `1022:1502`, BDF `0000:14:00.1`.
+- Driver: Linux `amdxdna`.
+- IREE AMD-AIE source: `fddfec1be6ceefbdb890079d957947dfa1fe0848`.
+- IREE submodule: `26083307b8753a11870b8caf590afea15c9429fa`.
+- Target: `npu1_4col`, 4×4 geometry.
+- Result: `RESULT=PASS`, `NPU_EXECUTION=SUCCESS`, exit code 0.
+- At the pinned revision, `--max_elements_to_check=0` checks all output elements; the complete output comparison passed.
+
+This proves the matmul workload's NPU execution and numerical correctness. It is not ZERO command-model inference.
 
 ### Native Rust IREE device initialization — 2026-12-05
 
