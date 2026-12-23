@@ -13,7 +13,7 @@ ZERO is in the **training/validation diagnostic hardening stage**, before the fi
 - Rust training pipeline and deterministic multinomial logistic-regression diagnostic have been developed.
 - The diagnostic is intended for training/evaluation only; it must not become a product inference path, export a model, alter MLP state or acceptance state, or use held-out test data for hyperparameter selection.
 - The 640-feature `zero-logmel-temporal-moments-v2` feature contract is the current documented target.
-- The user reports applying Claude's **`zero-logreg-diagnostic(1).patch`** locally. The older `zero-logreg-diagnostic.patch` was not the patch applied.
+- Claude's **`zero-logreg-diagnostic(1).patch`** (the numbered revision, not the older patch) has now been applied to this GitHub branch. The four source changes were committed in this sequence; final patch commit: `b22a643891042aad2b8d53dd7693fc1811b0b517`.
 - The user previously reported `cargo fmt` passing and 146 tests passing.
 - A previous Clippy run reported four `clippy::useless_vec` findings in test fixtures. These must be checked against the current tree; do not blindly change all Vecs to arrays.
 - A validation-protocol review identified a possible ordering issue: validation-class coverage must not influence cross-validation or lambda selection. Confirm the exact implementation in the current source before changing it, and keep validation scoring to the intended single final evaluation.
@@ -22,8 +22,8 @@ These test counts and results are historical user-reported results, not a fresh 
 
 ## Not yet accepted / outstanding
 
-1. Reconcile Claude patch `zero-logreg-diagnostic(1).patch` with the current GitHub branch and verify every hunk against the actual branch contents.
-2. Inspect and resolve the four Clippy findings, if still present.
+1. [x] Apply Claude patch `zero-logreg-diagnostic(1).patch` to the exact expected base blobs on `audit/reviewed-fixes`. Added `src/logreg.rs` and updated `src/main.rs`, `src/lib.rs`, and `README.md`. The patch's expected base blob hashes matched GitHub before application.
+2. Inspect and resolve the four previously reported Clippy findings, if still present (not yet re-run).
 3. Verify that cross-validation and lambda selection use training sessions only, and that the validation split is consulted only for the final validation evaluation.
 4. Run formatting, full tests, and Clippy; record exact commands and results in CI or this file.
 5. Compile the generated model to VMFB using the owner's pinned Phoenix/XDNA1 toolchain.
