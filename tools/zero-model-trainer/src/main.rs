@@ -12,6 +12,7 @@ use zero_model_trainer::audio::{
     extract_fixed_features, FEATURE_CHANNELS, FEATURE_FRAMES, INPUTS, MEL_BANDS, TEMPORAL_BINS,
 };
 use zero_model_trainer::integrity::sha256_hex;
+use zero_model_trainer::logreg;
 use zero_model_trainer::stats::{self, SelectionSummary};
 
 /// Model artifact magic. v2 is written under the v2 feature contract; `ZEROZML1`
@@ -86,6 +87,7 @@ struct Args {
     validation_candidate_export: bool,
     hidden_size: usize,
     augment_training: bool,
+    logreg_diagnostic: bool,
 }
 
 fn main() -> ExitCode {
@@ -296,6 +298,18 @@ fn run() -> Result<(), Box<dyn Error>> {
                 print!("{count}");
             }
             println!();
+        }
+        if args.logreg_diagnostic {
+            // Training/evaluation diagnostic only: it sees training and validation
+            // samples (never test samples), exports nothing and changes no MLP state.
+            let (logreg_training, logreg_validation) = logreg_inputs(&samples, &feature_rows)?;
+            let spec = logreg::Spec {
+                labels: &LABELS,
+                feature_count: INPUTS,
+                lambdas: &logreg::REGULARIZATION_GRID,
+            };
+            let diagnostic = logreg::run_diagnostic(&logreg_training, &logreg_validation, &spec)?;
+            logreg::print_report(&diagnostic);
         }
         println!("LEARNING_CURVE_FILE={}", learning_curve_path.display());
         if args.validation_candidate_export {
@@ -524,6 +538,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut validation_candidate_export = false;
     let mut hidden_size = DEFAULT_HIDDEN;
     let mut augment_training = false;
+    let mut logreg_diagnostic = false;
 
     while let Some(flag) = values.next() {
         let value = values
@@ -543,6 +558,13 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
                     "true" => true,
                     "false" => false,
                     _ => return Err("--augment-training must be true or false".into()),
+                }
+            }
+            "--logreg-diagnostic" => {
+                logreg_diagnostic = match value.as_str() {
+                    "true" => true,
+                    "false" => false,
+                    _ => return Err("--logreg-diagnostic must be true or false".into()),
                 }
             }
             "--validation-only" => {
@@ -595,6 +617,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     if validation_candidate_export && !validation_only {
         return Err("--validation-candidate-export requires --validation-only true".into());
     }
+    validate_logreg_flag(logreg_diagnostic, validation_only)?;
     if !weight_decay.is_finite() || !(0.0..=1.0).contains(&weight_decay) {
         return Err("--weight-decay must be finite and in 0..=1".into());
     }
@@ -612,6 +635,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         validation_candidate_export,
         hidden_size,
         augment_training,
+        logreg_diagnostic,
     })
 }
 
@@ -884,6 +908,64 @@ fn indices_for(samples: &[Sample], split: Split) -> Vec<usize> {
         .enumerate()
         .filter_map(|(index, sample)| (sample.split == split).then_some(index))
         .collect()
+}
+
+type LogregInputs<'a> = (Vec<logreg::LabeledSample<'a>>, Vec<logreg::LabeledSample<'a>>);
+
+/// The logistic-regression diagnostic is a validation-only experiment: refuse it
+/// whenever held-out test audio could be loaded.
+fn validate_logreg_flag(
+    logreg_diagnostic: bool,
+    validation_only: bool,
+) -> Result<(), Box<dyn Error>> {
+    if logreg_diagnostic && !validation_only {
+        return Err(
+            "--logreg-diagnostic requires --validation-only true so held-out test audio is never read"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// Splits the already-loaded samples into the (training, validation) inputs of the
+/// logistic-regression diagnostic, taking each sample's recording session from the
+/// manifest row it was extracted from. Every sample must line up with its row (same
+/// sample ID, split and label), otherwise the diagnostic refuses to run. Held-out test
+/// samples are never included, whatever the caller loaded.
+fn logreg_inputs<'a>(
+    samples: &'a [Sample],
+    rows: &[&'a Row],
+) -> Result<LogregInputs<'a>, Box<dyn Error>> {
+    if samples.len() != rows.len() {
+        return Err(
+            "logistic-regression diagnostic: manifest rows do not match the loaded samples".into(),
+        );
+    }
+    let mut training = Vec::new();
+    let mut validation = Vec::new();
+    for (sample, &row) in samples.iter().zip(rows.iter()) {
+        if sample.sample_id != row.sample_id
+            || sample.split != row.split
+            || sample.label != row.label
+        {
+            return Err(format!(
+                "logistic-regression diagnostic: sample {} is not aligned with its manifest row",
+                sample.sample_id
+            )
+            .into());
+        }
+        let labeled = logreg::LabeledSample {
+            features: sample.features.as_slice(),
+            label: sample.label,
+            session: row.session_id.as_str(),
+        };
+        match sample.split {
+            Split::Train => training.push(labeled),
+            Split::Validation => validation.push(labeled),
+            Split::Test => {}
+        }
+    }
+    Ok((training, validation))
 }
 
 fn fit_normalization(
@@ -3462,5 +3544,96 @@ mod tests {
         let summary = stats::selection_summary(&per_epoch).unwrap();
         assert_eq!(summary.selected, 0.40);
         assert!(summary.optimism_vs_median > 0.0);
+    }
+
+    fn logreg_sample(id: &str, label: usize, split: Split) -> Sample {
+        Sample {
+            sample_id: id.to_owned(),
+            audio_sha256: String::new(),
+            features: vec![0.0; INPUTS],
+            label,
+            split,
+        }
+    }
+
+    fn logreg_row(id: &str, session: &str, label: usize, split: Split) -> Row {
+        Row {
+            sample_id: id.to_owned(),
+            speaker_id: "speaker".to_owned(),
+            session_id: session.to_owned(),
+            split,
+            label,
+            audio_path: PathBuf::from("unused.wav"),
+            source_id: "source".to_owned(),
+            license_id: "license".to_owned(),
+            consent_scope: "scope".to_owned(),
+        }
+    }
+
+    #[test]
+    fn logreg_inputs_exclude_held_out_test_samples_and_carry_session_ids() {
+        let samples = vec![
+            logreg_sample("train", 0, Split::Train),
+            logreg_sample("validation", 1, Split::Validation),
+            logreg_sample("test", 2, Split::Test),
+        ];
+        let rows = vec![
+            logreg_row("train", "train-session", 0, Split::Train),
+            logreg_row("validation", "validation-session", 1, Split::Validation),
+            logreg_row("test", "test-session", 2, Split::Test),
+        ];
+        let row_refs: Vec<&Row> = rows.iter().collect();
+        let (training, validation) = logreg_inputs(&samples, &row_refs).unwrap();
+        assert_eq!(training.len(), 1);
+        assert_eq!(validation.len(), 1);
+        assert_eq!(training[0].label, 0);
+        assert_eq!(training[0].session, "train-session");
+        assert_eq!(training[0].features.len(), INPUTS);
+        assert_eq!(validation[0].label, 1);
+        assert_eq!(validation[0].session, "validation-session");
+        assert!(training
+            .iter()
+            .chain(validation.iter())
+            .all(|sample| sample.session != "test-session"));
+    }
+
+    #[test]
+    fn logreg_inputs_reject_rows_that_do_not_line_up_with_the_samples() {
+        let samples = vec![
+            logreg_sample("a", 0, Split::Train),
+            logreg_sample("b", 1, Split::Validation),
+        ];
+        let rows = vec![
+            logreg_row("a", "train-session", 0, Split::Train),
+            logreg_row("b", "validation-session", 1, Split::Validation),
+        ];
+        let row_refs: Vec<&Row> = rows.iter().collect();
+        assert!(logreg_inputs(&samples, &row_refs).is_ok());
+        // Different length.
+        assert!(logreg_inputs(&samples, &row_refs[..1]).is_err());
+        // Same length, rows swapped: the sample IDs no longer line up.
+        let swapped = vec![row_refs[1], row_refs[0]];
+        assert!(logreg_inputs(&samples, &swapped).is_err());
+        // Same ID but a different split or label than the manifest row says.
+        let other_split = vec![
+            logreg_row("a", "train-session", 0, Split::Validation),
+            logreg_row("b", "validation-session", 1, Split::Validation),
+        ];
+        let other_split_refs: Vec<&Row> = other_split.iter().collect();
+        assert!(logreg_inputs(&samples, &other_split_refs).is_err());
+        let other_label = vec![
+            logreg_row("a", "train-session", 3, Split::Train),
+            logreg_row("b", "validation-session", 1, Split::Validation),
+        ];
+        let other_label_refs: Vec<&Row> = other_label.iter().collect();
+        assert!(logreg_inputs(&samples, &other_label_refs).is_err());
+    }
+
+    #[test]
+    fn logreg_diagnostic_requires_validation_only_mode() {
+        assert!(validate_logreg_flag(true, false).is_err());
+        assert!(validate_logreg_flag(true, true).is_ok());
+        assert!(validate_logreg_flag(false, false).is_ok());
+        assert!(validate_logreg_flag(false, true).is_ok());
     }
 }
