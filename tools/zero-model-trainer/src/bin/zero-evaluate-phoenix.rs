@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use zero_iree_runtime::PhoenixIreeRuntime;
 use zero_model_trainer::audio::{extract_fixed_features, INPUTS};
+use zero_model_trainer::evaluation::{self, AcceptancePolicy, PredictionRow};
 use zero_model_trainer::integrity::sha256_hex;
 use zero_npu_contract::NpuModelRunner;
 use zero_runtime_contract::{ModelContract, ModelOutput, PhoenixIreeBackend, PHOENIX_TARGET};
@@ -337,6 +338,20 @@ fn run() -> Result<(), String> {
     println!("NPU_DISPATCH_LATENCY_P50_MS={latency_p50_ms:.3}");
     println!("NPU_DISPATCH_LATENCY_P95_MS={latency_p95_ms:.3}");
     println!("NPU_DISPATCH_LATENCY_MAX_MS={latency_max_ms:.3}");
+    // Report what these held-out results would mean under the provisional,
+    // unapproved acceptance policy. This is information only: acceptance is
+    // never claimed here.
+    let acceptance_rows: Vec<PredictionRow> = prediction_rows
+        .iter()
+        .map(|(sample_id, expected, predicted)| PredictionRow {
+            sample_id: sample_id.clone(),
+            expected: *expected,
+            predicted: *predicted,
+        })
+        .collect();
+    let acceptance = evaluation::evaluate_acceptance(&acceptance_rows, &AcceptancePolicy::CURRENT)
+        .map_err(|error| format!("acceptance evaluation failed: {error}"))?;
+    print!("{}", acceptance.render());
     println!("ZERO_PHOENIX_BATCH_EVAL=COMPLETE");
     println!("MODEL_ACCEPTANCE=NOT_CLAIMED");
     println!("REPORT={}", args.output.display());

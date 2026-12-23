@@ -76,7 +76,7 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin ze
   --epochs 100 --seed 20261205 --split-mode session-independent
 ```
 
-The trainer uses a fixed 256-frame × 40-band log-Mel window, pools it into 32 ordered temporal bins (1,280 features), and trains a configurable 1,280 → H → 9 MLP. The default hidden width is 32; `--hidden-size` accepts 4..=128. This is an experimental compiler-friendly candidate, not a frozen architecture. The selected hidden width is encoded in the model header, release manifest and generated MLIR shapes. Audio exceeding the fixed window is rejected, not silently truncated.
+The trainer implements feature contract `zero-logmel-temporal-moments-v2`: up to 320 log-Mel frames × 40 bands are pooled into 8 ordered relative-duration temporal bins, each storing 40 band means followed by 40 band standard deviations (8 × 80 = 640 features), and it trains a configurable 640 → H → 9 MLP. The retired v1 contract used a 256-frame window pooled into 32 temporal bins of 40 features (1,280 features); its `ZEROZML1`/`ZERONRM1` artifacts are incompatible with v2 and must be retrained. The default hidden width is 32; `--hidden-size` accepts 4..=128. This is an experimental compiler-friendly candidate, not a frozen architecture. The selected hidden width is encoded in the model header, release manifest and generated MLIR shapes. Audio exceeding the fixed window is rejected, not silently truncated.
 
 For controlled generalization experiments, `--weight-decay` configures decoupled AdamW decay on weight matrices (biases are not decayed); the default `0.0` preserves the original optimizer behavior. `--validation-only true` trains and selects checkpoints from the chosen validation session, writes only the learning-curve TSV, and deliberately skips test evaluation, model export and rejection calibration. The shell wrapper exposes these as `ZERO_WEIGHT_DECAY` and `ZERO_VALIDATION_ONLY=1`. Use validation-only runs for hyperparameter exploration; do not inspect or use the held-out test split to select settings. A separate final run with validation-only disabled is required to evaluate the test split once a candidate is chosen.
 
@@ -120,7 +120,7 @@ cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml \
   --output-f32le /tmp/zero-command-input.f32le
 ```
 
-The WAV must decode to an utterance within the model's fixed 2.56-second feature window. Longer audio is rejected rather than truncated. The resulting vector contains exactly 1,280 little-endian f32 features and is not normalized yet.
+The WAV must decode to at most 320 feature frames (a three-second utterance fits; four seconds is rejected). Longer audio is rejected rather than truncated. The resulting vector contains exactly 640 little-endian f32 features under `zero-logmel-temporal-moments-v2` and is not normalized yet.
 
 ## Evaluate the held-out test split on Phoenix
 
@@ -161,6 +161,31 @@ bash scripts/model/run-zero-assistant.sh \
   "$HOME/Downloads/zero-command-model-<timestamp>/zero-command-v1.zmodel.norm.f32le" \
   "$HOME/Downloads/zero-phoenix-command-eval-<timestamp>/RESULT.txt"
 ```
+
+## Logistic-regression diagnostic (validation-only)
+
+`--logreg-diagnostic true` adds a deterministic multinomial logistic-regression baseline to a validation-only run and is rejected unless `--validation-only true` is also set, so held-out test audio is never read. It is a training/evaluation diagnostic only: it exports no model, writes no artifact, leaves the MLP, the nearest-centroid baseline, the rejection thresholds and the model-acceptance state untouched, and is not a CPU inference path.
+
+```sh
+cargo run --release --manifest-path tools/zero-model-trainer/Cargo.toml --bin zero-model-trainer -- \
+  --dataset-root "$HOME/zero-speech-data" \
+  --manifest "$HOME/zero-speech-data/manifest.tsv" \
+  --labels models/manifests/command-v1.labels \
+  --output /tmp/zero-logreg-diagnostic.zmodel \
+  --epochs 100 --seed 20261205 --split-mode session-independent \
+  --validation-session-id validation-20261206-0739 \
+  --validation-only true --logreg-diagnostic true
+```
+
+Protocol (each step sees only the data it is allowed to see):
+
+1. Feature normalization is re-fitted from scratch for every fit, using that fit's own training rows only. It uses the same formula and the same `1e-4` standard-deviation floor as the MLP trainer's `fit_normalization` (population mean and standard deviation). The two implementations differ in precision: the logistic code keeps the mean, inverse deviation and standardized values in `f64`, whereas the MLP path accumulates in `f64` but then rounds the mean and inverse deviation to `f32` and normalizes in `f32`. Their standardized values can therefore differ in the low bits.
+2. The regularization strength is chosen by leave-one-training-session-out cross-validation over a fixed grid (`1e-4`, `1e-3`, `1e-2`, `1e-1`, `1`, `10`, `100`, multiplying `0.5 * sum(weights^2)` beside the mean cross-entropy). The lowest mean held-out macro cross-entropy wins; ties prefer the larger value. The diagnostic fails clearly unless there are at least two training sessions and every session holds at least five samples of every class.
+3. The selected configuration is re-fitted on all training samples and scored on the validation split exactly once. That score is not held-out test performance.
+4. Optimization is full-batch L-BFGS from zero in `f64`, so it is deterministic and has no seed dependence. The objective is convex, and strongly convex in the weights, but the bias is unregularized and softmax is invariant to adding the same constant to every class score, so the common bias shift is an exactly flat direction and the minimizers form a line. The biases are therefore fixed to sum to zero (the bias gradient is projected and the fitted biases are centred); this changes no prediction or loss, and within that representation the minimizer is unique.
+5. Every fit must converge (largest gradient component at most `1e-6` within 500 iterations). If any cross-validation fold or the final fit does not, the whole diagnostic stops with an error naming the lambda and the fold, and no regularization value is selected from, or scored with, an unconverged fit. The grid stops at `100` because for extremely large lambda (about `1e5` and above) the objective stops changing at double precision before the gradient reaches the tolerance; the tolerance is never relaxed.
+
+The log (`LOGREG_*` lines) reports the selected value, every fold's training and held-out session counts, the cross-validation results for every grid value, and the validation accuracy, macro accuracy, macro F1, cross-entropy, per-class recall and support, and confusion matrix. It deliberately prints no confidence intervals and no significance test: comparing this model with the MLP on the same validation examples needs paired per-sample outcomes.
 
 ## Compile the generated graph
 

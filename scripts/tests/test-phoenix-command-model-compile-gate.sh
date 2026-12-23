@@ -66,6 +66,7 @@ METRICS="$MODEL.metrics.tsv"
 CURVE="$MODEL.learning-curve.tsv"
 INTEGRITY="$MODEL.integrity.tsv"
 cat > "$MLIR" <<'MLIR'
+// zero-feature-contract: zero-logmel-temporal-moments-v2
 module {
   func.func @zero_command_classifier(%input: tensor<640xf32>) -> tensor<1xi32> {
     %result = tensor.from_elements %class : tensor<1xi32>
@@ -73,8 +74,8 @@ module {
   }
 }
 MLIR
-printf 'model bytes\n' > "$MODEL"
-printf 'normalization bytes\n' > "$NORMALIZATION"
+printf 'ZEROZML2model bytes\n' > "$MODEL"
+printf 'ZERONRM2normalization bytes\n' > "$NORMALIZATION"
 printf 'metrics bytes\n' > "$METRICS"
 printf 'learning curve bytes\n' > "$CURVE"
 
@@ -99,8 +100,30 @@ grep -Fq 'NPU_DISPATCH=NOT_RUN' <<< "$OUTPUT"
 [[ -s "$TMP/compile-success/zero-command-v1.vmfb" ]]
 [[ -s "$TMP/compile-success/SHA256SUMS" ]]
 
+# Artifacts from the retired v1 feature extractor must never be compiled.
+expect_legacy_rejection() {
+  local name="$1" pattern="$2"
+  rm -rf "$TMP/legacy-$name"
+  cp -R "$MODEL_DIR" "$TMP/legacy-$name"
+  case "$name" in
+    mlir) sed -i '/zero-feature-contract/d' "$TMP/legacy-$name/zero-command-v1.mlir" ;;
+    model) printf 'ZEROZML1model bytes\n' > "$TMP/legacy-$name/zero-command-v1.zmodel" ;;
+    norm) printf 'ZERONRM1normalization bytes\n' > "$TMP/legacy-$name/zero-command-v1.zmodel.norm.f32le" ;;
+  esac
+  export ZERO_COMMAND_COMPILE_DIR="$TMP/legacy-compile-$name"
+  if bash "$COMPILE_GATE" "$TMP/legacy-$name/zero-command-v1.mlir" > "$TMP/legacy-$name.log" 2>&1; then
+    echo "compile gate accepted a legacy $name artifact" >&2
+    exit 1
+  fi
+  grep -Fq "$pattern" "$TMP/legacy-$name.log"
+  [[ ! -e "$TMP/legacy-compile-$name" ]] || { echo "compiler ran for legacy $name" >&2; exit 1; }
+}
+expect_legacy_rejection mlir 'was not exported under feature contract'
+expect_legacy_rejection model 'legacy v1 model is incompatible'
+expect_legacy_rejection norm 'legacy v1 normalization is incompatible'
+
 # Tampering with a training artifact must fail before invoking the compiler.
-printf 'tampered model bytes\n' > "$MODEL"
+printf 'ZEROZML2tampered model bytes\n' > "$MODEL"
 export ZERO_COMMAND_COMPILE_DIR="$TMP/compile-tampered"
 if bash "$COMPILE_GATE" "$MLIR" > "$TMP/tamper.log" 2>&1; then
   echo "compile gate accepted a tampered model artifact" >&2

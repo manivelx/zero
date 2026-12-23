@@ -7,4 +7,5 @@ license.workspace = true
 description = "Fail-closed IREE AMD-AIE runtime and model contract for ZERO"
 
 [dependencies]
+zero-audio-features = { path = "../zero-audio-features" }
 zero-npu-contract = { path = "../zero-npu-contract" }

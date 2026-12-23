@@ -27,6 +27,9 @@ zero-runtime-contract = { path = "../../crates/zero-runtime-contract", optional 
 zero-audio-features = { path = "../../crates/zero-audio-features" }
 zero-audio-capture = { path = "../../crates/zero-audio-capture" }
 
+[dev-dependencies]
+zero-runtime-contract = { path = "../../crates/zero-runtime-contract" }
+
 [workspace]
 
 [[bin]]
