@@ -4,6 +4,7 @@ pub mod acceptance;
 pub mod audio;
 pub mod evaluation;
 pub mod integrity;
+pub mod logreg;
 pub mod stats;
 
 #[cfg(all(feature = "native-api", target_os = "linux"))]
