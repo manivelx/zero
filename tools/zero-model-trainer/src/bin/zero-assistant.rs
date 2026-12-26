@@ -47,22 +47,16 @@ fn run() -> Result<(), String> {
     let worker_executable = env::current_exe()
         .map_err(|error| format!("cannot locate ZERO assistant executable: {error}"))?
         .with_file_name("zero-npu-worker");
-    // In live mode, pass the exact already-verified open inodes to the worker
-    // through the assistant's procfs fd links. Do not resolve the original
-    // artifact path a second time after authorization.
-    let (worker_vmfb, worker_normalization) = match &args.live_evidence {
-        Some(evidence) => evidence.worker_artifact_paths(),
-        None => (args.vmfb.clone(), args.normalization.clone()),
-    };
     let mut backend = NpuWorkerClient::spawn(
         &worker_executable,
-        &worker_vmfb,
-        &worker_normalization,
+        &args.vmfb,
+        &args.normalization,
         &args.entry_point,
         INPUT_FEATURES,
         CLASS_COUNT,
         args.live_evidence
             .as_ref()
+            // The worker re-opens each artifact and rejects it unless it matches.
             .map(|evidence| (evidence.vmfb_sha256(), evidence.normalization_sha256())),
     )
     .map_err(|error| format!("Phoenix NPU worker initialization failed: {error}"))?;
