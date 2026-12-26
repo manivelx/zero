@@ -2,7 +2,7 @@ name: ZERO CI
 
 on:
   push:
-    branches: [main, development]
+    branches: [main, development, 'claude/**', 'audit/**']
   pull_request:
 
 permissions:
@@ -29,6 +29,11 @@ jobs:
           cargo fmt --manifest-path tools/zero-model-trainer/Cargo.toml -- --check
           cargo test --manifest-path tools/zero-model-trainer/Cargo.toml
           cargo clippy --manifest-path tools/zero-model-trainer/Cargo.toml --all-targets -- -D warnings
+      - name: Check ZERO v1 command tool
+        run: |
+          cargo fmt --manifest-path tools/zero-npu1/Cargo.toml -- --check
+          cargo test --manifest-path tools/zero-npu1/Cargo.toml --locked
+          cargo clippy --manifest-path tools/zero-npu1/Cargo.toml --all-targets --locked -- -D warnings
       - name: Check diagnostic shell syntax
         run: |
           while IFS= read -r -d '' script; do

@@ -1,0 +1,17 @@
+[package]
+name = "zero-npu1"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "ZERO v1: daily desktop commands, with voice inference as one Phoenix NPU matmul"
+
+[dependencies]
+zero-audio-features = { path = "../../crates/zero-audio-features" }
+zero-audio-capture = { path = "../../crates/zero-audio-capture" }
+zero-model-trainer = { path = "../zero-model-trainer" }
+
+[[bin]]
+name = "zero"
+path = "src/main.rs"
+
+[workspace]

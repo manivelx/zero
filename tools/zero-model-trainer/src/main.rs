@@ -910,7 +910,10 @@ fn indices_for(samples: &[Sample], split: Split) -> Vec<usize> {
         .collect()
 }
 
-type LogregInputs<'a> = (Vec<logreg::LabeledSample<'a>>, Vec<logreg::LabeledSample<'a>>);
+type LogregInputs<'a> = (
+    Vec<logreg::LabeledSample<'a>>,
+    Vec<logreg::LabeledSample<'a>>,
+);
 
 /// The logistic-regression diagnostic is a validation-only experiment: refuse it
 /// whenever held-out test audio could be loaded.
@@ -3577,7 +3580,7 @@ mod tests {
             logreg_sample("validation", 1, Split::Validation),
             logreg_sample("test", 2, Split::Test),
         ];
-        let rows = vec![
+        let rows = [
             logreg_row("train", "train-session", 0, Split::Train),
             logreg_row("validation", "validation-session", 1, Split::Validation),
             logreg_row("test", "test-session", 2, Split::Test),
@@ -3603,7 +3606,7 @@ mod tests {
             logreg_sample("a", 0, Split::Train),
             logreg_sample("b", 1, Split::Validation),
         ];
-        let rows = vec![
+        let rows = [
             logreg_row("a", "train-session", 0, Split::Train),
             logreg_row("b", "validation-session", 1, Split::Validation),
         ];
@@ -3615,13 +3618,13 @@ mod tests {
         let swapped = vec![row_refs[1], row_refs[0]];
         assert!(logreg_inputs(&samples, &swapped).is_err());
         // Same ID but a different split or label than the manifest row says.
-        let other_split = vec![
+        let other_split = [
             logreg_row("a", "train-session", 0, Split::Validation),
             logreg_row("b", "validation-session", 1, Split::Validation),
         ];
         let other_split_refs: Vec<&Row> = other_split.iter().collect();
         assert!(logreg_inputs(&samples, &other_split_refs).is_err());
-        let other_label = vec![
+        let other_label = [
             logreg_row("a", "train-session", 3, Split::Train),
             logreg_row("b", "validation-session", 1, Split::Validation),
         ];

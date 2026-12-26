@@ -89,7 +89,11 @@ impl LogregError {
 
 impl fmt::Display for LogregError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "logistic-regression diagnostic: {}", self.message)
+        write!(
+            formatter,
+            "logistic-regression diagnostic: {}",
+            self.message
+        )
     }
 }
 
@@ -445,7 +449,9 @@ fn infinity_norm(values: &[f64]) -> f64 {
     if values.iter().any(|value| !value.is_finite()) {
         return f64::NAN;
     }
-    values.iter().fold(0.0_f64, |maximum, value| maximum.max(value.abs()))
+    values
+        .iter()
+        .fold(0.0_f64, |maximum, value| maximum.max(value.abs()))
 }
 
 /// Standard two-loop recursion; returns the quasi-Newton descent direction `-H * gradient`.
@@ -927,7 +933,9 @@ fn cross_validate_with_budget(
 /// Picks the lowest mean held-out macro cross-entropy; exact ties prefer larger `lambda`.
 pub fn select_lambda(cross_validation: &CrossValidation) -> Result<Selection, LogregError> {
     if cross_validation.results.is_empty() {
-        return Err(LogregError::new("no cross-validation results to select from"));
+        return Err(LogregError::new(
+            "no cross-validation results to select from",
+        ));
     }
     if cross_validation
         .results
@@ -1063,7 +1071,11 @@ fn run_diagnostic_with_budget(
     let final_fit = fit_final_with_budget(training, spec, selection.lambda, max_iterations)?;
     let (final_summary, validation_report) = final_fit.evaluate_validation_once(validation)?;
     Ok(DiagnosticReport {
-        labels: spec.labels.iter().map(|label| (*label).to_owned()).collect(),
+        labels: spec
+            .labels
+            .iter()
+            .map(|label| (*label).to_owned())
+            .collect(),
         feature_count: spec.feature_count,
         grid: spec.lambdas.to_vec(),
         training_sessions: cross_validation.sessions.clone(),
@@ -1176,13 +1188,22 @@ pub fn format_report(report: &DiagnosticReport) -> String {
         report.final_fit.fingerprint
     ));
     let validation = &report.validation;
-    lines.push(format!("LOGREG_VALIDATION_SAMPLES={}", report.validation_samples));
-    lines.push(format!("LOGREG_VALIDATION_ACCURACY={:.6}", validation.accuracy));
+    lines.push(format!(
+        "LOGREG_VALIDATION_SAMPLES={}",
+        report.validation_samples
+    ));
+    lines.push(format!(
+        "LOGREG_VALIDATION_ACCURACY={:.6}",
+        validation.accuracy
+    ));
     lines.push(format!(
         "LOGREG_VALIDATION_MACRO_ACCURACY={:.6}",
         validation.macro_accuracy
     ));
-    lines.push(format!("LOGREG_VALIDATION_MACRO_F1={:.6}", validation.macro_f1));
+    lines.push(format!(
+        "LOGREG_VALIDATION_MACRO_F1={:.6}",
+        validation.macro_f1
+    ));
     lines.push(format!(
         "LOGREG_VALIDATION_CROSS_ENTROPY={:.6}",
         validation.cross_entropy
@@ -1433,14 +1454,20 @@ mod tests {
                 .map(|weight| weight * weight)
                 .sum::<f64>()
                 .sqrt();
-            assert!(norm < previous_norm, "lambda {lambda}: {norm} >= {previous_norm}");
+            assert!(
+                norm < previous_norm,
+                "lambda {lambda}: {norm} >= {previous_norm}"
+            );
             previous_norm = norm;
             bias_gap = model.bias[0] - model.bias[1];
         }
         // With the weights driven close to 0 the unpenalized bias must reproduce the 30:10
         // class prior, i.e. a log-odds gap of ln 3.
         assert!(previous_norm < 1.0e-2, "weight norm {previous_norm}");
-        assert!((bias_gap - 3.0_f64.ln()).abs() < 1.0e-3, "bias gap {bias_gap}");
+        assert!(
+            (bias_gap - 3.0_f64.ln()).abs() < 1.0e-3,
+            "bias gap {bias_gap}"
+        );
     }
 
     #[test]
@@ -1495,13 +1522,9 @@ mod tests {
         assert!(message.contains("held-out session a"), "{message}");
         assert!(message.contains("did not converge"), "{message}");
 
-        let whole = run_diagnostic_with_budget(
-            &borrow(&training),
-            &borrow(&validation),
-            &spec(3, 6),
-            1,
-        )
-        .unwrap_err();
+        let whole =
+            run_diagnostic_with_budget(&borrow(&training), &borrow(&validation), &spec(3, 6), 1)
+                .unwrap_err();
         assert!(whole.to_string().contains("did not converge"), "{whole}");
 
         let last = fit_final_with_budget(&borrow(&training), &spec(3, 6), 0.1, 1).unwrap_err();
@@ -1718,8 +1741,14 @@ mod tests {
         let after = cross_validate(&borrow(&changed), &spec(3, 6)).unwrap();
         for (old, new) in before.results.iter().zip(after.results.iter()) {
             // folds[0] holds out "a" and trains on "b"; folds[1] holds out "b" and trains on "a".
-            assert_ne!(old.folds[0].model_fingerprint, new.folds[0].model_fingerprint);
-            assert_eq!(old.folds[1].model_fingerprint, new.folds[1].model_fingerprint);
+            assert_ne!(
+                old.folds[0].model_fingerprint,
+                new.folds[0].model_fingerprint
+            );
+            assert_eq!(
+                old.folds[1].model_fingerprint,
+                new.folds[1].model_fingerprint
+            );
         }
     }
 
@@ -1815,7 +1844,9 @@ mod tests {
         let wrong_width = synthetic(&mut rng, &["v"], 6, 3, 5, 2.0, 1.0);
         let fit = fit_final(&borrow(&training), &spec(3, 6), 0.1).unwrap();
         assert!(fit.summary().converged);
-        let error = fit.evaluate_validation_once(&borrow(&wrong_width)).unwrap_err();
+        let error = fit
+            .evaluate_validation_once(&borrow(&wrong_width))
+            .unwrap_err();
         assert!(
             error.to_string().contains("trained feature contract"),
             "{error}"
