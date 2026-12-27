@@ -8,17 +8,17 @@ applies the confidence threshold.
 bash tools/zero-npu1/install.sh
 zero do volume up
 zero do open firefox
-zero train            # uses ~/zero-speech-data; never reads test rows
+zero tune             # picks a recipe, then trains; never reads test rows
 zero listen           # dry run
 zero listen --run
 ```
 
-New voice commands need samples, then another `zero train`:
+New voice commands need samples, then another `zero tune`:
 
 ```fish
 zero record brightness_up 20
 zero record open:firefox 20
-zero train
+zero tune
 ```
 
 Voice never shuts down or restarts. Scratch files stay in `$XDG_RUNTIME_DIR` (RAM).

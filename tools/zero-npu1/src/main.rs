@@ -3,6 +3,8 @@
 mod actions;
 mod model;
 mod npu;
+mod recipe;
+mod tune;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -18,7 +20,8 @@ const USAGE: &str = "usage:
                              play, pause, time, lock, shutdown, restart
   zero apps                  list apps that 'open' can start
   zero record <label> [n]    add voice samples (brightness_up, open:firefox, unknown ...)
-  zero train [dataset-dir]   train, compile for the NPU and verify on it
+  zero tune [dataset-dir]    pick the best audio recipe, then train (a few minutes)
+  zero train [dataset-dir]   retrain with the chosen recipe and verify on the NPU
   zero listen [--run]        hear one command; without --run nothing is executed
   zero doctor                check what is missing";
 
@@ -109,11 +112,16 @@ fn capture() -> Result<Vec<f32>, String> {
     println!("Listening...");
     let started = Instant::now();
     let mut found = None;
+    let mut loudest = 0.0_f32;
     while found.is_none() && started.elapsed() < Duration::from_secs(10) {
         if let Some(chunk) = capture
             .read_chunk_timeout(Duration::from_millis(250))
             .map_err(|e| format!("microphone: {e}"))?
         {
+            for frame in chunk.chunks(480) {
+                let power = frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32;
+                loudest = loudest.max(power.sqrt());
+            }
             found = vad
                 .push_samples(&chunk)
                 .map_err(|e| format!("voice detection: {e}"))?
@@ -122,6 +130,7 @@ fn capture() -> Result<Vec<f32>, String> {
         }
     }
     capture.stop().map_err(|e| format!("microphone: {e}"))?;
+    println!("Mic level {loudest:.3} (speech starts at 0.020)");
     found
         .map(|s| s.samples)
         .ok_or_else(|| "no speech heard".into())
@@ -237,13 +246,40 @@ fn extra_clips() -> Result<Vec<Clip>, String> {
     Ok(clips)
 }
 
-fn load(clip: &Clip) -> Result<Vec<f32>, String> {
+fn read_audio(clip: &Clip) -> Result<(u32, u16, Vec<f32>), String> {
     let bytes = std::fs::read(&clip.path).map_err(|e| format!("{}: {e}", clip.path.display()))?;
-    let (rate, channels, samples) = decode_wav(&bytes).map_err(|e| e.to_string())?;
-    model::features(&samples, rate, channels)
+    decode_wav(&bytes).map_err(|e| e.to_string())
 }
 
-fn train(dataset: &Path) -> Result<(), String> {
+struct Settings {
+    recipe: recipe::Recipe,
+    decay: f64,
+    threshold: f64,
+}
+
+/// What `zero tune` chose, or the version 1 defaults.
+fn settings() -> Result<Settings, String> {
+    let text = std::fs::read_to_string(data_dir()?.join("config.txt")).unwrap_or_default();
+    let value = |key: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key).and_then(|v| v.strip_prefix('=')))
+    };
+    Ok(Settings {
+        recipe: recipe::by_name(value("recipe").unwrap_or("v1")).ok_or("bad config.txt")?,
+        decay: value("decay").and_then(|v| v.parse().ok()).unwrap_or(0.05),
+        threshold: value("threshold")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.8),
+    })
+}
+
+struct Data {
+    labels: Vec<String>,
+    training: Vec<tune::Example>,
+    validation: Vec<tune::Example>,
+}
+
+fn load(dataset: &Path) -> Result<Data, String> {
     let mut clips = manifest_clips(dataset)?;
     clips.extend(extra_clips()?);
     let mut labels: Vec<String> = clips.iter().map(|c| c.label.clone()).collect();
@@ -256,38 +292,78 @@ fn train(dataset: &Path) -> Result<(), String> {
             dataset.display()
         ));
     }
+    println!("Reading {} clips...", clips.len());
+    let (mut training, mut validation) = (Vec::new(), Vec::new());
+    for (number, clip) in clips.iter().enumerate() {
+        let (rate, channels, samples) = read_audio(clip)?;
+        // Speed changes need one channel; other layouts are used as recorded.
+        let copies = if clip.validation || channels != 1 {
+            vec![samples]
+        } else {
+            recipe::augmented(&samples, number as u64 + 1)
+        };
+        let example = tune::Example {
+            label: labels.iter().position(|l| *l == clip.label).unwrap_or(0),
+            copies: copies
+                .iter()
+                .map(|c| recipe::log_mel(c, rate, channels))
+                .collect::<Result<_, _>>()?,
+        };
+        if clip.validation {
+            validation.push(example);
+        } else {
+            training.push(example);
+        }
+    }
+    Ok(Data {
+        labels,
+        training,
+        validation,
+    })
+}
+
+fn tune_and_train(dataset: &Path) -> Result<(), String> {
+    let data = load(dataset)?;
+    let unknown = data.labels.iter().position(|l| l == "unknown");
+    println!("Trying recipes on training clips only (a few minutes)...");
+    let choice = tune::search(&data.training, data.labels.len(), unknown)?;
+    println!(
+        "Chosen: {} (confidence needed {:.2})",
+        choice.recipe, choice.threshold
+    );
+    if !choice.reliable {
+        println!("WARNING: no confidence level was 90% right in training. Keep to dry runs.");
+    }
+    let settings = Settings {
+        recipe: recipe::by_name(choice.recipe).ok_or("unknown recipe")?,
+        decay: choice.decay,
+        threshold: choice.threshold,
+    };
+    fit(&data, &settings)
+}
+
+fn fit(data: &Data, settings: &Settings) -> Result<(), String> {
+    let labels = &data.labels;
     let compiler = tool("IREE_INSTALL_DIR", "iree-compile")?;
     let runner = tool("IREE_INSTALL_DIR", "iree-run-module")?;
     let peano = peano_dir()?;
     let iree = iree_dir(&compiler)?;
 
-    println!("Reading {} clips...", clips.len());
-    let index = |label: &str| labels.iter().position(|l| l == label).unwrap_or(0);
-    let (mut training, mut validation) = (Vec::new(), Vec::new());
-    for clip in &clips {
-        let item = (load(clip)?, index(&clip.label));
-        if clip.validation {
-            validation.push(item)
-        } else {
-            training.push(item)
-        }
-    }
+    let examples: Vec<&tune::Example> = data.training.iter().collect();
+    let rows = tune::rows(settings.recipe, &examples)?;
     println!(
         "Training on {} clips, {} classes...",
-        training.len(),
+        examples.len(),
         labels.len()
     );
-    let weights = model::weight_bytes(&model::train(&training, labels.len()));
+    let weights = model::weight_bytes(&model::train(&rows, labels.len(), settings.decay));
 
     let directory = data_dir()?;
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let write = |name: &str, bytes: &[u8]| {
         std::fs::write(directory.join(name), bytes).map_err(|e| format!("{name}: {e}"))
     };
-    write("weights.bin", &weights)?;
-    write("labels.txt", labels.join("\n").as_bytes())?;
     write("matmul.mlir", npu::MLIR.as_bytes())?;
-    write("runner.path", runner.to_string_lossy().as_bytes())?;
 
     println!("Compiling for Phoenix (npu1_4col)...");
     let module = directory.join("matmul.vmfb");
@@ -315,49 +391,54 @@ fn train(dataset: &Path) -> Result<(), String> {
         return Err("iree-compile failed".into());
     }
 
-    let Some((first, _)) = validation.first().or(training.first()) else {
-        return Err("no clips".into());
+    let Some((first, _)) = rows.first() else {
+        return Err("no training clips".into());
     };
     let input = model::input_bytes(first);
-    let npu_scores = npu::run(
-        &runner,
-        &module,
-        &directory.join("weights.bin"),
-        &input,
-        labels.len(),
-    )?;
-    let cpu_scores = model::reference(&input, &weights, labels.len());
-    let worst = npu_scores
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set")?;
+    let scratch = PathBuf::from(runtime).join("zero-weights.bin");
+    std::fs::write(&scratch, &weights).map_err(|e| e.to_string())?;
+    let scores = npu::run(&runner, &module, &scratch, &input, labels.len());
+    let _ = std::fs::remove_file(&scratch);
+    let worst = scores?
         .iter()
-        .zip(&cpu_scores)
+        .zip(&model::reference(&input, &weights, labels.len()))
         .map(|(a, b)| (a - b).abs())
         .fold(0.0_f32, f32::max);
     if !worst.is_finite() || worst > 0.5 {
-        let _ = std::fs::remove_file(&module);
         return Err(format!(
-            "NPU result differs from reference by {worst}; model removed"
+            "NPU result differs from reference by {worst}; model not saved"
         ));
     }
     println!("NPU check passed (largest difference {worst:.4}).");
 
-    for threshold in [0.0, 0.5, 0.8] {
-        let (mut accepted, mut right) = (0, 0);
-        for (x, label) in &validation {
-            let (class, p) = model::pick(&model::reference(
-                &model::input_bytes(x),
-                &weights,
-                labels.len(),
-            ));
-            if p >= threshold {
-                accepted += 1;
-                right += usize::from(class == *label);
-            }
+    // Saved only after the NPU check, so a failed run keeps the old model.
+    write("weights.bin", &weights)?;
+    write("labels.txt", labels.join("\n").as_bytes())?;
+    write("runner.path", runner.to_string_lossy().as_bytes())?;
+    let config = format!(
+        "recipe={}\ndecay={}\nthreshold={}\n",
+        settings.recipe.name, settings.decay, settings.threshold
+    );
+    write("config.txt", config.as_bytes())?;
+
+    let unknown = labels.iter().position(|l| l == "unknown");
+    let (mut right, mut acted, mut wrong) = (0, 0, 0);
+    for example in &data.validation {
+        let x = settings.recipe.apply(&example.copies[0])?;
+        let scores = model::reference(&model::input_bytes(&x), &weights, labels.len());
+        let (class, p) = model::pick(&scores);
+        right += usize::from(class == example.label);
+        if p >= settings.threshold && Some(class) != unknown {
+            acted += 1;
+            wrong += usize::from(class != example.label);
         }
-        println!(
-            "confidence >= {threshold}: answered {accepted}/{}, correct {right}",
-            validation.len()
-        );
     }
+    println!(
+        "Validation: {right}/{} correct. At {:.2} it would act {acted} times, {wrong} wrong.",
+        data.validation.len(),
+        settings.threshold
+    );
     Ok(())
 }
 
@@ -367,7 +448,9 @@ fn listen(execute: bool) -> Result<(), String> {
         .map_err(|_| "not trained yet; run: zero train")?;
     let labels: Vec<&str> = labels.lines().collect();
     let runner = saved("runner.path")?;
-    let x = model::features(&capture()?, SAMPLE_RATE, 1)?;
+    let settings = settings()?;
+    let mel = recipe::log_mel(&capture()?, SAMPLE_RATE, 1)?;
+    let x = settings.recipe.apply(&mel)?;
     let scores = npu::run(
         &runner,
         &directory.join("matmul.vmfb"),
@@ -385,7 +468,8 @@ fn listen(execute: bool) -> Result<(), String> {
                 .status();
         }
     };
-    let Some(action) = actions::from_label(label).filter(|_| confidence >= 0.8) else {
+    let Some(action) = actions::from_label(label).filter(|_| confidence >= settings.threshold)
+    else {
         report(&format!("Not understood ({label}, {confidence:.2})"));
         return Ok(());
     };
@@ -432,10 +516,7 @@ fn doctor() {
         "iree-run-module",
         tool("IREE_INSTALL_DIR", "iree-run-module").is_ok(),
     );
-    check(
-        "PEANO_INSTALL_DIR",
-        std::env::var_os("PEANO_INSTALL_DIR").is_some(),
-    );
+    check("Peano (llvm-aie)", peano_dir().is_ok());
 }
 
 fn run() -> Result<(), String> {
@@ -454,8 +535,10 @@ fn run() -> Result<(), String> {
         }
         ["record", label] => record(label, 10),
         ["record", label, n] => record(label, n.parse().map_err(|_| USAGE)?),
-        ["train"] => train(&home()?.join("zero-speech-data")),
-        ["train", dataset] => train(Path::new(dataset)),
+        ["tune"] => tune_and_train(&home()?.join("zero-speech-data")),
+        ["tune", dataset] => tune_and_train(Path::new(dataset)),
+        ["train"] => fit(&load(&home()?.join("zero-speech-data"))?, &settings()?),
+        ["train", dataset] => fit(&load(Path::new(dataset))?, &settings()?),
         ["listen"] => listen(false),
         ["listen", "--run"] => listen(true),
         ["doctor"] => {

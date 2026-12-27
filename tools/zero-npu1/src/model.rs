@@ -4,26 +4,11 @@
 //! folded into `W`, so all learned arithmetic happens inside the NPU matmul.
 //! The CPU only picks the largest score and applies the confidence threshold.
 
-use zero_audio_features::{extract_log_mel, prepare_mono, AudioConfig};
-
 pub const SIDE: usize = 256;
-const BINS: usize = 3;
-const FEATURES: usize = 240;
+/// Two columns are reserved for the bias.
+pub const MAX_FEATURES: usize = SIDE - 2;
 const STEPS: usize = 600;
 const RATE: f64 = 0.05;
-const DECAY: f64 = 0.05;
-
-pub fn features(samples: &[f32], rate: u32, channels: u16) -> Result<Vec<f32>, String> {
-    let config = AudioConfig::default();
-    let mono = prepare_mono(samples, rate, channels, &config).map_err(|e| format!("{e:?}"))?;
-    let out = extract_log_mel(&mono, &config)
-        .and_then(|tensor| tensor.pool_mean_std_to_bins(BINS))
-        .map_err(|e| format!("{e:?}"))?;
-    if out.len() != FEATURES {
-        return Err(format!("expected {FEATURES} features, got {}", out.len()));
-    }
-    Ok(out)
-}
 
 /// Round to the nearest bfloat16.
 pub fn bf16(value: f32) -> u16 {
@@ -39,9 +24,10 @@ fn from_bf16(bits: u16) -> f32 {
 /// The LHS matrix as raw little-endian bf16: row 0 is the utterance.
 pub fn input_bytes(features: &[f32]) -> Vec<u8> {
     let mut matrix = vec![0.0_f32; SIDE * SIDE];
-    matrix[..FEATURES].copy_from_slice(features);
-    matrix[FEATURES] = 1.0;
-    matrix[FEATURES + 1] = 1.0;
+    let bias = features.len();
+    matrix[..bias].copy_from_slice(features);
+    matrix[bias] = 1.0;
+    matrix[bias + 1] = 1.0;
     matrix.iter().flat_map(|v| bf16(*v).to_le_bytes()).collect()
 }
 
@@ -65,10 +51,12 @@ pub fn pick(scores: &[f32]) -> (usize, f64) {
 }
 
 /// Trains softmax regression and returns the folded `SIDE x SIDE` weight matrix.
-pub fn train(data: &[(Vec<f32>, usize)], classes: usize) -> Vec<f32> {
+/// Every row must have the same length, at most `MAX_FEATURES`.
+pub fn train(data: &[(Vec<f32>, usize)], classes: usize, decay: f64) -> Vec<f32> {
+    let dim = data.first().map_or(0, |(x, _)| x.len()).min(MAX_FEATURES);
     let n = data.len() as f64;
-    let mut mean = vec![0.0_f64; FEATURES];
-    let mut scale = vec![0.0_f64; FEATURES];
+    let mut mean = vec![0.0_f64; dim];
+    let mut scale = vec![0.0_f64; dim];
     for (x, _) in data {
         for (m, v) in mean.iter_mut().zip(x) {
             *m += f64::from(*v) / n;
@@ -85,14 +73,14 @@ pub fn train(data: &[(Vec<f32>, usize)], classes: usize) -> Vec<f32> {
     let normalised: Vec<Vec<f64>> = data
         .iter()
         .map(|(x, _)| {
-            (0..FEATURES)
+            (0..dim)
                 .map(|i| (f64::from(x[i]) - mean[i]) / scale[i])
                 .collect()
         })
         .collect();
 
     // weights[class][feature], with the bias in the last slot.
-    let width = FEATURES + 1;
+    let width = dim + 1;
     let mut weights = vec![vec![0.0_f64; width]; classes];
     let mut moment = weights.clone();
     let mut variance = weights.clone();
@@ -101,14 +89,14 @@ pub fn train(data: &[(Vec<f32>, usize)], classes: usize) -> Vec<f32> {
         for (x, (_, label)) in normalised.iter().zip(data) {
             let scores: Vec<f64> = weights
                 .iter()
-                .map(|w| w[FEATURES] + x.iter().zip(w).map(|(a, b)| a * b).sum::<f64>())
+                .map(|w| w[dim] + x.iter().zip(w).map(|(a, b)| a * b).sum::<f64>())
                 .collect();
             for (class, p) in softmax(&scores).iter().enumerate() {
                 let error = (p - f64::from(u8::from(class == *label))) / n;
                 for (g, v) in gradient[class].iter_mut().zip(x) {
                     *g += error * v;
                 }
-                gradient[class][FEATURES] += error;
+                gradient[class][dim] += error;
             }
         }
         let (c1, c2) = (
@@ -118,8 +106,8 @@ pub fn train(data: &[(Vec<f32>, usize)], classes: usize) -> Vec<f32> {
         for class in 0..classes {
             for i in 0..width {
                 let g = gradient[class][i]
-                    + if i < FEATURES {
-                        DECAY * weights[class][i]
+                    + if i < dim {
+                        decay * weights[class][i]
                     } else {
                         0.0
                     };
@@ -133,15 +121,15 @@ pub fn train(data: &[(Vec<f32>, usize)], classes: usize) -> Vec<f32> {
 
     let mut folded = vec![0.0_f32; SIDE * SIDE];
     for (class, w) in weights.iter().enumerate() {
-        let mut bias = w[FEATURES];
-        for i in 0..FEATURES {
+        let mut bias = w[dim];
+        for i in 0..dim {
             folded[i * SIDE + class] = (w[i] / scale[i]) as f32;
             bias -= w[i] * mean[i] / scale[i];
         }
         // Two constant columns: the second carries the bf16 rounding remainder.
         let high = from_bf16(bf16(bias as f32));
-        folded[FEATURES * SIDE + class] = high;
-        folded[(FEATURES + 1) * SIDE + class] = (bias - f64::from(high)) as f32;
+        folded[dim * SIDE + class] = high;
+        folded[(dim + 1) * SIDE + class] = (bias - f64::from(high)) as f32;
     }
     folded
 }
@@ -183,12 +171,12 @@ mod tests {
         let data: Vec<(Vec<f32>, usize)> = (0..30)
             .map(|i| {
                 let class = i % 3;
-                let mut x = vec![-9.0_f32; FEATURES];
+                let mut x = vec![-9.0_f32; 240];
                 x[class] += 2.0 + (i % 5) as f32 * 0.1;
                 (x, class)
             })
             .collect();
-        let weights = weight_bytes(&train(&data, 3));
+        let weights = weight_bytes(&train(&data, 3, 0.05));
         for (x, label) in &data {
             let scores = reference(&input_bytes(x), &weights, 3);
             assert_eq!(pick(&scores).0, *label);
