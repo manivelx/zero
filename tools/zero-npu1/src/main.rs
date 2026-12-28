@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 
 mod actions;
+mod intent;
 mod model;
 mod npu;
 mod recipe;
+mod stt;
 mod tune;
 
 use std::path::{Path, PathBuf};
@@ -23,6 +25,7 @@ const USAGE: &str = "usage:
   zero tune [dataset-dir]    pick the best audio recipe, then train (a few minutes)
   zero train [dataset-dir]   retrain with the chosen recipe and verify on the NPU
   zero listen [--run]        hear one command; without --run nothing is executed
+  zero stt-eval [dataset]    test speech-to-text on the validation clips (runs nothing)
   zero doctor                check what is missing";
 
 fn home() -> Result<PathBuf, String> {
@@ -187,6 +190,8 @@ struct Clip {
     path: PathBuf,
     label: String,
     validation: bool,
+    /// The sentence he was asked to say, when the recorder saved one.
+    said: Option<String>,
 }
 
 /// Train and validation rows of the recorder manifest. Test rows are never read.
@@ -203,6 +208,7 @@ fn manifest_clips(root: &Path) -> Result<Vec<Clip>, String> {
             .ok_or_else(|| format!("manifest has no {name} column"))
     };
     let (split, label, path) = (column("split")?, column("label")?, column("audio_path")?);
+    let transcript = header.iter().position(|h| *h == "transcript");
     let mut clips = Vec::new();
     for line in lines {
         let cells: Vec<&str> = line.split('\t').collect();
@@ -216,6 +222,9 @@ fn manifest_clips(root: &Path) -> Result<Vec<Clip>, String> {
                 path: root.join(path),
                 label: label.to_owned(),
                 validation: split == "validation",
+                said: transcript
+                    .and_then(|i| cells.get(i))
+                    .map(|s| (*s).to_owned()),
             });
         }
     }
@@ -240,6 +249,7 @@ fn extra_clips() -> Result<Vec<Clip>, String> {
                 path,
                 label: label.file_name().to_string_lossy().into_owned(),
                 validation: index % 5 == 4,
+                said: None,
             });
         }
     }
@@ -487,6 +497,64 @@ fn listen(execute: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Reports what the speech model hears and which command that becomes. Executes
+/// nothing and writes nothing.
+fn stt_eval(dataset: &Path) -> Result<(), String> {
+    let mut clips = manifest_clips(dataset)?;
+    clips.extend(extra_clips()?);
+    clips.retain(|c| c.validation);
+    if clips.is_empty() {
+        return Err(format!("no validation clips in {}", dataset.display()));
+    }
+    println!("Loading the speech model...");
+    let stt = stt::Stt::load(&data_dir()?.join("stt").join(stt::MODEL))?;
+    let apps = actions::installed_apps();
+    let find = |name: &str| actions::match_app(name, apps.keys()).cloned();
+
+    let (mut right, mut wrong, mut missed) = (0, 0, 0);
+    let (mut exact, mut scripted) = (0, 0);
+    let mut busy = Duration::ZERO;
+    for clip in &clips {
+        let (rate, channels, samples) = read_audio(clip)?;
+        let started = Instant::now();
+        let heard = stt.transcribe(&samples, rate, channels)?;
+        busy += started.elapsed();
+        if let Some(said) = &clip.said {
+            scripted += 1;
+            exact += usize::from(intent::words(said) == intent::words(&heard));
+        }
+        // `open:firefox` and the installed "Firefox" are the same app.
+        let expected = actions::from_label(&clip.label).map(|a| match a {
+            actions::Action::Open(app) if app != "terminal" => {
+                actions::Action::Open(find(&app).unwrap_or(app))
+            }
+            other => other,
+        });
+        let got = intent::understand(&heard, find);
+        let mark = if got == expected {
+            right += 1;
+            "ok   "
+        } else if got.is_some() {
+            wrong += 1;
+            "WRONG"
+        } else {
+            missed += 1;
+            "miss "
+        };
+        println!("{mark} {:<17} heard: {heard}", clip.label);
+    }
+    println!();
+    println!("Right: {right}/{}", clips.len());
+    println!("Missed (did nothing): {missed}");
+    println!("Wrong action: {wrong}");
+    println!("Sentences heard word for word: {exact}/{scripted}");
+    println!(
+        "Average time per clip: {:.2} s",
+        busy.as_secs_f64() / clips.len() as f64
+    );
+    Ok(())
+}
+
 fn doctor() {
     let check =
         |name: &str, ok: bool| println!("{} {name}", if ok { "OK     " } else { "MISSING" });
@@ -541,6 +609,8 @@ fn run() -> Result<(), String> {
         ["train", dataset] => fit(&load(Path::new(dataset))?, &settings()?),
         ["listen"] => listen(false),
         ["listen", "--run"] => listen(true),
+        ["stt-eval"] => stt_eval(&home()?.join("zero-speech-data")),
+        ["stt-eval", dataset] => stt_eval(Path::new(dataset)),
         ["doctor"] => {
             doctor();
             Ok(())

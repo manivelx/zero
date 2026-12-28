@@ -21,6 +21,21 @@ zero record open:firefox 20
 zero tune
 ```
 
+## Speech-to-text test (CPU)
+
+Checks a pretrained model (Parakeet TDT 0.6B v2, int8, CC-BY-4.0) on the
+validation clips. It runs nothing and does not change `zero listen`.
+
+```fish
+bash tools/zero-npu1/install.sh
+bash tools/zero-npu1/get-stt-model.sh
+zero stt-eval
+```
+
+Parakeet runs on the CPU, so this is outside the NPU-only rule. The engine
+(sherpa-onnx, ONNX Runtime) is C++ that Cargo downloads prebuilt; ZERO's own code
+stays Rust.
+
 Voice never shuts down or restarts. Scratch files stay in `$XDG_RUNTIME_DIR` (RAM).
 
 For MRX or any desktop, bind a key to `~/.local/bin/zero listen --run`.

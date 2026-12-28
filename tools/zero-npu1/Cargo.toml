@@ -6,6 +6,7 @@ license = "Apache-2.0"
 description = "ZERO v1: daily desktop commands, with voice inference as one Phoenix NPU matmul"
 
 [dependencies]
+sherpa-onnx = "=2.0.4"
 zero-audio-features = { path = "../../crates/zero-audio-features" }
 zero-audio-capture = { path = "../../crates/zero-audio-capture" }
 zero-model-trainer = { path = "../zero-model-trainer" }
