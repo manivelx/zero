@@ -2,6 +2,7 @@
 
 mod actions;
 mod intent;
+mod m0;
 mod model;
 mod npu;
 mod recipe;
@@ -26,6 +27,8 @@ const USAGE: &str = "usage:
   zero train [dataset-dir]   retrain with the chosen recipe and verify on the NPU
   zero listen [--run]        hear one command; without --run nothing is executed
   zero stt-eval [dataset]    test speech-to-text on the validation clips (runs nothing)
+  zero export-clips <dir>    write the validation clips as 16 kHz WAVs plus CPU transcripts
+  zero score <dir> <tsv>     score another engine's transcripts of those clips (runs nothing)
   zero doctor                check what is missing";
 
 fn home() -> Result<PathBuf, String> {
@@ -139,19 +142,13 @@ fn capture() -> Result<Vec<f32>, String> {
         .ok_or_else(|| "no speech heard".into())
 }
 
-fn wav_bytes(samples: &[f32]) -> Vec<u8> {
+fn wav_bytes(samples: &[f32], rate: u32) -> Vec<u8> {
     let data = (samples.len() * 2) as u32;
     let mut wav = Vec::new();
     wav.extend_from_slice(b"RIFF");
     wav.extend_from_slice(&(36 + data).to_le_bytes());
     wav.extend_from_slice(b"WAVEfmt ");
-    for v in [
-        16_u32,
-        0x0001_0001,
-        SAMPLE_RATE,
-        SAMPLE_RATE * 2,
-        0x0010_0002,
-    ] {
+    for v in [16_u32, 0x0001_0001, rate, rate * 2, 0x0010_0002] {
         wav.extend_from_slice(&v.to_le_bytes());
     }
     wav.extend_from_slice(b"data");
@@ -181,7 +178,7 @@ fn record(label: &str, count: usize) -> Result<(), String> {
             .read_line(&mut String::new())
             .map_err(|e| e.to_string())?;
         let path = directory.join(format!("{stamp}-{index}.wav"));
-        std::fs::write(path, wav_bytes(&capture()?)).map_err(|e| e.to_string())?;
+        std::fs::write(path, wav_bytes(&capture()?, SAMPLE_RATE)).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -497,6 +494,31 @@ fn listen(execute: bool) -> Result<(), String> {
     Ok(())
 }
 
+enum Verdict {
+    Right,
+    Wrong,
+    Missed,
+}
+
+/// What the command rules do with `heard`, compared with the clip's label.
+fn judge(label: &str, heard: &str, find: impl Fn(&str) -> Option<String> + Copy) -> Verdict {
+    // `open:firefox` and the installed "Firefox" are the same app.
+    let expected = actions::from_label(label).map(|a| match a {
+        actions::Action::Open(app) if app != "terminal" => {
+            actions::Action::Open(find(&app).unwrap_or(app))
+        }
+        other => other,
+    });
+    let got = intent::understand(heard, find);
+    if got == expected {
+        Verdict::Right
+    } else if got.is_some() {
+        Verdict::Wrong
+    } else {
+        Verdict::Missed
+    }
+}
+
 /// Reports what the speech model hears and which command that becomes. Executes
 /// nothing and writes nothing.
 fn stt_eval(dataset: &Path) -> Result<(), String> {
@@ -523,23 +545,19 @@ fn stt_eval(dataset: &Path) -> Result<(), String> {
             scripted += 1;
             exact += usize::from(intent::words(said) == intent::words(&heard));
         }
-        // `open:firefox` and the installed "Firefox" are the same app.
-        let expected = actions::from_label(&clip.label).map(|a| match a {
-            actions::Action::Open(app) if app != "terminal" => {
-                actions::Action::Open(find(&app).unwrap_or(app))
+        let mark = match judge(&clip.label, &heard, find) {
+            Verdict::Right => {
+                right += 1;
+                "ok   "
             }
-            other => other,
-        });
-        let got = intent::understand(&heard, find);
-        let mark = if got == expected {
-            right += 1;
-            "ok   "
-        } else if got.is_some() {
-            wrong += 1;
-            "WRONG"
-        } else {
-            missed += 1;
-            "miss "
+            Verdict::Wrong => {
+                wrong += 1;
+                "WRONG"
+            }
+            Verdict::Missed => {
+                missed += 1;
+                "miss "
+            }
         };
         println!("{mark} {:<17} heard: {heard}", clip.label);
     }
@@ -611,6 +629,8 @@ fn run() -> Result<(), String> {
         ["listen", "--run"] => listen(true),
         ["stt-eval"] => stt_eval(&home()?.join("zero-speech-data")),
         ["stt-eval", dataset] => stt_eval(Path::new(dataset)),
+        ["export-clips", out] => m0::export(&home()?.join("zero-speech-data"), Path::new(out)),
+        ["score", out, transcripts] => m0::score(Path::new(out), Path::new(transcripts)),
         ["doctor"] => {
             doctor();
             Ok(())
