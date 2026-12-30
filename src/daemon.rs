@@ -16,6 +16,11 @@ use crate::{commands, engine::SAMPLE_RATE};
 
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(60);
 const CONFIRM_WINDOW: Duration = Duration::from_secs(15);
+/// How long the speech model stays in RAM with nothing to do, unless
+/// `ZERO_IDLE_SECONDS` says otherwise. 0 keeps it loaded.
+const IDLE_SECONDS: u64 = 120;
+/// How long a closing engine gets before it is killed.
+const EXIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub fn socket() -> Result<PathBuf, String> {
     let directory = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set")?;
@@ -34,13 +39,24 @@ pub fn send(word: &str) -> Result<String, String> {
 
 struct Engine {
     child: Child,
-    input: ChildStdin,
+    /// `None` once closed, which asks the engine to exit.
+    input: Option<ChildStdin>,
     lines: Receiver<String>,
 }
 
 impl Drop for Engine {
+    /// Lets the engine leave by itself, so the NPU is released in order.
     fn drop(&mut self) {
+        self.input = None;
+        let started = Instant::now();
+        while started.elapsed() < EXIT_TIMEOUT {
+            if !matches!(self.child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -65,7 +81,7 @@ impl Engine {
         });
         let mut engine = Self {
             child,
-            input,
+            input: Some(input),
             lines,
         };
         match engine.answer()? {
@@ -96,9 +112,10 @@ impl Engine {
     pub fn transcribe(&mut self, audio: &[f32]) -> Result<String, String> {
         let mut request = (audio.len() as u32).to_le_bytes().to_vec();
         request.extend(audio.iter().flat_map(|s| s.to_le_bytes()));
-        self.input
+        let input = self.input.as_mut().ok_or("the speech engine is closed")?;
+        input
             .write_all(&request)
-            .and_then(|()| self.input.flush())
+            .and_then(|()| input.flush())
             .map_err(|e| format!("speech engine: {e}"))?;
         match self.answer()? {
             (true, text) => Ok(text),
@@ -156,6 +173,60 @@ enum Message {
     Key(KeyEvent),
     Client(UnixStream, String),
     Heard(u64, Key, Result<String, String>),
+    Broken(String),
+}
+
+enum Job {
+    /// Sent when a key goes down, so the model loads while the user speaks.
+    Load,
+    Transcribe(u64, Key, Vec<f32>),
+}
+
+/// Holds the engine for as long as it is in use. After `idle` without a job it
+/// is dropped, and the next job loads it again. A failed load ends the loop:
+/// a failed NPU is never retried.
+fn keep<E>(
+    queue: Receiver<Job>,
+    idle: Option<Duration>,
+    mut engine: Option<E>,
+    mut load: impl FnMut() -> Result<E, String>,
+    mut run: impl FnMut(&mut E, u64, Key, Vec<f32>) -> bool,
+    mut failed: impl FnMut(String),
+) {
+    loop {
+        let job = match idle.filter(|_| engine.is_some()) {
+            Some(idle) => match queue.recv_timeout(idle) {
+                Ok(job) => job,
+                Err(RecvTimeoutError::Timeout) => {
+                    engine = None;
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            },
+            None => match queue.recv() {
+                Ok(job) => job,
+                Err(_) => break,
+            },
+        };
+        let mut ready = match engine.take() {
+            Some(ready) => ready,
+            None => match load() {
+                Ok(loaded) => loaded,
+                Err(reason) => return failed(reason),
+            },
+        };
+        if let Job::Transcribe(generation, key, audio) = job {
+            if !run(&mut ready, generation, key, audio) {
+                return;
+            }
+        }
+        engine = Some(ready);
+    }
+}
+
+fn idle_time(setting: Option<&str>) -> Option<Duration> {
+    let seconds = setting.and_then(|s| s.parse().ok()).unwrap_or(IDLE_SECONDS);
+    (seconds > 0).then(|| Duration::from_secs(seconds))
 }
 
 struct Daemon {
@@ -166,7 +237,7 @@ struct Daemon {
     confirm: Option<(Action, Instant)>,
     last: String,
     broken: Option<String>,
-    jobs: Sender<(u64, Key, Vec<f32>)>,
+    jobs: Sender<Job>,
 }
 
 impl Daemon {
@@ -188,6 +259,7 @@ impl Daemon {
             match Recorder::start() {
                 Ok(recorder) => {
                     self.recording = Some((key, recorder, Instant::now()));
+                    let _ = self.jobs.send(Job::Load);
                     notify("Listening…");
                 }
                 Err(error) => self.report(&error, Some(Reply::Failed)),
@@ -203,7 +275,11 @@ impl Daemon {
         // A tap shorter than a quarter second is not speech.
         if audio.len() < SAMPLE_RATE / 4 {
             self.report("Hold the key while you speak", None);
-        } else if self.jobs.send((self.generation, key, audio)).is_err() {
+        } else if self
+            .jobs
+            .send(Job::Transcribe(self.generation, key, audio))
+            .is_err()
+        {
             self.broken = Some("the engine thread ended".into());
         }
     }
@@ -348,24 +424,29 @@ pub fn run(data: PathBuf) -> Result<(), String> {
     let listener = UnixListener::bind(&path).map_err(|e| format!("{}: {e}", path.display()))?;
 
     println!("Loading the speech model on the NPU...");
-    let mut engine = Engine::start()?;
+    let engine = Engine::start()?;
 
     let (events, inbox) = mpsc::channel();
     let keys = hotkey::listen(events.clone(), Message::Key)?;
     accept(listener, events.clone());
-    let (jobs, queue) = mpsc::channel::<(u64, Key, Vec<f32>)>();
+    let broken = events.clone();
+    let (jobs, queue) = mpsc::channel();
+    let idle = idle_time(std::env::var("ZERO_IDLE_SECONDS").ok().as_deref());
     std::thread::spawn(move || {
-        for (generation, key, audio) in queue {
-            let result = engine.transcribe(&audio);
-            let failed = result.is_err();
-            if events
-                .send(Message::Heard(generation, key, result))
-                .is_err()
-                || failed
-            {
-                break;
-            }
-        }
+        keep(
+            queue,
+            idle,
+            Some(engine),
+            Engine::start,
+            |engine, generation, key, audio| {
+                let result = engine.transcribe(&audio);
+                let good = result.is_ok();
+                events.send(Message::Heard(generation, key, result)).is_ok() && good
+            },
+            |reason| {
+                let _ = broken.send(Message::Broken(reason));
+            },
+        );
     });
 
     println!("Ready. Hold a key and speak: {keys}");
@@ -402,6 +483,13 @@ pub fn run(data: PathBuf) -> Result<(), String> {
                     daemon.heard(key, result);
                 }
             }
+            Ok(Message::Broken(reason)) => {
+                daemon.broken = Some(reason.clone());
+                daemon.report(
+                    &format!("Speech engine stopped: {reason}"),
+                    Some(Reply::Failed),
+                );
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -434,6 +522,46 @@ pub fn transcribe_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_idle_engine_is_dropped_and_loaded_again() {
+        let (jobs, queue) = mpsc::channel();
+        let (done, seen) = mpsc::channel();
+        let loads = done.clone();
+        let worker = std::thread::spawn(move || {
+            let mut count = 0;
+            keep(
+                queue,
+                Some(Duration::from_millis(50)),
+                None::<u32>,
+                move || {
+                    count += 1;
+                    loads.send(("load", count)).unwrap();
+                    Ok(count)
+                },
+                |engine, _, _, _| done.send(("run", *engine)).is_ok(),
+                |reason| panic!("{reason}"),
+            );
+        });
+        let speak = || Job::Transcribe(0, Key::Command, Vec::new());
+        jobs.send(Job::Load).unwrap();
+        jobs.send(speak()).unwrap();
+        assert_eq!(seen.recv(), Ok(("load", 1)));
+        assert_eq!(seen.recv(), Ok(("run", 1)));
+        std::thread::sleep(Duration::from_millis(200));
+        jobs.send(speak()).unwrap();
+        assert_eq!(seen.recv(), Ok(("load", 2)));
+        assert_eq!(seen.recv(), Ok(("run", 2)));
+        drop(jobs);
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn idle_time_can_be_changed_or_turned_off() {
+        assert_eq!(idle_time(None), Some(Duration::from_secs(IDLE_SECONDS)));
+        assert_eq!(idle_time(Some("30")), Some(Duration::from_secs(30)));
+        assert_eq!(idle_time(Some("0")), None);
+    }
 
     #[test]
     fn dictation_cannot_press_enter() {

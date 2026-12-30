@@ -45,6 +45,10 @@ Other keys: set `ZERO_KEY_COMMAND`, `ZERO_KEY_DICTATE` or `ZERO_KEY_CANCEL` to
 F1-F12, Pause, Scroll_Lock, Menu, Control_R or Alt_R. `zero toggle` and
 `zero dictate` work as ordinary desktop shortcuts if a key cannot be grabbed.
 
+The speech model leaves RAM after 2 minutes without use and loads again on the
+next key press, so that one answer is slower. `ZERO_IDLE_SECONDS` changes the
+time; 0 keeps it loaded.
+
 `zero status` shows the last result, `zero transcribe file.wav` prints what the
 model hears, and `zero eval <dataset>` scores recorded validation clips without
 running anything.
