@@ -1,0 +1,138 @@
+//! ZERO: hold a key, speak, and it acts or types.
+
+mod actions;
+mod audio;
+mod commands;
+mod daemon;
+mod engine;
+mod hotkey;
+mod mrx;
+mod npu;
+mod voice;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const USAGE: &str = "usage:
+  zero daemon          load the speech model and wait for the keys
+  zero toggle          start or finish a spoken command (for a desktop shortcut)
+  zero dictate         start or finish dictation (for a desktop shortcut)
+  zero cancel          stop listening and drop whatever is pending
+  zero status          is it running, and what did it do last
+  zero quit            stop the daemon
+  zero transcribe <wav>...   print what the model hears
+  zero eval <dataset>        score the recorded validation clips (runs nothing)";
+
+fn data_dir() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    Ok(PathBuf::from(home).join(".local/share/zero"))
+}
+
+/// Label and file of every validation row in the recorder's manifest.
+fn validation_clips(dataset: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let manifest = dataset.join("manifest.tsv");
+    let text =
+        std::fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
+    let mut lines = text.lines();
+    let header: Vec<&str> = lines.next().unwrap_or_default().split('\t').collect();
+    let column = |name: &str| {
+        header
+            .iter()
+            .position(|h| *h == name)
+            .ok_or_else(|| format!("manifest has no {name} column"))
+    };
+    let (split, label, path) = (column("split")?, column("label")?, column("audio_path")?);
+    Ok(lines
+        .filter_map(|line| {
+            let cells: Vec<&str> = line.split('\t').collect();
+            (cells.get(split) == Some(&"validation"))
+                .then(|| {
+                    Some((
+                        cells.get(label)?.to_string(),
+                        dataset.join(cells.get(path)?),
+                    ))
+                })
+                .flatten()
+        })
+        .collect())
+}
+
+fn eval(dataset: &Path) -> Result<(), String> {
+    let clips = validation_clips(dataset)?;
+    let files: Vec<PathBuf> = clips.iter().map(|c| c.1.clone()).collect();
+    if files.is_empty() {
+        return Err("no validation clips".into());
+    }
+    let apps = actions::installed_apps();
+    let find = |name: &str| actions::match_app(name, apps.keys()).cloned();
+    let expected = |label: &str| {
+        // The recorder's labels.
+        let phrase = match label {
+            "show_time" => "what time is it",
+            "media_play_pause" => "pause the music",
+            "volume_up" => "volume up",
+            "volume_down" => "volume down",
+            "open_terminal" => "open terminal",
+            "lock_screen" => "lock the screen",
+            "shutdown" => "shut down",
+            "restart" => "restart",
+            _ => "",
+        };
+        commands::understand(phrase, find)
+    };
+    let (mut index, mut right, mut wrong) = (0, 0, 0);
+    let started = std::time::Instant::now();
+    daemon::transcribe_files(&files, |_, heard| {
+        let label = &clips[index].0;
+        let (got, want) = (commands::understand(&heard, find), expected(label));
+        index += 1;
+        if got == want {
+            right += 1;
+        } else {
+            wrong += usize::from(got.is_some());
+            println!(
+                "{} {label:<17} heard: {heard}",
+                if got.is_some() { "WRONG" } else { "miss " }
+            );
+        }
+    })?;
+    println!("\nRight: {right}/{}\nWrong action: {wrong}", files.len());
+    println!("Total time: {:.0} s", started.elapsed().as_secs_f64());
+    Ok(())
+}
+
+fn run() -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        ["daemon"] => daemon::run(data_dir()?),
+        ["engine"] => engine::serve(&data_dir()?),
+        [word @ ("toggle" | "dictate" | "cancel" | "status" | "quit")] => {
+            print!("{}", daemon::send(word)?);
+            Ok(())
+        }
+        ["transcribe", files @ ..] if !files.is_empty() => {
+            let files: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+            daemon::transcribe_files(&files, |file, text| println!("{}\t{text}", file.display()))
+        }
+        ["eval", dataset] => eval(Path::new(dataset)),
+        // Used by the setup script to generate the reply clips.
+        ["phrases"] => {
+            voice::PHRASES
+                .iter()
+                .for_each(|(_, name, text)| println!("{name}\t{text}"));
+            Ok(())
+        }
+        _ => Err(USAGE.into()),
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}

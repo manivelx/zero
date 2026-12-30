@@ -1,8 +1,20 @@
-[workspace]
-members = ["crates/zero-npu-contract", "crates/zero-npu-probe", "crates/zero-aie-elf", "crates/zero-aie-txn", "crates/zero-amdxdna-abi", "crates/zero-amdxdna-lifecycle", "crates/zero-phoenix-artifact", "crates/zero-aie2-encode", "crates/zero-npu-pdi-smoke", "crates/zero-runtime-contract", "crates/zero-core", "crates/zero-iree-sys", "crates/zero-audio-features", "crates/zero-audio-capture", "crates/zero-linux-skills", "crates/zero-iree-runtime"]
-resolver = "2"
-
-[workspace.package]
+[package]
+name = "zero"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
-rust-version = "1.75"
+description = "Local voice commands and dictation, with speech recognition on an AMD Phoenix NPU"
+
+[dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+serde_json = "1"
+x11rb = "0.13"
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+lto = true
+strip = true
+
+[workspace]

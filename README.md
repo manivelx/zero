@@ -1,82 +1,61 @@
-# ZERO — Personal Cross-Platform Voice Assistant
+# ZERO
 
-ZERO is a local-first, direct voice-command assistant with a shared Rust application core. The first product build targets CachyOS/Linux and AMD Phoenix XDNA1. Windows remains reserved future work; its adapter is not being implemented now.
+Hold a key, speak, let go. ZERO runs the command or types what you said.
+Everything happens on this PC; no audio or transcript is stored.
 
-## Development strategy
+| Key | Does |
+| --- | --- |
+| F8 (hold) | spoken command |
+| F9 (hold) | dictation into the focused window |
+| F10 | cancel |
 
-The first complete ZERO build uses the existing IREE AMD-AIE compiler/runtime and Peano / LLVM-AIE while keeping ZERO's application, core, typed intents, safety policy, skills and orchestration in Rust.
+Commands: volume up, down, mute, "set volume to 30"; brightness; play, pause,
+next, previous; "open Firefox"; "open terminal"; "workspace 3"; "what time is
+it"; lock the screen; shut down and restart (each asks you to say "confirm").
 
-- IREE AMD-AIE source pin: `fddfec1be6ceefbdb890079d957947dfa1fe0848`.
-- IREE submodule pin: `26083307b8753a11870b8caf590afea15c9429fa`.
-- Phoenix target: `npu1_4col`.
-- Runtime HAL: explicit `amdxdna`.
-- Product integration: Rust FFI to IREE's native C runtime API; the adapter is implemented behind opt-in features. An earlier adapter revision was linked against the owner's local shared runtime and opened/cleaned up the Phoenix device. Subsequent persistent input-buffer/H2D and input-view validation changes have passed pinned-header CI compilation, but must be re-linked and exercised against the installed runtime on the owner PC. Full command-model VMFB loading and learned inference remain pending.
+## Where things run
 
-The previous fully Rust-only compiler/runtime research is preserved on branch `rust-only`. After the hybrid ZERO is complete and validated, the Rust-only toolchain can be resumed as a separate phase. See [ADR-0001](docs/decisions/ADR-0001-hybrid-npu-toolchain.md).
+Speech recognition is Parakeet TDT 0.6B v2. Its 24 encoder layers run on the
+AMD Phoenix NPU. Audio features, the first downsampling step and the decoder run
+on the CPU. Moving those to the NPU too is the goal and is not done yet. If the
+NPU fails, ZERO stops listening and says so; it never switches to the CPU.
+Spoken replies are clips generated once during setup.
 
-## Product and inference invariants
+## Install
 
-- ZERO v1 is a direct command assistant, not a conversational AI.
-- Indian English first; Tamil is deferred.
-- AMD Phoenix XDNA1 / NPU1 is the only active inference device.
-- Every learned operation must run on the NPU: this includes speech recognition and token decoding, any command or wake-word model, and learned confidence/rejection or class selection.
-- CPU is limited to deterministic host work such as microphone capture, audio framing/DSP, typed Rust parsing, routing, policy, IPC and OS actions. It must not run learned inference.
-- No CPU, NVIDIA GT 740, CUDA, ROCm, Vulkan or software-inference fallback. Missing NPU/runtime/model or failed dispatch must fail closed.
-- Windows adapter and other NPU backends are future work.
-- Do not change the host kernel, driver, firmware, boot, permissions, udev or desktop configuration without separate owner approval.
+Needs `xrt`, `xrt-plugin-amdxdna` (matching versions), PipeWire, `libnotify`,
+`xdotool` and Rust.
 
-## Hardware evidence — 2026-12-04
+    scripts/setup.sh
 
-The owner successfully executed a deterministic BF16 256×256×256 matrix multiplication through IREE's explicit `amdxdna` HAL on the actual Phoenix NPU (`1022:1502`, BDF `0000:14:00.1`, driver `amdxdna`). The e2e runner returned `RESULT=PASS`, `NPU_EXECUTION=SUCCESS`, exit code 0, targeting `npu1_4col` with a 4×4 grid.
+The NPU buffers need locked memory. For one terminal:
+`sudo prlimit --pid $fish_pid --memlock=unlimited`. To make it permanent, add
+`your-user - memlock unlimited` to `/etc/security/limits.d/90-zero-npu.conf`
+and log in again.
 
-**Numerical validation:** at the pinned IREE revision, `iree_test_utils_max_elements_to_check()` explicitly documents that a value of `0` checks all elements. Therefore the owner's `--max_elements_to_check=0` run performed full element-by-element comparison against the generated reference and passed. This proves the matmul workload's NPU execution and numerical correctness. It is not a ZERO command-model inference or end-to-end voice assistant test.
+## Use
 
-A second owner-run hardware milestone on 2026-12-05 compiled and dispatched a deterministic fused BF16 matmul + embedded F32 bias fixture through the Rust IREE adapter on the physical Phoenix NPU. The 1×1-core fixture returned 1,024 outputs with `MAX_ABS_ERROR=0`, `MISMATCH_COUNT=0`, and `NPU_EXECUTION=SUCCESS`. This validates that fused fixture only; it does not prove the learned command graph, normalization, rejection, or final class selection.
+    zero daemon
 
-Recorded owner host: Ryzen 7 8700F, firmware 1.5.2.380, CachyOS kernel family 6.18.66-*-cachyos-lts.
+To start it with the desktop, keep its output in RAM:
 
-## v1 product scope
+    zero daemon >$XDG_RUNTIME_DIR/zero.log 2>&1 &
 
-- Push-to-talk command flow first; wake phrase “Hey Zero” is a separate later NPU-only model.
-- Indian-English direct command classification; no transcript is required.
-- Typed allowlisted operations, exact-action confirmation for destructive/power operations, and OS-managed administrator authentication.
-- Local generated beep feedback; no external TTS or unverified prerecorded voice assets are used in v1.
-- No LLM dependency or external API in v1.
+Other keys: set `ZERO_KEY_COMMAND`, `ZERO_KEY_DICTATE` or `ZERO_KEY_CANCEL` to
+F1-F12, Pause, Scroll_Lock, Menu, Control_R or Alt_R. `zero toggle` and
+`zero dictate` work as ordinary desktop shortcuts if a key cannot be grabbed.
 
-## Current implementation
+`zero status` shows the last result, `zero transcribe file.wav` prints what the
+model hears, and `zero eval <dataset>` scores recorded validation clips without
+running anything.
 
-- Rust NPU identity/fail-closed contract.
-- Rust Phoenix backend bridge into the fail-closed NPU engine, with explicit `amdxdna`, `npu1_4col`, 4×4 geometry, model-contract checks, input-shape/class-range validation, and NPU-side final class selection.
-- Rust typed intent mapping, command router, a conservative English transcript-to-intent parser for a future ASR frontend, exact-action confirmation, plus an allowlisted Linux skill executor using fixed commands/arguments without a shell. LockScreen now verifies logind `LockedHint=yes`; the owner's Quickshell/X11 session integration still needs host validation. Transcript routing is not yet connected to a speech-recognition model.
-- Deterministic Rust audio preprocessing (mono downmix, resampling, log-Mel, streaming energy VAD/endpointing and fixed-shape feature packing); PipeWire raw capture uses a persistent `pw-cat` process with bounded buffering and fail-closed overflow/truncated-stream handling. Owner-side device validation and end-to-end integration remain pending.
-- Native Rust-to-IREE C API adapter is implemented; local host build/link and physical Phoenix device initialization/cleanup have passed.
-- Rust command-model trainer, PipeWire/VAD recording collector, provenance metadata, SHA-256 artifact manifest, held-out evaluator and live push-to-talk assistant/isolated NPU worker are implemented. The trainer also has an opt-in deterministic feature-augmentation path applied only to training samples; it is disabled by default. The owner ran one validation-only experiment on 2026-12-08: best validation accuracy was 40.00%, with severe overfitting; test evaluation, export and NPU inference were skipped. The assistant binary and launcher both default to dry-run; explicit live execution requires a verified acceptance record and a launcher-set process marker. CI #1622 passed both jobs for this safety gate. CI #1627 passed both jobs for the PipeWire overflow/EOF hardening. CI #1647 passed both jobs for the train-only augmentation implementation and its deterministic tests.
-- The Rust trainer emits an MLP graph with NPU-embedded normalization, learned dense layers, top-two margin rejection and final class selection. The 2026-12-08 owner acceptance passed generic Phoenix NPU smoke and native IREE adapter link checks, but the complete ZERO command graph has not yet passed the pinned Phoenix compiler or physical NPU dispatch.
-- A private owner-voice corpus has been collected; no further owner recording is required. Its experimental command model is preserved for the personal-only track. It is not yet accurate enough for production and has not passed full Phoenix command-model inference. A separate multi-speaker model is required for the public release; the owner's recordings are not a dependency. Microphone, full VMFB inference, dry-run voice loop and end-to-end Linux skill validation require the owner's CachyOS PC.
+## Not built yet
 
-## Licensing
+The agent (free-form requests, screen context), reminders, connectors, and live
+spoken answers.
 
-ZERO-authored project source is licensed under [Apache-2.0](LICENSE). This permissive licence includes an explicit patent grant and requires preservation of applicable notices and licence terms. Third-party dependencies, datasets, pretrained models, tokenizers and audio assets retain their own licences. The owner's private personal voice corpus and personal model artifacts are excluded from the public repository. See [licensing status](docs/LICENSING-STATUS.md).
+## Credits
 
-
-## Development
-
-- [Current status](docs/STATUS.md)
-- [Hybrid development plan](docs/development/PLAN.md)
-- [Hybrid build checklist](docs/development/HYBRID-BUILD-CHECKLIST.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Owner decisions](docs/USER-DECISIONS.md)
-- [ADR-0001: hybrid first build](docs/decisions/ADR-0001-hybrid-npu-toolchain.md)
-- [IREE C API integration audit](docs/research/IREE-C-API-RUST-INTEGRATION.md)
-- [Command model plan](docs/models/COMMAND-MODEL-PLAN.md)
-- [Personal and open-speaker model strategy](docs/models/OPEN-SPEAKER-GENERALIZATION-PLAN.md)
-- [Public ASR feasibility on Phoenix XDNA1](docs/research/2026-12-07-public-asr-phoenix-feasibility.md)
-- [Experimental audio feature contract](docs/models/AUDIO-FEATURE-CONTRACT.md)
-- [Linux skill adapter](docs/development/LINUX-SKILLS.md)
-- [Phoenix IREE NPU smoke](docs/npu/PHOENIX-IREE-SMOKE.md)
-- [Integrity-bound ZERO command-model compile gate](scripts/npu/phoenix-compile-zero-command-model.sh)
-- [One-shot owner acceptance script](scripts/build/zero-owner-acceptance.sh)
-- [Read-only native IREE runtime audit](scripts/diagnostics/zero-iree-runtime-prerequisites.sh)
-- [Build the linkable shared IREE runtime](scripts/build/zero-build-iree-runtime-shared.sh)
-- [Rust-only artifact research (preserved branch)](https://github.com/manivelx/zero/tree/rust-only)
-- [P0 acceptance test plan](docs/P0-TEST-PLAN.md)
+The NPU program and model bundle come from
+[ryzenai-npu-lab](https://github.com/AbhiramJayasankar/ryzenai-npu-lab) (MIT).
+Parakeet is by NVIDIA (CC BY 4.0); the reply voice is Kokoro (Apache-2.0).
