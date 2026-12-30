@@ -9,8 +9,8 @@ data="$HOME/.local/share/zero"
 sherpa="https://github.com/k2-fsa/sherpa-onnx/releases/download"
 model_url="https://github.com/AbhiramJayasankar/ryzenai-npu-lab/releases/download/model-v1"
 ort=onnxruntime-linux-x64-1.30.0
-# Kokoro voice numbers: 3 heart, 2 bella, 7 nova, 32 Hindi-accented (alpha).
-voice=3
+# Kokoro voice numbers: 2 bella, 3 heart, 7 nova.
+voice=2
 [[ -f "$data/voice/number" ]] && voice="$(<"$data/voice/number")"
 
 fail() { echo "$*" >&2; exit 1; }
