@@ -69,8 +69,8 @@ pub fn understand(text: &str, find: impl Fn(&str) -> Option<String>) -> Option<A
         .or_else(|| {
             let off = any("shutdown")
                 || (any("shut") && any("down off"))
-                || (any("power turn switch") && any("off"));
-            let other = "shutdown shut down off power turn switch end stop completely";
+                || (any("power turn switch switched") && any("off"));
+            let other = "shutdown shut down off power turn switch switched end stop completely";
             (off && only(&[other, MACHINE])).then_some(Action::Shutdown)
         })
         .or_else(|| terminal(&all, &said))
@@ -84,7 +84,7 @@ pub fn understand(text: &str, find: impl Fn(&str) -> Option<String>) -> Option<A
         })
 }
 
-/// "workspace 3", "switch to workspace three".
+/// "workspace 3", "change to workspace three".
 fn workspace(said: &[&str]) -> Option<Action> {
     const NAMES: [&str; 9] = [
         "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
@@ -95,8 +95,10 @@ fn workspace(said: &[&str]) -> Option<Action> {
         .position(|n| n == number)
         .map(|i| i as u8 + 1)
         .or_else(|| number.parse().ok().filter(|n| (1..=9).contains(n)))?;
+    let rest = rest.strip_suffix(&["number"]).unwrap_or(rest);
     let (last, before) = rest.split_last()?;
-    (*last == "workspace" && before.iter().all(|w| has("switch go to show open move", w)))
+    let verb = "switch change go jump move show open";
+    (*last == "workspace" && before.iter().all(|w| has(verb, w)))
         .then_some(Action::Workspace(number))
 }
 
@@ -118,8 +120,8 @@ fn media_step(said: &[&str]) -> Option<Action> {
 
 /// Volume and brightness: exactly one direction, or one target percentage.
 fn level(said: &[&str]) -> Option<Action> {
-    let up = "up increase raise boost add amplify louder higher more brighter brighten";
-    let down = "down decrease lower reduce quieter softer less dimmer dim";
+    let up = "up increase raise rise boost add amplify louder higher more brighter brighten";
+    let down = "down decrease lower reduce reduced quieter softer less dimmer dim";
     let sound = "volume sound audio speaker speakers playback music media output \
         louder quieter softer";
     let light = "brightness brighter brighten dimmer dim";
@@ -187,6 +189,11 @@ mod tests {
             ("Switch to workspace two.", Action::Workspace(2)),
             ("Workspace 3", Action::Workspace(3)),
             ("Open Firefox.", Action::Open("Firefox".into())),
+            ("Change the workspace to 4.", Action::Workspace(4)),
+            ("Workspace number 6", Action::Workspace(6)),
+            ("Rise the sound slightly.", Action::Volume(Step::Up)),
+            ("Reduced audio level.", Action::Volume(Step::Down)),
+            ("I want the computer switched off.", Action::Shutdown),
             ("Open the terminal.", Action::Open("terminal".into())),
             ("Please shut down the PC.", Action::Shutdown),
             ("Reboot the system.", Action::Restart),
@@ -207,6 +214,7 @@ mod tests {
             "Open the window.",
             "Turn it up and down.",
             "Screen down.",
+            "Change workspace to 654.",
             "",
         ] {
             assert_eq!(run(text), None, "{text}");

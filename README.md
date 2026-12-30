@@ -49,9 +49,17 @@ F1-F12, Pause, Scroll_Lock, Menu, Control_R or Alt_R. `zero toggle` and
 model hears, and `zero eval <dataset>` scores recorded validation clips without
 running anything.
 
+## Agent mode (being tested)
+
+A small local model picks a tool for free-form requests. So far it only answers;
+nothing is run. It needs `llama-cpp` and about 2 GB of memory:
+
+    llama-server -hf unsloth/Qwen3.5-2B-GGUF:Q4_K_M --no-mmproj --port 8080
+    zero agent-eval tests/agent_requests.tsv
+
 ## Not built yet
 
-The agent (free-form requests, screen context), reminders, connectors, and live
+Running the agent's choices, screen context, reminders, connectors, and live
 spoken answers.
 
 ## Credits

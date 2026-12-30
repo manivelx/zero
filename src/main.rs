@@ -1,6 +1,7 @@
 //! ZERO: hold a key, speak, and it acts or types.
 
 mod actions;
+mod agent;
 mod audio;
 mod commands;
 mod daemon;
@@ -21,7 +22,9 @@ const USAGE: &str = "usage:
   zero status          is it running, and what did it do last
   zero quit            stop the daemon
   zero transcribe <wav>...   print what the model hears
-  zero eval <dataset>        score the recorded validation clips (runs nothing)";
+  zero eval <dataset>        score the recorded validation clips (runs nothing)
+  zero agent <words>   show which tool the local model picks (runs nothing)
+  zero agent-eval <tsv>      score the local model on test requests";
 
 fn data_dir() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
@@ -116,6 +119,12 @@ fn run() -> Result<(), String> {
             daemon::transcribe_files(&files, |file, text| println!("{}\t{text}", file.display()))
         }
         ["eval", dataset] => eval(Path::new(dataset)),
+        ["agent", words @ ..] if !words.is_empty() => {
+            let choice = agent::choose(&words.join(" "))?;
+            println!("{} {}", choice.tool, choice.argument);
+            Ok(())
+        }
+        ["agent-eval", file] => agent::eval(Path::new(file)),
         // Used by the setup script to generate the reply clips.
         ["phrases"] => {
             voice::PHRASES

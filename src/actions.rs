@@ -93,9 +93,15 @@ pub fn installed_apps() -> BTreeMap<String, PathBuf> {
     apps
 }
 
+/// App names the speech model is known to get wrong, and what was meant.
+const MISHEARD: [(&str, &str); 2] = [("firefighter", "firefox"), ("firefighters", "firefox")];
+
 /// Exact match first, then a single unambiguous prefix or substring match.
 pub fn match_app<'a>(wanted: &str, names: impl Iterator<Item = &'a String>) -> Option<&'a String> {
-    let wanted = key(wanted);
+    let mut wanted = key(wanted);
+    if let Some((_, app)) = MISHEARD.iter().find(|(heard, _)| *heard == wanted) {
+        wanted = (*app).to_owned();
+    }
     if wanted.len() < 2 {
         return None;
     }
@@ -237,6 +243,7 @@ mod tests {
             .map(String::from)
             .into();
         assert_eq!(match_app("fire fox", apps.iter()), Some(&apps[0]));
+        assert_eq!(match_app("firefighters", apps.iter()), Some(&apps[0]));
         assert_eq!(match_app("studio", apps.iter()), Some(&apps[2]));
         assert_eq!(match_app("fi", apps.iter()), None);
     }
