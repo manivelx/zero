@@ -253,12 +253,7 @@ impl Npu {
             io[start + l.input..start + l.input + WIDTH].fill(0);
             io[start + l.output..start + l.output + WIDTH].fill(0);
         }
-        for (row, frame) in hidden.as_chunks::<WIDTH>().0.iter().enumerate() {
-            let start = l.rec + row * l.stride + l.input;
-            for (target, value) in io[start..start + WIDTH].iter_mut().zip(frame) {
-                *target = bf16(*value);
-            }
-        }
+        write_frames(io, l, hidden);
         io[l.aux] = frames as u16; // the frame count as a little-endian i32
         io[l.aux + 1] = 0;
         self.sync(self.io, true)?;
@@ -286,18 +281,53 @@ impl Npu {
         self.sync(self.io, false)?;
         // SAFETY: as above; the run has finished.
         let io = unsafe { std::slice::from_raw_parts(self.io_address, l.io) };
-        Ok((0..frames)
-            .flat_map(|row| {
-                let start = l.rec + row * l.stride + l.output;
-                io[start..start + WIDTH].iter().map(|v| from_bf16(*v))
-            })
-            .collect())
+        Ok(read_frames(io, l, frames))
     }
+}
+
+fn write_frames(io: &mut [u16], l: &Layout, hidden: &[f32]) {
+    for (row, frame) in hidden.as_chunks::<WIDTH>().0.iter().enumerate() {
+        let start = l.rec + row * l.stride + l.input;
+        for (target, value) in io[start..start + WIDTH].iter_mut().zip(frame) {
+            *target = bf16(*value);
+        }
+    }
+}
+
+/// The program leaves the last layer's result in the input column. The other
+/// column is its scratch space.
+fn read_frames(io: &[u16], l: &Layout, frames: usize) -> Vec<f32> {
+    (0..frames)
+        .flat_map(|row| {
+            let start = l.rec + row * l.stride + l.input;
+            io[start..start + WIDTH].iter().map(|v| from_bf16(*v))
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn result_is_read_from_the_input_column() {
+        let layout = Layout {
+            rec: 4,
+            aux: 0,
+            stride: 2 * WIDTH,
+            input: 0,
+            output: WIDTH,
+            ctrl: 0,
+            weights: 0,
+            pos: 0,
+            io: 4 + 2 * 2 * WIDTH,
+            parts: 1,
+        };
+        let mut io = vec![0; layout.io];
+        let hidden = vec![1.5; 2 * WIDTH];
+        write_frames(&mut io, &layout, &hidden);
+        assert_eq!(read_frames(&io, &layout, 2), hidden);
+    }
 
     #[test]
     fn bfloat16_rounds_to_even() {
