@@ -20,17 +20,25 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer
 ENCODERS = os.environ.get(
     "ZERO_ENCODERS",
     "sentence-transformers/all-MiniLM-L6-v2,"
-    "sentence-transformers/all-MiniLM-L12-v2,"
     "BAAI/bge-small-en-v1.5",
 ).split(",")
 EPOCHS = int(os.environ.get("ZERO_EPOCHS", "6"))
 BATCH = 32
-# Public sentences (CLINC150) that ask for nothing ZERO does.
+# Public sentences (CLINC150) about banking and travel, which ZERO cannot do.
+# Its "out of scope" set is left out: it holds questions one might search for.
 OUTSIDE = (
-    "oos balance transfer pay_bill credit_score book_flight book_hotel car_rental "
+    "balance transfer pay_bill credit_score book_flight book_hotel car_rental "
     "insurance pto_balance direct_deposit oil_change_how application_status "
     "rollover_401k interest_rate"
 ).split()
+
+
+LABELS = set(
+    "volume_up volume_down volume_set volume_mute volume_unmute brightness_up "
+    "brightness_down brightness_set media_play media_pause media_next "
+    "media_previous power_shutdown power_reboot power_suspend lock workspace "
+    "open_app open_url open_file web_search timer type_text none".split()
+)
 
 
 def plain(text):
@@ -59,7 +67,11 @@ def read(path):
             cells = [c.strip() for c in line.split("\t")]
             if len(cells) < 2 or cells[0] in ("request", ""):
                 continue
-            rows.append((cells[0], action(cells[1], cells[2] if len(cells) > 2 else "")))
+            label = action(cells[1], cells[2] if len(cells) > 2 else "")
+            if label in LABELS:
+                rows.append((cells[0], label))
+            else:
+                print(f"skipped a row with an unknown action: {cells[0]} | {label}")
     return rows
 
 
@@ -89,9 +101,8 @@ def outside(taken):
         count, rows = {}, []
         for row in data:
             name = names[row["intent"]]
-            limit = 250 if name == "oos" else 25
             key = plain(row["text"])
-            if name in OUTSIDE and count.get(name, 0) < limit and key not in taken:
+            if name in OUTSIDE and count.get(name, 0) < 25 and key not in taken:
                 count[name] = count.get(name, 0) + 1
                 rows.append((row["text"], "none"))
         return rows
@@ -107,6 +118,22 @@ def vary(rows):
         low = bare[:1].lower() + bare[1:]
         forms = {request, low, random.choice(["okay ", "um ", "so ", "hey zero "]) + low}
         out.extend((form, label) for form in sorted(forms))
+    return out
+
+
+def balance(rows):
+    """Repeats rare actions until each is as common as the commonest command.
+    Without this the model is never sure of an action that has few rows."""
+    groups = {}
+    for row in rows:
+        groups.setdefault(row[1], []).append(row)
+    most = max(len(g) for label, g in groups.items() if label != "none")
+    out = []
+    for group in groups.values():
+        times = max(1, most // len(group))
+        out.extend(group * times)
+        if len(group) < most:
+            out.extend(random.sample(group, most - len(group) * times))
     return out
 
 
@@ -145,14 +172,14 @@ def pick_cut(rows, guesses):
     return max((r for r in results if r[2] <= limit), key=lambda r: r[1])[0]
 
 
-def run(name, train, held, tests, device):
+def run(name, note, train, held, tests, device):
     random.seed(7)
     torch.manual_seed(7)
     labels = sorted({label for _, label in train})
     tokenizer = AutoTokenizer.from_pretrained(name)
     model = AutoModelForSequenceClassification.from_pretrained(name, num_labels=len(labels))
     model.float().to(device)
-    rows = vary(train)
+    rows = vary(balance(train))
     optimizer = torch.optim.AdamW(model.parameters(), lr=5e-5, weight_decay=0.01)
     steps = EPOCHS * ((len(rows) + BATCH - 1) // BATCH)
     schedule = torch.optim.lr_scheduler.LinearLR(optimizer, 1.0, 0.1, total_iters=steps)
@@ -176,18 +203,19 @@ def run(name, train, held, tests, device):
     guesses = predict(model, tokenizer, labels, held, device)
     cut = pick_cut(held, guesses)
     size = sum(p.numel() for p in model.parameters()) / 1e6
-    print(f"\n=== {name} ({size:.0f} million parameters), cut-off {cut}")
+    print(f"\n=== {name}, {note} ({size:.0f} million parameters), cut-off {cut}")
     right, wrong = score(held, guesses, cut)
     print(f"unseen training rows: {right}/{len(held)} right, {wrong} wrong actions")
     for test, items in tests.items():
         guesses = predict(model, tokenizer, labels, items, device)
         right, wrong = score(items, guesses, cut)
         print(f"{test}: {right}/{len(items)} right, {wrong} wrong actions")
+        table = ", ".join("{}: {}/{}".format(c, *score(items, guesses, c)) for c in CUTS)
+        print(f"  right/wrong at each cut-off: {table}")
         for (request, want), (got, chance) in zip(items, guesses):
-            if chance < cut:
-                got = "none"
-            if got != want:
-                print(f"    {request} | want {want} | got {got} ({chance:.2f})")
+            kept = got if chance >= cut else "none"
+            if kept != want:
+                print(f"    {request} | want {want} | guessed {got} ({chance:.2f})")
 
 
 def main(paths):
@@ -200,11 +228,13 @@ def main(paths):
     held = train[: max(1, len(train) // 7)]
     taken = {plain(r) for rows in [train, *tests.values()] for r, _ in rows}
     extra = outside(taken)
-    print(f"{len(extra)} public 'none' sentences added")
-    train = train[len(held) :] + extra
+    print(f"{len(extra)} public 'none' sentences")
+    train = train[len(held) :]
     device = "cuda" if torch.cuda.is_available() else "cpu"
     for name in ENCODERS:
-        run(name, train, held, tests, device)
+        run(name, "your rows only", train, held, tests, device)
+        if extra:
+            run(name, "with public sentences", train + extra, held, tests, device)
 
 
 if __name__ == "__main__":
