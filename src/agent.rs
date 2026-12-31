@@ -9,6 +9,8 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use crate::values;
+
 const PORT: u16 = 8080;
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -153,70 +155,91 @@ fn choice(tool: &str, argument: &str) -> Choice {
     }
 }
 
-/// The request holds a refusal. The same words the command parser refuses.
+/// The request holds a refusal. A bare "not" is left alone, and so is a
+/// complaint: "I don't like this one" asks for something.
 fn refused(said: &[String]) -> bool {
-    said.iter()
-        .any(|w| matches!(w.as_str(), "not" | "dont" | "never" | "no"))
+    let text = format!(" {} ", said.join(" "))
+        .replace(" dont like ", " ")
+        .replace(" dont want to hear ", " ");
+    said.first().is_some_and(|w| w == "no")
+        || [
+            " dont ",
+            " never ",
+            " do not ",
+            " no need ",
+            " not asking ",
+            " not requesting ",
+        ]
+        .iter()
+        .any(|phrase| text.contains(phrase))
 }
 
 /// The request talks about something instead of asking for it.
 fn only_mentioned(said: &[String]) -> bool {
     let text = format!(" {} ", said.join(" "));
     [
-        " was ",
-        " were ",
+        " i was ",
+        " i remember ",
+        " i used to ",
         " yesterday ",
-        " earlier ",
         " last night ",
+        " last week ",
         " thinking about ",
+        " maybe ",
+        " can you explain ",
+        " what does ",
+        " what happens ",
     ]
     .iter()
     .any(|phrase| text.contains(phrase))
 }
 
-/// What follows `start`, ignoring case, without the sentence's final full stop.
-fn after<'a>(text: &'a str, start: &str) -> Option<&'a str> {
-    let head = text.get(..start.len())?;
-    let rest = text.get(start.len()..)?;
-    let rest = rest.trim().trim_end_matches(['.', '!', '?']);
-    (head.eq_ignore_ascii_case(start) && !rest.is_empty()).then_some(rest)
+/// "was" and "earlier" mark a mention too, except of a track: "the earlier one"
+/// asks to go back.
+fn in_the_past(said: &[String]) -> bool {
+    said.iter()
+        .any(|w| matches!(w.as_str(), "was" | "were" | "earlier"))
 }
 
 /// Requests that need no model: the words to type or search for are already in
 /// the sentence, and a few phrases have only one meaning.
 fn direct(text: &str) -> Option<Choice> {
     let text = text.trim();
+    let said = words(text);
+    let starts = |list: &[&str]| {
+        list.iter().any(|start| {
+            text.get(..start.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(start))
+        })
+    };
     // Words to be typed are text, whatever they say.
-    let typed = ["type the words ", "type out ", "write out ", "type "]
-        .iter()
-        .find_map(|start| after(text, start));
-    if let Some(typed) = typed.filter(|t| after(t, "of ").is_none()) {
-        return Some(choice("type_text", typed));
-    }
-    let searched = ["search the web for ", "search for ", "look up ", "google "]
-        .iter()
-        .find_map(|start| after(text, start));
-    if let Some(searched) = searched {
-        return Some(choice("web_search", searched));
-    }
-    let asked = text.trim_end_matches(['.', '!']);
-    for end in ["search it up", "look it up"] {
-        let cut = asked.len().checked_sub(end.len());
-        if let Some(cut) =
-            cut.filter(|&c| asked.get(c..).is_some_and(|t| t.eq_ignore_ascii_case(end)))
-        {
-            let question = asked[..cut].trim().trim_end_matches(['.', '?', ',']);
-            if !question.is_empty() {
-                return Some(choice("web_search", question));
-            }
+    if starts(&["type ", "type:", "write out", "put the words"]) {
+        if let Some(typed) = values::dictation(text) {
+            return Some(choice("type_text", &typed));
         }
     }
-    let said = words(text);
+    let asked = text.trim_end_matches(['.', '!']).to_ascii_lowercase();
+    if starts(&["search the web for ", "search for ", "look up ", "google "])
+        || asked.ends_with("search it up")
+        || asked.ends_with("look it up")
+    {
+        return values::query(text).map(|q| choice("web_search", &q));
+    }
     if refused(&said) || only_mentioned(&said) {
         return None;
     }
     let has = |word: &str| said.iter().any(|w| w == word);
     let joined = said.join(" ");
+    if starts(&["open ", "visit ", "go to ", "take me to ", "load "]) {
+        if let Some(url) = values::address(text) {
+            return Some(choice("open_url", &url));
+        }
+    }
+    if has("timer") || has("countdown") || has("remind") {
+        if let Some(time) = values::duration(text) {
+            return Some(choice("timer", &time));
+        }
+    }
     if has("skip") && (has("song") || has("track")) {
         return Some(choice("media", "next"));
     }
@@ -224,9 +247,6 @@ fn direct(text: &str) -> Option<Choice> {
         if has(tool) && joined.contains("all the way up") {
             return Some(choice(tool, "100"));
         }
-    }
-    if (has("timer") || has("remind")) && joined.contains("an hour and a half") {
-        return Some(choice("timer", "1h30m"));
     }
     None
 }
@@ -237,20 +257,43 @@ fn supported(said: &[String], chosen: &Choice) -> bool {
     let any = |list: &str| said.iter().any(|w| list.split_whitespace().any(|l| l == w));
     match chosen.tool.as_str() {
         "volume" => any(
-            "volume sound audio speaker speakers music media loud louder quiet \
-                         quieter softer mute unmute",
+            "volume sound audio speaker speakers music media headphones podcast \
+                         loud louder quiet quieter softer mute unmute hear noise noisy ears \
+                         silent silence faint audible inaudible sounds dialogue recording \
+                         voice",
         ),
-        "brightness" => {
-            any("brightness bright brighter brighten dim dimmer screen display monitor")
-        }
-        // Only an app that was named: any word of its name will do.
+        "brightness" => any(
+            "brightness bright brighter brighten brightest dim dimmer screen \
+                             display monitor backlight light dark glare blinding glowing panel \
+                             see read illumination visibility dull",
+        ),
+        // Only an app that was named, by its own name or by what it does.
         "open_app" => {
             let spoken = said.join("");
-            let code = chosen.argument == "code"
-                && (spoken.contains("visualstudio") || any("vscode code"));
-            code || words(&chosen.argument)
-                .iter()
-                .any(|w| w.len() > 1 && spoken.contains(w.as_str()))
+            let app = chosen.argument.as_str();
+            let purpose = match app {
+                "code" => "vscode code coding editor",
+                "file-roller" => "archive",
+                "eog" => "image picture viewer",
+                "flameshot" => "screenshot",
+                "spotify" | "rhythmbox" | "music_player" => "music",
+                "settings" => "settings control",
+                "calculator" => "calculator calculation",
+                "thunderbird" => "mail email",
+                "gimp" => "image photo",
+                "terminal" => "terminal command shell",
+                "wireshark" => "network packet",
+                "libreoffice" => "document writer office",
+                "htop" | "system_monitor" | "gnome-system-monitor" => "processes monitor task",
+                "file_manager" | "thunar" => "file files folders",
+                "browser" | "firefox" | "chromium" => "browser browse web",
+                _ => "",
+            };
+            any(purpose)
+                || (app == "code" && spoken.contains("visualstudio"))
+                || words(app)
+                    .iter()
+                    .any(|w| w.len() > 1 && spoken.contains(w.as_str()))
         }
         _ => true,
     }
@@ -259,11 +302,21 @@ fn supported(said: &[String], chosen: &Choice) -> bool {
 /// Drops a choice that would act on a refusal, a mention, or a bare guess.
 fn checked(text: &str, chosen: Choice) -> Choice {
     let said = words(text);
-    let act = chosen.tool != "none";
-    if act && (refused(&said) || only_mentioned(&said) || !supported(&said, &chosen)) {
-        return choice("none", "");
+    let nothing = || choice("none", "");
+    if chosen.tool == "none" {
+        return nothing();
     }
-    chosen
+    // A search or typed words may be about anything, a mention included.
+    let free = matches!(chosen.tool.as_str(), "web_search" | "type_text");
+    let past = chosen.tool != "media" && in_the_past(&said);
+    let mention = !free && (only_mentioned(&said) || past);
+    if refused(&said) || mention || !supported(&said, &chosen) {
+        return nothing();
+    }
+    match values::read(&chosen.tool, text, &chosen.argument) {
+        Some(value) => choice(&chosen.tool, &value),
+        None => nothing(),
+    }
 }
 
 /// The fixed rules first, then the model, then the checks on its answer.
@@ -356,6 +409,7 @@ fn same_argument(tool: &str, got: &str, want: &str) -> bool {
             };
             name(got) == name(want)
         }
+        "open_file" => words(got) == words(want),
         "web_search" => {
             // Wording may differ; most of the words must be shared.
             let (got, want) = (words(got), words(want));

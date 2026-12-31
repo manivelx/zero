@@ -9,6 +9,7 @@ mod engine;
 mod hotkey;
 mod mrx;
 mod npu;
+mod values;
 mod voice;
 
 use std::path::{Path, PathBuf};

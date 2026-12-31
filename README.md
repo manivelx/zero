@@ -61,8 +61,9 @@ nothing is run. It needs `llama-cpp` and about 1 GB of memory:
     llama-server -hf unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M --no-mmproj --ctx-size 2048 -np 1 --cache-ram 0 --port 8080
     zero agent-eval tests/agent_requests.tsv
 
-Words to type or search for are taken straight from the request, and code drops
-choices that the words do not support (refusals, things only mentioned).
+The model only chooses the tool. Code reads the value (amounts, times, names,
+addresses, words to type) from the request, and drops choices that the words do
+not support (refusals, things only mentioned).
 
 ### Training ZERO's own model
 
