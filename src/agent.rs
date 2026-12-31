@@ -101,12 +101,16 @@ pub struct Choice {
     pub argument: String,
 }
 
-fn request_body(text: &str) -> String {
+/// A model trained for ZERO knows the tools already, so it is sent the request
+/// alone (`ZERO_AGENT_TUNED=1`).
+fn request_body(text: &str, tuned: bool) -> String {
+    let mut messages = vec![serde_json::json!({"role": "user", "content": text})];
+    if !tuned {
+        let system = serde_json::json!({"role": "system", "content": INSTRUCTIONS});
+        messages.insert(0, system);
+    }
     serde_json::json!({
-        "messages": [
-            {"role": "system", "content": INSTRUCTIONS},
-            {"role": "user", "content": text},
-        ],
+        "messages": messages,
         "temperature": 0,
         "max_tokens": 200,
         "chat_template_kwargs": {"enable_thinking": false},
@@ -142,11 +146,140 @@ fn parse_reply(reply: &str) -> Result<Choice, String> {
     })
 }
 
-pub fn choose(text: &str) -> Result<Choice, String> {
+fn choice(tool: &str, argument: &str) -> Choice {
+    Choice {
+        tool: tool.to_owned(),
+        argument: argument.to_owned(),
+    }
+}
+
+/// The request holds a refusal. The same words the command parser refuses.
+fn refused(said: &[String]) -> bool {
+    said.iter()
+        .any(|w| matches!(w.as_str(), "not" | "dont" | "never" | "no"))
+}
+
+/// The request talks about something instead of asking for it.
+fn only_mentioned(said: &[String]) -> bool {
+    let text = format!(" {} ", said.join(" "));
+    [
+        " was ",
+        " were ",
+        " yesterday ",
+        " earlier ",
+        " last night ",
+        " thinking about ",
+    ]
+    .iter()
+    .any(|phrase| text.contains(phrase))
+}
+
+/// What follows `start`, ignoring case, without the sentence's final full stop.
+fn after<'a>(text: &'a str, start: &str) -> Option<&'a str> {
+    let head = text.get(..start.len())?;
+    let rest = text.get(start.len()..)?;
+    let rest = rest.trim().trim_end_matches(['.', '!', '?']);
+    (head.eq_ignore_ascii_case(start) && !rest.is_empty()).then_some(rest)
+}
+
+/// Requests that need no model: the words to type or search for are already in
+/// the sentence, and a few phrases have only one meaning.
+fn direct(text: &str) -> Option<Choice> {
+    let text = text.trim();
+    // Words to be typed are text, whatever they say.
+    let typed = ["type the words ", "type out ", "write out ", "type "]
+        .iter()
+        .find_map(|start| after(text, start));
+    if let Some(typed) = typed.filter(|t| after(t, "of ").is_none()) {
+        return Some(choice("type_text", typed));
+    }
+    let searched = ["search the web for ", "search for ", "look up ", "google "]
+        .iter()
+        .find_map(|start| after(text, start));
+    if let Some(searched) = searched {
+        return Some(choice("web_search", searched));
+    }
+    let asked = text.trim_end_matches(['.', '!']);
+    for end in ["search it up", "look it up"] {
+        let cut = asked.len().checked_sub(end.len());
+        if let Some(cut) =
+            cut.filter(|&c| asked.get(c..).is_some_and(|t| t.eq_ignore_ascii_case(end)))
+        {
+            let question = asked[..cut].trim().trim_end_matches(['.', '?', ',']);
+            if !question.is_empty() {
+                return Some(choice("web_search", question));
+            }
+        }
+    }
+    let said = words(text);
+    if refused(&said) || only_mentioned(&said) {
+        return None;
+    }
+    let has = |word: &str| said.iter().any(|w| w == word);
+    let joined = said.join(" ");
+    if has("skip") && (has("song") || has("track")) {
+        return Some(choice("media", "next"));
+    }
+    for tool in ["volume", "brightness"] {
+        if has(tool) && joined.contains("all the way up") {
+            return Some(choice(tool, "100"));
+        }
+    }
+    if (has("timer") || has("remind")) && joined.contains("an hour and a half") {
+        return Some(choice("timer", "1h30m"));
+    }
+    None
+}
+
+/// Whether the request itself supports what the model chose. A small model
+/// guesses; a guess the words do not support does nothing.
+fn supported(said: &[String], chosen: &Choice) -> bool {
+    let any = |list: &str| said.iter().any(|w| list.split_whitespace().any(|l| l == w));
+    match chosen.tool.as_str() {
+        "volume" => any(
+            "volume sound audio speaker speakers music media loud louder quiet \
+                         quieter softer mute unmute",
+        ),
+        "brightness" => {
+            any("brightness bright brighter brighten dim dimmer screen display monitor")
+        }
+        // Only an app that was named: any word of its name will do.
+        "open_app" => {
+            let spoken = said.join("");
+            let code = chosen.argument == "code"
+                && (spoken.contains("visualstudio") || any("vscode code"));
+            code || words(&chosen.argument)
+                .iter()
+                .any(|w| w.len() > 1 && spoken.contains(w.as_str()))
+        }
+        _ => true,
+    }
+}
+
+/// Drops a choice that would act on a refusal, a mention, or a bare guess.
+fn checked(text: &str, chosen: Choice) -> Choice {
+    let said = words(text);
+    let act = chosen.tool != "none";
+    if act && (refused(&said) || only_mentioned(&said) || !supported(&said, &chosen)) {
+        return choice("none", "");
+    }
+    chosen
+}
+
+/// The fixed rules first, then the model, then the checks on its answer.
+pub fn decide(text: &str) -> Result<Choice, String> {
+    match direct(text) {
+        Some(found) => Ok(found),
+        None => Ok(checked(text, choose(text)?)),
+    }
+}
+
+fn choose(text: &str) -> Result<Choice, String> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, PORT));
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2))
         .map_err(|e| format!("no model server on port {PORT} (start llama-server): {e}"))?;
-    let body = request_body(text);
+    let tuned = std::env::var("ZERO_AGENT_TUNED").is_ok_and(|v| v == "1");
+    let body = request_body(text, tuned);
     let mut reply = String::new();
     stream
         .set_read_timeout(Some(TIMEOUT))
@@ -261,7 +394,7 @@ pub fn eval(file: &Path) -> Result<(), String> {
         let started = Instant::now();
         // An answer that cannot be read does nothing: a miss, not the end of the
         // test. A server that cannot be reached still stops it.
-        let got = match choose(request) {
+        let got = match decide(request) {
             Ok(choice) => choice,
             Err(reason) if reason.starts_with("the model") => Choice {
                 tool: "none".into(),
@@ -341,6 +474,49 @@ mod tests {
         assert_eq!(parse_reply(&reply("timer")).unwrap().tool, "timer");
         assert!(parse_reply(&reply("shell")).is_err());
         assert!(parse_reply("HTTP/1.1 503 Busy\r\n\r\nloading").is_err());
+    }
+
+    #[test]
+    fn words_to_type_or_search_are_taken_from_the_request() {
+        let found = |text| direct(text).map(|c| (c.tool, c.argument));
+        let is = |tool: &str, value: &str| Some((tool.to_owned(), value.to_owned()));
+        assert_eq!(
+            found("Type the words shut down the computer."),
+            is("type_text", "shut down the computer")
+        );
+        assert_eq!(
+            found("Look up why wifi is not working"),
+            is("web_search", "why wifi is not working")
+        );
+        assert_eq!(
+            found("How do I mount a disk? Look it up."),
+            is("web_search", "How do I mount a disk")
+        );
+        assert_eq!(found("Skip this track"), is("media", "next"));
+        assert_eq!(found("Don't skip this track"), None);
+        assert_eq!(found("What type of CPU is this"), None);
+    }
+
+    #[test]
+    fn a_guess_the_words_do_not_support_does_nothing() {
+        let kept = |text, tool: &str, value: &str| checked(text, choice(tool, value)).tool == tool;
+        assert!(kept("Make the sound louder", "volume", "+10"));
+        assert!(!kept("Turn it up", "volume", "+10"));
+        assert!(!kept("Please don't lock it", "lock", ""));
+        assert!(!kept(
+            "The screen was too bright earlier",
+            "brightness",
+            "-10"
+        ));
+        assert!(kept("Open VS Code", "open_app", "code"));
+        assert!(kept("Start the file manager", "open_app", "file_manager"));
+        assert!(!kept("Clean up my disk", "open_app", "terminal"));
+    }
+
+    #[test]
+    fn a_tuned_model_is_sent_the_request_alone() {
+        assert!(request_body("hi", false).contains("\"system\""));
+        assert!(!request_body("hi", true).contains("\"system\""));
     }
 
     #[test]

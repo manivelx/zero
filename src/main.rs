@@ -120,7 +120,7 @@ fn run() -> Result<(), String> {
         }
         ["eval", dataset] => eval(Path::new(dataset)),
         ["agent", words @ ..] if !words.is_empty() => {
-            let choice = agent::choose(&words.join(" "))?;
+            let choice = agent::decide(&words.join(" "))?;
             println!("{} {}", choice.tool, choice.argument);
             Ok(())
         }
