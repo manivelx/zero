@@ -1,6 +1,7 @@
 //! The persistent part: keys in, actions, typing and replies out. Audio and
 //! transcripts stay in memory; nothing is written to disk.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -9,8 +10,10 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use crate::actions::{self, Action};
+use crate::agent::{self, Task};
 use crate::audio::{Recorder, MAX_SECONDS};
 use crate::hotkey::{self, Key, KeyEvent};
+use crate::intent::Intent;
 use crate::voice::{self, Reply};
 use crate::{commands, engine::SAMPLE_RATE};
 
@@ -234,7 +237,11 @@ struct Daemon {
     recording: Option<(Key, Recorder, Instant)>,
     /// Bumped by cancel, so a transcript still on its way is ignored.
     generation: u64,
-    confirm: Option<(Action, Instant)>,
+    confirm: Option<(Task, Instant)>,
+    /// What brings back the last thing done.
+    undo: Option<Action>,
+    /// Agent mode's classifier, loaded the first time it is needed.
+    intent: Option<Intent>,
     last: String,
     broken: Option<String>,
     jobs: Sender<Job>,
@@ -300,32 +307,95 @@ impl Daemon {
         if words == ["cancel"] || words == ["never", "mind"] {
             return self.cancel();
         }
-        if let Some((action, _)) = pending {
+        if let Some((task, _)) = pending {
             if words == ["confirm"] || words == ["yes", "confirm"] {
-                return self.perform(&action, heard);
+                return self.perform(task, heard);
             }
+        }
+        if words == ["undo"] || words == ["undo", "that"] {
+            return match self.undo.take() {
+                Some(action) => match actions::execute(&action) {
+                    Ok(()) => self.report("Undone", Some(Reply::Done)),
+                    Err(error) => self.report(&error, Some(Reply::Failed)),
+                },
+                None => self.report("Nothing to undo", None),
+            };
         }
         let apps = actions::installed_apps();
         let find = |name: &str| actions::match_app(name, apps.keys()).cloned();
         match commands::understand(heard, find) {
-            Some(action) if action.is_power() => {
-                let reply = if action == Action::Shutdown {
-                    Reply::ConfirmShutdown
-                } else {
-                    Reply::ConfirmRestart
-                };
-                self.confirm = Some((action, Instant::now()));
-                self.report("Say \"confirm\" within 15 seconds", Some(reply));
-            }
-            Some(action) => self.perform(&action, heard),
-            None => self.report(&format!("Not a command: {heard}"), Some(Reply::Unknown)),
+            // A fixed command is exact, so only power waits for "confirm".
+            Some(action) if action.is_power() => self.request(Task::Act(action), heard),
+            Some(action) => self.perform(Task::Act(action), heard),
+            None => self.ask_agent(heard, &apps),
         }
     }
 
-    fn perform(&mut self, action: &Action, heard: &str) {
-        if let Err(error) = actions::execute(action) {
+    /// Anything outside the fixed commands.
+    fn ask_agent(&mut self, heard: &str, apps: &BTreeMap<String, PathBuf>) {
+        let data = &self.data;
+        let intent = &mut self.intent;
+        let found = agent::decide(heard, apps, |text| {
+            if intent.is_none() && data.join("intent").is_dir() {
+                *intent = Some(Intent::load(data)?);
+            }
+            intent
+                .as_mut()
+                .map_or_else(|| Ok("none".into()), |model| model.label(text))
+        });
+        match found {
+            Err(error) => self.report(&error, Some(Reply::Failed)),
+            Ok(found) => match agent::task(&found) {
+                Some(task) => {
+                    let shown = format!("{heard} → {} {}", found.tool, found.argument);
+                    self.request(task, &shown);
+                }
+                None => self.report(&format!("Not a command: {heard}"), Some(Reply::Unknown)),
+            },
+        }
+    }
+
+    /// Does the task now, or asks for "confirm" when it is hard to take back.
+    fn request(&mut self, task: Task, shown: &str) {
+        if !task.needs_confirm() {
+            return self.perform(task, shown);
+        }
+        let reply = match &task {
+            Task::Act(Action::Shutdown) => Reply::ConfirmShutdown,
+            Task::Act(Action::Restart) => Reply::ConfirmRestart,
+            _ => Reply::Confirm,
+        };
+        self.confirm = Some((task, Instant::now()));
+        self.report(
+            &format!("{shown}\nSay \"confirm\" within 15 seconds"),
+            Some(reply),
+        );
+    }
+
+    fn perform(&mut self, task: Task, shown: &str) {
+        let action = match task {
+            Task::Act(action) => action,
+            Task::Type(text) => {
+                return match type_text(&clean_dictation(&text)) {
+                    Ok(()) => self.last = "text typed".into(),
+                    Err(error) => self.report(&error, Some(Reply::Failed)),
+                };
+            }
+            Task::Timer(time) => {
+                let data = self.data.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(time);
+                    notify("Time is up");
+                    voice::say(&data, Reply::TimerDone);
+                });
+                return self.report(shown, Some(Reply::Done));
+            }
+        };
+        let undo = actions::undo(&action);
+        if let Err(error) = actions::execute(&action) {
             return self.report(&error, Some(Reply::Failed));
         }
+        self.undo = undo;
         match action {
             Action::Time => {
                 let now = Command::new("date").arg("+%H:%M").output();
@@ -335,10 +405,12 @@ impl Daemon {
                     Some(Reply::Time),
                 );
             }
-            Action::Open(_) => self.report(heard, Some(Reply::Opening)),
+            Action::Open(_) | Action::Url(_) | Action::Search(_) | Action::File(_) => {
+                self.report(shown, Some(Reply::Opening));
+            }
             // A reply would talk over the music being controlled.
-            Action::Media(_) => self.report(heard, None),
-            _ => self.report(heard, Some(Reply::Done)),
+            Action::Media(_) => self.report(shown, None),
+            _ => self.report(shown, Some(Reply::Done)),
         }
     }
 
@@ -456,6 +528,8 @@ pub fn run(data: PathBuf) -> Result<(), String> {
         recording: None,
         generation: 0,
         confirm: None,
+        undo: None,
+        intent: None,
         last: "nothing yet".into(),
         broken: None,
         jobs,

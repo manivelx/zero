@@ -53,30 +53,29 @@ time; 0 keeps it loaded.
 model hears, and `zero eval <dataset>` scores recorded validation clips without
 running anything.
 
-## Agent mode (being tested)
+## Agent mode
 
-A small local model picks a tool for free-form requests. So far it only answers;
-nothing is run. It needs `llama-cpp` and about 1 GB of memory:
+Anything the fixed commands do not match goes to a small intent classifier. It
+only names the action; code reads every value (amounts, times, names, addresses)
+from the request.
 
-    llama-server -hf unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M --no-mmproj --ctx-size 2048 -np 1 --cache-ram 0 --port 8080
+Runs at once: volume, brightness, media, workspaces, opening apps, files and web
+pages, searches and timers. Waits for a spoken "confirm": power, lock and typing.
+Say "undo" to take back a volume, brightness, media or workspace change where
+ZERO knows how.
+
+To make the model, open `training/zero_intent.ipynb` in Google Colab with a GPU
+and upload rows of `request<TAB>expected_tool<TAB>argument`. Then:
+
+    mkdir -p ~/.local/share/zero/intent
+    bsdtar -xf ~/Downloads/zero-intent.zip -C ~/.local/share/zero/intent
+    zero agent "nudge the loudness up by five"    # shows, runs nothing
     zero agent-eval tests/agent_requests.tsv
-
-The model only chooses the tool. Code reads the value (amounts, times, names,
-addresses, words to type) from the request, and drops choices that the words do
-not support (refusals, things only mentioned).
-
-### Training ZERO's own model
-
-Open `training/zero_tune.ipynb` in Google Colab with a GPU and upload rows of
-`request<TAB>expected_tool<TAB>argument`. It gives `zero-270m-q8.gguf`:
-
-    llama-server -m zero-270m-q8.gguf --ctx-size 512 -np 1 --cache-ram 0 --port 8080
-    ZERO_AGENT_TUNED=1 zero agent-eval tests/agent_requests.tsv
 
 ## Not built yet
 
-Running the agent's choices, screen context, reminders, connectors, and live
-spoken answers.
+Wake word, on-screen indicator, screen context, reminders that survive a
+restart, connectors, and live spoken answers.
 
 ## Credits
 

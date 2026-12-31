@@ -7,6 +7,7 @@ mod commands;
 mod daemon;
 mod engine;
 mod hotkey;
+mod intent;
 mod mrx;
 mod npu;
 mod values;
@@ -24,8 +25,8 @@ const USAGE: &str = "usage:
   zero quit            stop the daemon
   zero transcribe <wav>...   print what the model hears
   zero eval <dataset>        score the recorded validation clips (runs nothing)
-  zero agent <words>   show which tool the local model picks (runs nothing)
-  zero agent-eval <tsv>      score the local model on test requests";
+  zero agent <words>   show what agent mode would do (runs nothing)
+  zero agent-eval <tsv>      score agent mode on test requests";
 
 fn data_dir() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
@@ -121,11 +122,13 @@ fn run() -> Result<(), String> {
         }
         ["eval", dataset] => eval(Path::new(dataset)),
         ["agent", words @ ..] if !words.is_empty() => {
-            let choice = agent::decide(&words.join(" "))?;
-            println!("{} {}", choice.tool, choice.argument);
+            let mut intent = intent::Intent::load(&data_dir()?)?;
+            let apps = actions::installed_apps();
+            let found = agent::decide(&words.join(" "), &apps, |text| intent.label(text))?;
+            println!("{} {}", found.tool, found.argument);
             Ok(())
         }
-        ["agent-eval", file] => agent::eval(Path::new(file)),
+        ["agent-eval", file] => agent::eval(&data_dir()?, Path::new(file)),
         // Used by the setup script to generate the reply clips.
         ["phrases"] => {
             voice::PHRASES

@@ -13,9 +13,11 @@ pub enum Reply {
     Cancelled,
     Time,
     Failed,
+    Confirm,
+    TimerDone,
 }
 
-pub const PHRASES: [(Reply, &str, &str); 8] = [
+pub const PHRASES: [(Reply, &str, &str); 10] = [
     (Reply::Done, "done", "Done."),
     (Reply::Opening, "opening", "Opening it now."),
     (Reply::Unknown, "unknown", "Sorry, I did not catch that."),
@@ -32,6 +34,8 @@ pub const PHRASES: [(Reply, &str, &str); 8] = [
     (Reply::Cancelled, "cancelled", "Cancelled."),
     (Reply::Time, "time", "Here is the time."),
     (Reply::Failed, "failed", "Something went wrong."),
+    (Reply::Confirm, "confirm", "Say confirm to go ahead."),
+    (Reply::TimerDone, "timer-done", "Your time is up."),
 ];
 
 pub fn say(data: &Path, reply: Reply) {

@@ -1,29 +1,28 @@
-"""An experiment: can a small intent classifier choose ZERO's action better?
+"""Trains ZERO's intent classifier and writes zero-intent.zip.
 
-It only measures. Nothing in ZERO uses it yet.
+Run on a GPU (free Google Colab is enough):
+    python zero_intent.py data.tsv more.tsv test_lists.tsv ...
 
-    python zero_classify.py data.tsv agent_requests.tsv set2.tsv set3.tsv
-
-A file is a test list when its name holds "test" or "agent_requests"; every
-other file is training data. A sentence on a test list is never trained on.
+Rows are: request <TAB> expected_tool <TAB> argument. A file is a test list when
+its name holds "test" or "agent_requests"; a sentence on one is never trained on.
 """
 
-import hashlib
+import json
 import os
 import random
 import re
 import sys
+import zipfile
 
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-ENCODERS = os.environ.get(
-    "ZERO_ENCODERS",
-    "sentence-transformers/all-MiniLM-L6-v2,"
-    "BAAI/bge-small-en-v1.5",
-).split(",")
+BASE = os.environ.get("ZERO_BASE", "BAAI/bge-small-en-v1.5")
 EPOCHS = int(os.environ.get("ZERO_EPOCHS", "6"))
 BATCH = 32
+OUT = "intent"
+# Below this certainty ZERO does nothing. Risky actions also ask "confirm".
+CUT = 0.8
 # Public sentences (CLINC150) about banking and travel, which ZERO cannot do.
 # Its "out of scope" set is left out: it holds questions one might search for.
 OUTSIDE = (
@@ -137,53 +136,18 @@ def balance(rows):
     return out
 
 
-def predict(model, tokenizer, labels, rows, device):
-    model.eval()
-    out = []
-    for at in range(0, len(rows), BATCH):
-        part = [request for request, _ in rows[at : at + BATCH]]
-        inputs = tokenizer(part, padding=True, truncation=True, max_length=64, return_tensors="pt")
-        with torch.no_grad():
-            chance = model(**inputs.to(device)).logits.softmax(-1)
-        best, index = chance.max(-1)
-        out.extend((labels[i], float(p)) for i, p in zip(index.tolist(), best.tolist()))
-    return out
-
-
-def score(rows, guesses, cut):
-    """Below the cut-off ZERO does nothing."""
-    right = wrong = 0
-    for (_, want), (got, chance) in zip(rows, guesses):
-        if chance < cut:
-            got = "none"
-        right += got == want
-        wrong += got != want and got != "none"
-    return right, wrong
-
-
-CUTS = [0.0, 0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99]
-
-
-def pick_cut(rows, guesses):
-    """The most right answers among the cut-offs with the fewest wrong actions
-    (up to 1 in 100 counts as few). Chosen without looking at any test list."""
-    results = [(cut, *score(rows, guesses, cut)) for cut in CUTS]
-    limit = max(min(wrong for _, _, wrong in results), len(rows) // 100)
-    return max((r for r in results if r[2] <= limit), key=lambda r: r[1])[0]
-
-
-def run(name, note, train, held, tests, device):
-    random.seed(7)
-    torch.manual_seed(7)
-    labels = sorted({label for _, label in train})
-    tokenizer = AutoTokenizer.from_pretrained(name)
-    model = AutoModelForSequenceClassification.from_pretrained(name, num_labels=len(labels))
+def train_model(rows, device):
+    labels = sorted({label for _, label in rows})
+    tokenizer = AutoTokenizer.from_pretrained(BASE)
+    model = AutoModelForSequenceClassification.from_pretrained(
+        BASE, num_labels=len(labels), attn_implementation="eager"
+    )
     model.float().to(device)
-    rows = vary(balance(train))
+    rows = vary(balance(rows))
     optimizer = torch.optim.AdamW(model.parameters(), lr=5e-5, weight_decay=0.01)
     steps = EPOCHS * ((len(rows) + BATCH - 1) // BATCH)
     schedule = torch.optim.lr_scheduler.LinearLR(optimizer, 1.0, 0.1, total_iters=steps)
-    for _ in range(EPOCHS):
+    for epoch in range(EPOCHS):
         model.train()
         random.shuffle(rows)
         for at in range(0, len(rows), BATCH):
@@ -199,42 +163,86 @@ def run(name, note, train, held, tests, device):
             optimizer.step()
             schedule.step()
             optimizer.zero_grad()
+        print(f"epoch {epoch + 1}/{EPOCHS} done")
+    return model.cpu().eval(), tokenizer, labels
 
-    guesses = predict(model, tokenizer, labels, held, device)
-    cut = pick_cut(held, guesses)
-    size = sum(p.numel() for p in model.parameters()) / 1e6
-    print(f"\n=== {name}, {note} ({size:.0f} million parameters), cut-off {cut}")
-    right, wrong = score(held, guesses, cut)
-    print(f"unseen training rows: {right}/{len(held)} right, {wrong} wrong actions")
-    for test, items in tests.items():
-        guesses = predict(model, tokenizer, labels, items, device)
-        right, wrong = score(items, guesses, cut)
-        print(f"{test}: {right}/{len(items)} right, {wrong} wrong actions")
-        table = ", ".join("{}: {}/{}".format(c, *score(items, guesses, c)) for c in CUTS)
-        print(f"  right/wrong at each cut-off: {table}")
-        for (request, want), (got, chance) in zip(items, guesses):
-            kept = got if chance >= cut else "none"
-            if kept != want:
-                print(f"    {request} | want {want} | guessed {got} ({chance:.2f})")
+
+class Logits(torch.nn.Module):
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    def forward(self, input_ids, attention_mask):
+        return self.model(input_ids=input_ids, attention_mask=attention_mask).logits
+
+
+def export(model, tokenizer, labels):
+    """Writes the files ZERO reads: a small (8-bit) ONNX model and its lists."""
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    os.makedirs(OUT, exist_ok=True)
+    sample = torch.ones((1, 8), dtype=torch.long)
+    moving = {0: "batch", 1: "length"}
+    torch.onnx.export(
+        Logits(model),
+        (sample, sample),
+        "full.onnx",
+        input_names=["input_ids", "attention_mask"],
+        output_names=["logits"],
+        dynamic_axes={"input_ids": moving, "attention_mask": moving, "logits": {0: "batch"}},
+        opset_version=17,
+        dynamo=False,
+    )
+    quantize_dynamic("full.onnx", f"{OUT}/intent.onnx", weight_type=QuantType.QInt8)
+    os.remove("full.onnx")
+    vocabulary = tokenizer.get_vocab()
+    with open(f"{OUT}/vocab.txt", "w", encoding="utf-8") as file:
+        file.write("\n".join(sorted(vocabulary, key=vocabulary.get)) + "\n")
+    with open(f"{OUT}/intent.json", "w", encoding="utf-8") as file:
+        json.dump({"labels": labels, "cut": CUT}, file)
+    with zipfile.ZipFile("zero-intent.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        for name in ("intent.onnx", "vocab.txt", "intent.json"):
+            archive.write(f"{OUT}/{name}", name)
+
+
+def check(tokenizer, labels, tests):
+    """Scores the file that ZERO will load, on the action alone."""
+    import numpy
+    import onnxruntime
+
+    session = onnxruntime.InferenceSession(f"{OUT}/intent.onnx", providers=["CPUExecutionProvider"])
+    for test, rows in tests.items():
+        right = wrong = 0
+        for request, want in rows:
+            ids = tokenizer(request, truncation=True, max_length=64)["input_ids"]
+            inputs = {
+                "input_ids": numpy.array([ids], dtype=numpy.int64),
+                "attention_mask": numpy.ones((1, len(ids)), dtype=numpy.int64),
+            }
+            scores = session.run(None, inputs)[0][0]
+            chance = numpy.exp(scores - scores.max())
+            chance /= chance.sum()
+            got = labels[int(chance.argmax())] if chance.max() >= CUT else "none"
+            right += got == want
+            wrong += got != want and got != "none"
+        print(f"{test}: {right}/{len(rows)} actions right, {wrong} wrong")
 
 
 def main(paths):
+    random.seed(7)
+    torch.manual_seed(7)
     train, tests = split(paths)
-    print(f"{len(train)} training rows; test lists: {', '.join(tests) or 'none'}")
     if not train:
         sys.exit("no training rows")
-    random.seed(7)
-    random.shuffle(train)
-    held = train[: max(1, len(train) // 7)]
     taken = {plain(r) for rows in [train, *tests.values()] for r, _ in rows}
     extra = outside(taken)
-    print(f"{len(extra)} public 'none' sentences")
-    train = train[len(held) :]
+    print(f"{len(train)} training rows, {len(extra)} public 'none' sentences")
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    for name in ENCODERS:
-        run(name, "your rows only", train, held, tests, device)
-        if extra:
-            run(name, "with public sentences", train + extra, held, tests, device)
+    model, tokenizer, labels = train_model(train + extra, device)
+    export(model, tokenizer, labels)
+    check(tokenizer, labels, tests)
+    size = os.path.getsize("zero-intent.zip") / 1e6
+    print(f"Done: zero-intent.zip ({size:.0f} MB)")
 
 
 if __name__ == "__main__":

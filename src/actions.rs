@@ -11,12 +11,16 @@ use crate::mrx;
 pub enum Step {
     Up,
     Down,
+    /// A step the request sized, in percent.
+    By(i8),
     Set(u8),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Media {
     PlayPause,
+    Play,
+    Pause,
     Next,
     Previous,
 }
@@ -25,20 +29,26 @@ pub enum Media {
 pub enum Action {
     Volume(Step),
     Mute,
+    SetMute(bool),
     Brightness(Step),
     Media(Media),
     Workspace(u8),
+    WorkspaceStep(bool),
     Open(String),
+    Url(String),
+    Search(String),
+    File(String),
     Time,
     Lock,
     Shutdown,
     Restart,
+    Suspend,
 }
 
 impl Action {
     /// These need a second, spoken "confirm".
     pub fn is_power(&self) -> bool {
-        matches!(self, Self::Shutdown | Self::Restart)
+        matches!(self, Self::Shutdown | Self::Restart | Self::Suspend)
     }
 }
 
@@ -153,8 +163,46 @@ fn detach(program: &str, args: &[&str]) -> Result<(), String> {
         .map_err(|error| format!("cannot start {program}: {error}"))
 }
 
+/// An installed app by its desktop file's name ("gimp", "org.gnome.Evolution")
+/// or else by its display name.
+pub fn find_app<'a>(wanted: &str, apps: &'a BTreeMap<String, PathBuf>) -> Option<&'a PathBuf> {
+    let short = key(wanted);
+    let by_file = apps.values().find(|path| {
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        key(stem.rsplit('.').next().unwrap_or_default()) == short
+    });
+    by_file.or_else(|| match_app(wanted, apps.keys()).map(|name| &apps[name]))
+}
+
+/// The programs that serve a kind of app, best first.
+fn programs(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "browser" => &["firefox", "chromium", "google-chrome"],
+        "filemanager" => &["thunar", "dolphin", "nautilus", "nemo", "pcmanfm"],
+        "calculator" => &["galculator", "gnome-calculator", "kcalc", "qalculate-gtk"],
+        "texteditor" => &["gedit", "mousepad", "kate", "gnome-text-editor"],
+        "musicplayer" => &["spotify", "rhythmbox", "elisa", "audacious"],
+        "settings" => &[
+            "gnome-control-center",
+            "systemsettings",
+            "xfce4-settings-manager",
+        ],
+        "systemmonitor" => &[
+            "gnome-system-monitor",
+            "plasma-systemmonitor",
+            "htop",
+            "btop",
+        ],
+        _ => &[],
+    }
+}
+
 fn open(wanted: &str) -> Result<(), String> {
-    if key(wanted) == "terminal" {
+    let kind = key(wanted);
+    if kind == "terminal" {
         let terminal = ["kitty", "alacritty", "konsole", "foot", "xterm"]
             .into_iter()
             .find(|t| exists(t))
@@ -162,10 +210,133 @@ fn open(wanted: &str) -> Result<(), String> {
         return detach(terminal, &[]);
     }
     let apps = installed_apps();
-    let name = match_app(wanted, apps.keys())
+    let path = programs(&kind)
+        .iter()
+        .find_map(|p| find_app(p, &apps))
+        .or_else(|| find_app(wanted, &apps))
         .ok_or_else(|| format!("no single app matches '{wanted}'"))?;
-    let path = apps[name].to_str().ok_or("app path is not UTF-8")?;
-    detach("gio", &["launch", path])
+    detach(
+        "gio",
+        &["launch", path.to_str().ok_or("app path is not UTF-8")?],
+    )
+}
+
+/// Only web pages over https.
+fn browse(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://") || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(format!("not a web address: {url}"));
+    }
+    detach("xdg-open", &[url])
+}
+
+fn search_address(query: &str) -> String {
+    let mut url = String::from("https://duckduckgo.com/?q=");
+    for byte in query.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            url.push(char::from(byte));
+        } else {
+            url.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    url
+}
+
+/// Where a spoken file name is looked for. Folders are not searched deeper.
+const FOLDERS: [&str; 6] = [
+    "",
+    "Documents",
+    "Downloads",
+    "Desktop",
+    "Pictures",
+    "Projects",
+];
+
+/// Opening one of these could run it.
+fn runs_code(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let kind = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    ["desktop", "sh", "appimage", "run", "jar"].contains(&kind.to_ascii_lowercase().as_str())
+        || std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+}
+
+/// An existing document under `home`: the folder that was said, or the usual
+/// ones; the exact name, or the only one that differs in its ending.
+fn find_file(name: &str, home: &std::path::Path) -> Option<PathBuf> {
+    if name.split('/').any(|part| part == "..") {
+        return None;
+    }
+    let (folders, name): (Vec<PathBuf>, &str) = match name.strip_prefix("~/") {
+        Some(rest) => {
+            let (folder, file) = rest.rsplit_once('/').unwrap_or(("", rest));
+            (vec![home.join(folder)], file)
+        }
+        None => (FOLDERS.iter().map(|f| home.join(f)).collect(), name),
+    };
+    let files: Vec<PathBuf> = folders
+        .iter()
+        .flat_map(|f| std::fs::read_dir(f).into_iter().flatten().flatten())
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .collect();
+    let named = |part: Option<&std::ffi::OsStr>| {
+        part.and_then(|p| p.to_str())
+            .is_some_and(|p| p.eq_ignore_ascii_case(name))
+    };
+    if let Some(exact) = files.iter().find(|p| named(p.file_name())) {
+        return Some(exact.clone());
+    }
+    let mut close = files.iter().filter(|p| named(p.file_stem()));
+    close.next().filter(|_| close.next().is_none()).cloned()
+}
+
+fn open_file(name: &str) -> Result<(), String> {
+    let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+    let path = find_file(name, &home).ok_or_else(|| format!("no file found: {name}"))?;
+    if runs_code(&path) {
+        return Err(format!("ZERO does not open programs: {name}"));
+    }
+    detach(
+        "xdg-open",
+        &[path.to_str().ok_or("file path is not UTF-8")?],
+    )
+}
+
+/// The output volume in percent.
+pub fn volume() -> Option<u8> {
+    let out = Command::new("wpctl")
+        .args(["get-volume", "@DEFAULT_AUDIO_SINK@"])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let level: f32 = text.split_whitespace().nth(1)?.parse().ok()?;
+    Some((level * 100.0).round().clamp(0.0, 100.0) as u8)
+}
+
+/// What brings things back after `action`, where that is known.
+pub fn undo(action: &Action) -> Option<Action> {
+    let back = |step: &Step| match step {
+        Step::Up => Some(Step::Down),
+        Step::Down => Some(Step::Up),
+        Step::By(n) => Some(Step::By(n.saturating_neg())),
+        Step::Set(_) => None,
+    };
+    Some(match action {
+        Action::Volume(Step::Set(_)) => Action::Volume(Step::Set(volume()?)),
+        Action::Volume(step) => Action::Volume(back(step)?),
+        Action::Brightness(step) => Action::Brightness(back(step)?),
+        Action::Mute => Action::Mute,
+        Action::SetMute(muted) => Action::SetMute(!muted),
+        Action::Media(Media::Play) => Action::Media(Media::Pause),
+        Action::Media(Media::Pause) => Action::Media(Media::Play),
+        Action::Media(Media::PlayPause) => Action::Media(Media::PlayPause),
+        Action::Media(Media::Next) => Action::Media(Media::Previous),
+        Action::Media(Media::Previous) => Action::Media(Media::Next),
+        Action::WorkspaceStep(forward) => Action::WorkspaceStep(!forward),
+        _ => return None,
+    })
 }
 
 fn brightness(step: &Step) -> Result<(), String> {
@@ -176,6 +347,7 @@ fn brightness(step: &Step) -> Result<(), String> {
         let value = match step {
             Step::Up => "10%+".to_owned(),
             Step::Down => "10%-".to_owned(),
+            Step::By(n) => format!("{}%{}", n.unsigned_abs(), if *n < 0 { '-' } else { '+' }),
             Step::Set(p) => format!("{p}%"),
         };
         return run("brightnessctl", &["set", &value]);
@@ -183,6 +355,10 @@ fn brightness(step: &Step) -> Result<(), String> {
     let value = match step {
         Step::Up => vec!["+".to_owned(), "10".to_owned()],
         Step::Down => vec!["-".to_owned(), "10".to_owned()],
+        Step::By(n) => vec![
+            if *n < 0 { "-" } else { "+" }.to_owned(),
+            n.unsigned_abs().to_string(),
+        ],
         Step::Set(p) => vec![p.to_string()],
     };
     let mut args = vec!["setvcp", "10"];
@@ -200,6 +376,15 @@ fn workspace(number: u8) -> Result<(), String> {
     run("xdotool", &["set_desktop", &(number - 1).to_string()])
 }
 
+fn workspace_step(forward: bool) -> Result<(), String> {
+    let desktop = if forward { "next.local" } else { "prev.local" };
+    if exists("bspc") && run("bspc", &["desktop", "-f", desktop]).is_ok() {
+        return Ok(());
+    }
+    let by = if forward { "1" } else { "-1" };
+    run("xdotool", &["set_desktop", "--relative", "--", by])
+}
+
 /// The caller has already confirmed power actions.
 pub fn execute(action: &Action) -> Result<(), String> {
     match action {
@@ -207,6 +392,7 @@ pub fn execute(action: &Action) -> Result<(), String> {
             let value = match step {
                 Step::Up => "5%+".to_owned(),
                 Step::Down => "5%-".to_owned(),
+                Step::By(n) => format!("{}%{}", n.unsigned_abs(), if *n < 0 { '-' } else { '+' }),
                 Step::Set(p) => format!("{p}%"),
             };
             run(
@@ -215,21 +401,32 @@ pub fn execute(action: &Action) -> Result<(), String> {
             )
         }
         Action::Mute => run("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]),
+        Action::SetMute(muted) => {
+            let value = if *muted { "1" } else { "0" };
+            run("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", value])
+        }
         Action::Brightness(step) => brightness(step),
         Action::Media(media) => {
             let verb = match media {
                 Media::PlayPause => "play-pause",
+                Media::Play => "play",
+                Media::Pause => "pause",
                 Media::Next => "next",
                 Media::Previous => "previous",
             };
             run("playerctl", &[verb])
         }
         Action::Workspace(number) => workspace(*number),
+        Action::WorkspaceStep(forward) => workspace_step(*forward),
         Action::Open(name) => open(name),
+        Action::Url(url) => browse(url),
+        Action::Search(query) => browse(&search_address(query)),
+        Action::File(name) => open_file(name),
         Action::Time => Ok(()), // answered by the reply itself
         Action::Lock => run("loginctl", &["lock-session"]),
         Action::Shutdown => run("systemctl", &["poweroff"]),
         Action::Restart => run("systemctl", &["reboot"]),
+        Action::Suspend => run("systemctl", &["suspend"]),
     }
 }
 
@@ -246,6 +443,40 @@ mod tests {
         assert_eq!(match_app("firefighters", apps.iter()), Some(&apps[0]));
         assert_eq!(match_app("studio", apps.iter()), Some(&apps[2]));
         assert_eq!(match_app("fi", apps.iter()), None);
+    }
+
+    #[test]
+    fn apps_are_found_by_file_name_or_shown_name() {
+        let apps: BTreeMap<String, PathBuf> = [
+            ("GNU Image Manipulation Program", "/a/gimp.desktop"),
+            ("Mail", "/a/org.gnome.Evolution.desktop"),
+        ]
+        .map(|(n, p)| (n.to_owned(), PathBuf::from(p)))
+        .into();
+        assert!(find_app("gimp", &apps).is_some());
+        assert!(find_app("evolution", &apps).is_some());
+        assert!(find_app("blender", &apps).is_none());
+    }
+
+    #[test]
+    fn a_search_is_encoded_into_the_address() {
+        assert_eq!(
+            search_address("a&b c"),
+            "https://duckduckgo.com/?q=a%26b%20c"
+        );
+    }
+
+    #[test]
+    fn only_existing_documents_inside_home_are_found() {
+        let home = std::env::temp_dir().join(format!("zero-test-{}", std::process::id()));
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        std::fs::write(home.join("Documents/resume.pdf"), "x").unwrap();
+        let found = Some(home.join("Documents/resume.pdf"));
+        assert_eq!(find_file("Resume.pdf", &home), found);
+        assert_eq!(find_file("~/Documents/resume", &home), found);
+        assert_eq!(find_file("missing.txt", &home), None);
+        assert_eq!(find_file("~/../resume.pdf", &home), None);
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
