@@ -134,18 +134,22 @@ fn level(tool: &str, text: &str, model: &str) -> Option<String> {
         }
     }
     let joined = format!(" {} ", said.join(" "));
-    let up = any("increase raise boost add") || joined.contains(" turn up ");
+    // "blasting at full force" and "louder than it needs" name no target.
+    let complaint = any("too than blasting");
+    // A bare "up" or "down" is a direction, except in a complaint ("up too high").
+    let up = any("increase raise boost add")
+        || joined.contains(" turn up ")
+        || (!complaint && any("up"));
     let down = any("decrease reduce lower")
         || joined.contains(" turn down ")
-        || said.first().is_some_and(|w| w == "dim");
+        || said.first().is_some_and(|w| w == "dim")
+        || (!complaint && any("down"));
     let proposed = model.chars().next().filter(|c| matches!(c, '+' | '-'));
     let direction = match (up, down) {
         (true, false) => Some('+'),
         (false, true) => Some('-'),
         _ => proposed,
     };
-    // "blasting at full force" and "louder than it needs" name no target.
-    let complaint = any("too than blasting");
     let relative = any("by louder quieter brighter dimmer more less");
     match percentage(&said).filter(|_| !complaint) {
         Some(n) if relative && !any("to at") => direction.map(|d| format!("{d}{n}")),
@@ -576,6 +580,10 @@ mod tests {
         };
         is("volume", "Put the sound at sixty five percent", "20", "65");
         is("volume", "Raise it by twenty", "+10", "+20");
+        // The words beat a model that guessed the other direction.
+        is("volume", "Nudge it up by five", "-10", "+5");
+        is("brightness", "Take the screen down by five", "+10", "-5");
+        is("volume", "It is up too high", "-10", "-10");
         is("volume", "Speakers to three quarters", "+10", "75");
         is("volume", "A bit softer", "-10", "-10");
         is("brightness", "Screen at full", "+10", "100");

@@ -13,7 +13,7 @@ use crate::actions::{self, Action};
 use crate::agent::{self, Task};
 use crate::audio::{Recorder, MAX_SECONDS};
 use crate::hotkey::{self, Key, KeyEvent};
-use crate::intent::Intent;
+use crate::intent::{Guess, Intent};
 use crate::voice::{self, Reply};
 use crate::{commands, engine::SAMPLE_RATE};
 
@@ -128,14 +128,15 @@ impl Engine {
 }
 
 fn notify(message: &str) {
+    notify_for(message, Duration::from_millis(2500));
+}
+
+fn notify_for(message: &str, time: Duration) {
     if actions::exists("notify-send") {
         let child = Command::new("notify-send")
-            .args([
-                "-t",
-                "2500",
-                "-h",
-                "string:x-canonical-private-synchronous:zero",
-            ])
+            .arg("-t")
+            .arg(time.as_millis().to_string())
+            .args(["-h", "string:x-canonical-private-synchronous:zero"])
             .args(["--", "ZERO", message])
             .stdin(Stdio::null())
             .spawn();
@@ -325,7 +326,7 @@ impl Daemon {
         let find = |name: &str| actions::match_app(name, apps.keys()).cloned();
         match commands::understand(heard, find) {
             // A fixed command is exact, so only power waits for "confirm".
-            Some(action) if action.is_power() => self.request(Task::Act(action), heard),
+            Some(action) if action.is_power() => self.request(Task::Act(action), heard, true),
             Some(action) => self.perform(Task::Act(action), heard),
             None => self.ask_agent(heard, &apps),
         }
@@ -341,23 +342,30 @@ impl Daemon {
             }
             intent
                 .as_mut()
-                .map_or_else(|| Ok("none".into()), |model| model.label(text))
+                .map_or_else(|| Ok(Guess::none()), |model| model.label(text))
         });
         match found {
             Err(error) => self.report(&error, Some(Reply::Failed)),
             Ok(found) => match agent::task(&found) {
                 Some(task) => {
-                    let shown = format!("{heard} → {} {}", found.tool, found.argument);
-                    self.request(task, &shown);
+                    let what = format!("{} {}", found.tool.replace('_', " "), found.argument);
+                    let shown = if found.sure {
+                        format!("{heard} → {what}")
+                    } else {
+                        format!("{heard}\nDid you mean: {}?", what.trim_end())
+                    };
+                    let ask = !found.sure || task.needs_confirm();
+                    self.request(task, &shown, ask);
                 }
                 None => self.report(&format!("Not a command: {heard}"), Some(Reply::Unknown)),
             },
         }
     }
 
-    /// Does the task now, or asks for "confirm" when it is hard to take back.
-    fn request(&mut self, task: Task, shown: &str) {
-        if !task.needs_confirm() {
+    /// Does the task now, or first asks for "confirm": for what is hard to take
+    /// back, and for a guess.
+    fn request(&mut self, task: Task, shown: &str, ask: bool) {
+        if !ask {
             return self.perform(task, shown);
         }
         let reply = match &task {
@@ -366,10 +374,13 @@ impl Daemon {
             _ => Reply::Confirm,
         };
         self.confirm = Some((task, Instant::now()));
-        self.report(
+        self.last = shown.to_owned();
+        // The question stays on screen as long as it can be answered.
+        notify_for(
             &format!("{shown}\nSay \"confirm\" within 15 seconds"),
-            Some(reply),
+            CONFIRM_WINDOW,
         );
+        voice::say(&self.data, reply);
     }
 
     fn perform(&mut self, task: Task, shown: &str) {

@@ -111,8 +111,9 @@ impl Intent {
         })
     }
 
-    /// The action the request asks for, or "none" when the model is not sure.
-    pub fn label(&mut self, text: &str) -> Result<String, String> {
+    /// The action the request asks for. Below `ASK` it is "none"; between
+    /// there and the model's cut-off it is a guess to be confirmed.
+    pub fn label(&mut self, text: &str) -> Result<Guess, String> {
         let failed = |e: ort::Error| format!("intent model: {e}");
         let ids = encode(text, &self.vocabulary);
         let length = ids.len();
@@ -131,11 +132,35 @@ impl Intent {
             return Err("intent model and intent.json do not match".into());
         }
         let (index, certainty) = best(scores);
-        Ok(if certainty < self.cut {
-            "none".into()
-        } else {
-            self.labels[index].clone()
-        })
+        Ok(weigh(&self.labels[index], certainty, self.cut))
+    }
+}
+
+/// A guess less certain than this is not even offered.
+const ASK: f32 = 0.5;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Guess {
+    pub label: String,
+    pub sure: bool,
+}
+
+impl Guess {
+    pub fn none() -> Self {
+        Self {
+            label: "none".into(),
+            sure: true,
+        }
+    }
+}
+
+fn weigh(label: &str, certainty: f32, cut: f32) -> Guess {
+    if certainty < ASK.min(cut) {
+        return Guess::none();
+    }
+    Guess {
+        label: label.to_owned(),
+        sure: certainty >= cut,
     }
 }
 
@@ -162,5 +187,12 @@ mod tests {
         let (index, certainty) = best(&[0.0, 2.0, 0.0]);
         assert_eq!(index, 1);
         assert!((certainty - 0.787).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_weaker_guess_is_only_offered() {
+        assert_eq!(weigh("lock", 0.4, 0.8), Guess::none());
+        assert!(!weigh("lock", 0.6, 0.8).sure);
+        assert!(weigh("lock", 0.9, 0.8).sure);
     }
 }

@@ -125,7 +125,12 @@ fn run() -> Result<(), String> {
             let mut intent = intent::Intent::load(&data_dir()?)?;
             let apps = actions::installed_apps();
             let found = agent::decide(&words.join(" "), &apps, |text| intent.label(text))?;
-            println!("{} {}", found.tool, found.argument);
+            let ask = if found.sure {
+                ""
+            } else {
+                "  (would ask first)"
+            };
+            println!("{} {}{ask}", found.tool, found.argument);
             Ok(())
         }
         ["agent-eval", file] => agent::eval(&data_dir()?, Path::new(file)),

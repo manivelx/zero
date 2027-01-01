@@ -62,7 +62,8 @@ from the request.
 Runs at once: volume, brightness, media, workspaces, opening apps, files and web
 pages, searches and timers. Waits for a spoken "confirm": power, lock and typing.
 Say "undo" to take back a volume, brightness, media or workspace change where
-ZERO knows how.
+ZERO knows how. When the classifier is only half sure (0.5 up to its cut-off),
+ZERO asks "Did you mean ...?" and does nothing until you say "confirm".
 
 To make the model, open `training/zero_intent.ipynb` in Google Colab with a GPU
 and upload rows of `request<TAB>expected_tool<TAB>argument`. Then:

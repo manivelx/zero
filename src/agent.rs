@@ -8,19 +8,22 @@ use std::time::{Duration, Instant};
 
 use crate::actions::{self, Action, Media, Step};
 use crate::commands::words;
-use crate::intent::Intent;
+use crate::intent::{Guess, Intent};
 use crate::values;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Choice {
     pub tool: String,
     pub argument: String,
+    /// False for the model's weaker guesses, which are only offered.
+    pub sure: bool,
 }
 
 fn choice(tool: &str, argument: &str) -> Choice {
     Choice {
         tool: tool.to_owned(),
         argument: argument.to_owned(),
+        sure: true,
     }
 }
 
@@ -140,12 +143,14 @@ fn app(text: &str, installed: &BTreeMap<String, PathBuf>) -> Option<String> {
     if let Some((_, kind)) = KINDS.iter().find(|(k, _)| line.contains(&format!(" {k} "))) {
         return Some((*kind).to_owned());
     }
-    // The longest run of words that finds one installed app.
+    // The longest run of words that finds one installed app. Of two equally
+    // long runs the longer name wins: "check mail in Evolution".
     (1..=3).rev().find_map(|size| {
         said.windows(size)
             .filter(|run| !run.iter().any(asking))
             .map(|run| run.join(" "))
-            .find(|name| name.len() > 2 && actions::find_app(name, installed).is_some())
+            .filter(|name| name.len() > 2 && actions::find_app(name, installed).is_some())
+            .max_by_key(String::len)
     })
 }
 
@@ -178,15 +183,21 @@ fn interpret(text: &str, label: &str, installed: &BTreeMap<String, PathBuf>) -> 
     value.map_or_else(nothing, |value| choice(tool, &value))
 }
 
-/// `classify` names the action; it is only asked when no fixed rule applies.
+/// `classify` names the action and says whether it is sure of it; it is only
+/// asked when no fixed rule applies.
 pub fn decide(
     text: &str,
     installed: &BTreeMap<String, PathBuf>,
-    classify: impl FnOnce(&str) -> Result<String, String>,
+    classify: impl FnOnce(&str) -> Result<Guess, String>,
 ) -> Result<Choice, String> {
     match direct(text) {
         Some(found) => Ok(found),
-        None => Ok(interpret(text, &classify(text)?, installed)),
+        None => {
+            let guess = classify(text)?;
+            let mut found = interpret(text, &guess.label, installed);
+            found.sure = guess.sure || found.tool == "none";
+            Ok(found)
+        }
     }
 }
 
@@ -345,6 +356,7 @@ pub fn eval(data: &Path, file: &Path) -> Result<(), String> {
     let mut intent = Intent::load(data)?;
     let apps = actions::installed_apps();
     let (mut right, mut wrong) = (0, 0);
+    let (mut asked, mut asked_right) = (0, 0);
     let (mut total, mut slowest) = (Duration::ZERO, Duration::ZERO);
     for &(request, tool, argument) in &cases {
         let started = Instant::now();
@@ -352,7 +364,16 @@ pub fn eval(data: &Path, file: &Path) -> Result<(), String> {
         let took = started.elapsed();
         total += took;
         slowest = slowest.max(took);
-        if got.tool == tool && same_argument(tool, &got.argument, argument) {
+        let matches = got.tool == tool && same_argument(tool, &got.argument, argument);
+        if !got.sure {
+            // Only offered: nothing happens unless "confirm" is said.
+            asked += 1;
+            asked_right += usize::from(matches);
+            println!(
+                "ask   {request}\n      expected {tool} {argument}\n      offered  {} {}",
+                got.tool, got.argument
+            );
+        } else if matches {
             right += 1;
         } else {
             // Doing nothing by mistake is a miss; doing something else is wrong.
@@ -367,6 +388,7 @@ pub fn eval(data: &Path, file: &Path) -> Result<(), String> {
         }
     }
     println!("\nRight: {right}/{}\nWrong action: {wrong}", cases.len());
+    println!("Would ask: {asked}, of which {asked_right} right");
     println!(
         "Time per request: {:.1} s average, {:.1} s slowest",
         total.as_secs_f64() / cases.len() as f64,

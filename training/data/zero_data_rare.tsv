@@ -1,0 +1,751 @@
+request	tool	argument
+Please mute the speakers	volume	mute
+Please silence the audio output	volume	mute
+Please turn the sound completely off	volume	mute
+Please mute my headphones	volume	mute
+Please quiet the system audio	volume	mute
+Please stop all sound from the laptop	volume	mute
+Could you mute the speakers	volume	mute
+Could you silence the audio output	volume	mute
+Could you turn the sound completely off	volume	mute
+Could you mute my headphones	volume	mute
+Could you quiet the system audio	volume	mute
+Could you stop all sound from the laptop	volume	mute
+Go ahead and mute the speakers	volume	mute
+Go ahead and silence the audio output	volume	mute
+Go ahead and turn the sound completely off	volume	mute
+Go ahead and mute my headphones	volume	mute
+Go ahead and quiet the system audio	volume	mute
+Go ahead and stop all sound from the laptop	volume	mute
+I need you to mute the speakers	volume	mute
+I need you to silence the audio output	volume	mute
+I need you to turn the sound completely off	volume	mute
+I need you to mute my headphones	volume	mute
+I need you to quiet the system audio	volume	mute
+I need you to stop all sound from the laptop	volume	mute
+It's time to mute the speakers	volume	mute
+It's time to silence the audio output	volume	mute
+It's time to turn the sound completely off	volume	mute
+It's time to mute my headphones	volume	mute
+It's time to quiet the system audio	volume	mute
+It's time to stop all sound from the laptop	volume	mute
+Would you mute the speakers	volume	mute
+Would you silence the audio output	volume	mute
+Would you turn the sound completely off	volume	mute
+Would you mute my headphones	volume	mute
+Would you quiet the system audio	volume	mute
+Would you stop all sound from the laptop	volume	mute
+Make sure to mute the speakers	volume	mute
+Make sure to silence the audio output	volume	mute
+Make sure to turn the sound completely off	volume	mute
+Make sure to mute my headphones	volume	mute
+Make sure to quiet the system audio	volume	mute
+Make sure to stop all sound from the laptop	volume	mute
+For a moment, mute the speakers	volume	mute
+For a moment, silence the audio output	volume	mute
+For a moment, turn the sound completely off	volume	mute
+For a moment, mute my headphones	volume	mute
+For a moment, quiet the system audio	volume	mute
+For a moment, stop all sound from the laptop	volume	mute
+Right now, mute the speakers	volume	mute
+Right now, silence the audio output	volume	mute
+Right now, turn the sound completely off	volume	mute
+Right now, mute my headphones	volume	mute
+Right now, quiet the system audio	volume	mute
+Right now, stop all sound from the laptop	volume	mute
+When you can, mute the speakers	volume	mute
+When you can, silence the audio output	volume	mute
+When you can, turn the sound completely off	volume	mute
+When you can, mute my headphones	volume	mute
+When you can, quiet the system audio	volume	mute
+When you can, stop all sound from the laptop	volume	mute
+Please unmute the speakers	volume	unmute
+Please restore the audio	volume	unmute
+Please bring the sound back	volume	unmute
+Please turn the speakers on again	volume	unmute
+Please enable system audio	volume	unmute
+Please let the headphones play sound	volume	unmute
+Could you unmute the speakers	volume	unmute
+Could you restore the audio	volume	unmute
+Could you bring the sound back	volume	unmute
+Could you turn the speakers on again	volume	unmute
+Could you enable system audio	volume	unmute
+Could you let the headphones play sound	volume	unmute
+Go ahead and unmute the speakers	volume	unmute
+Go ahead and restore the audio	volume	unmute
+Go ahead and bring the sound back	volume	unmute
+Go ahead and turn the speakers on again	volume	unmute
+Go ahead and enable system audio	volume	unmute
+Go ahead and let the headphones play sound	volume	unmute
+I need you to unmute the speakers	volume	unmute
+I need you to restore the audio	volume	unmute
+I need you to bring the sound back	volume	unmute
+I need you to turn the speakers on again	volume	unmute
+I need you to enable system audio	volume	unmute
+I need you to let the headphones play sound	volume	unmute
+It's time to unmute the speakers	volume	unmute
+It's time to restore the audio	volume	unmute
+It's time to bring the sound back	volume	unmute
+It's time to turn the speakers on again	volume	unmute
+It's time to enable system audio	volume	unmute
+It's time to let the headphones play sound	volume	unmute
+Would you unmute the speakers	volume	unmute
+Would you restore the audio	volume	unmute
+Would you bring the sound back	volume	unmute
+Would you turn the speakers on again	volume	unmute
+Would you enable system audio	volume	unmute
+Would you let the headphones play sound	volume	unmute
+Make sure to unmute the speakers	volume	unmute
+Make sure to restore the audio	volume	unmute
+Make sure to bring the sound back	volume	unmute
+Make sure to turn the speakers on again	volume	unmute
+Make sure to enable system audio	volume	unmute
+Make sure to let the headphones play sound	volume	unmute
+For the next part, unmute the speakers	volume	unmute
+For the next part, restore the audio	volume	unmute
+For the next part, bring the sound back	volume	unmute
+For the next part, turn the speakers on again	volume	unmute
+For the next part, enable system audio	volume	unmute
+For the next part, let the headphones play sound	volume	unmute
+Right now, unmute the speakers	volume	unmute
+Right now, restore the audio	volume	unmute
+Right now, bring the sound back	volume	unmute
+Right now, turn the speakers on again	volume	unmute
+Right now, enable system audio	volume	unmute
+Right now, let the headphones play sound	volume	unmute
+When you can, unmute the speakers	volume	unmute
+When you can, restore the audio	volume	unmute
+When you can, bring the sound back	volume	unmute
+When you can, turn the speakers on again	volume	unmute
+When you can, enable system audio	volume	unmute
+When you can, let the headphones play sound	volume	unmute
+Start the music	media	play
+Start the music please	media	play
+Start the music for me	media	play
+Start the music right now	media	play
+Resume the playlist	media	play
+Resume the playlist please	media	play
+Resume the playlist for me	media	play
+Resume the playlist right now	media	play
+Play the audio again	media	play
+Play the audio again please	media	play
+Play the audio again for me	media	play
+Play the audio again right now	media	play
+Let the track continue	media	play
+Let the track continue please	media	play
+Let the track continue for me	media	play
+Let the track continue right now	media	play
+Get the music going	media	play
+Get the music going please	media	play
+Get the music going for me	media	play
+Get the music going right now	media	play
+Carry on with the song	media	play
+Carry on with the song please	media	play
+Carry on with the song for me	media	play
+Carry on with the song right now	media	play
+Start playback	media	play
+Start playback please	media	play
+Start playback for me	media	play
+Start playback right now	media	play
+Bring the playlist back	media	play
+Bring the playlist back please	media	play
+Bring the playlist back for me	media	play
+Bring the playlist back right now	media	play
+Continue the album	media	play
+Continue the album please	media	play
+Continue the album for me	media	play
+Continue the album right now	media	play
+Put the music on	media	play
+Put the music on please	media	play
+Put the music on for me	media	play
+Put the music on right now	media	play
+Play what was paused	media	play
+Play what was paused please	media	play
+Play what was paused for me	media	play
+Play what was paused right now	media	play
+Let the next song begin	media	play
+Let the next song begin please	media	play
+Let the next song begin for me	media	play
+Let the next song begin right now	media	play
+Get the soundtrack playing	media	play
+Get the soundtrack playing please	media	play
+Get the soundtrack playing for me	media	play
+Get the soundtrack playing right now	media	play
+Resume listening	media	play
+Resume listening please	media	play
+Resume listening for me	media	play
+Resume listening right now	media	play
+Start the current track	media	play
+Start the current track please	media	play
+Start the current track for me	media	play
+Start the current track right now	media	play
+Pause the music	media	pause
+Pause the music please	media	pause
+Pause the music for me	media	pause
+Pause the music right now	media	pause
+Hold the current track	media	pause
+Hold the current track please	media	pause
+Hold the current track for me	media	pause
+Hold the current track right now	media	pause
+Stop playback for a moment	media	pause
+Stop playback for a moment please	media	pause
+Stop playback for a moment for me	media	pause
+Stop playback for a moment right now	media	pause
+Put the playlist on hold	media	pause
+Put the playlist on hold please	media	pause
+Put the playlist on hold for me	media	pause
+Put the playlist on hold right now	media	pause
+Pause the audio	media	pause
+Pause the audio please	media	pause
+Pause the audio for me	media	pause
+Pause the audio right now	media	pause
+Freeze the song where it is	media	pause
+Freeze the song where it is please	media	pause
+Freeze the song where it is for me	media	pause
+Freeze the song where it is right now	media	pause
+Take a break from the music	media	pause
+Take a break from the music please	media	pause
+Take a break from the music for me	media	pause
+Take a break from the music right now	media	pause
+Hold the soundtrack	media	pause
+Hold the soundtrack please	media	pause
+Hold the soundtrack for me	media	pause
+Hold the soundtrack right now	media	pause
+Stop the current track temporarily	media	pause
+Stop the current track temporarily please	media	pause
+Stop the current track temporarily for me	media	pause
+Stop the current track temporarily right now	media	pause
+Pause what is playing	media	pause
+Pause what is playing please	media	pause
+Pause what is playing for me	media	pause
+Pause what is playing right now	media	pause
+Give the playlist a break	media	pause
+Give the playlist a break please	media	pause
+Give the playlist a break for me	media	pause
+Give the playlist a break right now	media	pause
+Put playback on pause	media	pause
+Put playback on pause please	media	pause
+Put playback on pause for me	media	pause
+Put playback on pause right now	media	pause
+Hold the music until later	media	pause
+Hold the music until later please	media	pause
+Hold the music until later for me	media	pause
+Hold the music until later right now	media	pause
+Pause the album	media	pause
+Pause the album please	media	pause
+Pause the album for me	media	pause
+Pause the album right now	media	pause
+Stop the song for now	media	pause
+Stop the song for now please	media	pause
+Stop the song for now for me	media	pause
+Stop the song for now right now	media	pause
+Skip to the next song	media	next
+Skip to the next song please	media	next
+Skip to the next song for me	media	next
+Skip to the next song right now	media	next
+Move on to the next track	media	next
+Move on to the next track please	media	next
+Move on to the next track for me	media	next
+Move on to the next track right now	media	next
+Play the following track	media	next
+Play the following track please	media	next
+Play the following track for me	media	next
+Play the following track right now	media	next
+Skip this one	media	next
+Skip this one please	media	next
+Skip this one for me	media	next
+Skip this one right now	media	next
+Go forward one song	media	next
+Go forward one song please	media	next
+Go forward one song for me	media	next
+Go forward one song right now	media	next
+Leave this track behind	media	next
+Leave this track behind please	media	next
+Leave this track behind for me	media	next
+Leave this track behind right now	media	next
+Jump to the next tune	media	next
+Jump to the next tune please	media	next
+Jump to the next tune for me	media	next
+Jump to the next tune right now	media	next
+Advance the playlist	media	next
+Advance the playlist please	media	next
+Advance the playlist for me	media	next
+Advance the playlist right now	media	next
+Give me the next song	media	next
+Give me the next song please	media	next
+Give me the next song for me	media	next
+Give me the next song right now	media	next
+Move past this track	media	next
+Move past this track please	media	next
+Move past this track for me	media	next
+Move past this track right now	media	next
+Switch to the following song	media	next
+Switch to the following song please	media	next
+Switch to the following song for me	media	next
+Switch to the following song right now	media	next
+Next track, please	media	next
+Next track, please please	media	next
+Next track, please for me	media	next
+Next track, please right now	media	next
+Let's hear something else	media	next
+Let's hear something else please	media	next
+Let's hear something else for me	media	next
+Let's hear something else right now	media	next
+Go to the song after this	media	next
+Go to the song after this please	media	next
+Go to the song after this for me	media	next
+Go to the song after this right now	media	next
+Skip ahead in the playlist	media	next
+Skip ahead in the playlist please	media	next
+Skip ahead in the playlist for me	media	next
+Skip ahead in the playlist right now	media	next
+Go back to the previous song	media	previous
+Go back to the previous song please	media	previous
+Go back to the previous song for me	media	previous
+Go back to the previous song right now	media	previous
+Play the track before this	media	previous
+Play the track before this please	media	previous
+Play the track before this for me	media	previous
+Play the track before this right now	media	previous
+Return to the last song	media	previous
+Return to the last song please	media	previous
+Return to the last song for me	media	previous
+Return to the last song right now	media	previous
+Move back one track	media	previous
+Move back one track please	media	previous
+Move back one track for me	media	previous
+Move back one track right now	media	previous
+Replay the previous track	media	previous
+Replay the previous track please	media	previous
+Replay the previous track for me	media	previous
+Replay the previous track right now	media	previous
+Take me to the song before this	media	previous
+Take me to the song before this please	media	previous
+Take me to the song before this for me	media	previous
+Take me to the song before this right now	media	previous
+Go to the earlier track	media	previous
+Go to the earlier track please	media	previous
+Go to the earlier track for me	media	previous
+Go to the earlier track right now	media	previous
+Switch back to the last tune	media	previous
+Switch back to the last tune please	media	previous
+Switch back to the last tune for me	media	previous
+Switch back to the last tune right now	media	previous
+Play the preceding song	media	previous
+Play the preceding song please	media	previous
+Play the preceding song for me	media	previous
+Play the preceding song right now	media	previous
+Back up one song	media	previous
+Back up one song please	media	previous
+Back up one song for me	media	previous
+Back up one song right now	media	previous
+Bring back the previous track	media	previous
+Bring back the previous track please	media	previous
+Bring back the previous track for me	media	previous
+Bring back the previous track right now	media	previous
+Return to the track I just heard	media	previous
+Return to the track I just heard please	media	previous
+Return to the track I just heard for me	media	previous
+Return to the track I just heard right now	media	previous
+Let's hear the last song again	media	previous
+Let's hear the last song again please	media	previous
+Let's hear the last song again for me	media	previous
+Let's hear the last song again right now	media	previous
+Move to the earlier song	media	previous
+Move to the earlier song please	media	previous
+Move to the earlier song for me	media	previous
+Move to the earlier song right now	media	previous
+Go back in the playlist	media	previous
+Go back in the playlist please	media	previous
+Go back in the playlist for me	media	previous
+Go back in the playlist right now	media	previous
+Please shut the computer down	power	shutdown
+Please power off the machine	power	shutdown
+Please turn off this PC	power	shutdown
+Please close down the system	power	shutdown
+Please switch the computer off	power	shutdown
+Please finish the system session	power	shutdown
+Go ahead and shut the computer down	power	shutdown
+Go ahead and power off the machine	power	shutdown
+Go ahead and turn off this PC	power	shutdown
+Go ahead and close down the system	power	shutdown
+Go ahead and switch the computer off	power	shutdown
+Go ahead and finish the system session	power	shutdown
+I am finished, so shut the computer down	power	shutdown
+I am finished, so power off the machine	power	shutdown
+I am finished, so turn off this PC	power	shutdown
+I am finished, so close down the system	power	shutdown
+I am finished, so switch the computer off	power	shutdown
+I am finished, so finish the system session	power	shutdown
+For tonight, shut the computer down	power	shutdown
+For tonight, power off the machine	power	shutdown
+For tonight, turn off this PC	power	shutdown
+For tonight, close down the system	power	shutdown
+For tonight, switch the computer off	power	shutdown
+For tonight, finish the system session	power	shutdown
+When you're ready, shut the computer down	power	shutdown
+When you're ready, power off the machine	power	shutdown
+When you're ready, turn off this PC	power	shutdown
+When you're ready, close down the system	power	shutdown
+When you're ready, switch the computer off	power	shutdown
+When you're ready, finish the system session	power	shutdown
+It's okay to shut the computer down	power	shutdown
+It's okay to power off the machine	power	shutdown
+It's okay to turn off this PC	power	shutdown
+It's okay to close down the system	power	shutdown
+It's okay to switch the computer off	power	shutdown
+It's okay to finish the system session	power	shutdown
+I want to shut the computer down	power	shutdown
+I want to power off the machine	power	shutdown
+I want to turn off this PC	power	shutdown
+I want to close down the system	power	shutdown
+I want to switch the computer off	power	shutdown
+I want to finish the system session	power	shutdown
+Time to shut the computer down	power	shutdown
+Time to power off the machine	power	shutdown
+Time to turn off this PC	power	shutdown
+Time to close down the system	power	shutdown
+Time to switch the computer off	power	shutdown
+Time to finish the system session	power	shutdown
+You can shut the computer down	power	shutdown
+You can power off the machine	power	shutdown
+You can turn off this PC	power	shutdown
+You can close down the system	power	shutdown
+You can switch the computer off	power	shutdown
+You can finish the system session	power	shutdown
+Let's shut the computer down	power	shutdown
+Let's power off the machine	power	shutdown
+Let's turn off this PC	power	shutdown
+Let's close down the system	power	shutdown
+Let's switch the computer off	power	shutdown
+Let's finish the system session	power	shutdown
+Please restart the computer	power	reboot
+Please reboot this machine	power	reboot
+Please restart the system	power	reboot
+Please give the PC a fresh start	power	reboot
+Please reboot the laptop	power	reboot
+Please restart this workstation	power	reboot
+Go ahead and restart the computer	power	reboot
+Go ahead and reboot this machine	power	reboot
+Go ahead and restart the system	power	reboot
+Go ahead and give the PC a fresh start	power	reboot
+Go ahead and reboot the laptop	power	reboot
+Go ahead and restart this workstation	power	reboot
+I think we should restart the computer	power	reboot
+I think we should reboot this machine	power	reboot
+I think we should restart the system	power	reboot
+I think we should give the PC a fresh start	power	reboot
+I think we should reboot the laptop	power	reboot
+I think we should restart this workstation	power	reboot
+It's time to restart the computer	power	reboot
+It's time to reboot this machine	power	reboot
+It's time to restart the system	power	reboot
+It's time to give the PC a fresh start	power	reboot
+It's time to reboot the laptop	power	reboot
+It's time to restart this workstation	power	reboot
+When you're ready, restart the computer	power	reboot
+When you're ready, reboot this machine	power	reboot
+When you're ready, restart the system	power	reboot
+When you're ready, give the PC a fresh start	power	reboot
+When you're ready, reboot the laptop	power	reboot
+When you're ready, restart this workstation	power	reboot
+Could we restart the computer	power	reboot
+Could we reboot this machine	power	reboot
+Could we restart the system	power	reboot
+Could we give the PC a fresh start	power	reboot
+Could we reboot the laptop	power	reboot
+Could we restart this workstation	power	reboot
+I want to restart the computer	power	reboot
+I want to reboot this machine	power	reboot
+I want to restart the system	power	reboot
+I want to give the PC a fresh start	power	reboot
+I want to reboot the laptop	power	reboot
+I want to restart this workstation	power	reboot
+Let's restart the computer	power	reboot
+Let's reboot this machine	power	reboot
+Let's restart the system	power	reboot
+Let's give the PC a fresh start	power	reboot
+Let's reboot the laptop	power	reboot
+Let's restart this workstation	power	reboot
+The system needs to restart the computer	power	reboot
+The system needs to reboot this machine	power	reboot
+The system needs to restart the system	power	reboot
+The system needs to give the PC a fresh start	power	reboot
+The system needs to reboot the laptop	power	reboot
+The system needs to restart this workstation	power	reboot
+A fresh start would help, so restart the computer	power	reboot
+A fresh start would help, so reboot this machine	power	reboot
+A fresh start would help, so restart the system	power	reboot
+A fresh start would help, so give the PC a fresh start	power	reboot
+A fresh start would help, so reboot the laptop	power	reboot
+A fresh start would help, so restart this workstation	power	reboot
+Please put the computer to sleep	power	suspend
+Please suspend the machine	power	suspend
+Please let the PC sleep	power	suspend
+Please put this workstation into sleep mode	power	suspend
+Please suspend the system	power	suspend
+Please send the laptop to sleep	power	suspend
+Go ahead and put the computer to sleep	power	suspend
+Go ahead and suspend the machine	power	suspend
+Go ahead and let the PC sleep	power	suspend
+Go ahead and put this workstation into sleep mode	power	suspend
+Go ahead and suspend the system	power	suspend
+Go ahead and send the laptop to sleep	power	suspend
+For a short break, put the computer to sleep	power	suspend
+For a short break, suspend the machine	power	suspend
+For a short break, let the PC sleep	power	suspend
+For a short break, put this workstation into sleep mode	power	suspend
+For a short break, suspend the system	power	suspend
+For a short break, send the laptop to sleep	power	suspend
+I want to put the computer to sleep	power	suspend
+I want to suspend the machine	power	suspend
+I want to let the PC sleep	power	suspend
+I want to put this workstation into sleep mode	power	suspend
+I want to suspend the system	power	suspend
+I want to send the laptop to sleep	power	suspend
+It's time to put the computer to sleep	power	suspend
+It's time to suspend the machine	power	suspend
+It's time to let the PC sleep	power	suspend
+It's time to put this workstation into sleep mode	power	suspend
+It's time to suspend the system	power	suspend
+It's time to send the laptop to sleep	power	suspend
+Could you put the computer to sleep	power	suspend
+Could you suspend the machine	power	suspend
+Could you let the PC sleep	power	suspend
+Could you put this workstation into sleep mode	power	suspend
+Could you suspend the system	power	suspend
+Could you send the laptop to sleep	power	suspend
+Let's put the computer to sleep	power	suspend
+Let's suspend the machine	power	suspend
+Let's let the PC sleep	power	suspend
+Let's put this workstation into sleep mode	power	suspend
+Let's suspend the system	power	suspend
+Let's send the laptop to sleep	power	suspend
+When I'm away, put the computer to sleep	power	suspend
+When I'm away, suspend the machine	power	suspend
+When I'm away, let the PC sleep	power	suspend
+When I'm away, put this workstation into sleep mode	power	suspend
+When I'm away, suspend the system	power	suspend
+When I'm away, send the laptop to sleep	power	suspend
+For now, put the computer to sleep	power	suspend
+For now, suspend the machine	power	suspend
+For now, let the PC sleep	power	suspend
+For now, put this workstation into sleep mode	power	suspend
+For now, suspend the system	power	suspend
+For now, send the laptop to sleep	power	suspend
+Before I step out, put the computer to sleep	power	suspend
+Before I step out, suspend the machine	power	suspend
+Before I step out, let the PC sleep	power	suspend
+Before I step out, put this workstation into sleep mode	power	suspend
+Before I step out, suspend the system	power	suspend
+Before I step out, send the laptop to sleep	power	suspend
+Please lock the screen	lock	
+Please lock my session	lock	
+Please secure the desktop	lock	
+Please lock this workstation	lock	
+Please protect the open session	lock	
+Please put the desktop behind the lock screen	lock	
+Could you lock the screen	lock	
+Could you lock my session	lock	
+Could you secure the desktop	lock	
+Could you lock this workstation	lock	
+Could you protect the open session	lock	
+Could you put the desktop behind the lock screen	lock	
+I need you to lock the screen	lock	
+I need you to lock my session	lock	
+I need you to secure the desktop	lock	
+I need you to lock this workstation	lock	
+I need you to protect the open session	lock	
+I need you to put the desktop behind the lock screen	lock	
+Before I leave, lock the screen	lock	
+Before I leave, lock my session	lock	
+Before I leave, secure the desktop	lock	
+Before I leave, lock this workstation	lock	
+Before I leave, protect the open session	lock	
+Before I leave, put the desktop behind the lock screen	lock	
+For security, lock the screen	lock	
+For security, lock my session	lock	
+For security, secure the desktop	lock	
+For security, lock this workstation	lock	
+For security, protect the open session	lock	
+For security, put the desktop behind the lock screen	lock	
+Make sure to lock the screen	lock	
+Make sure to lock my session	lock	
+Make sure to secure the desktop	lock	
+Make sure to lock this workstation	lock	
+Make sure to protect the open session	lock	
+Make sure to put the desktop behind the lock screen	lock	
+Go ahead and lock the screen	lock	
+Go ahead and lock my session	lock	
+Go ahead and secure the desktop	lock	
+Go ahead and lock this workstation	lock	
+Go ahead and protect the open session	lock	
+Go ahead and put the desktop behind the lock screen	lock	
+I'm stepping away, so lock the screen	lock	
+I'm stepping away, so lock my session	lock	
+I'm stepping away, so secure the desktop	lock	
+I'm stepping away, so lock this workstation	lock	
+I'm stepping away, so protect the open session	lock	
+I'm stepping away, so put the desktop behind the lock screen	lock	
+It's important to lock the screen	lock	
+It's important to lock my session	lock	
+It's important to secure the desktop	lock	
+It's important to lock this workstation	lock	
+It's important to protect the open session	lock	
+It's important to put the desktop behind the lock screen	lock	
+While I'm out, lock the screen	lock	
+While I'm out, lock my session	lock	
+While I'm out, secure the desktop	lock	
+While I'm out, lock this workstation	lock	
+While I'm out, protect the open session	lock	
+While I'm out, put the desktop behind the lock screen	lock	
+The speakers stayed muted throughout the evening.	none	
+The speakers was playing softly while everyone slept.	none	
+The speakers kept me awake longer than expected.	none	
+The speakers went quiet halfway through the film.	none	
+The speakers was still playing when I returned.	none	
+The speakers made the room feel less peaceful.	none	
+The speakers was interrupted by an unexpected restart.	none	
+The speakers remained locked until morning.	none	
+The speakers had been restarted earlier that day.	none	
+The speakers was silent during the final scene.	none	
+My headphones stayed muted throughout the evening.	none	
+My headphones was playing softly while everyone slept.	none	
+My headphones kept me awake longer than expected.	none	
+My headphones went quiet halfway through the film.	none	
+My headphones was still playing when I returned.	none	
+My headphones made the room feel less peaceful.	none	
+My headphones was interrupted by an unexpected restart.	none	
+My headphones remained locked until morning.	none	
+My headphones had been restarted earlier that day.	none	
+My headphones was silent during the final scene.	none	
+The playlist stayed muted throughout the evening.	none	
+The playlist was playing softly while everyone slept.	none	
+The playlist kept me awake longer than expected.	none	
+The playlist went quiet halfway through the film.	none	
+The playlist was still playing when I returned.	none	
+The playlist made the room feel less peaceful.	none	
+The playlist was interrupted by an unexpected restart.	none	
+The playlist remained locked until morning.	none	
+The playlist had been restarted earlier that day.	none	
+The playlist was silent during the final scene.	none	
+That film stayed muted throughout the evening.	none	
+That film was playing softly while everyone slept.	none	
+That film kept me awake longer than expected.	none	
+That film went quiet halfway through the film.	none	
+That film was still playing when I returned.	none	
+That film made the room feel less peaceful.	none	
+That film was interrupted by an unexpected restart.	none	
+That film remained locked until morning.	none	
+That film had been restarted earlier that day.	none	
+That film was silent during the final scene.	none	
+The movie soundtrack stayed muted throughout the evening.	none	
+The movie soundtrack was playing softly while everyone slept.	none	
+The movie soundtrack kept me awake longer than expected.	none	
+The movie soundtrack went quiet halfway through the film.	none	
+The movie soundtrack was still playing when I returned.	none	
+The movie soundtrack made the room feel less peaceful.	none	
+The movie soundtrack was interrupted by an unexpected restart.	none	
+The movie soundtrack remained locked until morning.	none	
+The movie soundtrack had been restarted earlier that day.	none	
+The movie soundtrack was silent during the final scene.	none	
+The music in the background stayed muted throughout the evening.	none	
+The music in the background was playing softly while everyone slept.	none	
+The music in the background kept me awake longer than expected.	none	
+The music in the background went quiet halfway through the film.	none	
+The music in the background was still playing when I returned.	none	
+The music in the background made the room feel less peaceful.	none	
+The music in the background was interrupted by an unexpected restart.	none	
+The music in the background remained locked until morning.	none	
+The music in the background had been restarted earlier that day.	none	
+The music in the background was silent during the final scene.	none	
+The bedroom stayed muted throughout the evening.	none	
+The bedroom was playing softly while everyone slept.	none	
+The bedroom kept me awake longer than expected.	none	
+The bedroom went quiet halfway through the film.	none	
+The bedroom was still playing when I returned.	none	
+The bedroom made the room feel less peaceful.	none	
+The bedroom was interrupted by an unexpected restart.	none	
+The bedroom remained locked until morning.	none	
+The bedroom had been restarted earlier that day.	none	
+The bedroom was silent during the final scene.	none	
+My family stayed muted throughout the evening.	none	
+My family was playing softly while everyone slept.	none	
+My family kept me awake longer than expected.	none	
+My family went quiet halfway through the film.	none	
+My family was still playing when I returned.	none	
+My family made the room feel less peaceful.	none	
+My family was interrupted by an unexpected restart.	none	
+My family remained locked until morning.	none	
+My family had been restarted earlier that day.	none	
+My family was silent during the final scene.	none	
+The desktop session stayed muted throughout the evening.	none	
+The desktop session was playing softly while everyone slept.	none	
+The desktop session kept me awake longer than expected.	none	
+The desktop session went quiet halfway through the film.	none	
+The desktop session was still playing when I returned.	none	
+The desktop session made the room feel less peaceful.	none	
+The desktop session was interrupted by an unexpected restart.	none	
+The desktop session remained locked until morning.	none	
+The desktop session had been restarted earlier that day.	none	
+The desktop session was silent during the final scene.	none	
+The computer stayed muted throughout the evening.	none	
+The computer was playing softly while everyone slept.	none	
+The computer kept me awake longer than expected.	none	
+The computer went quiet halfway through the film.	none	
+The computer was still playing when I returned.	none	
+The computer made the room feel less peaceful.	none	
+The computer was interrupted by an unexpected restart.	none	
+The computer remained locked until morning.	none	
+The computer had been restarted earlier that day.	none	
+The computer was silent during the final scene.	none	
+The laptop stayed muted throughout the evening.	none	
+The laptop was playing softly while everyone slept.	none	
+The laptop kept me awake longer than expected.	none	
+The laptop went quiet halfway through the film.	none	
+The laptop was still playing when I returned.	none	
+The laptop made the room feel less peaceful.	none	
+The laptop was interrupted by an unexpected restart.	none	
+The laptop remained locked until morning.	none	
+The laptop had been restarted earlier that day.	none	
+The laptop was silent during the final scene.	none	
+The late-night film stayed muted throughout the evening.	none	
+The late-night film was playing softly while everyone slept.	none	
+The late-night film kept me awake longer than expected.	none	
+The late-night film went quiet halfway through the film.	none	
+The late-night film was still playing when I returned.	none	
+The late-night film made the room feel less peaceful.	none	
+The late-night film was interrupted by an unexpected restart.	none	
+The late-night film remained locked until morning.	none	
+The late-night film had been restarted earlier that day.	none	
+The late-night film was silent during the final scene.	none	
+The audio stayed muted throughout the evening.	none	
+The audio was playing softly while everyone slept.	none	
+The audio kept me awake longer than expected.	none	
+The audio went quiet halfway through the film.	none	
+The audio was still playing when I returned.	none	
+The audio made the room feel less peaceful.	none	
+The audio was interrupted by an unexpected restart.	none	
+The audio remained locked until morning.	none	
+The audio had been restarted earlier that day.	none	
+The audio was silent during the final scene.	none	
+The living room stayed muted throughout the evening.	none	
+The living room was playing softly while everyone slept.	none	
+The living room kept me awake longer than expected.	none	
+The living room went quiet halfway through the film.	none	
+The living room was still playing when I returned.	none	
+The living room made the room feel less peaceful.	none	
+The living room was interrupted by an unexpected restart.	none	
+The living room remained locked until morning.	none	
+The living room had been restarted earlier that day.	none	
+The living room was silent during the final scene.	none	
+The system after the update stayed muted throughout the evening.	none	
+The system after the update was playing softly while everyone slept.	none	
+The system after the update kept me awake longer than expected.	none	
+The system after the update went quiet halfway through the film.	none	
+The system after the update was still playing when I returned.	none	
+The system after the update made the room feel less peaceful.	none	
+The system after the update was interrupted by an unexpected restart.	none	
+The system after the update remained locked until morning.	none	
+The system after the update had been restarted earlier that day.	none	
+The system after the update was silent during the final scene.	none	

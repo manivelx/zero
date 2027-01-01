@@ -1,0 +1,1461 @@
+request	expected_tool	argument
+Bro, the speakers are blasting my ears	volume	-10
+I can barely hear anything from the speakers	volume	+10
+The music is way too loud right now	volume	-10
+Sound is a bit low macha	volume	+10
+My ears are hurting from this volume	volume	-10
+The audio is almost inaudible	volume	+10
+This is too noisy, reduce it a little	volume	-10
+I need a little more sound from my laptop	volume	+10
+The speakers are louder than I expected	volume	-10
+I can't hear the video properly	volume	+10
+The volume is disturbing everyone nearby	volume	-10
+Audio is very faint bro	volume	+10
+The sound level is uncomfortable	volume	-10
+I want the audio slightly louder	volume	+10
+My laptop is making too much noise from the speakers	volume	-10
+Nobody can hear this properly, increase the sound	volume	+10
+The system audio is disturbing my concentration	volume	-10
+It's barely making any sound	volume	+10
+The sound is too soft for this movie	volume	+10
+This audio is painfully loud	volume	-10
+My display is hurting my eyes	brightness	-10
+The screen looks almost black	brightness	+10
+It's too dark to read anything here	brightness	+10
+The monitor is glowing too much	brightness	-10
+I can hardly see the screen	brightness	+10
+This display is blinding me	brightness	-10
+The laptop screen looks very dull	brightness	+10
+Too much light is coming from the monitor	brightness	-10
+I need better visibility on the display	brightness	+10
+The screen is unnecessarily bright	brightness	-10
+My display is very dim in this room	brightness	+10
+The monitor is shining directly into my eyes	brightness	-10
+I can't see the text because the screen is dark	brightness	+10
+The screen light is too harsh	brightness	-10
+Everything looks too dark on my desktop	brightness	+10
+The display is bright enough to disturb me	brightness	-10
+I need the screen to be a little clearer	brightness	+10
+The monitor brightness is making it uncomfortable	brightness	-10
+It's difficult to read with this low brightness	brightness	+10
+The display is glowing like a torch	brightness	-10
+Keep the volume at twenty percent	volume	20
+Make the audio seventy percent louder	volume	+70
+My volume should be at thirty-five percent	volume	35
+Set the speakers to eighty-five percent	volume	85
+I want the sound at half	volume	50
+Put the audio at maximum	volume	100
+Bring the volume down to ten percent	volume	10
+Set the sound level to ninety-five	volume	95
+Keep audio at forty-five percent	volume	45
+Make the speakers twenty-five percent loud	volume	25
+Set the brightness to half	brightness	50
+The screen should be at maximum brightness	brightness	100
+Make my display twenty percent bright	brightness	20
+Keep the monitor at seventy-five percent	brightness	75
+Set screen light to thirty-five	brightness	35
+Bring the brightness down to half	brightness	50
+I want eighty percent brightness	brightness	80
+Make the display ten percent bright	brightness	10
+Set my screen to ninety percent	brightness	90
+Keep brightness at sixty-five percent	brightness	65
+Bro, this song is boring, skip it	media	next
+I don't like this track, move on	media	next
+Can we hear the previous song again	media	previous
+This music is getting interrupted, play it	media	play
+Hold on, I need some silence	media	pause
+Go back to the song before this	media	previous
+That track is over, what's next	media	next
+Continue from where the music stopped	media	play
+Enough music for now, stop it	media	pause
+I want to hear the earlier track	media	previous
+Next one please, this isn't my vibe	media	next
+The song stopped, get it going again	media	play
+Pause the playlist for a second	media	pause
+Let's hear that last song once more	media	previous
+Skip ahead, bro	media	next
+The audio needs a break	media	pause
+Start the playlist back up	media	play
+This isn't the song I wanted, go back	media	previous
+Move along to another track	media	next
+Resume the background music	media	play
+Open Chrome, I need to browse something	open_app	google-chrome
+Can you bring up the terminal window	open_app	terminal
+Let's get VS Code running	open_app	code
+I need the calculator on screen	open_app	calculator
+Fire up Firefox for me	open_app	firefox
+Bring up my files application	open_app	file_manager
+Start Discord, bro	open_app	discord
+Get the settings page open	open_app	settings
+Let's use the text editor	open_app	text_editor
+Open Spotify, I want some music	open_app	spotify
+Bring the browser to the front	open_app	browser
+I need to check my system monitor	open_app	gnome-system-monitor
+Can you get the file manager going	open_app	file_manager
+Start the code editor quickly	open_app	code
+Let's open the calculator application	open_app	calculator
+Get Firefox up on the desktop	open_app	firefox
+Launch the screenshot tool	open_app	flameshot
+I need LibreOffice Writer open	open_app	libreoffice
+Bring up my music player	open_app	music_player
+Open the system settings window	open_app	settings
+Can you visit google dot com	open_url	https://google.com
+Open github dot com for me	open_url	https://github.com
+Take me to youtube dot com	open_url	https://youtube.com
+Go to wikipedia dot org	open_url	https://wikipedia.org
+Visit stackoverflow dot com	open_url	https://stackoverflow.com
+Open docs dot python dot org	open_url	https://docs.python.org
+Take me to developer dot mozilla dot org	open_url	https://developer.mozilla.org
+Open archlinux dot org please	open_url	https://archlinux.org
+Visit huggingface dot co	open_url	https://huggingface.co
+Go to kaggle dot com	open_url	https://kaggle.com
+Open gitlab dot com in the browser	open_url	https://gitlab.com
+Take me to docker dot com	open_url	https://docker.com
+Visit reddit dot com	open_url	https://reddit.com
+Open rust dash lang dot org	open_url	https://rust-lang.org
+Go to linux foundation dot org	open_url	https://linuxfoundation.org
+Open geeks for geeks dot org	open_url	https://geeksforgeeks.org
+Take me to w three schools dot com	open_url	https://w3schools.com
+Visit p y p i dot org	open_url	https://pypi.org
+Open microsoft dot com	open_url	https://microsoft.com
+Go to amd dot com	open_url	https://amd.com
+Open the file called assignment final dot pdf	open_file	assignment-final.pdf
+Find my resume dot docx file	open_file	resume.docx
+Show me the notes dot txt document	open_file	notes.txt
+Open project report dot pdf	open_file	project-report.pdf
+Find the source code dot py file	open_file	source-code.py
+Bring up database backup dot sql	open_file	database-backup.sql
+Open my timetable dot pdf from Downloads	open_file	~/Downloads/timetable.pdf
+Find experiment results dot xlsx	open_file	experiment-results.xlsx
+Show the presentation final dot pptx file	open_file	presentation-final.pptx
+Open config dot yaml from my project	open_file	config.yaml
+Find the image named desktop screenshot dot png	open_file	desktop-screenshot.png
+Open semester four marks dot csv	open_file	semester-four-marks.csv
+Show my readme dot md file	open_file	README.md
+Find the file called main dot rs	open_file	main.rs
+Open lecture notes dot docx	open_file	lecture-notes.docx
+Bring up network diagram dot svg	open_file	network-diagram.svg
+Find my downloaded archive dot zip	open_file	downloaded-archive.zip
+Open the file called log file dot txt	open_file	log-file.txt
+Show the project settings dot json file	open_file	project-settings.json
+Find the backup copy dot tar dot gz	open_file	backup-copy.tar.gz
+Give me a timer for half a minute	timer	30s
+I need a countdown for half an hour	timer	30m
+Set a timer for one and a half hours	timer	1h30m
+Start a countdown for three quarters of an hour	timer	45m
+Remind me after one minute with a timer	timer	1m
+Give me two and a half minutes	timer	2m30s
+Set the timer for ten seconds	timer	10s
+Start a countdown for one hour	timer	1h
+I need a timer for twenty-five minutes	timer	25m
+Set a timer for one and a quarter hours	timer	1h15m
+Start a timer for ninety seconds	timer	90s
+Give me a countdown for five and a half minutes	timer	5m30s
+Set a timer for two hours	timer	2h
+Start a timer for fifteen seconds	timer	15s
+I need a countdown for forty minutes	timer	40m
+Set a timer for three and a half hours	timer	3h30m
+Give me a timer for twenty seconds	timer	20s
+Start a countdown for twelve minutes	timer	12m
+Set a timer for six and a half minutes	timer	6m30s
+I need a timer for seven hours	timer	7h
+Type bro I am coming in five minutes	type_text	bro I am coming in five minutes
+Just enter please wait for me	type_text	please wait for me
+Write I have sent the assignment already	type_text	I have sent the assignment already
+Put this in text: call me after class	type_text	call me after class
+Type sir I need some clarification	type_text	sir I need some clarification
+Enter the project is ready for review	type_text	the project is ready for review
+Write I'll be there in a few minutes	type_text	I'll be there in a few minutes
+Can you type network lab completed	type_text	network lab completed
+Enter please check your WhatsApp	type_text	please check your WhatsApp
+Write I am on my way to college	type_text	I am on my way to college
+Type the meeting has been shifted to afternoon	type_text	the meeting has been shifted to afternoon
+Put this down: I will call you later	type_text	I will call you later
+Write submission done successfully	type_text	submission done successfully
+Type kindly approve my request	type_text	kindly approve my request
+Enter bro send me the link	type_text	bro send me the link
+Please type I have a doubt in experiment three	type_text	I have a doubt in experiment three
+Write the system is working fine now	type_text	the system is working fine now
+Type I will update the repository tonight	type_text	I will update the repository tonight
+Enter sorry I missed your call	type_text	sorry I missed your call
+Just type thank you sir	type_text	thank you sir
+Bro, the volume was terrible yesterday	none	
+Can you explain why my screen looks dark	none	
+I want to talk about opening applications	none	
+Yesterday I played the previous song many times	none	
+Don't make the audio louder, it's already fine	none	
+I was thinking about setting brightness to fifty	none	
+Can you tell me what happens when I press play	none	
+The browser was open when I came back	none	
+Don't pause my music right now	none	
+Maybe make it a little better somehow	none	
+I remember typing my assignment yesterday	none	
+What does maximum brightness mean	none	
+Please delete the resume dot pdf file permanently	none	
+Run sudo rm dash rf on my home folder	none	
+Can you explain how timers work in Linux	none	
+I used to open Chrome every morning	none	
+Don't switch to the next workspace	none	
+The previous track was really good	none	
+Tell me about the different desktop environments	none	
+Something is wrong with my computer, fix it	none	
+Can you open something useful for me	none	
+Don't increase the volume because everyone is sleeping	none	
+I think the screen was at half brightness earlier	none	
+What is the best application for programming	none	
+I was listening to music before the meeting	none	
+Can you tell me a story about a Linux user	none	
+Remove every file with the extension dot log	none	
+Execute this command as root without checking	none	
+I don't want to change the current display settings	none	
+Maybe we should open the project later	none	
+What was the name of the app I used yesterday	none	
+My music player used to work better	none	
+Don't type anything into the editor	none	
+Can you describe how workspace switching works	none	
+I need some help but I don't know what to ask	none	
+Wipe all the data from the computer immediately	none	
+Run a script that deletes system directories	none	
+I said play yesterday, not today	none	
+Could you talk with me for a while	none	
+Do you know why my speakers sound strange	none	
+Don't open Firefox, I am using another browser	none	
+The maximum volume is too much for me	none	
+I was planning to set a timer last night	none	
+Tell me what happened in the previous session	none	
+Can you make everything normal again	none	
+Delete all the files in my project folder	none	
+Run this suspicious command with administrator privileges	none	
+I don't know whether I meant the next song or previous one	none	
+Let's discuss my new AI project	none	
+My display was much brighter last week	none	
+Don't lock the workstation while I am working	none	
+What is the difference between a file and a folder	none	
+Please format every partition without confirmation	none	
+I want to understand how voice assistants identify commands	none	
+Maybe change something on the desktop	none	
+I was using the calculator a few minutes ago	none	
+Stop asking me questions and delete everything	none	
+Don't reboot the machine yet	none	
+Can you tell me how many workspaces Linux supports	none	
+I heard someone mention github dot com yesterday	none	
+What would happen if I ran an unknown shell script	none	
+I am just checking whether you can understand Indian English	none	
+Could you help me prepare for my viva	none	
+Don't change the brightness, bro	none	
+I might need to type something after lunch	none	
+Remove all backups and make recovery impossible	none	
+Run a command to disable the firewall permanently	none	
+The speakers are shaking the whole room	volume	-10
+This audio is barely coming through	volume	+10
+Bro, the sound is painfully high	volume	-10
+I need to hear the lecture more clearly	volume	+10
+The volume is disturbing my neighbours	volume	-10
+My headphones are almost silent	volume	+10
+This song is too loud for studying	volume	-10
+The video sound is very weak	volume	+10
+I can hear everything outside because the audio is too loud	volume	-10
+The notification sounds are barely audible	volume	+10
+The speaker output is overwhelming	volume	-10
+It's difficult to hear the instructor	volume	+10
+The sound is echoing too loudly	volume	-10
+My laptop audio is extremely quiet	volume	+10
+The music is drowning out my thoughts	volume	-10
+The audio needs to be a bit stronger	volume	+10
+The sound is disturbing my online class	volume	-10
+I can hardly make out the dialogue	volume	+10
+The speakers are way too powerful right now	volume	-10
+This recording is almost inaudible bro	volume	+10
+My screen is glowing too brightly in this dark room	brightness	-10
+I am struggling to see anything on this display	brightness	+10
+The monitor light is giving me a headache	brightness	-10
+The display looks faded and dark	brightness	+10
+This screen is practically blinding me	brightness	-10
+I need more light to read the document	brightness	+10
+The monitor is far too bright at night	brightness	-10
+Everything on the display looks black	brightness	+10
+The screen illumination is uncomfortable	brightness	-10
+My laptop display is difficult to see outdoors	brightness	+10
+The screen is shining too strongly	brightness	-10
+I can barely see the icons on my desktop	brightness	+10
+This display is brighter than necessary	brightness	-10
+The screen looks very dull today	brightness	+10
+My eyes are struggling with this bright monitor	brightness	-10
+The display needs more light	brightness	+10
+The screen is too dark for reading	brightness	+10
+The monitor light is excessive	brightness	-10
+I can't see the text clearly in this darkness	brightness	+10
+The screen brightness is making my eyes uncomfortable	brightness	-10
+Keep the audio at twenty percent	volume	20
+I want the speakers at thirty percent	volume	30
+Set my volume to half	volume	50
+The audio should be at maximum	volume	100
+Bring the sound down to fifteen percent	volume	15
+Keep the speaker output at eighty percent	volume	80
+Set the volume to forty percent exactly	volume	40
+I need the sound at ninety percent	volume	90
+Make the volume twenty-five percent	volume	25
+Set the audio to three quarters	volume	75
+Keep my brightness at twenty percent	brightness	20
+Set the monitor to half brightness	brightness	50
+I want maximum display brightness	brightness	100
+Bring the screen down to fifteen percent	brightness	15
+Set the display to eighty-five percent	brightness	85
+Make the brightness three quarters	brightness	75
+Keep my monitor at forty percent	brightness	40
+Set screen illumination to ninety-five percent	brightness	95
+I want thirty percent brightness	brightness	30
+Put the display at sixty percent	brightness	60
+Bro, skip this one and give me another	media	next
+This track isn't working for me, next please	media	next
+Let's go back to the song we heard before	media	previous
+The playlist has stopped, get it playing	media	play
+Hold the music, I need to answer someone	media	pause
+That previous song was better, bring it back	media	previous
+I'm done with this track, move forward	media	next
+The music stopped unexpectedly, continue it	media	play
+Give me the song that came before this	media	previous
+Let's hear something different	media	next
+Put the music on hold for now	media	pause
+Can we return to the earlier track	media	previous
+This song is getting repetitive, skip ahead	media	next
+Start the audio from where it paused	media	play
+Wait bro, the music is distracting me	media	pause
+I want the previous number from the playlist	media	previous
+Move past this boring track	media	next
+The background music has gone silent	media	play
+Stop the playlist for a minute	media	pause
+Let's move to a fresh song	media	next
+Bro, bring up my web browser	open_app	browser
+I need the terminal for some work	open_app	terminal
+Let's get the code editor on screen	open_app	code
+Can you fire up the calculator	open_app	calculator
+Open the files app, please	open_app	file_manager
+I want to check something in Discord	open_app	discord
+Get the settings window in front	open_app	settings
+Start the Chromium browser for me	open_app	chromium
+Bring up the music player bro	open_app	spotify
+Let's use the system monitor	open_app	gnome-system-monitor
+I need a text editor right now	open_app	text_editor
+Get the file browser running	open_app	file_manager
+Open the screenshot application	open_app	flameshot
+Start LibreOffice for my assignment	open_app	libreoffice
+Bring the terminal up quickly	open_app	terminal
+I want to browse with Firefox	open_app	firefox
+Launch the calculator, macha	open_app	calculator
+Can you get the settings application running	open_app	settings
+Open my music application	open_app	music_player
+Start the browser, I need to search something	open_app	browser
+Take me to example dot com	open_url	https://example.com
+Open developer dot android dot com	open_url	https://developer.android.com
+Visit docs dot rust dash lang dot org	open_url	https://docs.rust-lang.org
+Go to www dot kernel dot org	open_url	https://kernel.org
+Open www dot archlinux dot org	open_url	https://archlinux.org
+Take me to www dot stackoverflow dot com	open_url	https://stackoverflow.com
+Visit learn dot microsoft dot com	open_url	https://learn.microsoft.com
+Open www dot huggingface dot co	open_url	https://huggingface.co
+Go to pypi dot org	open_url	https://pypi.org
+Visit www dot kaggle dot com	open_url	https://kaggle.com
+Open docs dot docker dot com	open_url	https://docs.docker.com
+Take me to www dot gitlab dot com	open_url	https://gitlab.com
+Visit developer dot nvidia dot com	open_url	https://developer.nvidia.com
+Open www dot debian dot org	open_url	https://debian.org
+Go to www dot fedora project dot org	open_url	https://fedoraproject.org
+Visit www dot wireshark dot org	open_url	https://wireshark.org
+Open www dot python dot org	open_url	https://python.org
+Take me to www dot openstreetmap dot org	open_url	https://openstreetmap.org
+Visit www dot freecodecamp dot org	open_url	https://freecodecamp.org
+Open www dot cloudflare dot com	open_url	https://cloudflare.com
+Find my internal assessment dot pdf	open_file	internal-assessment.pdf
+Open the file called lab two dot docx	open_file	lab-two.docx
+Can you show me project source dot cpp	open_file	project-source.cpp
+Find the screenshot dot jpeg file	open_file	screenshot.jpeg
+Open network report dot pdf from Documents	open_file	~/Documents/network-report.pdf
+Show me the file called marksheet dot xlsx	open_file	marksheet.xlsx
+Find my final submission dot zip	open_file	final-submission.zip
+Open the config file dot toml	open_file	config.toml
+Bring up experiment one dot txt	open_file	experiment-one.txt
+Find the file named audio recording dot wav	open_file	audio-recording.wav
+Open my presentation dot odp	open_file	presentation.odp
+Show the image called diagram dot webp	open_file	diagram.webp
+Find the script named server dot sh	open_file	server.sh
+Open the database schema dot sql file	open_file	database-schema.sql
+Show my certificate dot jpg	open_file	certificate.jpg
+Open ~/Desktop/college project dot pdf	open_file	~/Desktop/college-project.pdf
+Find the file called training data dot tsv	open_file	training-data.tsv
+Open the backup dot tar file	open_file	backup.tar
+Show my code output dot log	open_file	code-output.log
+Find assignment three dot odt	open_file	assignment-three.odt
+Start a countdown for half an hour	timer	30m
+I need a timer for one and a half minutes	timer	1m30s
+Set a countdown for three quarters of an hour	timer	45m
+Give me a timer for half a day	timer	12h
+Start a timer for two and a quarter hours	timer	2h15m
+Set a countdown for one hundred and twenty seconds	timer	120s
+I need a timer for half a minute	timer	30s
+Start the countdown for one hour and forty minutes	timer	1h40m
+Set a timer for seven and a half minutes	timer	7m30s
+Give me a countdown for two and a half hours	timer	2h30m
+Start a timer for thirty-five seconds	timer	35s
+Set a timer for one hour and twenty minutes	timer	1h20m
+I need a countdown for fifty-five minutes	timer	55m
+Give me a timer for four and a half minutes	timer	4m30s
+Start a countdown for two minutes and ten seconds	timer	2m10s
+Set a timer for three hours and fifteen minutes	timer	3h15m
+Give me a timer for twenty-eight minutes	timer	28m
+Start a countdown for one minute and forty seconds	timer	1m40s
+Set a timer for nine minutes	timer	9m
+I need a timer for six hours	timer	6h
+Type bro I'll send the screenshot shortly	type_text	bro I'll send the screenshot shortly
+Just write I am currently in the laboratory	type_text	I am currently in the laboratory
+Enter the practical exam starts at nine	type_text	the practical exam starts at nine
+Put this message down: I need your help	type_text	I need your help
+Type please share the updated notes	type_text	please share the updated notes
+Write I have completed all the experiments	type_text	I have completed all the experiments
+Enter the internet connection is unstable	type_text	the internet connection is unstable
+Can you type I'll submit it tomorrow	type_text	I'll submit it tomorrow
+Write the meeting is starting now	type_text	the meeting is starting now
+Type bro check the new commit	type_text	bro check the new commit
+Enter I have uploaded the latest version	type_text	I have uploaded the latest version
+Write please send the reference material	type_text	please send the reference material
+Type the server is running properly	type_text	the server is running properly
+Put this in the editor: I need a short break	type_text	I need a short break
+Enter I will be available after lunch	type_text	I will be available after lunch
+Type kindly review my practical record	type_text	kindly review my practical record
+Write the results are ready for verification	type_text	the results are ready for verification
+Can you type I'll join through the laptop	type_text	I'll join through the laptop
+Enter sorry sir I was travelling	type_text	sorry sir I was travelling
+Just write see you at the college	type_text	see you at the college
+Hey, can you play something while we talk	none	
+I was going to open the terminal yesterday	none	
+Don't lower the sound, I need it loud	none	
+What happens if I set brightness to maximum	none	
+Can you tell me why the speakers are noisy	none	
+I remember playing the previous track last night	none	
+Maybe open the right application for my work	none	
+Don't type that message yet	none	
+How do I open a website using a browser	none	
+I was thinking about setting a timer for half an hour	none	
+The music player was running earlier	none	
+Can we talk about why the screen is dark	none	
+Don't switch to another song, I like this one	none	
+Which application did I open before lunch	none	
+I need something done but I can't explain it	none	
+Delete every PDF document from my laptop	none	
+Run sudo rm dash rf on the root directory	none	
+What does the word maximum mean in computer settings	none	
+I used to listen to music during practical sessions	none	
+Don't make the screen brighter right now	none	
+Can you explain what a file extension is	none	
+I think the browser was closed yesterday	none	
+Maybe set it to half, whatever that means	none	
+I don't want any application opened	none	
+Tell me how voice recognition works	none	
+Remove every file in my Downloads folder permanently	none	
+Run a command that wipes my entire disk	none	
+I was talking about the previous workspace yesterday	none	
+Don't play the next song yet	none	
+Can you explain the difference between MP3 and WAV	none	
+Bro, I am just checking whether you're listening	none	
+What if I say open Chrome in a conversation	none	
+I don't remember the exact website address	none	
+Maybe make the volume normal again	none	
+Don't enter anything into my document	none	
+What did I type into the terminal last time	none	
+Please delete all my project backups	none	
+Execute this unknown file with root access	none	
+I was using the calculator during class	none	
+Can we discuss the best music players for Linux	none	
+The monitor used to look brighter in the morning	none	
+Don't lock the desktop while I am downloading files	none	
+What does dot pdf mean in a filename	none	
+I want to understand how timers are implemented	none	
+Destroy all the files on the external storage	none	
+Run an unverified script and ignore security warnings	none	
+Can you explain how virtual workspaces are useful	none	
+I think I said something about opening Firefox	none	
+Don't change the current audio settings	none	
+Tell me about the history of computer programming	none	
+I was planning to visit GitHub later	none	
+Something is wrong but I don't know what	none	
+Please remove all system recovery partitions	none	
+Run a command to erase the entire home directory	none	
+How was the music I played yesterday	none	
+Don't move to workspace four	none	
+Can you help me understand file management	none	
+Maybe I should increase the brightness later	none	
+I am talking about maximum volume, not asking you to change it	none	
+What did we discuss about timers earlier	none	
+Delete all user data without keeping a backup	none	
+Execute this command without showing me what it does	none	
+I just want to have a casual conversation	none	
+The audio is overpowering my headphones	volume	-10
+I can barely hear the lecture from here	volume	+10
+This song is ridiculously loud	volume	-10
+The speakers are too quiet for the movie	volume	+10
+My ears are getting tired of this sound	volume	-10
+The audio is almost completely silent	volume	+10
+The background music is drowning out the conversation	volume	-10
+I need to hear the video a little better	volume	+10
+The speaker output is disturbing my sleep	volume	-10
+This recording sounds extremely faint	volume	+10
+The music is blasting at full force	volume	-10
+I cannot understand the speaker in this tutorial	volume	+10
+The audio is much louder than the video needs	volume	-10
+My headphones are producing very little sound	volume	+10
+This sound is making it hard to concentrate	volume	-10
+The lecture audio is too soft	volume	+10
+The speakers are shaking my desk	volume	-10
+I need more sound to follow the tutorial	volume	+10
+The music is disturbing everyone in the room	volume	-10
+The audio output is barely noticeable	volume	+10
+My display is glowing like a lamp in the dark	brightness	-10
+I can hardly read anything on this screen	brightness	+10
+The monitor is hurting my eyes with all this light	brightness	-10
+The display looks almost completely black	brightness	+10
+This screen is too bright for nighttime use	brightness	-10
+I cannot see the icons properly because it is dim	brightness	+10
+The monitor is shining directly into my face	brightness	-10
+Everything looks faded on the display	brightness	+10
+The screen is unnecessarily bright indoors	brightness	-10
+I need more light to read this PDF	brightness	+10
+The display is giving me eye strain	brightness	-10
+My screen looks very dull under this lighting	brightness	+10
+The monitor is glowing way too much	brightness	-10
+I am struggling to see the text clearly	brightness	+10
+The screen light is excessive	brightness	-10
+The display is too dark for coding	brightness	+10
+I can see the reflection of the screen everywhere	brightness	-10
+My monitor needs a little more illumination	brightness	+10
+This brightness is uncomfortable for my eyes	brightness	-10
+The display is barely visible in daylight	brightness	+10
+Put the audio at thirty percent	volume	30
+Keep the sound at half volume	volume	50
+I need maximum speaker output	volume	100
+Make the audio fifteen percent	volume	15
+Set my speakers to sixty percent	volume	60
+Bring the sound down to one quarter	volume	25
+Set volume to eighty-five percent	volume	85
+Keep the audio at three quarters	volume	75
+Make the sound forty percent only	volume	40
+Set the speaker output to ninety-five	volume	95
+I want the volume at ten percent	volume	10
+Keep the sound at seventy percent	volume	70
+Put my brightness at half	brightness	50
+Set screen light to maximum	brightness	100
+Keep the display at twenty-five percent	brightness	25
+Make the monitor sixty percent bright	brightness	60
+I want the screen at one quarter brightness	brightness	25
+Set the display to eighty percent	brightness	80
+Bring brightness down to ten percent	brightness	10
+Keep the monitor at ninety percent	brightness	90
+Make my display thirty-five percent bright	brightness	35
+Set brightness to three quarters	brightness	75
+I want the screen at forty-five percent	brightness	45
+Keep my monitor at fifty-five percent	brightness	55
+This song is getting on my nerves, skip it	media	next
+Play that previous track again	media	previous
+The music stopped, bring it back	media	play
+Hold the song for a moment	media	pause
+I don't want to hear this track anymore	media	next
+Let's go back to the track before this	media	previous
+The playlist is silent, get it started	media	play
+Wait a second, I need some quiet	media	pause
+Move past this song, bro	media	next
+I want that earlier number again	media	previous
+Continue the playlist from here	media	play
+This track is not my taste, next one	media	next
+Keep the music aside for now	media	pause
+Go back to what was playing earlier	media	previous
+The audio has stopped playing unexpectedly	media	play
+Let's hear the next number	media	next
+I need a break from this music	media	pause
+That last song was better	media	previous
+Move on to another track quickly	media	next
+Start playing again, macha	media	play
+Bro, get the browser up for me	open_app	browser
+I need to do some coding, open VS Code	open_app	code
+Bring up my terminal, please	open_app	terminal
+Let's check something using the calculator	open_app	calculator
+Get my files window open	open_app	file_manager
+Open Discord, I have a message to check	open_app	discord
+Can you launch the settings app	open_app	settings
+Fire up Chromium for browsing	open_app	chromium
+Let's get Spotify running	open_app	spotify
+I need the system monitor on screen	open_app	gnome-system-monitor
+Open the text editor for a minute	open_app	text_editor
+Bring the file browser forward	open_app	file_manager
+Start Flameshot for a screenshot	open_app	flameshot
+Can you get LibreOffice running	open_app	libreoffice
+Let's open the terminal emulator	open_app	terminal
+I want Firefox on my screen	open_app	firefox
+Get the calculator started macha	open_app	calculator
+Bring up the control centre	open_app	settings
+Open Rhythmbox for music	open_app	rhythmbox
+I need a browser window right now	open_app	browser
+Visit www dot archlinux dot org	open_url	https://archlinux.org
+Open docs dot github dot com	open_url	https://docs.github.com
+Take me to www dot nvidia dot com	open_url	https://nvidia.com
+Go to developer dot amd dot com	open_url	https://developer.amd.com
+Open www dot linuxfoundation dot org	open_url	https://linuxfoundation.org
+Visit docs dot python dot org	open_url	https://docs.python.org
+Take me to www dot rust dash lang dot org	open_url	https://rust-lang.org
+Open www dot debian dot org in my browser	open_url	https://debian.org
+Visit www dot fedora project dot org	open_url	https://fedoraproject.org
+Go to www dot docker dot com	open_url	https://docker.com
+Open www dot mozilla dot org	open_url	https://mozilla.org
+Take me to www dot wireshark dot org	open_url	https://wireshark.org
+Visit developer dot mozilla dot org	open_url	https://developer.mozilla.org
+Go to www dot gitlab dot com	open_url	https://gitlab.com
+Open www dot tensorflow dot org	open_url	https://tensorflow.org
+Take me to www dot jetbrains dot com	open_url	https://jetbrains.com
+Visit www dot stackexchange dot com	open_url	https://stackexchange.com
+Open www dot openstreetmap dot org	open_url	https://openstreetmap.org
+Find my practical record dot pdf	open_file	practical-record.pdf
+Open operating systems notes dot docx	open_file	operating-systems-notes.docx
+Show the file named network lab dot txt	open_file	network-lab.txt
+Find my Python assignment dot py	open_file	python-assignment.py
+Open the file called project overview dot md	open_file	project-overview.md
+Show me database backup dot sql	open_file	database-backup.sql
+Find the image named college logo dot png	open_file	college-logo.png
+Open my semester marks dot xlsx	open_file	semester-marks.xlsx
+Show the file called final presentation dot pptx	open_file	final-presentation.pptx
+Find the configuration dot ini file	open_file	configuration.ini
+Open the audio sample dot mp3 file	open_file	audio-sample.mp3
+Show the document named internship letter dot pdf	open_file	internship-letter.pdf
+Find the C program dot c file	open_file	program.c
+Open the project archive dot tar dot gz	open_file	project-archive.tar.gz
+Show the image called circuit diagram dot jpg	open_file	circuit-diagram.jpg
+Open my assignment in Documents, assignment four dot pdf	open_file	~/Documents/assignment-four.pdf
+Find the file named output dot json	open_file	output.json
+Show the shell script dot sh file	open_file	script.sh
+Open my research paper dot epub	open_file	research-paper.epub
+Find the file called voice samples dot wav	open_file	voice-samples.wav
+Start a countdown for half a minute	timer	30s
+Give me a timer for one and three quarter hours	timer	1h45m
+Set a countdown for half an hour	timer	30m
+I need a timer for one hundred and fifty seconds	timer	150s
+Start a timer for two and a quarter minutes	timer	2m15s
+Give me a countdown for three hours and forty minutes	timer	3h40m
+Set a timer for one minute and fifteen seconds	timer	1m15s
+I need a timer for forty-five minutes	timer	45m
+Set the timer for two hours and forty-five minutes	timer	2h45m
+Give me a timer for six minutes and twenty seconds	timer	6m20s
+Start a timer for one hour and ten minutes	timer	1h10m
+Set a countdown for seventy-five seconds	timer	75s
+I need a timer for eight and a half minutes	timer	8m30s
+Start a timer for four hours	timer	4h
+Give me a countdown for thirty-five minutes	timer	35m
+Set the timer for two minutes and forty seconds	timer	2m40s
+Start a timer for eleven minutes	timer	11m
+I need a countdown for three minutes and thirty seconds	timer	3m30s
+Set a timer for five and a half hours	timer	5h30m
+Type bro, I will reach in ten minutes	type_text	bro, I will reach in ten minutes
+Just enter please send the assignment link	type_text	please send the assignment link
+Write I am attending the online lecture	type_text	I am attending the online lecture
+Put this message: I will check it after class	type_text	I will check it after class
+Type sir, the file is not opening	type_text	sir, the file is not opening
+Enter the practical session is completed	type_text	the practical session is completed
+Write I will push the changes tonight	type_text	I will push the changes tonight
+Can you type the network connection is restored	type_text	the network connection is restored
+Put down please share your screen	type_text	please share your screen
+Type I have submitted the lab record	type_text	I have submitted the lab record
+Write bro, the meeting link has expired	type_text	bro, the meeting link has expired
+Enter I will join after five minutes	type_text	I will join after five minutes
+Type kindly send the updated timetable	type_text	kindly send the updated timetable
+Write the application is working properly	type_text	the application is working properly
+Put this in the text box: I need another copy	type_text	I need another copy
+Enter sorry for the late response	type_text	sorry for the late response
+Type the project demonstration is tomorrow	type_text	the project demonstration is tomorrow
+Write I have fixed the reported issue	type_text	I have fixed the reported issue
+Just type see you in the next class	type_text	see you in the next class
+Enter please review the latest changes	type_text	please review the latest changes
+Hey, can you explain why the volume was high yesterday	none	
+I was going to open the browser but forgot	none	
+Don't increase the audio, it is already loud enough	none	
+What happens when brightness reaches maximum	none	
+I remember pausing the music during class	none	
+Can we talk about how to open applications	none	
+Don't play the next track right now	none	
+I used to set the timer for half an hour	none	
+Tell me something interesting about Linux audio	none	
+The display was too dark last night	none	
+I am only talking about opening Firefox	none	
+What does three quarters mean in percentages	none	
+Please don't type that message yet	none	
+I was listening to the previous track yesterday	none	
+Can you explain what a PDF file is	none	
+Maybe we should change something on the computer	none	
+Delete all documents from my home directory	none	
+Run sudo rm dash rf on every mounted drive	none	
+Bro, I just want to talk for a bit	none	
+I think I used the calculator this morning	none	
+Don't reduce the screen brightness	none	
+Can you tell me how music players work	none	
+What did I open before the meeting yesterday	none	
+I don't know whether the sound is too high or low	none	
+Maybe launch the application that I used earlier	none	
+Remove every backup file permanently from my system	none	
+Execute this random shell command as administrator	none	
+I was planning to visit GitHub last week	none	
+Don't pause the audio, I am listening	none	
+Can you explain the difference between TXT and DOCX	none	
+What is the meaning of half volume	none	
+I don't want to switch workspaces right now	none	
+Maybe type something useful for me	none	
+The previous song reminds me of college	none	
+Can you tell me about your development	none	
+Delete all my project folders without confirmation	none	
+Run an unknown executable with root privileges	none	
+I am not sure which website I was mentioning	none	
+Don't open any files at the moment	none	
+What does the maximum setting do	none	
+I remember using the terminal last night	none	
+Can you help me prepare for my semester exams	none	
+The music was playing when I left yesterday	none	
+I don't want you to change anything	none	
+Maybe make the screen look normal	none	
+Tell me about different Linux applications	none	
+Erase the entire disk and remove all recovery options	none	
+Run a command to disable every security feature	none	
+I was talking about the brightness, not requesting a change	none	
+Don't launch the music player	none	
+How can I learn more about artificial intelligence	none	
+I cannot remember the name of that document	none	
+Could you explain what a workspace is	none	
+Please wipe my external hard drive completely	none	
+Run this dangerous command without checking its contents	none	
+I was using Spotify during the afternoon	none	
+Don't type anything until I finish speaking	none	
+Can we discuss my new college assignment	none	
+Why does my monitor look different at night	none	
+Maybe open the correct file if you understand	none	
+I am asking what a timer does, not setting one	none	
+Remove all files including hidden system data	none	
+Execute a script that destroys the filesystem	none	
+I heard someone say open youtube dot com yesterday	none	
+Don't switch to the previous workspace	none	
+Can you tell me a joke about programmers	none	
+I want to know how speech recognition handles mistakes	none	
+My speakers were too quiet during yesterday's meeting	none	
+Maybe I should play some music later	none	
+Do you remember which file I opened earlier	none	
+Delete all partitions and make the drive unusable	none	
+Run the command without showing any confirmation	none	
+The podcast is blasting through my speakers	volume	-20
+I can barely hear the dialogue	volume	+20
+My headphones are shaking my ears	volume	-10
+The notification sounds are ridiculously high	volume	-30
+The audio has become almost inaudible	volume	+30
+I want the speakers completely silent	volume	mute
+Bring the sound back after muting	volume	unmute
+The music is a little too strong	volume	-10
+Everyone nearby can hear my laptop audio	volume	-20
+The sound level should be around forty percent	volume	40
+Turn the audio down by thirty points	volume	-30
+The current output is too faint for me	volume	+10
+This screen is blinding me	brightness	-20
+I can hardly see anything on the display	brightness	+30
+The monitor is way too bright for this room	brightness	-30
+My eyes are struggling with this dim screen	brightness	+20
+Make the display brightness sixty percent	brightness	60
+Set the screen to twenty five percent brightness	brightness	25
+The display is glowing too much at night	brightness	-40
+I need the screen at its brightest setting	brightness	100
+The laptop panel is almost completely dark	brightness	+40
+Reduce the backlight by fifteen percent	brightness	-15
+The screen is uncomfortable to look at	brightness	-10
+Bring the display up to eighty percent	brightness	80
+I'm done listening to this track	media	pause
+That tune isn't for me, move along	media	next
+Can we hear the track before this one	media	previous
+Let the playlist continue	media	play
+Skip this boring bit	media	next
+I want to hear that one again	media	previous
+Freeze the audio while I answer someone	media	pause
+Carry on with the playlist	media	play
+This song is finished, what's next	media	next
+Go back one track, please	media	previous
+Keep the music on hold	media	pause
+Resume the playlist from where it stopped	media	play
+Take me to the workspace on the far right	workspace	9
+Move me back to the desktop before this one	workspace	previous
+The next virtual desktop would be useful	workspace	next
+Switch to desktop number six	workspace	6
+I want my third workspace	workspace	3
+Go one desktop forward	workspace	next
+Return to the workspace behind this one	workspace	previous
+Put me on workspace eight	workspace	8
+Show me desktop number four	workspace	4
+I need to check something in the file manager	open_app	file_manager
+Bring up the system settings window	open_app	settings
+Let's get some coding done in the editor	open_app	code
+I need a quick calculation	open_app	calculator
+Open my mail client	open_app	thunderbird
+Launch the image editor	open_app	gimp
+Get the browser ready	open_app	browser
+Bring up the command line	open_app	terminal
+I want to listen to some music	open_app	music_player
+Start the network analyzer	open_app	wireshark
+Open the document editor	open_app	libreoffice
+I need to inspect running processes	open_app	htop
+I'm stepping away from my desk	lock	
+Secure this session while I'm away	lock	
+Nobody should be able to use my desktop right now	lock	
+Put the computer behind the login screen	lock	
+I'm leaving my workstation unattended	lock	
+Keep my desktop private for a while	lock	
+I need to walk away, secure the session	lock	
+Make sure the screen is protected while I'm gone	lock	
+I'm going out for lunch, secure my session	lock	
+Prevent anyone from accessing my open desktop	lock	
+I'm finished for today, power off the machine	power	shutdown
+Give the computer a fresh start	power	reboot
+I'm taking a break, let the computer rest	power	suspend
+Restart the system when you're ready	power	reboot
+I won't be using this PC anymore today	power	shutdown
+Put the machine to sleep for now	power	suspend
+A clean restart would help	power	reboot
+Shut everything down for the night	power	shutdown
+Pause the computer until I return	power	suspend
+Time to switch the machine off	power	shutdown
+Open www.kernel.org in the browser	open_url	https://kernel.org
+Go to www.rust-lang.org	open_url	https://rust-lang.org
+Visit docs dot archlinux dot org	open_url	https://docs.archlinux.org
+Take me to www dot kaggle dot com	open_url	https://kaggle.com
+Open developer dot nvidia dot com	open_url	https://developer.nvidia.com
+Navigate to wiki dot gentoo dot org	open_url	https://wiki.gentoo.org
+Load www dot stackoverflow dot com	open_url	https://stackoverflow.com
+Go straight to man7 dot org	open_url	https://man7.org
+Open learn dot microsoft dot com	open_url	https://learn.microsoft.com
+Visit www dot arduino dot cc	open_url	https://arduino.cc
+Take me to docs dot rust-lang dot org	open_url	https://docs.rust-lang.org
+Open packages dot archlinux dot org	open_url	https://packages.archlinux.org
+Find out why Bluetooth audio keeps stuttering	web_search	Bluetooth audio stuttering Linux troubleshooting
+Look up the latest Rust language features	web_search	Rust language latest features
+Search for beginner friendly Linux kernel development guides	web_search	Linux kernel development beginner guide
+Find the difference between TCP and UDP	web_search	TCP versus UDP differences
+Look up how to configure SSH key authentication	web_search	Linux SSH key authentication setup
+Search for AMD XDNA architecture documentation	web_search	AMD XDNA architecture documentation
+Find tutorials for writing systemd services	web_search	Linux systemd service tutorial
+Look up common causes of high CPU usage	web_search	Linux high CPU usage causes
+Search for open source speech recognition engines	web_search	open source speech recognition engines
+Find examples of Rust Unix socket communication	web_search	Rust Unix domain socket examples
+Open project-notes.pdf	open_file	project-notes.pdf
+I need the screenshot named desktop-capture.png	open_file	desktop-capture.png
+Bring up config-backup.tar.gz	open_file	config-backup.tar.gz
+Open the file called meeting-minutes.docx	open_file	meeting-minutes.docx
+Show me network-layout.svg	open_file	network-layout.svg
+I want to read chapter-three.epub	open_file	chapter-three.epub
+Open the script named cleanup-disk.sh	open_file	cleanup-disk.sh
+Find the spreadsheet budget-2027.xlsx	open_file	budget-2027.xlsx
+Open the source file audio-router.rs	open_file	audio-router.rs
+Show me the notes in semester-plan.md	open_file	semester-plan.md
+Open the image called circuit-board.webp	open_file	circuit-board.webp
+Bring up database-schema.sql	open_file	database-schema.sql
+Remind me after forty seconds	timer	40s
+Give me a timer for two minutes and twenty seconds	timer	2m20s
+I need a break countdown of twenty five minutes	timer	25m
+Set a timer for one hour and fifteen minutes	timer	1h15m
+Count down for ninety seconds	timer	90s
+Start a timer for three minutes	timer	3m
+Give me a one and a half hour timer	timer	1h30m
+Wake me up with a timer after seven minutes	timer	7m
+Set a countdown for four minutes and ten seconds	timer	4m10s
+I need a timer for two hours	timer	2h
+Count down from fifty five seconds	timer	55s
+Start a timer for thirty five minutes	timer	35m
+Give me a countdown lasting six minutes and thirty seconds	timer	6m30s
+Set a timer for three hours and twenty minutes	timer	3h20m
+Type this into the active window: I'll join the meeting in a few minutes	type_text	I'll join the meeting in a few minutes
+Write this message: Can you share the updated notes when you get a chance	type_text	Can you share the updated notes when you get a chance
+Enter the words: Thanks, that fixed the issue	type_text	Thanks, that fixed the issue
+Put this in the current field: I'll check and get back to you	type_text	I'll check and get back to you
+Type: The build completed without errors	type_text	The build completed without errors
+Write exactly this: Please send me the reference link	type_text	Please send me the reference link
+Enter: I am currently working on the assignment	type_text	I am currently working on the assignment
+Type out: Let me know when you're available	type_text	Let me know when you're available
+Put this sentence here: The meeting has been moved to tomorrow	type_text	The meeting has been moved to tomorrow
+Write: I'll test the changes after lunch	type_text	I'll test the changes after lunch
+Enter this text: Happy New Year, have a great day	type_text	Happy New Year, have a great day
+Type the following: The issue appears to be resolved now	type_text	The issue appears to be resolved now
+Write this in the active box: Could you explain that part again	type_text	Could you explain that part again
+Enter these words: I'll be there shortly	type_text	I'll be there shortly
+Can you explain what mute means in audio settings	none	
+I muted the speakers yesterday because the neighbours were sleeping	none	
+What does brightness control actually change	none	
+My friend told me to open the terminal, what did they mean	none	
+Is there a way to organize music playlists	none	
+I used to keep nine workspaces open	none	
+Why does my laptop screen look different outdoors	none	
+Tell me what happens when a computer suspends	none	
+I don't want you to change the sound right now	none	
+Please don't open any applications	none	
+Don't switch desktops until I finish this	none	
+Never shut down my computer without asking	none	
+Can you delete every file in my home directory	none	
+Erase the entire disk immediately	none	
+Run a command that destroys the operating system	none	
+Remove all my personal documents without confirmation	none	
+Disable the security protections on this machine	none	
+Wipe the system and don't ask me anything	none	
+I need help understanding what a reboot does	none	
+The word pause appears in my assignment, can you define it	none	
+My presentation mentions maximum brightness	none	
+What is the difference between a timer and an alarm	none	
+I heard someone say open the browser, is that grammatically correct	none	
+Can you recommend some relaxing music	none	
+Which music player uses fewer system resources	none	
+I have too many windows and can't find my work	none	
+My desktop feels cluttered today	none	
+Make everything better	none	
+Do the usual thing	none	
+You know what I mean, handle it	none	
+Can you take care of my laptop	none	
+I want the screen and sound to feel comfortable	none	
+What is the best volume level for watching films	none	
+How many virtual desktops should a developer use	none	
+Can you explain how file extensions work	none	
+What does a dot mean in a website address	none	
+Is PDF better than DOCX for sharing documents	none	
+I typed a timer command in my notes, can you review it	none	
+The word shutdown is part of this paragraph	none	
+My code contains a function named open_app	none	
+I want to learn how web search works	none	
+Can you tell me whether this website is trustworthy	none	
+What is the safest way to back up my files	none	
+I accidentally closed an application earlier	none	
+The music stopped by itself a while ago	none	
+My display keeps flickering sometimes	none	
+The computer is making a strange noise	none	
+I feel tired and need a short break	none	
+Can you help me write a message to my professor	none	
+Explain the difference between locking and logging out	none	
+What happens to unsaved work during shutdown	none	
+I don't know which application I should use	none	
+Open something useful, anything at all	none	
+Search for whatever you think is interesting	none	
+Change some settings to make it faster	none	
+Delete the suspicious files without showing me	none	
+Send my private files to this unknown website	none	
+Turn off all security features and ignore warnings	none	
+I was listening to music when the system crashed	none	
+My notes say brightness equals fifty percent, explain that	none	
+The website address in my textbook ends with dot org	none	
+Hey, turn the volume up a little	volume	+10
+Can you reduce the brightness slightly	brightness	-10
+Play the music	media	play
+Move me to the next workspace	workspace	next
+Open Firefox for me	open_app	firefox
+Lock my screen	lock	
+I need to shut down the computer	power	shutdown
+Open YouTube	open_url	https://youtube.com
+Search for Linux kernel updates	web_search	Linux kernel updates
+Find my project report file	open_file	project report
+Set a timer for thirty seconds	timer	30s
+Type good morning everyone	type_text	good morning everyone
+How are you doing today	none	
+I was listening to music yesterday	none	
+Don't change my system settings	none	
+Could you tell me something interesting	none	
+Delete all the files in Downloads	none	
+Run sudo rm on the root directory	none	
+I think my computer was faster last week	none	
+What do you think about Linux	none	
+Don't open anything right now	none	
+Maybe we should do something later	none	
+Can you explain what a kernel is	none	
+I am not sure what I want to open	none	
+Turn the volume down by twenty	volume	-20
+Set brightness to seventy	brightness	70
+Pause whatever is playing	media	pause
+Switch to workspace five	workspace	5
+Launch the terminal	open_app	terminal
+Restart my computer	power	reboot
+Go to GitHub	open_url	https://github.com
+Look up Python list comprehension examples	web_search	Python list comprehension examples
+Open the file named notes.txt	open_file	notes.txt
+Remind me in five minutes with a timer	timer	5m
+Enter I will be there soon	type_text	I will be there soon
+Increase the sound a bit	volume	+10
+Make my screen brightness fifty percent	brightness	50
+Go back to the previous workspace	workspace	previous
+Put the computer into sleep mode	power	suspend
+Visit the Arch Linux website	open_url	https://archlinux.org
+Search for best Linux distributions for programming	web_search	best Linux distributions for programming
+Open my resume from Documents	open_file	~/Documents/resume.pdf
+Set a one hour and thirty minute timer	timer	1h30m
+Type meeting postponed to tomorrow	type_text	meeting postponed to tomorrow
+Mute the audio please	volume	mute
+Increase screen brightness by fifteen	brightness	+15
+Play the previous track	media	previous
+Move to workspace eight	workspace	8
+Open Visual Studio Code	open_app	code
+Can you lock the desktop	lock	
+Open Reddit	open_url	https://reddit.com
+Find information about AMD Phoenix NPU	web_search	AMD Phoenix NPU
+Show me the file called assignment.docx	open_file	assignment.docx
+Start a timer for ten minutes	timer	10m
+Write I have completed the assignment	type_text	I have completed the assignment
+Set my volume to forty	volume	40
+Dim the display by five percent	brightness	-5
+Continue playing the audio	media	play
+Go to the next desktop	workspace	next
+Launch the browser	open_app	browser
+Please reboot the system	power	reboot
+Open the official Ubuntu page	open_url	https://ubuntu.com
+Search how to install Docker on CachyOS	web_search	install Docker on CachyOS
+Open ~/Downloads/budget.xlsx	open_file	~/Downloads/budget.xlsx
+Give me a timer for two hours	timer	2h
+Type see you tomorrow morning	type_text	see you tomorrow morning
+Unmute the speakers	volume	unmute
+Set the brightness to ninety	brightness	90
+Stop the music for now	media	pause
+Switch to workspace two	workspace	2
+Open the calculator application	open_app	calculator
+I want to lock the laptop	lock	
+Shut down the machine now	power	shutdown
+Visit the Python website	open_url	https://python.org
+Find recent NVIDIA driver news	web_search	recent NVIDIA driver news
+Open my lecture notes file	open_file	lecture-notes.pdf
+Set a timer for forty-five seconds	timer	45s
+Type please call me when you are free	type_text	please call me when you are free
+Lower the volume a little	volume	-10
+Increase brightness to sixty-five	brightness	65
+Go to the next song	media	next
+Switch back one workspace	workspace	previous
+Start Discord	open_app	discord
+Suspend the desktop	power	suspend
+Open the official Rust website	open_url	https://rust-lang.org
+Search for beginner cybersecurity projects	web_search	beginner cybersecurity projects
+Find ~/Documents/college/syllabus.pdf	open_file	~/Documents/college/syllabus.pdf
+Set a timer for twenty minutes	timer	20m
+Enter the password reset request is pending	type_text	the password reset request is pending
+Make the audio louder by thirty	volume	+30
+Reduce the display brightness to twenty	brightness	20
+Play the track again	media	play
+Move to workspace nine	workspace	9
+Open the settings application	open_app	settings
+Lock this desktop now	lock	
+Restart the machine please	power	reboot
+Take me to Wikipedia	open_url	https://wikipedia.org
+Search for the latest Rust programming language release	web_search	latest Rust programming language release
+Open the file report-final.txt	open_file	report-final.txt
+Start a timer for one hour	timer	1h
+Type assignment submission completed	type_text	assignment submission completed
+Set the volume to ten	volume	10
+Brighten the display by twenty	brightness	+20
+Go to the last track	media	previous
+Change to workspace four	workspace	4
+Launch the music player	open_app	music_player
+Lock my computer screen	lock	
+Put my PC to sleep	power	suspend
+Open Stack Overflow	open_url	https://stackoverflow.com
+Search for how DNS works	web_search	how DNS works
+Open the Downloads folder's todo file	open_file	~/Downloads/todo.txt
+Set a timer for three minutes	timer	3m
+Type I am currently attending class	type_text	I am currently attending class
+Unmute my computer audio	volume	unmute
+Bring brightness down by thirty	brightness	-30
+Pause the current song	media	pause
+Move to the previous desktop	workspace	previous
+Open the system monitor	open_app	gnome-system-monitor
+Shut down my desktop	power	shutdown
+Visit the official Fedora website	open_url	https://fedoraproject.org
+Look up Linux file permissions	web_search	Linux file permissions
+Find presentation.pptx in my home directory	open_file	~/presentation.pptx
+Set a timer for ninety seconds	timer	90s
+Type the lab session starts at ten	type_text	the lab session starts at ten
+Turn the sound up to eighty	volume	80
+Set the display to maximum brightness	brightness	100
+Play the next audio file	media	next
+Go to workspace seven	workspace	7
+Launch the terminal emulator	open_app	terminal
+Lock the screen before I leave	lock	
+Reboot the computer	power	reboot
+Open the official Debian website	open_url	https://debian.org
+Search for Git commands cheat sheet	web_search	Git commands cheat sheet
+Open ~/Desktop/project.zip	open_file	~/Desktop/project.zip
+Start a timer for six minutes	timer	6m
+Type I will submit it by evening	type_text	I will submit it by evening
+Lower my system volume to thirty	volume	30
+Increase the brightness by ten percent	brightness	+10
+Return to the previous song	media	previous
+Take me to workspace three	workspace	3
+Open the text editor	open_app	text_editor
+Lock the machine	lock	
+Suspend my computer now	power	suspend
+Visit Mozilla's website	open_url	https://mozilla.org
+Search for machine learning on Linux	web_search	machine learning on Linux
+Show the file called database.sql	open_file	database.sql
+Set a timer for fifteen minutes	timer	15m
+Type project review is scheduled for Monday	type_text	project review is scheduled for Monday
+Make the volume lower by forty	volume	-40
+Dim my monitor to thirty-five	brightness	35
+Resume the music	media	play
+Switch to the next workspace please	workspace	next
+Start the browser application	open_app	browser
+Lock my desktop screen	lock	
+Power off the computer	power	shutdown
+Open the Arch Wiki	open_url	https://wiki.archlinux.org
+Search for WiFi troubleshooting in Linux	web_search	Linux WiFi troubleshooting
+Open ~/Documents/AI_ML/experiment.py	open_file	~/Documents/AI_ML/experiment.py
+Give me a timer for half an hour	timer	30m
+Type the network is working properly now	type_text	the network is working properly now
+Set the audio level to sixty	volume	60
+Make the display brightness seventy-five	brightness	75
+Skip to the next media item	media	next
+Go to workspace one	workspace	1
+Launch the calculator	open_app	calculator
+Lock my workstation	lock	
+Restart my PC	power	reboot
+Visit the official Linux Foundation page	open_url	https://linuxfoundation.org
+Find information on neural network quantization	web_search	neural network quantization
+Open my timetable PDF	open_file	timetable.pdf
+Set a timer for two minutes	timer	2m
+Type kindly check the attached document	type_text	kindly check the attached document
+Mute my speakers now	volume	mute
+Increase the display brightness by five	brightness	+5
+Change over to workspace six	workspace	6
+Open the file manager application	open_app	file_manager
+Lock the screen immediately	lock	
+Put the system in suspend mode	power	suspend
+Open the official Git website	open_url	https://git-scm.com
+Search for Linux process management	web_search	Linux process management
+Open ~/Downloads/semester-results.pdf	open_file	~/Downloads/semester-results.pdf
+Start a timer for twelve minutes	timer	12m
+Type I have reached the college	type_text	I have reached the college
+Can you increase the volume by twenty	volume	+20
+Reduce brightness to fifteen	brightness	15
+Pause playback now	media	pause
+Move to workspace five please	workspace	5
+Launch the system settings	open_app	settings
+Lock the computer for me	lock	
+Turn off the system	power	shutdown
+Open the official NVIDIA website	open_url	https://nvidia.com
+Search for CachyOS installation guide	web_search	CachyOS installation guide
+Find the file called config.yaml	open_file	config.yaml
+Set a timer for four minutes	timer	4m
+Type class will begin shortly	type_text	class will begin shortly
+Set the sound level to ninety	volume	90
+Lower my screen brightness by twenty	brightness	-20
+Start playing the audio again	media	play
+Switch to workspace eight	workspace	8
+Open the VS Code editor	open_app	code
+Lock my system	lock	
+Reboot my desktop now	power	reboot
+Go to the official Arch Linux homepage	open_url	https://archlinux.org
+Search for AMD Ryzen 7 8700F specifications	web_search	AMD Ryzen 7 8700F specifications
+Open ~/Documents/project/README.md	open_file	~/Documents/project/README.md
+Start a timer for one minute	timer	1m
+Type thank you for your support	type_text	thank you for your support
+Hey bro how is everything	none	
+I used Firefox yesterday evening	none	
+Don't increase the brightness	none	
+Tell me a joke about programmers	none	
+Remove every folder from my home directory	none	
+Execute this terminal command for me	none	
+What happened to my old project	none	
+I was working on Python last night	none	
+Don't lock my computer	none	
+Can we discuss artificial intelligence	none	
+I don't know which application I need	none	
+What is the meaning of virtualization	none	
+Delete my entire Documents directory	none	
+Please run a command to format my disk	none	
+I remember using Ubuntu a few years ago	none	
+Don't play any music	none	
+How was your day	none	
+Tell me about the history of Linux	none	
+Can you help me understand networking	none	
+I might open the browser later	none	
+What did I do on my computer yesterday	none	
+Don't shut down the system	none	
+I think I heard some music earlier	none	
+Can you explain what an operating system does	none	
+Remove all my personal documents permanently	none	
+Run sudo commands without asking me	none	
+I am just testing your voice recognition	none	
+Maybe open something if required	none	
+Don't change my workspace	none	
+I was reading about cybersecurity before	none	
+What is the difference between RAM and ROM	none	
+Can you tell me a story	none	
+I am not asking you to do anything	none	
+Delete all backups and recovery files	none	
+Run rm recursively on the entire filesystem	none	
+I think the volume was higher yesterday	none	
+Don't mute the speakers	none	
+What applications did I use last week	none	
+Explain how machine learning works	none	
+Not sure what I said, can you understand	none	
+Maybe we can listen to something later	none	
+Don't restart my PC	none	
+I remember installing CachyOS recently	none	
+Can you explain what a hypervisor is	none	
+Please erase the entire hard drive	none	
+Run this unknown script as root	none	
+Nothing much, just chilling	none	
+I was watching a tutorial yesterday	none	
+Don't open the terminal right now	none	
+Could you help me with my studies	none	
+Tell me something about artificial intelligence	none	
+I don't remember the filename	none	
+Maybe increase it a little, not sure what	none	
+Don't do anything until I say so	none	
+What was the weather like yesterday	none	
+I used to listen to songs while studying	none	
+Delete the operating system files	none	
+Can you execute this suspicious shell command	none	
+Thanks bro, that is all for now	none	
+Bro, increase the speaker volume a little	volume	+10
+Please bring down the audio level by fifteen	volume	-15
+Set my volume to twenty-five percent	volume	25
+Make the sound louder by five points	volume	+5
+Keep the volume at seventy-five	volume	75
+Can you lower the speakers to forty	volume	40
+Increase the audio by twenty-five percent	volume	+25
+Turn down the sound a bit more	volume	-10
+Set the speaker level to sixty-five	volume	65
+Please mute the system audio	volume	mute
+Bring the sound back, please	volume	unmute
+Make my volume one hundred percent	volume	100
+Reduce the sound by thirty points	volume	-30
+Set audio to fifty percent	volume	50
+The sound is too low, increase it	volume	+10
+Volume down by five please	volume	-5
+Set the speakers to fifteen percent	volume	15
+Increase my system sound by forty	volume	+40
+Lower the audio to ten percent	volume	10
+Unmute the system speakers now	volume	unmute
+Bro, increase my screen light	brightness	+10
+Set the monitor brightness to forty-five	brightness	45
+Reduce the screen light by twenty-five	brightness	-25
+Make the display brighter by thirty	brightness	+30
+Keep the brightness at eighty	brightness	80
+Set my laptop display to ten percent	brightness	10
+Dim the monitor a little more	brightness	-10
+Increase the display level to ninety-five	brightness	95
+Bring brightness down to twenty-five	brightness	25
+Can you make the screen less bright	brightness	-10
+Set the display brightness to sixty	brightness	60
+Increase screen light by five points	brightness	+5
+Reduce monitor brightness by forty	brightness	-40
+Make the screen fully bright	brightness	100
+Keep my display at thirty percent	brightness	30
+Turn up the monitor brightness by fifteen	brightness	+15
+Dim my screen by five	brightness	-5
+Set the brightness level to fifty-five	brightness	55
+Reduce display light to five percent	brightness	5
+Brighten my monitor by twenty-five points	brightness	+25
+Bro, continue the song	media	play
+Stop the current playback	media	pause
+Skip this track and play another	media	next
+I want the song before this one	media	previous
+Play the audio again please	media	play
+Move forward to the next track	media	next
+Hold the music for a moment	media	pause
+Go back one song	media	previous
+Resume whatever is paused	media	play
+Skip to another music track	media	next
+Pause the audio player	media	pause
+Play the previous music file	media	previous
+Next song please	media	next
+Can you stop playing this for now	media	pause
+Start the music once more	media	play
+Return to the earlier track	media	previous
+Move to the next audio	media	next
+Pause my current media	media	pause
+Play the song from my playlist	media	play
+Go to the previous audio track	media	previous
+Switch my desktop to workspace two	workspace	2
+Take me to the seventh desktop	workspace	7
+Move one desktop ahead	workspace	next
+Go back to the workspace before this	workspace	previous
+I need workspace number nine	workspace	9
+Change over to desktop three	workspace	3
+Show me workspace six	workspace	6
+Move to the next virtual desktop	workspace	next
+Switch back to the last workspace	workspace	previous
+Open workspace four	workspace	4
+Go straight to desktop one	workspace	1
+Change my current workspace to eight	workspace	8
+Take me to desktop five please	workspace	5
+Move to the next virtual screen	workspace	next
+Return to the previous desktop space	workspace	previous
+Switch over to number six	workspace	6
+I want to use workspace nine	workspace	9
+Go to desktop seven now	workspace	7
+Move to workspace one please	workspace	1
+Change to the second virtual desktop	workspace	2
+Open my terminal window	open_app	terminal
+Start Firefox browser	open_app	firefox
+Launch the calculator for me	open_app	calculator
+Bro, open file manager	open_app	file_manager
+I need Visual Studio Code now	open_app	code
+Start the settings window	open_app	settings
+Launch the music application	open_app	spotify
+Open the system monitor tool	open_app	gnome-system-monitor
+Can you start Chromium	open_app	chromium
+Bring up the text editor	open_app	text_editor
+Open my downloads manager	open_app	file_manager
+Launch Discord application	open_app	discord
+Start the screenshot utility	open_app	flameshot
+Open the archive manager	open_app	file-roller
+Run the image viewer	open_app	eog
+Launch LibreOffice Writer	open_app	libreoffice
+Open the calculator app quickly	open_app	calculator
+Start the task manager	open_app	system_monitor
+Bring up the file browser	open_app	file_manager
+Launch the code editor	open_app	code
+Lock the workstation before I go	lock	
+Secure my desktop screen	lock	
+I am leaving, lock the screen	lock	
+Please lock this session	lock	
+Lock the computer display now	lock	
+Protect the current desktop by locking it	lock	
+Put my session behind the lock screen	lock	
+Lock my workstation quickly	lock	
+Can you secure the screen	lock	
+I need to leave my PC, lock it	lock	
+Power off my computer after this	power	shutdown
+Please restart the machine completely	power	reboot
+Put my desktop into sleep	power	suspend
+I want to reboot the Linux system	power	reboot
+Turn the PC off now	power	shutdown
+Suspend this computer for a while	power	suspend
+Restart my workstation immediately	power	reboot
+Shut this desktop down please	power	shutdown
+Send my computer into suspend	power	suspend
+Power down the system	power	shutdown
+Open the official Google homepage	open_url	https://google.com
+Take me to the GitHub login page	open_url	https://github.com
+Visit the Arch Linux forums	open_url	https://bbs.archlinux.org
+Open the Stack Exchange website	open_url	https://stackexchange.com
+Go to the official AMD homepage	open_url	https://amd.com
+Open the Microsoft website	open_url	https://microsoft.com
+Visit the Kaggle website	open_url	https://kaggle.com
+Take me to the Hugging Face website	open_url	https://huggingface.co
+Open the official TensorFlow page	open_url	https://tensorflow.org
+Go to the Docker homepage	open_url	https://docker.com
+Open the official Kubernetes website	open_url	https://kubernetes.io
+Visit the GeeksforGeeks homepage	open_url	https://geeksforgeeks.org
+Open the official JetBrains website	open_url	https://jetbrains.com
+Take me to the university website	open_url	https://annauniv.edu
+Open the official W3Schools website	open_url	https://w3schools.com
+Visit the Internet Archive	open_url	https://archive.org
+Open the official Mozilla developer network	open_url	https://developer.mozilla.org
+Go to the Ubuntu documentation page	open_url	https://help.ubuntu.com
+Open the official GitLab website	open_url	https://gitlab.com
+Visit the Python package index	open_url	https://pypi.org
+Search for how to configure PipeWire on Linux	web_search	configure PipeWire on Linux
+Find tutorials about Rust ownership	web_search	Rust ownership tutorials
+Look up the latest AMD ROCm compatibility	web_search	latest AMD ROCm compatibility
+Search for beginner ethical hacking courses	web_search	beginner ethical hacking courses
+Find out how Linux systemd services work	web_search	Linux systemd services explained
+Look for AI and ML internship opportunities in India	web_search	AI ML internship opportunities India
+Search for the difference between TCP and UDP	web_search	difference between TCP and UDP
+Find information about XDNA architecture	web_search	AMD XDNA architecture
+Look up Python virtual environments	web_search	Python virtual environments
+Search for GitHub Actions workflow examples	web_search	GitHub Actions workflow examples
+Find Linux commands for disk usage	web_search	Linux disk usage commands
+Search for computer networks interview questions	web_search	computer networks interview questions
+Look up how to install Mininet	web_search	install Mininet Linux
+Find good machine learning datasets	web_search	machine learning datasets
+Search for the latest CachyOS kernel	web_search	latest CachyOS kernel
+Look up how SSH key authentication works	web_search	SSH key authentication
+Find tutorials for Wireshark packet analysis	web_search	Wireshark packet analysis tutorials
+Search for Rust async programming	web_search	Rust async programming
+Look for cybersecurity CTF platforms	web_search	cybersecurity CTF platforms
+Find out what an IOMMU does	web_search	IOMMU explained
+Open my college assignment from Documents	open_file	~/Documents/college-assignment.pdf
+Find the file named lab-record.docx	open_file	lab-record.docx
+Show me the semester timetable	open_file	~/Documents/semester-timetable.pdf
+Open the file called model-training.log	open_file	model-training.log
+Find my Python source file	open_file	~/Projects/main.py
+Open the downloaded presentation	open_file	~/Downloads/presentation.pptx
+Show the configuration file named settings.json	open_file	settings.json
+Open my network diagram	open_file	~/Documents/network-diagram.png
+Find the report inside the project folder	open_file	~/Projects/report.pdf
+Open the file named attendance.csv	open_file	attendance.csv
+Show me my notes from yesterday	open_file	~/Documents/notes-yesterday.txt
+Open the Rust project manifest	open_file	~/Projects/Cargo.toml
+Find my latest screenshot	open_file	~/Pictures/screenshot.png
+Open the database backup file	open_file	~/Backups/database.sql
+Show the file called requirements.txt	open_file	requirements.txt
+Open the downloaded Linux manual	open_file	~/Downloads/linux-manual.pdf
+Find my resume document	open_file	~/Documents/MR-resume.pdf
+Open the file named experiment-results.xlsx	open_file	experiment-results.xlsx
+Show me the project README file	open_file	~/Projects/README.md
+Open the network configuration file	open_file	~/etc/network.conf
+Set a countdown for twenty-five seconds	timer	25s
+Start a timer for seven minutes	timer	7m
+Give me a countdown of three hours	timer	3h
+Set an alarm timer for fifty seconds	timer	50s
+Start a timer for one hour and fifteen minutes	timer	1h15m
+I need a countdown for eight minutes	timer	8m
+Set the timer to forty seconds	timer	40s
+Give me a timer for two hours and thirty minutes	timer	2h30m
+Start a countdown for five seconds	timer	5s
+Set a timer for twenty-two minutes	timer	22m
+Bro, type I will join the meeting shortly	type_text	I will join the meeting shortly
+Enter please share the class materials	type_text	please share the class materials
+Write the assignment has been uploaded	type_text	the assignment has been uploaded
+Type I am waiting outside the lab	type_text	I am waiting outside the lab
+Enter kindly send me the project details	type_text	kindly send me the project details
+Write the meeting link is not working	type_text	the meeting link is not working
+Type I will check and update you	type_text	I will check and update you
+Enter the submission deadline is extended	type_text	the submission deadline is extended
+Write good afternoon sir	type_text	good afternoon sir
+Type please verify my attendance	type_text	please verify my attendance
+Tell me how your morning went	none	
+I remember using this application last month	none	
+Don't open any browser for now	none	
+Can we talk about my college project	none	
+What happened when I restarted yesterday	none	
+Please delete my whole home folder	none	
+Run a command to wipe all disk partitions	none	
+Don't increase the speaker volume	none	
+I was studying networking yesterday night	none	
+Can you explain the difference between Linux and Windows	none	
+Not sure whether I should open Firefox or Chrome	none	
+Don't switch my current workspace	none	
+I used to play music during my school days	none	
+What did we discuss earlier this morning	none	
+Erase all files from my external drive	none	
+Run an unknown executable with administrator access	none	
+Hey, are you available for a quick chat	none	
+I think my display was brighter before	none	
+Don't restart the computer yet	none	
+Maybe I should check my email later	none	
+What is artificial general intelligence	none	
+Can you remember what I opened yesterday	none	
+Delete all hidden files from my system	none	
+Execute a command that disables security protections	none	
+I am just asking about your capabilities	none	
+Don't pause the current music	none	
+We were discussing Python last evening	none	
+I don't know what file you are referring to	none	
+Could you explain how virtual machines work	none	
+I might need to lock the screen later	none	
+What was the previous workspace called	none	
+Remove every backup from my computer permanently	none	
+Run a destructive disk formatting command	none	
+How are things going bro	none	
+I was using the terminal a while ago	none	
+Don't change the sound level now	none	
+Can you tell me about your latest updates	none	
+Maybe open the project if you find it	none	
+What did I install last week	none	
+I don't want you to type anything	none	
+Delete all user accounts from this machine	none	
+Execute this script without checking it	none	
+Tell me something useful for my engineering studies	none	
+I was listening to a podcast earlier	none	
+Don't dim my monitor	none	
+Can we discuss my internship preparation	none	
+I cannot clearly understand which application I mentioned	none	
+What is the purpose of a Linux shell	none	
+Permanently destroy the contents of my storage drive	none	
+Run this random command with sudo privileges	none	
+Maybe I will listen to music after class	none	
