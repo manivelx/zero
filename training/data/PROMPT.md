@@ -39,3 +39,22 @@ Write 1500 rows:
 
 Rules: no two rows that differ only in a number or a name; Indian English is
 welcome; the argument must be readable from the request itself.
+
+## Quality rules
+
+The first `zero_data_broad.tsv` was rejected as templated. Replace it from
+scratch and reuse none of its sentences. "Opening" means the first three words.
+
+1. No opening on more than 20 action rows, or on more than 5 `none` rows.
+2. No single polite wrapper ("could you", "would you", "please", "I need you
+   to", "ZERO") starts more than 45 action rows. Most rows have none.
+3. At most 90 action rows end in "please" or "right now".
+4. No two rows that differ only in polite words, fillers or punctuation.
+5. Amounts are said as people say them ("up by ten", "to sixty"). A request
+   never contains "+10" or "-25"; the sign belongs in the argument only.
+6. Every `none` row is a whole sentence that a person would say. Do not join a
+   stock opening to a fragment.
+7. Write in batches of 100, each sentence on its own. No templates, no lists of
+   parts to combine and no generator script.
+
+Before pushing, count rules 1 to 5 over the whole file and report the numbers.
