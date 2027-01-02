@@ -53,7 +53,31 @@ if [[ "${1:-}" == voice ]]; then
   exit
 fi
 
-for program in cargo curl sha256sum tar bzip2 pw-cat pw-play notify-send xdotool; do
+# "Hey Zero": a small detector that runs on the CPU.
+make_wake() {
+  local work tool model name part
+  work="$(mktemp -d "${TMPDIR:-/tmp}/zero-wake.XXXXXX")"
+  trap 'rm -rf -- "${work:?}"' RETURN
+  name=sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
+  download "$sherpa/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared.tar.bz2" "$work/tool.tar.bz2" 941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0
+  download "$sherpa/kws-models/$name.tar.bz2" "$work/model.tar.bz2" f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a
+  tar -xjf "$work/tool.tar.bz2" -C "$work"
+  tar -xjf "$work/model.tar.bz2" -C "$work"
+  tool="$work/sherpa-onnx-v2.0.4-linux-x64-shared"
+  model="$work/$name"
+  mkdir -p "$data/wake"
+  part=epoch-12-avg-2-chunk-16-left-64
+  install -m644 "$model/encoder-$part.int8.onnx" "$data/wake/encoder.onnx"
+  install -m644 "$model/decoder-$part.onnx" "$data/wake/decoder.onnx"
+  install -m644 "$model/joiner-$part.int8.onnx" "$data/wake/joiner.onnx"
+  install -m644 "$model/tokens.txt" "$repo/helpers/keywords.txt" "$data/wake/"
+  install -m644 "$tool/lib/libsherpa-onnx-c-api.so" "$tool/lib/libonnxruntime.so" "$data/wake/"
+  # shellcheck disable=SC2016  # $ORIGIN is for the loader, not the shell
+  g++ -O2 -std=c++17 -I"$tool/include" "$repo/helpers/wake.cpp" -L"$data/wake" \
+    -lsherpa-onnx-c-api -lonnxruntime -Wl,--disable-new-dtags,-rpath,'$ORIGIN' -o "$data/wake/zero-wake"
+}
+
+for program in g++ pw-cli cargo curl sha256sum tar bzip2 pw-cat pw-play notify-send xdotool; do
   command -v "$program" >/dev/null || fail "missing program: $program"
 done
 [[ -f /usr/include/xrt/xrt_hw_context.h ]] || fail "XRT is missing: install xrt and xrt-plugin-amdxdna"
@@ -90,6 +114,9 @@ SUMS
 cargo build --release --locked --manifest-path "$repo/Cargo.toml"
 install -Dm755 "$repo/target/release/zero" "$HOME/.local/bin/zero"
 
+make_wake
 make_voice
+# A running ZERO is still the old one.
+systemctl --user try-restart zero.service 2>/dev/null || true
 echo "ZERO is installed. Start it with: zero daemon"
 [[ "$(ulimit -l)" == unlimited ]] || echo "Note: the NPU needs an unlimited memlock limit; see README.md."

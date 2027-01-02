@@ -12,6 +12,7 @@ mod mrx;
 mod npu;
 mod values;
 mod voice;
+mod wake;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

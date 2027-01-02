@@ -11,10 +11,11 @@ use std::time::{Duration, Instant};
 
 use crate::actions::{self, Action};
 use crate::agent::{self, Task};
-use crate::audio::{Recorder, MAX_SECONDS};
+use crate::audio::{self, Recorder, MAX_SECONDS};
 use crate::hotkey::{self, Key, KeyEvent};
 use crate::intent::{Guess, Intent};
 use crate::voice::{self, Reply};
+use crate::wake::{self, Listener};
 use crate::{commands, engine::SAMPLE_RATE};
 
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -28,8 +29,16 @@ const EXIT_TIMEOUT: Duration = Duration::from_secs(5);
 /// `ZERO_WAKE_HOLD_MS` changes it.
 const WAKE_HOLD_MS: u64 = 2000;
 /// Unused for this long, ZERO sleeps and the long hold is needed again.
-/// `ZERO_AWAKE_SECONDS` changes it.
-const AWAKE_SECONDS: u64 = 600;
+/// `ZERO_AWAKE_SECONDS` sets it; 0 stays awake until told to sleep.
+const AWAKE_SECONDS: u64 = 0;
+/// How long nobody need speak before listening gives up.
+const PATIENCE: Duration = Duration::from_secs(6);
+/// After a spoken request, another may follow without "Hey Zero".
+const FOLLOW_PATIENCE: Duration = Duration::from_secs(8);
+/// Time for the reply to finish before the microphone is used again.
+const REPLY_TIME: Duration = Duration::from_millis(1700);
+/// Longest request when nothing but silence ends it.
+const HANDS_FREE_LIMIT: Duration = Duration::from_secs(20);
 
 pub fn socket() -> Result<PathBuf, String> {
     let directory = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set")?;
@@ -152,6 +161,33 @@ fn notify_for(message: &str, time: Duration) {
     }
 }
 
+/// Drops "Hey Zero" and anything said before it.
+fn after_name(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let name = words.iter().take(8).rposition(|word| {
+        let bare = word
+            .trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase();
+        matches!(bare.as_str(), "zero" | "0" | "zeros" | "ziro")
+    });
+    match name {
+        // "zero" as part of a request, as in "set volume to zero", stays.
+        Some(at)
+            if at == 0
+                || matches!(
+                    words[at - 1]
+                        .trim_matches(|c: char| !c.is_alphanumeric())
+                        .to_lowercase()
+                        .as_str(),
+                    "hey" | "hay" | "a" | "hi" | "okay" | "ok"
+                ) =>
+        {
+            words[at + 1..].join(" ")
+        }
+        _ => text.to_owned(),
+    }
+}
+
 /// Filler sounds are dropped and control characters (newlines above all) never
 /// reach the keyboard, so dictation cannot press Enter.
 fn clean_dictation(text: &str) -> String {
@@ -179,17 +215,41 @@ fn type_text(text: &str) -> Result<(), String> {
         .ok_or_else(|| "xdotool failed".into())
 }
 
+/// What started a recording.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum How {
+    /// A key is held, or a shortcut toggles it.
+    Held,
+    /// Woken with a long press.
+    Greeted,
+    /// "Hey Zero".
+    Called,
+    /// Just after an earlier request.
+    Follow,
+}
+
+/// One recording on its way to words.
+#[derive(Clone, Copy)]
+struct Take {
+    generation: u64,
+    key: Key,
+    how: How,
+}
+
 enum Message {
     Key(KeyEvent),
     Client(UnixStream, String),
-    Heard(u64, Key, Result<String, String>),
+    Called,
+    Heard(Take, Result<String, String>),
     Broken(String),
 }
 
 enum Job {
     /// Sent when a key goes down, so the model loads while the user speaks.
     Load,
-    Transcribe(u64, Key, Vec<f32>),
+    Transcribe(Take, Vec<f32>),
+    /// Frees the model at once.
+    Unload,
 }
 
 /// Holds the engine for as long as it is in use. After `idle` without a job it
@@ -200,7 +260,7 @@ fn keep<E>(
     idle: Option<Duration>,
     mut engine: Option<E>,
     mut load: impl FnMut() -> Result<E, String>,
-    mut run: impl FnMut(&mut E, u64, Key, Vec<f32>) -> bool,
+    mut run: impl FnMut(&mut E, Take, Vec<f32>) -> bool,
     mut failed: impl FnMut(String),
 ) {
     loop {
@@ -218,6 +278,10 @@ fn keep<E>(
                 Err(_) => break,
             },
         };
+        if matches!(job, Job::Unload) {
+            engine = None;
+            continue;
+        }
         let mut ready = match engine.take() {
             Some(ready) => ready,
             None => match load() {
@@ -225,8 +289,8 @@ fn keep<E>(
                 Err(reason) => return failed(reason),
             },
         };
-        if let Job::Transcribe(generation, key, audio) = job {
-            if !run(&mut ready, generation, key, audio) {
+        if let Job::Transcribe(take, audio) = job {
+            if !run(&mut ready, take, audio) {
                 return;
             }
         }
@@ -248,9 +312,16 @@ fn setting(name: &str, default: u64) -> u64 {
 
 struct Daemon {
     data: PathBuf,
-    recording: Option<(Key, Recorder, Instant)>,
-    /// The recording ends by itself when the speaker stops.
-    hands_free: bool,
+    recording: Option<(Key, Recorder, Instant, How)>,
+    /// Watches a microphone for "Hey Zero" while awake.
+    listener: Option<Listener>,
+    /// The last request came through that microphone.
+    by_name: bool,
+    /// When to listen for a follow-up.
+    follow: Option<Instant>,
+    /// When the wake-word microphone was last looked after.
+    checked: Instant,
+    events: Sender<Message>,
     /// F8 is down while asleep: since when, and whether loading has begun.
     waking: Option<(Instant, bool)>,
     wake_hold: Duration,
@@ -278,41 +349,132 @@ impl Daemon {
     }
 
     fn awake(&self) -> bool {
-        self.used.is_some_and(|at| at.elapsed() < self.awake_for)
+        self.used
+            .is_some_and(|at| self.awake_for.is_zero() || at.elapsed() < self.awake_for)
+    }
+
+    /// Starts watching for "Hey Zero", if there is a microphone for it.
+    fn listen_for_name(&mut self) {
+        if self.listener.as_mut().is_some_and(Listener::alive) {
+            return;
+        }
+        self.listener = None;
+        if !self.data.join("wake/zero-wake").is_file() {
+            return;
+        }
+        let Some(source) = wake::source() else {
+            return;
+        };
+        let events = self.events.clone();
+        match Listener::start(&self.data, &source, move || {
+            let _ = events.send(Message::Called);
+        }) {
+            Ok(listener) => self.listener = Some(listener),
+            Err(error) => self.last = error,
+        }
+    }
+
+    fn sleep(&mut self) {
+        self.listener = None;
+        self.follow = None;
+        self.confirm = None;
+        self.used = None;
+        let _ = self.jobs.send(Job::Unload);
+        self.report("Sleeping. Hold F8 to wake me", Some(Reply::Done));
+    }
+
+    /// "Hey Zero" was heard.
+    fn called(&mut self) {
+        // While something is being recorded, its words are enough.
+        if !self.awake() || self.recording.is_some() || self.broken.is_some() {
+            return;
+        }
+        let Some(listener) = &self.listener else {
+            return;
+        };
+        let recorder = Recorder::shared(listener.collect(true));
+        self.follow = None;
+        self.by_name = true;
+        self.used = Some(Instant::now());
+        let _ = self.jobs.send(Job::Load);
+        self.recording = Some((Key::Command, recorder, Instant::now(), How::Called));
+        audio::chime();
+        notify("Listening…");
+    }
+
+    fn follow_up(&mut self) {
+        self.follow = None;
+        if self.recording.is_some() || !self.awake() {
+            return;
+        }
+        match self.listener.as_ref().filter(|_| self.by_name) {
+            Some(listener) => {
+                let recorder = Recorder::shared(listener.collect(false));
+                self.recording = Some((Key::Command, recorder, Instant::now(), How::Follow));
+                let _ = self.jobs.send(Job::Load);
+                notify("Listening…");
+            }
+            None => self.start(Key::Command, How::Follow),
+        }
     }
 
     fn press(&mut self, key: Key) {
         if key == Key::Command && !self.awake() {
             self.waking = Some((Instant::now(), false));
-        } else {
-            self.start(key);
+            return;
         }
+        // A key press takes over from hands-free listening.
+        if self
+            .recording
+            .as_ref()
+            .is_some_and(|(_, _, _, how)| *how != How::Held)
+        {
+            self.drop_recording();
+        }
+        self.by_name = false;
+        self.start(key, How::Held);
     }
 
     fn release(&mut self, key: Key) {
         if key == Key::Command && self.waking.take().is_some() {
             return; // let go too soon: a stray press
         }
-        let Some((held, _, since)) = &self.recording else {
+        let Some((held, _, _, how)) = &self.recording else {
             return;
         };
-        // Letting go right after the greeting leaves ZERO listening.
-        if *held == key && !(self.hands_free && since.elapsed() < Duration::from_secs(1)) {
+        // Letting go after the greeting leaves ZERO listening.
+        if *held == key && *how == How::Held {
             self.finish();
         }
     }
 
-    /// Wakes ZERO, says hello and listens until the speaker stops.
+    fn drop_recording(&mut self) {
+        self.recording = None;
+        self.follow = None;
+        if let Some(listener) = &self.listener {
+            listener.stop_collecting();
+        }
+    }
+
+    /// Wakes ZERO, says hello and listens until the speaker stops. Already
+    /// awake, a chime is enough.
     fn wake(&mut self) {
         self.waking = None;
         if self.recording.is_some() {
             return;
         }
         let _ = self.jobs.send(Job::Load);
-        notify("Hi, I'm listening");
-        voice::greet(&self.data);
-        self.start(Key::Command);
-        self.hands_free = self.recording.is_some();
+        self.by_name = false;
+        self.follow = None;
+        if self.awake() {
+            self.start(Key::Command, How::Greeted);
+            audio::chime();
+        } else {
+            notify("Hi, I'm listening");
+            voice::greet(&self.data);
+            self.start(Key::Command, How::Greeted);
+        }
+        self.listen_for_name();
     }
 
     /// Called often: finishes a long hold, and hands-free listening.
@@ -327,17 +489,37 @@ impl Daemon {
                 self.waking = Some((since, true));
             }
         }
-        let Some((_, recorder, since)) = &self.recording else {
+        // A restarted sound server or a newly plugged microphone is picked up.
+        if self.recording.is_none() && self.checked.elapsed() >= Duration::from_secs(10) {
+            self.checked = Instant::now();
+            if self.awake() {
+                self.listen_for_name();
+            } else {
+                self.listener = None;
+            }
+        }
+        if self.follow.is_some_and(|at| Instant::now() >= at) {
+            self.follow_up();
+        }
+        let Some((_, recorder, since, how)) = &self.recording else {
             return;
         };
-        if since.elapsed() >= Duration::from_secs(MAX_SECONDS as u64)
-            || (self.hands_free && recorder.done_speaking())
-        {
+        let patience = if *how == How::Follow {
+            FOLLOW_PATIENCE
+        } else {
+            PATIENCE
+        };
+        let limit = if *how == How::Held {
+            Duration::from_secs(MAX_SECONDS as u64)
+        } else {
+            HANDS_FREE_LIMIT
+        };
+        if since.elapsed() >= limit || (*how != How::Held && recorder.done_speaking(patience)) {
             self.finish();
         }
     }
 
-    fn start(&mut self, key: Key) {
+    fn start(&mut self, key: Key, how: How) {
         if let Some(reason) = self.broken.clone() {
             self.report(
                 &format!("Speech engine stopped: {reason}"),
@@ -346,8 +528,8 @@ impl Daemon {
         } else if self.recording.is_none() {
             match Recorder::start() {
                 Ok(recorder) => {
-                    self.recording = Some((key, recorder, Instant::now()));
-                    self.hands_free = false;
+                    self.recording = Some((key, recorder, Instant::now(), how));
+                    self.follow = None;
                     self.used = Some(Instant::now());
                     let _ = self.jobs.send(Job::Load);
                     notify("Listening…");
@@ -358,38 +540,53 @@ impl Daemon {
     }
 
     fn finish(&mut self) {
-        let Some((key, recorder, _)) = self.recording.take() else {
+        let Some((key, recorder, _, how)) = self.recording.take() else {
             return;
         };
+        if let Some(listener) = &self.listener {
+            listener.stop_collecting();
+        }
+        // Nothing said hands-free: go quiet. After "Hey Zero" the request may
+        // already be in the sound from before, so that is always read.
+        let silent = matches!(how, How::Greeted | How::Follow) && !recorder.spoke();
         let audio = recorder.finish();
-        // A tap shorter than a quarter second is not speech.
-        if audio.len() < SAMPLE_RATE / 4 {
+        let take = Take {
+            generation: self.generation,
+            key,
+            how,
+        };
+        if silent {
+            notify("Say \"Hey Zero\" or hold F8");
+        } else if audio.len() < SAMPLE_RATE / 4 {
+            // A tap shorter than a quarter second is not speech.
             self.report("Hold the key while you speak", None);
-        } else if self
-            .jobs
-            .send(Job::Transcribe(self.generation, key, audio))
-            .is_err()
-        {
+        } else if self.jobs.send(Job::Transcribe(take, audio)).is_err() {
             self.broken = Some("the engine thread ended".into());
         }
     }
 
     fn cancel(&mut self) {
         self.generation += 1;
-        self.recording = None;
+        self.drop_recording();
         self.waking = None;
         self.confirm = None;
         self.report("Cancelled", Some(Reply::Cancelled));
     }
 
-    fn command(&mut self, heard: &str) {
+    /// True if another request may well follow.
+    fn command(&mut self, heard: &str, how: How) -> bool {
         let pending = self
             .confirm
             .take()
             .filter(|(_, asked)| asked.elapsed() < CONFIRM_WINDOW);
         let words = commands::words(heard);
         if words == ["cancel"] || words == ["never", "mind"] {
-            return self.cancel();
+            self.cancel();
+            return false;
+        }
+        if words == ["go", "to", "sleep"] || words == ["stop", "listening"] {
+            self.sleep();
+            return false;
         }
         if let Some((task, _)) = pending {
             if words == ["confirm"] || words == ["yes", "confirm"] {
@@ -397,13 +594,14 @@ impl Daemon {
             }
         }
         if words == ["undo"] || words == ["undo", "that"] {
-            return match self.undo.take() {
+            match self.undo.take() {
                 Some(action) => match actions::execute(&action) {
                     Ok(()) => self.report("Undone", Some(Reply::Done)),
                     Err(error) => self.report(&error, Some(Reply::Failed)),
                 },
                 None => self.report("Nothing to undo", None),
-            };
+            }
+            return true;
         }
         let apps = actions::installed_apps();
         let find = |name: &str| actions::match_app(name, apps.keys()).cloned();
@@ -411,12 +609,12 @@ impl Daemon {
             // A fixed command is exact, so only power waits for "confirm".
             Some(action) if action.is_power() => self.request(Task::Act(action), heard, true),
             Some(action) => self.perform(Task::Act(action), heard),
-            None => self.ask_agent(heard, &apps),
+            None => self.ask_agent(heard, &apps, how),
         }
     }
 
     /// Anything outside the fixed commands.
-    fn ask_agent(&mut self, heard: &str, apps: &BTreeMap<String, PathBuf>) {
+    fn ask_agent(&mut self, heard: &str, apps: &BTreeMap<String, PathBuf>, how: How) -> bool {
         let data = &self.data;
         let intent = &mut self.intent;
         let found = agent::decide(heard, apps, |text| {
@@ -428,7 +626,10 @@ impl Daemon {
                 .map_or_else(|| Ok(Guess::none()), |model| model.label(text))
         });
         match found {
-            Err(error) => self.report(&error, Some(Reply::Failed)),
+            Err(error) => {
+                self.report(&error, Some(Reply::Failed));
+                false
+            }
             Ok(found) => match agent::task(&found) {
                 Some(task) => {
                     let what = format!("{} {}", found.tool.replace('_', " "), found.argument);
@@ -438,16 +639,21 @@ impl Daemon {
                         format!("{heard}\nDid you mean: {}?", what.trim_end())
                     };
                     let ask = !found.sure || task.needs_confirm();
-                    self.request(task, &shown, ask);
+                    self.request(task, &shown, ask)
                 }
-                None => self.report(&format!("Not a command: {heard}"), Some(Reply::Unknown)),
+                None => {
+                    // Talk in the room reaches a follow-up: no reply to that.
+                    let reply = (how != How::Follow).then_some(Reply::Unknown);
+                    self.report(&format!("Not a command: {heard}"), reply);
+                    false
+                }
             },
         }
     }
 
     /// Does the task now, or first asks for "confirm": for what is hard to take
     /// back, and for a guess.
-    fn request(&mut self, task: Task, shown: &str, ask: bool) {
+    fn request(&mut self, task: Task, shown: &str, ask: bool) -> bool {
         if !ask {
             return self.perform(task, shown);
         }
@@ -464,16 +670,18 @@ impl Daemon {
             CONFIRM_WINDOW,
         );
         voice::say(&self.data, reply);
+        true // so "confirm" needs no "Hey Zero"
     }
 
-    fn perform(&mut self, task: Task, shown: &str) {
+    fn perform(&mut self, task: Task, shown: &str) -> bool {
         let action = match task {
             Task::Act(action) => action,
             Task::Type(text) => {
-                return match type_text(&clean_dictation(&text)) {
+                match type_text(&clean_dictation(&text)) {
                     Ok(()) => self.last = "text typed".into(),
                     Err(error) => self.report(&error, Some(Reply::Failed)),
-                };
+                }
+                return true;
             }
             Task::Timer(time) => {
                 let data = self.data.clone();
@@ -482,14 +690,21 @@ impl Daemon {
                     notify("Time is up");
                     voice::say(&data, Reply::TimerDone);
                 });
-                return self.report(shown, Some(Reply::Done));
+                self.report(shown, Some(Reply::Done));
+                return true;
             }
         };
         let undo = actions::undo(&action);
         if let Err(error) = actions::execute(&action) {
-            return self.report(&error, Some(Reply::Failed));
+            self.report(&error, Some(Reply::Failed));
+            return false;
         }
         self.undo = undo;
+        // Music or a video may start now, and would be taken for a request.
+        let quiet = !matches!(
+            action,
+            Action::Media(_) | Action::Url(_) | Action::Search(_) | Action::File(_) | Action::Lock
+        ) && !action.is_power();
         match action {
             Action::Time => {
                 let now = Command::new("date").arg("+%H:%M").output();
@@ -506,9 +721,11 @@ impl Daemon {
             Action::Media(_) => self.report(shown, None),
             _ => self.report(shown, Some(Reply::Done)),
         }
+        quiet
     }
 
-    fn heard(&mut self, key: Key, result: Result<String, String>) {
+    fn heard(&mut self, take: Take, result: Result<String, String>) {
+        let Take { key, how, .. } = take;
         match result {
             Err(reason) => {
                 self.broken = Some(reason.clone());
@@ -525,7 +742,20 @@ impl Daemon {
                     self.last = "dictation typed".into();
                 }
             }
-            Ok(text) => self.command(&text),
+            Ok(text) => {
+                let text = match how {
+                    How::Called | How::Follow => after_name(&text),
+                    _ => text,
+                };
+                if commands::words(&text).is_empty() {
+                    // Only the name: wait for the request.
+                    if how == How::Called {
+                        self.follow = Some(Instant::now());
+                    }
+                } else if self.command(&text, how) && how != How::Held {
+                    self.follow = Some(Instant::now() + REPLY_TIME);
+                }
+            }
         }
     }
 
@@ -534,7 +764,12 @@ impl Daemon {
         let answer = match word {
             "status" => match &self.broken {
                 Some(reason) => format!("speech engine stopped: {reason}"),
-                None => format!("running; last: {}", self.last),
+                None => format!(
+                    "{}; \"Hey Zero\": {}; last: {}",
+                    if self.awake() { "awake" } else { "asleep" },
+                    if self.listener.is_some() { "on" } else { "off" },
+                    self.last
+                ),
             },
             // For a headset button or any other shortcut.
             "wake" => {
@@ -550,11 +785,13 @@ impl Daemon {
                 if self.recording.is_some() {
                     self.finish();
                 } else {
-                    self.start(if word == "toggle" {
+                    self.by_name = false;
+                    let key = if word == "toggle" {
                         Key::Command
                     } else {
                         Key::Dictate
-                    });
+                    };
+                    self.start(key, How::Held);
                 }
                 "ok".into()
             }
@@ -600,16 +837,17 @@ pub fn run(data: PathBuf) -> Result<(), String> {
     let broken = events.clone();
     let (jobs, queue) = mpsc::channel();
     let idle = idle_time(std::env::var("ZERO_IDLE_SECONDS").ok().as_deref());
+    let heard = events.clone();
     std::thread::spawn(move || {
         keep(
             queue,
             idle,
             None, // asleep: nothing is loaded until it is woken
             Engine::start,
-            |engine, generation, key, audio| {
+            |engine, take, audio| {
                 let result = engine.transcribe(&audio);
                 let good = result.is_ok();
-                events.send(Message::Heard(generation, key, result)).is_ok() && good
+                heard.send(Message::Heard(take, result)).is_ok() && good
             },
             |reason| {
                 let _ = broken.send(Message::Broken(reason));
@@ -621,7 +859,11 @@ pub fn run(data: PathBuf) -> Result<(), String> {
     let mut daemon = Daemon {
         data,
         recording: None,
-        hands_free: false,
+        listener: None,
+        by_name: false,
+        follow: None,
+        checked: Instant::now(),
+        events,
         waking: None,
         wake_hold: Duration::from_millis(setting("ZERO_WAKE_HOLD_MS", WAKE_HOLD_MS)),
         awake_for: Duration::from_secs(setting("ZERO_AWAKE_SECONDS", AWAKE_SECONDS)),
@@ -634,12 +876,13 @@ pub fn run(data: PathBuf) -> Result<(), String> {
         broken: None,
         jobs,
     };
+    if setting("ZERO_START_AWAKE", 0) == 1 {
+        daemon.used = Some(Instant::now());
+        daemon.listen_for_name();
+    }
     loop {
-        let pause = if daemon.waking.is_some() || daemon.recording.is_some() {
-            50
-        } else {
-            500
-        };
+        let busy = daemon.waking.is_some() || daemon.recording.is_some() || daemon.follow.is_some();
+        let pause = if busy { 50 } else { 500 };
         match inbox.recv_timeout(Duration::from_millis(pause)) {
             Ok(Message::Key((Key::Cancel, pressed))) => {
                 if pressed {
@@ -653,9 +896,10 @@ pub fn run(data: PathBuf) -> Result<(), String> {
                     break;
                 }
             }
-            Ok(Message::Heard(generation, key, result)) => {
-                if generation == daemon.generation {
-                    daemon.heard(key, result);
+            Ok(Message::Called) => daemon.called(),
+            Ok(Message::Heard(take, result)) => {
+                if take.generation == daemon.generation {
+                    daemon.heard(take, result);
                 }
             }
             Ok(Message::Broken(reason)) => {
@@ -707,11 +951,16 @@ mod tests {
                     loads.send(("load", count)).unwrap();
                     Ok(count)
                 },
-                |engine, _, _, _| done.send(("run", *engine)).is_ok(),
+                |engine, _, _| done.send(("run", *engine)).is_ok(),
                 |reason| panic!("{reason}"),
             );
         });
-        let speak = || Job::Transcribe(0, Key::Command, Vec::new());
+        let take = Take {
+            generation: 0,
+            key: Key::Command,
+            how: How::Held,
+        };
+        let speak = || Job::Transcribe(take, Vec::new());
         jobs.send(Job::Load).unwrap();
         jobs.send(speak()).unwrap();
         assert_eq!(seen.recv(), Ok(("load", 1)));
@@ -729,6 +978,14 @@ mod tests {
         assert_eq!(idle_time(None), Some(Duration::from_secs(IDLE_SECONDS)));
         assert_eq!(idle_time(Some("30")), Some(Duration::from_secs(30)));
         assert_eq!(idle_time(Some("0")), None);
+    }
+
+    #[test]
+    fn the_name_is_not_part_of_the_request() {
+        assert_eq!(after_name("Hey Zero, open Firefox."), "open Firefox.");
+        assert_eq!(after_name("so anyway hey, Zero. Pause"), "Pause");
+        assert_eq!(after_name("Hey Zero."), "");
+        assert_eq!(after_name("set volume to zero"), "set volume to zero");
     }
 
     #[test]

@@ -46,9 +46,27 @@ Once, after `scripts/setup.sh`:
 
 Then log out and in. ZERO starts asleep, with no speech model in RAM. Hold F8
 for 2 seconds and it says hello, listens, and stops when you stop speaking.
-It sleeps again after 10 minutes without use. `ZERO_WAKE_HOLD_MS` and
-`ZERO_AWAKE_SECONDS` change both times. `zero wake` does the same as the long
-hold, for a headset button or another shortcut. "Hey Zero" is not built yet.
+It stays awake until you say "go to sleep". `ZERO_WAKE_HOLD_MS` changes the
+hold; `ZERO_AWAKE_SECONDS=600` would make it sleep after 10 unused minutes, and
+`ZERO_START_AWAKE=1` starts it awake.
+
+### "Hey Zero"
+
+While awake, say "Hey Zero, open Firefox". After a request you can say the next
+one without the name for a few seconds. The detector runs on the CPU, keeps the
+last two seconds of sound in RAM and nothing else. It watches a wired or USB
+microphone; a Bluetooth headset is left alone, because watching it would keep
+it in call-quality sound. `ZERO_WAKE_DEVICE` names another source (`off` turns
+the phrase off) and `ZERO_WAKE_THRESHOLD` (0.25) is higher to wake less easily.
+
+### Headset button
+
+    scripts/headset.sh             # `scripts/headset.sh remove` undoes it
+
+A long press on a Bluetooth headset then wakes ZERO, using the headset's own
+microphone. This installs a small root-owned program that may read Bluetooth
+traffic (`CAP_NET_RAW`) and runs as you; it looks for the button's message and
+saves nothing.
 
 Other keys: set `ZERO_KEY_COMMAND`, `ZERO_KEY_DICTATE` or `ZERO_KEY_CANCEL` to
 F1-F12, Pause, Scroll_Lock, Menu, Control_R or Alt_R. `zero toggle` and
@@ -84,7 +102,7 @@ and upload rows of `request<TAB>expected_tool<TAB>argument`. Then:
 
 ## Not built yet
 
-Wake word, on-screen indicator, screen context, reminders that survive a
+On-screen indicator, screen context, reminders that survive a
 restart, connectors, and live spoken answers.
 
 ## Credits

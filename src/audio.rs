@@ -1,10 +1,11 @@
 //! Microphone capture and playback through the PipeWire tools, plus WAV reading.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use crate::engine::SAMPLE_RATE;
 
@@ -12,31 +13,18 @@ use crate::engine::SAMPLE_RATE;
 pub const MAX_SECONDS: usize = 60;
 
 pub struct Recorder {
-    child: Child,
+    /// `None` when the sound comes from the wake-word microphone.
+    child: Option<Child>,
     reader: Option<JoinHandle<()>>,
     heard: Arc<Mutex<Vec<u8>>>,
+    /// Samples at the start that were heard before listening began.
+    from: usize,
 }
 
 impl Recorder {
     /// Records the default source, so switching devices needs no setting.
     pub fn start() -> Result<Self, String> {
-        let mut child = Command::new("pw-cat")
-            .args([
-                "--record",
-                "--raw",
-                "--rate",
-                "16000",
-                "--channels",
-                "1",
-                "--format",
-                "f32",
-                "-",
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("cannot start pw-cat: {e}"))?;
+        let mut child = capture(None)?;
         let mut stdout = child.stdout.take().ok_or("pw-cat has no output")?;
         let heard = Arc::new(Mutex::new(Vec::new()));
         let shared = heard.clone();
@@ -50,26 +38,50 @@ impl Recorder {
             }
         });
         Ok(Self {
-            child,
+            child: Some(child),
             reader: Some(reader),
             heard,
+            from: 0,
         })
     }
 
+    /// Listens to sound somebody else is collecting, which already holds
+    /// what came just before.
+    pub fn shared(heard: Arc<Mutex<Vec<u8>>>) -> Self {
+        let from = heard.lock().map_or(0, |bytes| bytes.len() / 4);
+        Self {
+            child: None,
+            reader: None,
+            heard,
+            from,
+        }
+    }
+
     fn end(&mut self) -> Vec<u8> {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(child) = &mut self.child {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
         self.heard.lock().map(|b| b.clone()).unwrap_or_default()
     }
 
-    /// For hands-free listening: true once the speaker has finished.
-    pub fn done_speaking(&self) -> bool {
+    /// For hands-free listening: true once the speaker has finished, or has
+    /// said nothing for `patience`.
+    pub fn done_speaking(&self, patience: Duration) -> bool {
+        let frames = patience.as_millis() as usize / 30;
         self.heard
             .lock()
-            .is_ok_and(|bytes| finished(&samples(&bytes)))
+            .is_ok_and(|bytes| finished(&samples(&bytes), self.from, frames))
+    }
+
+    /// Whether anything like speech has arrived since listening began.
+    pub fn spoke(&self) -> bool {
+        self.heard
+            .lock()
+            .is_ok_and(|bytes| last_speech(&samples(&bytes), self.from).is_some())
     }
 
     pub fn finish(mut self) -> Vec<f32> {
@@ -90,31 +102,86 @@ fn samples(bytes: &[u8]) -> Vec<f32> {
 const FRAME: usize = SAMPLE_RATE * 3 / 100;
 /// This much quiet after speech ends the request.
 const QUIET_FRAMES: usize = 40; // 1.2 s
-/// With no speech at all, listening gives up.
-const GIVE_UP_FRAMES: usize = 200; // 6 s
 /// A level below this is never speech.
 const QUIETEST_SPEECH: f32 = 0.008;
+/// Fewer loud frames than this are a click or a chime, not speech.
+const SPEECH_FRAMES: usize = 8; // 240 ms
 
-/// Loudness against the room's own noise: true after speech and then quiet, or
-/// when nobody has spoken for a while.
-fn finished(audio: &[f32]) -> bool {
-    let levels: Vec<f32> = audio
+fn levels(audio: &[f32]) -> Vec<f32> {
+    audio
         .as_chunks::<FRAME>()
         .0
         .iter()
         .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / FRAME as f32).sqrt())
-        .collect();
-    if levels.is_empty() {
-        return false;
-    }
+        .collect()
+}
+
+/// The last loud frame, if there was speech after `from` samples. Loudness is
+/// measured against the room's own noise.
+fn last_speech(audio: &[f32], from: usize) -> Option<usize> {
+    let levels = levels(audio);
     let mut sorted = levels.clone();
     sorted.sort_by(f32::total_cmp);
-    let floor = sorted[sorted.len() / 10];
+    let floor = *sorted.get(sorted.len() / 10)?;
     // Capped, so that speaking without a pause is not taken for room noise.
     let loud = (floor * 3.0).clamp(QUIETEST_SPEECH, 0.05);
-    match levels.iter().rposition(|level| *level > loud) {
-        Some(last) => levels.len() - last > QUIET_FRAMES,
-        None => levels.len() >= GIVE_UP_FRAMES,
+    let heard: Vec<usize> = (from / FRAME..levels.len())
+        .filter(|&i| levels[i] > loud)
+        .collect();
+    (heard.len() >= SPEECH_FRAMES).then(|| heard[heard.len() - 1])
+}
+
+/// True after speech and then quiet, or when nobody has spoken for `patience`
+/// frames.
+fn finished(audio: &[f32], from: usize, patience: usize) -> bool {
+    let frames = audio.len() / FRAME;
+    match last_speech(audio, from) {
+        Some(last) => frames - last > QUIET_FRAMES,
+        None => frames.saturating_sub(from / FRAME) >= patience,
+    }
+}
+
+/// Raw 16 kHz mono from a source; `None` is the default one.
+pub fn capture(source: Option<&str>) -> Result<Child, String> {
+    let mut command = Command::new("pw-cat");
+    command.args(["--record", "--raw", "--rate", "16000", "--channels", "1"]);
+    // The role lets a Bluetooth headset switch to its microphone.
+    command.args(["--format", "f32", "--media-role", "Communication"]);
+    if let Some(source) = source {
+        command.args(["--target", source]);
+    }
+    command
+        .arg("-")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("cannot start pw-cat: {e}"))
+}
+
+/// A short soft tone: "speak now". Made here, so no file is needed.
+pub fn chime() {
+    let tone: Vec<u8> = (0..1600)
+        .flat_map(|i| {
+            let t = i as f32 / SAMPLE_RATE as f32;
+            let fade = (i.min(1600 - i) as f32 / 300.0).min(1.0);
+            ((t * 880.0 * std::f32::consts::TAU).sin() * 0.15 * fade).to_le_bytes()
+        })
+        .collect();
+    let child = Command::new("pw-cat")
+        .args(["--playback", "--raw", "--rate", "16000", "--channels", "1"])
+        .args(["--format", "f32", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    if let Ok(mut child) = child {
+        std::thread::spawn(move || {
+            if let Some(mut input) = child.stdin.take() {
+                let _ = input.write_all(&tone);
+            }
+            let _ = child.wait();
+        });
     }
 }
 
@@ -239,11 +306,16 @@ mod tests {
         let quiet = |frames: usize| vec![0.001; frames * FRAME];
         let speech = |frames: usize| vec![0.2; frames * FRAME];
         let joined = |parts: &[Vec<f32>]| parts.concat();
-        assert!(!finished(&joined(&[quiet(10), speech(20), quiet(10)])));
-        assert!(finished(&joined(&[quiet(10), speech(20), quiet(45)])));
-        assert!(!finished(&speech(300)));
-        assert!(!finished(&quiet(100)));
-        assert!(finished(&quiet(200)));
+        let ends = |audio: Vec<f32>| finished(&audio, 0, 200);
+        assert!(!ends(joined(&[quiet(10), speech(20), quiet(10)])));
+        assert!(ends(joined(&[quiet(10), speech(20), quiet(45)])));
+        assert!(!ends(speech(300)));
+        assert!(!ends(quiet(100)));
+        assert!(ends(quiet(200)));
+        // A chime is not speech, and neither is what came before listening.
+        assert!(!ends(joined(&[quiet(10), speech(4), quiet(60)])));
+        let before = joined(&[speech(20), quiet(45)]);
+        assert!(!finished(&before, 20 * FRAME, 200));
     }
 
     #[test]
