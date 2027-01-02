@@ -165,6 +165,19 @@ fn detach(program: &str, args: &[&str]) -> Result<(), String> {
         .map_err(|error| format!("cannot start {program}: {error}"))
 }
 
+/// Whether the words are the whole name of an installed app.
+pub fn exact_app(wanted: &str, apps: &BTreeMap<String, PathBuf>) -> bool {
+    let wanted = key(wanted);
+    wanted.len() > 1
+        && apps.iter().any(|(name, path)| {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            key(name) == wanted || key(stem.rsplit('.').next().unwrap_or_default()) == wanted
+        })
+}
+
 /// An installed app by its desktop file's name ("gimp", "org.gnome.Evolution")
 /// or else by its display name.
 pub fn find_app<'a>(wanted: &str, apps: &'a BTreeMap<String, PathBuf>) -> Option<&'a PathBuf> {
@@ -187,6 +200,7 @@ fn programs(kind: &str) -> &'static [&'static str] {
         "calculator" => &["galculator", "gnome-calculator", "kcalc", "qalculate-gtk"],
         "texteditor" => &["gedit", "mousepad", "kate", "gnome-text-editor"],
         "musicplayer" => &["spotify", "rhythmbox", "elisa", "audacious"],
+        "videoplayer" => &["vlc", "mpv", "totem", "celluloid"],
         "settings" => &[
             "gnome-control-center",
             "systemsettings",
@@ -244,7 +258,7 @@ fn search_address(query: &str) -> String {
 }
 
 /// Where a spoken file name is looked for. Folders are not searched deeper.
-const FOLDERS: [&str; 6] = [
+pub const FOLDERS: [&str; 6] = [
     "",
     "Documents",
     "Downloads",
@@ -296,6 +310,18 @@ fn find_file(name: &str, home: &std::path::Path) -> Option<PathBuf> {
 
 fn open_file(name: &str) -> Result<(), String> {
     let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+    // One of the usual folders, asked for by name.
+    let folder = name
+        .strip_prefix("~/")
+        .filter(|f| FOLDERS.contains(f))
+        .map(|f| home.join(f))
+        .filter(|path| path.is_dir());
+    if let Some(folder) = folder {
+        return detach(
+            "xdg-open",
+            &[folder.to_str().ok_or("folder path is not UTF-8")?],
+        );
+    }
     let path = find_file(name, &home).ok_or_else(|| format!("no file found: {name}"))?;
     if runs_code(&path) {
         return Err(format!("ZERO does not open programs: {name}"));

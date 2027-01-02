@@ -109,11 +109,76 @@ fn direct(text: &str) -> Option<Choice> {
         return Some(choice("media", "next"));
     }
     for tool in ["volume", "brightness"] {
-        if has(tool) && joined.contains("all the way up") {
+        let full = said.len() <= 4 && (has("full") || has("max") || has("maximum"));
+        if has(tool) && (full || joined.contains("all the way up")) {
             return Some(choice(tool, "100"));
         }
     }
     None
+}
+
+/// Sites people name without an address.
+const SITES: [(&str, &str); 10] = [
+    ("youtube", "youtube.com"),
+    ("gmail", "mail.google.com"),
+    ("google maps", "maps.google.com"),
+    ("google", "google.com"),
+    ("wikipedia", "wikipedia.org"),
+    ("github", "github.com"),
+    ("whatsapp", "web.whatsapp.com"),
+    ("chatgpt", "chatgpt.com"),
+    ("linkedin", "linkedin.com"),
+    ("instagram", "instagram.com"),
+];
+
+/// "open <something known>": an installed app, a well-known site or one of the
+/// home folders, said in full. Nothing is guessed.
+fn named(text: &str, installed: &BTreeMap<String, PathBuf>) -> Option<Choice> {
+    let said = words(text);
+    if refused(&said) || only_mentioned(&said) {
+        return None;
+    }
+    let mut rest = said.join(" ");
+    for start in ["please ", "can you ", "could you "] {
+        rest = rest.strip_prefix(start).unwrap_or(&rest).to_owned();
+    }
+    let verb = [
+        "open up ",
+        "open ",
+        "launch ",
+        "start ",
+        "visit ",
+        "go to ",
+        "take me to ",
+        "bring up ",
+        "show me ",
+    ]
+    .iter()
+    .find(|verb| rest.starts_with(**verb))?;
+    let mut rest = rest[verb.len()..].to_owned();
+    for end in [
+        " please",
+        " for me",
+        " in the browser",
+        " website",
+        " site",
+        " app",
+    ] {
+        rest = rest.strip_suffix(end).unwrap_or(&rest).to_owned();
+    }
+    let rest = rest.strip_prefix("the ").unwrap_or(&rest);
+    let rest = rest.strip_prefix("my ").unwrap_or(rest);
+    if actions::exact_app(rest, installed) {
+        return Some(choice("open_app", rest));
+    }
+    if let Some((_, site)) = SITES.iter().find(|(name, _)| *name == rest) {
+        return Some(choice("open_url", &format!("https://{site}")));
+    }
+    let folder = rest.strip_suffix(" folder").unwrap_or(rest);
+    actions::FOLDERS
+        .iter()
+        .find(|f| !f.is_empty() && f.eq_ignore_ascii_case(folder))
+        .map(|f| choice("open_file", &format!("~/{f}")))
 }
 
 /// Words that ask for something and so never name an app.
@@ -121,13 +186,14 @@ const ASKING: &str = "open launch start bring show run get fire pull up the a an
     please can could would you for to i need want some app application program";
 
 /// Kinds of app and the words that ask for one without naming it.
-const KINDS: [(&str, &str); 11] = [
+const KINDS: [(&str, &str); 12] = [
     ("file manager", "file_manager"),
     ("terminal", "terminal"),
     ("command line", "terminal"),
     ("calculator", "calculator"),
     ("text editor", "text_editor"),
     ("music player", "music_player"),
+    ("video player", "video_player"),
     ("settings", "settings"),
     ("system monitor", "system_monitor"),
     ("task manager", "system_monitor"),
@@ -147,8 +213,12 @@ fn app(text: &str, installed: &BTreeMap<String, PathBuf>) -> Option<String> {
     // long runs the longer name wins: "check mail in Evolution".
     (1..=3).rev().find_map(|size| {
         said.windows(size)
-            .filter(|run| !run.iter().any(asking))
-            .map(|run| run.join(" "))
+            // "fire fox" holds a word of asking and is still an app's full name.
+            .map(|run| (run, run.join(" ")))
+            .filter(|(run, name)| {
+                !run.iter().any(asking) || (run.len() > 1 && actions::exact_app(name, installed))
+            })
+            .map(|(_, name)| name)
             .filter(|name| name.len() > 2 && actions::find_app(name, installed).is_some())
             .max_by_key(String::len)
     })
@@ -190,7 +260,7 @@ pub fn decide(
     installed: &BTreeMap<String, PathBuf>,
     classify: impl FnOnce(&str) -> Result<Guess, String>,
 ) -> Result<Choice, String> {
-    match direct(text) {
+    match direct(text).or_else(|| named(text, installed)) {
         Some(found) => Ok(found),
         None => {
             let guess = classify(text)?;
@@ -401,6 +471,26 @@ pub fn eval(data: &Path, file: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn known_names_need_no_model() {
+        let apps = std::collections::BTreeMap::from([(
+            "Google Chrome".to_owned(),
+            std::path::PathBuf::from("/usr/share/applications/google-chrome.desktop"),
+        )]);
+        let is = |text, tool: &str, argument: &str| {
+            let found = super::named(text, &apps).expect(text);
+            assert_eq!(
+                (found.tool.as_str(), found.argument.as_str()),
+                (tool, argument)
+            );
+        };
+        is("Open Google Chrome.", "open_app", "google chrome");
+        is("take me to Gmail", "open_url", "https://mail.google.com");
+        is("show me my downloads folder", "open_file", "~/Downloads");
+        assert!(super::named("don't open google chrome", &apps).is_none());
+        assert!(super::named("open something else", &apps).is_none());
+    }
+
     use super::*;
 
     #[test]
