@@ -3,6 +3,7 @@
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use crate::engine::SAMPLE_RATE;
@@ -12,7 +13,8 @@ pub const MAX_SECONDS: usize = 60;
 
 pub struct Recorder {
     child: Child,
-    reader: Option<JoinHandle<Vec<u8>>>,
+    reader: Option<JoinHandle<()>>,
+    heard: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Recorder {
@@ -35,36 +37,84 @@ impl Recorder {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| format!("cannot start pw-cat: {e}"))?;
-        let stdout = child.stdout.take().ok_or("pw-cat has no output")?;
+        let mut stdout = child.stdout.take().ok_or("pw-cat has no output")?;
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let shared = heard.clone();
         let reader = std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let _ = stdout
-                .take((MAX_SECONDS * SAMPLE_RATE * 4) as u64)
-                .read_to_end(&mut bytes);
-            bytes
+            let mut chunk = [0; 4096];
+            while let Ok(read @ 1..) = stdout.read(&mut chunk) {
+                let Ok(mut bytes) = shared.lock() else { break };
+                if bytes.len() < MAX_SECONDS * SAMPLE_RATE * 4 {
+                    bytes.extend_from_slice(&chunk[..read]);
+                }
+            }
         });
         Ok(Self {
             child,
             reader: Some(reader),
+            heard,
         })
     }
 
     fn end(&mut self) -> Vec<u8> {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        self.reader
-            .take()
-            .and_then(|r| r.join().ok())
-            .unwrap_or_default()
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
+        self.heard.lock().map(|b| b.clone()).unwrap_or_default()
+    }
+
+    /// For hands-free listening: true once the speaker has finished.
+    pub fn done_speaking(&self) -> bool {
+        self.heard
+            .lock()
+            .is_ok_and(|bytes| finished(&samples(&bytes)))
     }
 
     pub fn finish(mut self) -> Vec<f32> {
-        self.end()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-            .collect()
+        samples(&self.end())
+    }
+}
+
+fn samples(bytes: &[u8]) -> Vec<f32> {
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect()
+}
+
+/// 30 ms of sound.
+const FRAME: usize = SAMPLE_RATE * 3 / 100;
+/// This much quiet after speech ends the request.
+const QUIET_FRAMES: usize = 40; // 1.2 s
+/// With no speech at all, listening gives up.
+const GIVE_UP_FRAMES: usize = 200; // 6 s
+/// A level below this is never speech.
+const QUIETEST_SPEECH: f32 = 0.008;
+
+/// Loudness against the room's own noise: true after speech and then quiet, or
+/// when nobody has spoken for a while.
+fn finished(audio: &[f32]) -> bool {
+    let levels: Vec<f32> = audio
+        .as_chunks::<FRAME>()
+        .0
+        .iter()
+        .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / FRAME as f32).sqrt())
+        .collect();
+    if levels.is_empty() {
+        return false;
+    }
+    let mut sorted = levels.clone();
+    sorted.sort_by(f32::total_cmp);
+    let floor = sorted[sorted.len() / 10];
+    // Capped, so that speaking without a pause is not taken for room noise.
+    let loud = (floor * 3.0).clamp(QUIETEST_SPEECH, 0.05);
+    match levels.iter().rposition(|level| *level > loud) {
+        Some(last) => levels.len() - last > QUIET_FRAMES,
+        None => levels.len() >= GIVE_UP_FRAMES,
     }
 }
 
@@ -72,6 +122,16 @@ impl Drop for Recorder {
     fn drop(&mut self) {
         self.end();
     }
+}
+
+/// Plays and waits, so the microphone does not record the greeting.
+pub fn play_and_wait(path: &Path) {
+    let _ = Command::new("pw-play")
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 pub fn play(path: &Path) {
@@ -173,6 +233,18 @@ fn parse_wav(bytes: &[u8]) -> Option<Vec<f32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn listening_ends_after_speech_and_quiet() {
+        let quiet = |frames: usize| vec![0.001; frames * FRAME];
+        let speech = |frames: usize| vec![0.2; frames * FRAME];
+        let joined = |parts: &[Vec<f32>]| parts.concat();
+        assert!(!finished(&joined(&[quiet(10), speech(20), quiet(10)])));
+        assert!(finished(&joined(&[quiet(10), speech(20), quiet(45)])));
+        assert!(!finished(&speech(300)));
+        assert!(!finished(&quiet(100)));
+        assert!(finished(&quiet(200)));
+    }
 
     #[test]
     fn resampling_keeps_length_and_level() {

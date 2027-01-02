@@ -154,6 +154,8 @@ fn run(program: &str, args: &[&str]) -> Result<(), String> {
 fn detach(program: &str, args: &[&str]) -> Result<(), String> {
     Command::new(program)
         .args(args)
+        // ZERO's NPU libraries are its own; apps it opens must not get them.
+        .env_remove("LD_LIBRARY_PATH")
         .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

@@ -5,7 +5,8 @@ Everything happens on this PC; no audio or transcript is stored.
 
 | Key | Does |
 | --- | --- |
-| F8 (hold) | spoken command |
+| F8 (hold 2 s while asleep) | wake: ZERO says hello and listens |
+| F8 (hold, while awake) | spoken command |
 | F9 (hold) | dictation into the focused window |
 | F10 | cancel |
 
@@ -37,9 +38,17 @@ and log in again.
 
     zero daemon
 
-To start it with the desktop, keep its output in RAM:
+## Start with your session
 
-    zero daemon >$XDG_RUNTIME_DIR/zero.log 2>&1 &
+Once, after `scripts/setup.sh`:
+
+    scripts/autostart.sh           # `scripts/autostart.sh remove` undoes it
+
+Then log out and in. ZERO starts asleep, with no speech model in RAM. Hold F8
+for 2 seconds and it says hello, listens, and stops when you stop speaking.
+It sleeps again after 10 minutes without use. `ZERO_WAKE_HOLD_MS` and
+`ZERO_AWAKE_SECONDS` change both times. `zero wake` does the same as the long
+hold, for a headset button or another shortcut. "Hey Zero" is not built yet.
 
 Other keys: set `ZERO_KEY_COMMAND`, `ZERO_KEY_DICTATE` or `ZERO_KEY_CANCEL` to
 F1-F12, Pause, Scroll_Lock, Menu, Control_R or Alt_R. `zero toggle` and

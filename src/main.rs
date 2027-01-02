@@ -20,6 +20,7 @@ const USAGE: &str = "usage:
   zero daemon          load the speech model and wait for the keys
   zero toggle          start or finish a spoken command (for a desktop shortcut)
   zero dictate         start or finish dictation (for a desktop shortcut)
+  zero wake            wake it and listen (for a headset button)
   zero cancel          stop listening and drop whatever is pending
   zero status          is it running, and what did it do last
   zero quit            stop the daemon
@@ -112,7 +113,7 @@ fn run() -> Result<(), String> {
     match args.as_slice() {
         ["daemon"] => daemon::run(data_dir()?),
         ["engine"] => engine::serve(&data_dir()?),
-        [word @ ("toggle" | "dictate" | "cancel" | "status" | "quit")] => {
+        [word @ ("toggle" | "dictate" | "wake" | "cancel" | "status" | "quit")] => {
             print!("{}", daemon::send(word)?);
             Ok(())
         }

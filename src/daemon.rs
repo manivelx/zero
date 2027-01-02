@@ -24,6 +24,12 @@ const CONFIRM_WINDOW: Duration = Duration::from_secs(15);
 const IDLE_SECONDS: u64 = 120;
 /// How long a closing engine gets before it is killed.
 const EXIT_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long F8 is held to wake ZERO, so a stray press does nothing.
+/// `ZERO_WAKE_HOLD_MS` changes it.
+const WAKE_HOLD_MS: u64 = 2000;
+/// Unused for this long, ZERO sleeps and the long hold is needed again.
+/// `ZERO_AWAKE_SECONDS` changes it.
+const AWAKE_SECONDS: u64 = 600;
 
 pub fn socket() -> Result<PathBuf, String> {
     let directory = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set")?;
@@ -233,9 +239,23 @@ fn idle_time(setting: Option<&str>) -> Option<Duration> {
     (seconds > 0).then(|| Duration::from_secs(seconds))
 }
 
+fn setting(name: &str, default: u64) -> u64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
 struct Daemon {
     data: PathBuf,
     recording: Option<(Key, Recorder, Instant)>,
+    /// The recording ends by itself when the speaker stops.
+    hands_free: bool,
+    /// F8 is down while asleep: since when, and whether loading has begun.
+    waking: Option<(Instant, bool)>,
+    wake_hold: Duration,
+    awake_for: Duration,
+    used: Option<Instant>,
     /// Bumped by cancel, so a transcript still on its way is ignored.
     generation: u64,
     confirm: Option<(Task, Instant)>,
@@ -257,6 +277,66 @@ impl Daemon {
         }
     }
 
+    fn awake(&self) -> bool {
+        self.used.is_some_and(|at| at.elapsed() < self.awake_for)
+    }
+
+    fn press(&mut self, key: Key) {
+        if key == Key::Command && !self.awake() {
+            self.waking = Some((Instant::now(), false));
+        } else {
+            self.start(key);
+        }
+    }
+
+    fn release(&mut self, key: Key) {
+        if key == Key::Command && self.waking.take().is_some() {
+            return; // let go too soon: a stray press
+        }
+        let Some((held, _, since)) = &self.recording else {
+            return;
+        };
+        // Letting go right after the greeting leaves ZERO listening.
+        if *held == key && !(self.hands_free && since.elapsed() < Duration::from_secs(1)) {
+            self.finish();
+        }
+    }
+
+    /// Wakes ZERO, says hello and listens until the speaker stops.
+    fn wake(&mut self) {
+        self.waking = None;
+        if self.recording.is_some() {
+            return;
+        }
+        let _ = self.jobs.send(Job::Load);
+        notify("Hi, I'm listening");
+        voice::greet(&self.data);
+        self.start(Key::Command);
+        self.hands_free = self.recording.is_some();
+    }
+
+    /// Called often: finishes a long hold, and hands-free listening.
+    fn tick(&mut self) {
+        if let Some((since, loading)) = self.waking {
+            if since.elapsed() >= self.wake_hold {
+                self.wake();
+            } else if !loading && since.elapsed() >= self.wake_hold / 2 {
+                // A head start on the model, and a sign that the hold counts.
+                let _ = self.jobs.send(Job::Load);
+                notify("Keep holding to wake ZERO");
+                self.waking = Some((since, true));
+            }
+        }
+        let Some((_, recorder, since)) = &self.recording else {
+            return;
+        };
+        if since.elapsed() >= Duration::from_secs(MAX_SECONDS as u64)
+            || (self.hands_free && recorder.done_speaking())
+        {
+            self.finish();
+        }
+    }
+
     fn start(&mut self, key: Key) {
         if let Some(reason) = self.broken.clone() {
             self.report(
@@ -267,6 +347,8 @@ impl Daemon {
             match Recorder::start() {
                 Ok(recorder) => {
                     self.recording = Some((key, recorder, Instant::now()));
+                    self.hands_free = false;
+                    self.used = Some(Instant::now());
                     let _ = self.jobs.send(Job::Load);
                     notify("Listening…");
                 }
@@ -295,6 +377,7 @@ impl Daemon {
     fn cancel(&mut self) {
         self.generation += 1;
         self.recording = None;
+        self.waking = None;
         self.confirm = None;
         self.report("Cancelled", Some(Reply::Cancelled));
     }
@@ -453,6 +536,11 @@ impl Daemon {
                 Some(reason) => format!("speech engine stopped: {reason}"),
                 None => format!("running; last: {}", self.last),
             },
+            // For a headset button or any other shortcut.
+            "wake" => {
+                self.wake();
+                "ok".into()
+            }
             "cancel" => {
                 self.cancel();
                 "cancelled".into()
@@ -506,9 +594,6 @@ pub fn run(data: PathBuf) -> Result<(), String> {
     let _ = std::fs::remove_file(&path); // left by a run that was killed
     let listener = UnixListener::bind(&path).map_err(|e| format!("{}: {e}", path.display()))?;
 
-    println!("Loading the speech model on the NPU...");
-    let engine = Engine::start()?;
-
     let (events, inbox) = mpsc::channel();
     let keys = hotkey::listen(events.clone(), Message::Key)?;
     accept(listener, events.clone());
@@ -519,7 +604,7 @@ pub fn run(data: PathBuf) -> Result<(), String> {
         keep(
             queue,
             idle,
-            Some(engine),
+            None, // asleep: nothing is loaded until it is woken
             Engine::start,
             |engine, generation, key, audio| {
                 let result = engine.transcribe(&audio);
@@ -532,11 +617,15 @@ pub fn run(data: PathBuf) -> Result<(), String> {
         );
     });
 
-    println!("Ready. Hold a key and speak: {keys}");
-    notify("Ready");
+    println!("Ready and asleep. Hold F8 to wake: {keys}");
     let mut daemon = Daemon {
         data,
         recording: None,
+        hands_free: false,
+        waking: None,
+        wake_hold: Duration::from_millis(setting("ZERO_WAKE_HOLD_MS", WAKE_HOLD_MS)),
+        awake_for: Duration::from_secs(setting("ZERO_AWAKE_SECONDS", AWAKE_SECONDS)),
+        used: None,
         generation: 0,
         confirm: None,
         undo: None,
@@ -546,18 +635,19 @@ pub fn run(data: PathBuf) -> Result<(), String> {
         jobs,
     };
     loop {
-        match inbox.recv_timeout(Duration::from_millis(500)) {
+        let pause = if daemon.waking.is_some() || daemon.recording.is_some() {
+            50
+        } else {
+            500
+        };
+        match inbox.recv_timeout(Duration::from_millis(pause)) {
             Ok(Message::Key((Key::Cancel, pressed))) => {
                 if pressed {
                     daemon.cancel();
                 }
             }
-            Ok(Message::Key((key, true))) => daemon.start(key),
-            Ok(Message::Key((key, false))) => {
-                if daemon.recording.as_ref().is_some_and(|r| r.0 == key) {
-                    daemon.finish();
-                }
-            }
+            Ok(Message::Key((key, true))) => daemon.press(key),
+            Ok(Message::Key((key, false))) => daemon.release(key),
             Ok(Message::Client(stream, word)) => {
                 if !daemon.client(stream, &word) {
                     break;
@@ -578,14 +668,7 @@ pub fn run(data: PathBuf) -> Result<(), String> {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
-        let too_long = Duration::from_secs(MAX_SECONDS as u64);
-        if daemon
-            .recording
-            .as_ref()
-            .is_some_and(|r| r.2.elapsed() >= too_long)
-        {
-            daemon.finish();
-        }
+        daemon.tick();
     }
     let _ = std::fs::remove_file(path);
     Ok(())

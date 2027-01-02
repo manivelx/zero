@@ -1,7 +1,7 @@
 //! Spoken replies. The clips are generated once by the setup script, so no
 //! speech model runs while ZERO is in use.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy)]
 pub enum Reply {
@@ -15,9 +15,10 @@ pub enum Reply {
     Failed,
     Confirm,
     TimerDone,
+    Hello,
 }
 
-pub const PHRASES: [(Reply, &str, &str); 10] = [
+pub const PHRASES: [(Reply, &str, &str); 11] = [
     (Reply::Done, "done", "Done."),
     (Reply::Opening, "opening", "Opening it now."),
     (Reply::Unknown, "unknown", "Sorry, I did not catch that."),
@@ -36,14 +37,24 @@ pub const PHRASES: [(Reply, &str, &str); 10] = [
     (Reply::Failed, "failed", "Something went wrong."),
     (Reply::Confirm, "confirm", "Say confirm to go ahead."),
     (Reply::TimerDone, "timer-done", "Your time is up."),
+    (Reply::Hello, "hello", "Hi, I'm listening."),
 ];
 
 pub fn say(data: &Path, reply: Reply) {
-    let Some((_, name, _)) = PHRASES.iter().find(|p| p.0 as u8 == reply as u8) else {
-        return;
-    };
-    let clip = data.join("voice").join(format!("{name}.wav"));
-    if clip.is_file() {
+    if let Some(clip) = clip(data, reply) {
         crate::audio::play(&clip);
     }
+}
+
+/// The greeting: finished before the microphone opens.
+pub fn greet(data: &Path) {
+    if let Some(clip) = clip(data, Reply::Hello) {
+        crate::audio::play_and_wait(&clip);
+    }
+}
+
+fn clip(data: &Path, reply: Reply) -> Option<PathBuf> {
+    let (_, name, _) = PHRASES.iter().find(|p| p.0 as u8 == reply as u8)?;
+    let clip = data.join("voice").join(format!("{name}.wav"));
+    clip.is_file().then_some(clip)
 }
