@@ -77,6 +77,34 @@ make_wake() {
     -lsherpa-onnx-c-api -lonnxruntime -Wl,--disable-new-dtags,-rpath,'$ORIGIN' -o "$data/wake/zero-wake"
 }
 
+# The floating pill and the settings app (Qt 6, as MRX Desktop uses).
+make_ui() {
+  local work tools qmake
+  qmake="$(command -v qmake6 || true)"
+  if [[ -z "$qmake" ]] || ! pkg-config --exists Qt6Quick; then
+    echo "Note: Qt 6 is not installed (qt6-base qt6-declarative); ZERO will use notifications."
+    return
+  fi
+  work="$(mktemp -d)"
+  trap 'rm -rf -- "${work:?}"' RETURN
+  tools="$("$qmake" -query QT_HOST_LIBEXECS)"
+  "$tools/moc" "$repo/helpers/ui.cpp" -o "$work/ui.moc"
+  # shellcheck disable=SC2046  # the flags are separate words
+  g++ -O2 -std=c++17 -fPIC -I"$work" "$repo/helpers/ui.cpp" -o "$work/zero-ui" $(pkg-config --cflags --libs Qt6Quick Qt6Qml Qt6Gui)
+  install -Dm755 "$work/zero-ui" "$data/ui/zero-ui"
+  install -m644 "$repo"/helpers/ui/*.qml "$data/ui/"
+  mkdir -p "$HOME/.local/share/applications"
+  cat >"$HOME/.local/share/applications/zero.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=ZERO
+Comment=Voice assistant settings
+Exec=$HOME/.local/bin/zero settings
+Categories=Utility;Settings;
+Terminal=false
+DESKTOP
+}
+
 for program in g++ pw-cli cargo curl sha256sum tar bzip2 pw-cat pw-play notify-send xdotool; do
   command -v "$program" >/dev/null || fail "missing program: $program"
 done
@@ -115,6 +143,7 @@ cargo build --release --locked --manifest-path "$repo/Cargo.toml"
 install -Dm755 "$repo/target/release/zero" "$HOME/.local/bin/zero"
 
 make_wake
+make_ui
 make_voice
 # A running ZERO is still the old one.
 systemctl --user try-restart zero.service 2>/dev/null || true

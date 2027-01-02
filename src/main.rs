@@ -4,12 +4,15 @@ mod actions;
 mod agent;
 mod audio;
 mod commands;
+mod config;
 mod daemon;
 mod engine;
+mod extras;
 mod hotkey;
 mod intent;
 mod mrx;
 mod npu;
+mod ui;
 mod values;
 mod voice;
 mod wake;
@@ -25,6 +28,8 @@ const USAGE: &str = "usage:
   zero cancel          stop listening and drop whatever is pending
   zero status          is it running, and what did it do last
   zero quit            stop the daemon
+  zero settings        open the settings app
+  zero set <NAME> [value]    change a setting (no value: back to normal)
   zero transcribe <wav>...   print what the model hears
   zero eval <dataset>        score the recorded validation clips (runs nothing)
   zero agent <words>   show what agent mode would do (runs nothing)
@@ -108,6 +113,18 @@ fn eval(dataset: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn settings() -> Result<(), String> {
+    let window = ui::program().ok_or("the settings app is not installed; run scripts/setup.sh")?;
+    let myself = std::env::current_exe().map_err(|e| e.to_string())?;
+    std::process::Command::new(&window)
+        .arg(window.with_file_name("settings.qml"))
+        .arg(myself)
+        .env_remove("LD_LIBRARY_PATH")
+        .status()
+        .map_err(|e| format!("cannot open settings: {e}"))?;
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -116,6 +133,29 @@ fn run() -> Result<(), String> {
         ["engine"] => engine::serve(&data_dir()?),
         [word @ ("toggle" | "dictate" | "wake" | "cancel" | "status" | "quit")] => {
             print!("{}", daemon::send(word)?);
+            Ok(())
+        }
+        ["settings"] => settings(),
+        ["set", name, value @ ..] if value.len() <= 1 => {
+            config::set(name, value.first().copied().unwrap_or_default())?;
+            let _ = daemon::send("reload"); // not running is fine
+            Ok(())
+        }
+        // Read by the settings app.
+        ["settings-list"] => {
+            for (name, default) in config::SETTINGS {
+                println!(
+                    "{name}={}",
+                    config::get(name).unwrap_or_else(|| default.into())
+                );
+            }
+            let status = daemon::send("status").unwrap_or_else(|e| e);
+            println!("STATUS={}", status.trim().replace('\n', " "));
+            let headset = std::process::Command::new("systemctl")
+                .args(["is-active", "zero-headset.service"])
+                .output();
+            let headset = headset.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+            println!("HEADSET={}", headset.unwrap_or_default());
             Ok(())
         }
         ["transcribe", files @ ..] if !files.is_empty() => {

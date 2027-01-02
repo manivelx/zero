@@ -16,9 +16,10 @@ pub enum Reply {
     Confirm,
     TimerDone,
     Hello,
+    Reminder,
 }
 
-pub const PHRASES: [(Reply, &str, &str); 11] = [
+pub const PHRASES: [(Reply, &str, &str); 12] = [
     (Reply::Done, "done", "Done."),
     (Reply::Opening, "opening", "Opening it now."),
     (Reply::Unknown, "unknown", "Sorry, I did not catch that."),
@@ -38,6 +39,7 @@ pub const PHRASES: [(Reply, &str, &str); 11] = [
     (Reply::Confirm, "confirm", "Say confirm to go ahead."),
     (Reply::TimerDone, "timer-done", "Your time is up."),
     (Reply::Hello, "hello", "Hi, I'm listening."),
+    (Reply::Reminder, "reminder", "You have a reminder."),
 ];
 
 pub fn say(data: &Path, reply: Reply) {
@@ -54,6 +56,9 @@ pub fn greet(data: &Path) {
 }
 
 fn clip(data: &Path, reply: Reply) -> Option<PathBuf> {
+    if !crate::config::on("REPLIES", true) {
+        return None;
+    }
     let (_, name, _) = PHRASES.iter().find(|p| p.0 as u8 == reply as u8)?;
     let clip = data.join("voice").join(format!("{name}.wav"));
     clip.is_file().then_some(clip)

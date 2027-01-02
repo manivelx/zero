@@ -6,14 +6,19 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::actions::{self, Action};
 use crate::agent::{self, Task};
 use crate::audio::{self, Recorder, MAX_SECONDS};
+use crate::config;
+use crate::extras::{self, Extra};
 use crate::hotkey::{self, Key, KeyEvent};
 use crate::intent::{Guess, Intent};
+use crate::ui::{self, Kind};
 use crate::voice::{self, Reply};
 use crate::wake::{self, Listener};
 use crate::{commands, engine::SAMPLE_RATE};
@@ -143,22 +148,11 @@ impl Engine {
 }
 
 fn notify(message: &str) {
-    notify_for(message, Duration::from_millis(2500));
+    ui::show(Kind::Result, Duration::from_millis(3500), message);
 }
 
-fn notify_for(message: &str, time: Duration) {
-    if actions::exists("notify-send") {
-        let child = Command::new("notify-send")
-            .arg("-t")
-            .arg(time.as_millis().to_string())
-            .args(["-h", "string:x-canonical-private-synchronous:zero"])
-            .args(["--", "ZERO", message])
-            .stdin(Stdio::null())
-            .spawn();
-        if let Ok(mut child) = child {
-            std::thread::spawn(move || child.wait());
-        }
-    }
+fn listening() {
+    ui::show(Kind::Listening, Duration::ZERO, "Listening…");
 }
 
 /// Drops "Hey Zero" and anything said before it.
@@ -303,13 +297,6 @@ fn idle_time(setting: Option<&str>) -> Option<Duration> {
     (seconds > 0).then(|| Duration::from_secs(seconds))
 }
 
-fn setting(name: &str, default: u64) -> u64 {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(default)
-}
-
 struct Daemon {
     data: PathBuf,
     recording: Option<(Key, Recorder, Instant, How)>,
@@ -319,6 +306,10 @@ struct Daemon {
     by_name: bool,
     /// When to listen for a follow-up.
     follow: Option<Instant>,
+    /// A song ZERO itself is playing.
+    song: Option<Child>,
+    /// Bumped to drop every reminder still waiting.
+    reminders: Arc<AtomicU64>,
     /// When the wake-word microphone was last looked after.
     checked: Instant,
     events: Sender<Message>,
@@ -342,7 +333,11 @@ struct Daemon {
 impl Daemon {
     fn report(&mut self, message: &str, reply: Option<Reply>) {
         self.last = message.to_owned();
-        notify(message);
+        if matches!(reply, Some(Reply::Failed)) {
+            ui::show(Kind::Error, Duration::from_secs(6), message);
+        } else {
+            notify(message);
+        }
         if let Some(reply) = reply {
             voice::say(&self.data, reply);
         }
@@ -374,12 +369,26 @@ impl Daemon {
         }
     }
 
+    fn configure(&mut self) {
+        self.wake_hold = Duration::from_millis(config::number("WAKE_HOLD_MS", WAKE_HOLD_MS));
+        self.awake_for = Duration::from_secs(config::number("AWAKE_SECONDS", AWAKE_SECONDS));
+        // Restarted with the new microphone and strictness.
+        self.listener = None;
+        if self.awake() {
+            self.listen_for_name();
+        }
+        if !config::on("OVERLAY", true) {
+            ui::close();
+        }
+    }
+
     fn sleep(&mut self) {
         self.listener = None;
         self.follow = None;
         self.confirm = None;
         self.used = None;
         let _ = self.jobs.send(Job::Unload);
+        ui::close();
         self.report("Sleeping. Hold F8 to wake me", Some(Reply::Done));
     }
 
@@ -399,7 +408,7 @@ impl Daemon {
         let _ = self.jobs.send(Job::Load);
         self.recording = Some((Key::Command, recorder, Instant::now(), How::Called));
         audio::chime();
-        notify("Listening…");
+        listening();
     }
 
     fn follow_up(&mut self) {
@@ -412,7 +421,7 @@ impl Daemon {
                 let recorder = Recorder::shared(listener.collect(false));
                 self.recording = Some((Key::Command, recorder, Instant::now(), How::Follow));
                 let _ = self.jobs.send(Job::Load);
-                notify("Listening…");
+                listening();
             }
             None => self.start(Key::Command, How::Follow),
         }
@@ -532,7 +541,7 @@ impl Daemon {
                     self.follow = None;
                     self.used = Some(Instant::now());
                     let _ = self.jobs.send(Job::Load);
-                    notify("Listening…");
+                    listening();
                 }
                 Err(error) => self.report(&error, Some(Reply::Failed)),
             }
@@ -562,6 +571,8 @@ impl Daemon {
             self.report("Hold the key while you speak", None);
         } else if self.jobs.send(Job::Transcribe(take, audio)).is_err() {
             self.broken = Some("the engine thread ended".into());
+        } else {
+            ui::show(Kind::Thinking, Duration::from_secs(60), "");
         }
     }
 
@@ -602,6 +613,9 @@ impl Daemon {
                 None => self.report("Nothing to undo", None),
             }
             return true;
+        }
+        if let Some(extra) = extras::understand(heard) {
+            return self.extra(extra, heard);
         }
         let apps = actions::installed_apps();
         let find = |name: &str| actions::match_app(name, apps.keys()).cloned();
@@ -665,9 +679,10 @@ impl Daemon {
         self.confirm = Some((task, Instant::now()));
         self.last = shown.to_owned();
         // The question stays on screen as long as it can be answered.
-        notify_for(
-            &format!("{shown}\nSay \"confirm\" within 15 seconds"),
+        ui::show(
+            Kind::Ask,
             CONFIRM_WINDOW,
+            &format!("{shown}\nSay \"confirm\" within 15 seconds"),
         );
         voice::say(&self.data, reply);
         true // so "confirm" needs no "Hey Zero"
@@ -724,6 +739,95 @@ impl Daemon {
         quiet
     }
 
+    /// Reminders and songs.
+    fn extra(&mut self, extra: Extra, heard: &str) -> bool {
+        match extra {
+            Extra::Remind(what, when) => {
+                let Some(at) = extras::due(&when, heard) else {
+                    self.report("Could not work out the time", Some(Reply::Failed));
+                    return false;
+                };
+                let mut all = extras::load(&self.data);
+                all.push((at, what.clone()));
+                if let Err(error) = extras::save(&self.data, &all) {
+                    self.report(&error, Some(Reply::Failed));
+                }
+                self.remind(at, what);
+                self.report(heard, Some(Reply::Done));
+            }
+            Extra::Reminders => {
+                let now = extras::epoch();
+                let list: Vec<String> = extras::load(&self.data)
+                    .iter()
+                    .map(|(at, what)| format!("{what}: in {} min", (at - now).div_ceil(60)))
+                    .collect();
+                let text = if list.is_empty() {
+                    "No reminders".into()
+                } else {
+                    list.join("\n")
+                };
+                self.last = text.clone();
+                ui::show(Kind::Result, Duration::from_secs(10), &text);
+            }
+            Extra::Forget => {
+                self.reminders.fetch_add(1, Ordering::SeqCst);
+                match extras::save(&self.data, &[]) {
+                    Ok(()) => self.report("Reminders cleared", Some(Reply::Done)),
+                    Err(error) => self.report(&error, Some(Reply::Failed)),
+                }
+            }
+            Extra::Play(name) => {
+                self.stop_song();
+                self.song = extras::play(&name);
+                if self.song.is_some() {
+                    self.report(&format!("Playing {name}"), Some(Reply::Opening));
+                } else {
+                    let url = Action::Url(extras::search_url(&name));
+                    match actions::execute(&url) {
+                        Ok(()) => self.report(heard, Some(Reply::Opening)),
+                        Err(error) => self.report(&error, Some(Reply::Failed)),
+                    }
+                }
+                return false; // the song would be taken for a request
+            }
+            Extra::Stop => {
+                if !self.stop_song() {
+                    // Something else is playing: ask the player to pause.
+                    return self.perform(Task::Act(Action::Media(actions::Media::Pause)), heard);
+                }
+                self.report("Stopped", None);
+            }
+        }
+        true
+    }
+
+    fn stop_song(&mut self) -> bool {
+        let Some(mut song) = self.song.take() else {
+            return false;
+        };
+        let playing = matches!(song.try_wait(), Ok(None));
+        let _ = song.kill();
+        let _ = song.wait();
+        playing
+    }
+
+    fn remind(&self, at: u64, what: String) {
+        let data = self.data.clone();
+        let current = self.reminders.clone();
+        let mine = current.load(Ordering::SeqCst);
+        std::thread::spawn(move || {
+            // Short naps by the clock, so a suspended computer is not late.
+            while extras::epoch() < at {
+                let left = at - extras::epoch().min(at);
+                std::thread::sleep(Duration::from_secs(left.min(20)));
+            }
+            if current.load(Ordering::SeqCst) == mine {
+                ui::show(Kind::Ask, Duration::from_secs(30), &what);
+                voice::say(&data, Reply::Reminder);
+            }
+        });
+    }
+
     fn heard(&mut self, take: Take, result: Result<String, String>) {
         let Take { key, how, .. } = take;
         match result {
@@ -774,6 +878,11 @@ impl Daemon {
             // For a headset button or any other shortcut.
             "wake" => {
                 self.wake();
+                "ok".into()
+            }
+            // A setting changed: take it up now.
+            "reload" => {
+                self.configure();
                 "ok".into()
             }
             "cancel" => {
@@ -862,11 +971,13 @@ pub fn run(data: PathBuf) -> Result<(), String> {
         listener: None,
         by_name: false,
         follow: None,
+        song: None,
+        reminders: Arc::new(AtomicU64::new(0)),
         checked: Instant::now(),
         events,
         waking: None,
-        wake_hold: Duration::from_millis(setting("ZERO_WAKE_HOLD_MS", WAKE_HOLD_MS)),
-        awake_for: Duration::from_secs(setting("ZERO_AWAKE_SECONDS", AWAKE_SECONDS)),
+        wake_hold: Duration::from_millis(config::number("WAKE_HOLD_MS", WAKE_HOLD_MS)),
+        awake_for: Duration::from_secs(config::number("AWAKE_SECONDS", AWAKE_SECONDS)),
         used: None,
         generation: 0,
         confirm: None,
@@ -876,7 +987,10 @@ pub fn run(data: PathBuf) -> Result<(), String> {
         broken: None,
         jobs,
     };
-    if setting("ZERO_START_AWAKE", 0) == 1 {
+    for (at, what) in extras::load(&daemon.data) {
+        daemon.remind(at, what);
+    }
+    if config::on("START_AWAKE", false) {
         daemon.used = Some(Instant::now());
         daemon.listen_for_name();
     }
@@ -914,6 +1028,8 @@ pub fn run(data: PathBuf) -> Result<(), String> {
         }
         daemon.tick();
     }
+    daemon.stop_song();
+    ui::close();
     let _ = std::fs::remove_file(path);
     Ok(())
 }

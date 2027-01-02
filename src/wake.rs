@@ -53,7 +53,7 @@ impl Listener {
         heard: impl Fn() + Send + 'static,
     ) -> Result<Self, String> {
         let directory = data.join("wake");
-        let threshold = std::env::var("ZERO_WAKE_THRESHOLD").unwrap_or_else(|_| THRESHOLD.into());
+        let threshold = crate::config::get("WAKE_THRESHOLD").unwrap_or_else(|| THRESHOLD.into());
         let mut detector = Command::new(directory.join("zero-wake"))
             .arg(&directory)
             .arg(threshold)
@@ -139,10 +139,10 @@ impl Drop for Listener {
 /// for: watching it would hold it in call quality all the time.
 /// `ZERO_WAKE_DEVICE` names a source, and `off` turns the phrase off.
 pub fn source() -> Option<String> {
-    match std::env::var("ZERO_WAKE_DEVICE") {
-        Ok(name) if name == "off" => None,
-        Ok(name) if !name.is_empty() => Some(name),
-        _ => {
+    match crate::config::get("WAKE_DEVICE") {
+        Some(name) if name == "off" => None,
+        Some(name) => Some(name),
+        None => {
             let listing = Command::new("pw-cli").args(["ls", "Node"]).output().ok()?;
             pick(&String::from_utf8_lossy(&listing.stdout))
         }

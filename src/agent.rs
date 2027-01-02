@@ -265,7 +265,7 @@ pub fn task(found: &Choice) -> Option<Task> {
     Some(Task::Act(action))
 }
 
-fn seconds(text: &str) -> Option<u64> {
+pub fn seconds(text: &str) -> Option<u64> {
     let (mut total, mut number) = (0_u64, 0_u64);
     let mut any = false;
     for c in text.trim().chars() {

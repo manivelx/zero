@@ -68,6 +68,20 @@ microphone. This installs a small root-owned program that may read Bluetooth
 traffic (`CAP_NET_RAW`) and runs as you; it looks for the button's message and
 saves nothing.
 
+### The pill and the settings app
+
+A small pill at the bottom of the screen shows listening, what was heard and
+what happened. `zero settings` (or "ZERO" in the app launcher) changes the
+settings above; they are kept in `~/.config/zero/config`. Both need Qt 6;
+without it ZERO uses notifications.
+
+### Reminders and songs
+
+"Remind me to stretch in 20 minutes", "remind me at 5 pm to call home", "what
+are my reminders", "cancel my reminders". "Play <name>" and "stop the song":
+with `mpv` and `yt-dlp` installed the song plays in the background, otherwise
+the browser shows the search.
+
 Other keys: set `ZERO_KEY_COMMAND`, `ZERO_KEY_DICTATE` or `ZERO_KEY_CANCEL` to
 F1-F12, Pause, Scroll_Lock, Menu, Control_R or Alt_R. `zero toggle` and
 `zero dictate` work as ordinary desktop shortcuts if a key cannot be grabbed.
@@ -102,8 +116,7 @@ and upload rows of `request<TAB>expected_tool<TAB>argument`. Then:
 
 ## Not built yet
 
-On-screen indicator, screen context, reminders that survive a
-restart, connectors, and live spoken answers.
+Screen context, connectors, and live spoken answers.
 
 ## Credits
 
